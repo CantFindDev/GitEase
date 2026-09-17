@@ -1,0 +1,17 @@
+# Build output (CMake presets and CLion defaults)
+build/
+cmake-build-*/
+CMakeUserPresets.json
+
+# IDEs
+.idea/
+.vs/
+.vscode/
+
+# Logs
+*.log
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
