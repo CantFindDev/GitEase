@@ -1,5 +1,7 @@
 #include "ui/dialogs/ErrorDialog.h"
 
+#include "ui/views/ErrorLibraryView.h"
+
 #include <QApplication>
 #include <QClipboard>
 #include <QDialogButtonBox>
@@ -38,6 +40,12 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
     text->addWidget(title);
     text->addWidget(message);
     text->addWidget(suggestion);
+    if (!error.code.isEmpty()) {
+        auto *code = new QLabel(tr("Error code: %1").arg(error.code), this);
+        code->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        code->setForegroundRole(QPalette::PlaceholderText);
+        text->addWidget(code);
+    }
 
     auto *header = new QHBoxLayout;
     header->addWidget(icon);
@@ -54,6 +62,10 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
     auto *copyDetails = buttons->addButton(tr("Copy details"), QDialogButtonBox::ActionRole);
     toggleDetails->setVisible(!error.details.isEmpty());
     copyDetails->setVisible(false);
+    if (!error.code.isEmpty()) {
+        auto *explain = buttons->addButton(tr("What does this mean?"), QDialogButtonBox::HelpRole);
+        connect(explain, &QPushButton::clicked, this, [this, code = error.code] { showErrorLibrary(code, this); });
+    }
 
     connect(toggleDetails, &QPushButton::clicked, this, [=, this] {
         const bool expand = !details->isVisible();
@@ -71,6 +83,21 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
     layout->addWidget(details, 1);
     layout->addWidget(buttons);
     setMinimumWidth(460);
+}
+
+void ErrorDialog::showErrorLibrary(const QString &query, QWidget *parent)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(tr("Error explanations"));
+    auto *library = new ErrorLibraryView(&dialog);
+    library->search(query);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(library, 1);
+    layout->addWidget(buttons);
+    dialog.resize(900, 560);
+    dialog.exec();
 }
 
 void ErrorDialog::showError(const core::UserFacingError &error, QWidget *parent)

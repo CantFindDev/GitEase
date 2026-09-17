@@ -9,15 +9,18 @@ class QLabel;
 
 namespace gitease::ui {
 
+class GitHubSession;
+
 class WelcomePage final : public QWidget {
     Q_OBJECT
 public:
-    explicit WelcomePage(QWidget *parent = nullptr);
+    explicit WelcomePage(GitHubSession &session, QWidget *parent = nullptr);
 
     void setRecentProjects(const QStringList &folders);
 
 signals:
     void openFolderRequested();
+    void downloadRequested();
     void recentProjectChosen(const QString &folder);
 
 private:

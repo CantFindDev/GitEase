@@ -6,6 +6,8 @@ namespace gitease::app {
 namespace {
 
 const QString kThemeKey = QStringLiteral("appearance/theme");
+const QString kGitHubLoginKey = QStringLiteral("github/login");
+const QString kProjectsFolderKey = QStringLiteral("projects/folder");
 
 } // namespace
 
@@ -37,6 +39,29 @@ void AppSettings::setThemeMode(ThemeMode mode)
         m_settings.setValue(kThemeKey, QStringLiteral("dark"));
         break;
     }
+}
+
+QString AppSettings::gitHubLogin() const
+{
+    return m_settings.value(kGitHubLoginKey).toString();
+}
+
+void AppSettings::setGitHubLogin(const QString &login)
+{
+    if (login.isEmpty())
+        m_settings.remove(kGitHubLoginKey);
+    else
+        m_settings.setValue(kGitHubLoginKey, login);
+}
+
+QString AppSettings::projectsFolder() const
+{
+    return m_settings.value(kProjectsFolderKey).toString();
+}
+
+void AppSettings::setProjectsFolder(const QString &folder)
+{
+    m_settings.setValue(kProjectsFolderKey, folder);
 }
 
 } // namespace gitease::app

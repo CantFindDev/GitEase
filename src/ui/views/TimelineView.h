@@ -28,11 +28,12 @@ namespace gitease::ui {
 
 class DiffView;
 class TimelineModel;
+class VersionCardsWidget;
 
 // A list of snapshots; selecting one shows what it changed, with buttons for what you can do with it
 // (go back to it, start a new version from it, ...). Two flavours:
 //  - CurrentVersion: the history of the version you're on, one straight line in its color;
-//  - AllVersions: every version in its own colored lane, with a color legend.
+//  - AllVersions: every version as a card with its own snapshots (VersionCardsWidget).
 class TimelineView final : public QWidget {
     Q_OBJECT
 public:
@@ -60,6 +61,11 @@ private:
     void updateRestoreButton();
     void showFileContextMenu(const QPoint &position);
     void showTimelineMenu(const QPoint &position);
+    void showRowMenu(int row, const QPoint &globalPosition);
+    void selectRow(int row);
+    void showCards();
+    void switchTo(const QString &version);
+    void bringIn(const QString &version);
     void confirmAndRestore(const core::FileChange &file);
     QList<RowAction> actionsForRow(int row);
     void rebuildActionButtons(int row);
@@ -73,6 +79,8 @@ private:
     QLabel *m_heading;
     QStackedWidget *m_stack;
     QListView *m_list;
+    VersionCardsWidget *m_cards = nullptr; // AllVersions mode shows cards instead of the list
+    QList<core::VersionInfo> m_versions;
     QLabel *m_emptyState;
     QLabel *m_snapshotTitle;
     QLabel *m_snapshotDetails;

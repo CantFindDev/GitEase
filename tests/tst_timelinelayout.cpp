@@ -1,4 +1,5 @@
 #include "core/history/TimelineLayout.h"
+#include "core/history/VersionCards.h"
 
 #include <QTest>
 
@@ -336,6 +337,52 @@ private slots:
         QCOMPARE(history.lanes[0].tipRow, -1);
         QCOMPARE(history.lanes[0].name, QStringLiteral("main"));
         QVERIFY(history.rows[1].cameFrom.isEmpty());
+    }
+
+    void versionCards()
+    {
+        // main: c1 -> c2 -> m (brings in the deleted cover-ideas: f1, f2); sad-ending: s1 on top of c2.
+        const QList<Snapshot> snapshots{snap("s1", {"c2"}, "Sad ending"), snap("m", {"c2", "f2"}, "Brought in cover-ideas"),
+                                        snap("f2", {"f1"}, "Lighthouse"), snap("c2", {"c1"}, "Chapter 2"),
+                                        snap("f1", {"c1"}, "Orange cover"), snap("c1", {}, "First")};
+        const Timeline timeline = buildTimeline(snapshots, {tip("main", "m"), tip("sad-ending", "s1")},
+                                                QStringLiteral("main"), {}, {}, id("m"));
+        VersionInfo main;
+        main.name = QStringLiteral("main");
+        main.isCurrent = true;
+        VersionInfo sad;
+        sad.name = QStringLiteral("sad-ending");
+        sad.notInCurrent = 1;
+        VersionInfo empty; // a version without snapshots of its own
+        empty.name = QStringLiteral("empty-idea");
+        empty.isMergedIntoCurrent = true;
+
+        const QList<VersionCard> cards = buildVersionCards(timeline, {main, sad, empty});
+        QCOMPARE(cards.size(), 4);
+        QCOMPARE(cards[0].name, QStringLiteral("main"));
+        QVERIFY(cards[0].isCurrent);
+        QCOMPARE(cards[0].colorIndex, 0);
+        QCOMPARE(cards[1].name, QStringLiteral("sad-ending"));
+        QCOMPARE(cards[1].notInCurrent, 1);
+        QCOMPARE(cards[1].startedFrom, QStringLiteral("main"));
+        QCOMPARE(cards[1].startedAtSubject, QStringLiteral("Chapter 2"));
+        QCOMPARE(cards[2].name, QStringLiteral("empty-idea"));
+        QVERIFY(cards[2].rows.isEmpty());
+
+        const VersionCard &cover = cards[3];
+        QCOMPARE(cover.name, QStringLiteral("cover-ideas"));
+        QVERIFY(!cover.exists);
+        QCOMPARE(cover.colorIndex, kTimelineGoneColor);
+        QCOMPARE(cover.rows.size(), 2);
+        QCOMPARE(timeline.rows[cover.rows[0]].snapshot.subject, QStringLiteral("Lighthouse")); // newest first
+        QCOMPARE(cover.startedFrom, QStringLiteral("main"));
+        QCOMPARE(cover.startedAtSubject, QStringLiteral("First"));
+        QCOMPARE(cover.broughtInto, QStringList{QStringLiteral("main")});
+
+        for (const VersionCard &card : cards) {
+            for (int row : card.rows)
+                QCOMPARE(timeline.lanes[timeline.rows[row].lane].name, card.name);
+        }
     }
 
     void emptyHistory()

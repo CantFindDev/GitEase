@@ -2,20 +2,27 @@
 
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
+#include "core/model/SyncAdvice.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BringInDialog.h"
+#include "ui/dialogs/PublishDialog.h"
+#include "ui/dialogs/SignInDialog.h"
+#include "ui/online/GitHubSession.h"
+#include "ui/widgets/AccountButton.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/ChangesView.h"
 #include "ui/views/PutAsideView.h"
+#include "ui/views/HelpView.h"
 #include "ui/views/TimelineView.h"
 #include "ui/widgets/BigTabBar.h"
 #include "ui/widgets/NoticeBar.h"
 #include "ui/widgets/TimelineDelegate.h"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -52,10 +59,14 @@ QIcon colorDot(const QColor &color, bool hollow = false)
 
 } // namespace
 
-RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, QWidget *parent)
+RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
+                               QWidget *parent)
     : QWidget(parent)
     , m_backend(backend)
     , m_state(*backend.state())
+    , m_session(session)
+    , m_sync(new QPushButton(this))
+    , m_checkTimer(new QTimer(this))
     , m_projectName(new QLabel(this))
     , m_projectPath(new QLabel(this))
     , m_versionPicker(new QComboBox(this))
@@ -77,6 +88,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_history(new TimelineView(backend, platform, TimelineView::Mode::CurrentVersion, m_pages))
     , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, m_pages))
     , m_putAside(new PutAsideView(backend, m_pages))
+    , m_help(new HelpView(backend, m_pages))
 {
     // ---- Project name ----
     QFont nameFont = m_projectName->font();
@@ -97,6 +109,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *header = new QHBoxLayout;
     header->addLayout(headerText, 1);
     header->addWidget(showFolder, 0, Qt::AlignTop);
+    header->addWidget(new AccountButton(session, this), 0, Qt::AlignTop);
 
     // ---- Version bar: which version you're on, and what you can do with versions ----
     auto *versionBar = new QWidget(this);
@@ -144,6 +157,14 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     versionRow->addWidget(m_bringIn);
     versionRow->addWidget(m_more);
     versionRow->addStretch();
+    QFont syncFont = m_sync->font();
+    syncFont.setBold(true);
+    syncFont.setPointSizeF(syncFont.pointSizeF() * 1.1);
+    m_sync->setFont(syncFont);
+    m_sync->setMinimumHeight(m_sync->sizeHint().height() * 4 / 3);
+    m_sync->setMinimumWidth(200);
+    connect(m_sync, &QPushButton::clicked, this, &RepositoryPage::onSyncClicked);
+    versionRow->addWidget(m_sync);
     auto *versionLayout = new QVBoxLayout(versionBar);
     versionLayout->setContentsMargins(12, 10, 12, 8);
     versionLayout->setSpacing(4);
@@ -168,13 +189,16 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->addTab(tr("History"), tr("Every snapshot of the version you're on"));
     m_tabBar->addTab(tr("All versions"), tr("Every version side by side"));
     m_tabBar->addTab(tr("Put aside"), tr("Work kept safe for later"));
+    m_tabBar->addTab(tr("Help"), tr("Guide, error codes, Git commands"));
     m_pages->addWidget(m_changes);
     m_pages->addWidget(m_history);
     m_pages->addWidget(m_allVersions);
     m_pages->addWidget(m_putAside);
+    m_pages->addWidget(m_help);
     connect(m_tabBar, &BigTabBar::currentChanged, this, &RepositoryPage::showTab);
     const QList<QKeySequence> tabKeys{QKeySequence(Qt::CTRL | Qt::Key_1), QKeySequence(Qt::CTRL | Qt::Key_2),
-                                      QKeySequence(Qt::CTRL | Qt::Key_3), QKeySequence(Qt::CTRL | Qt::Key_4)};
+                                      QKeySequence(Qt::CTRL | Qt::Key_3), QKeySequence(Qt::CTRL | Qt::Key_4),
+                                      QKeySequence(Qt::CTRL | Qt::Key_5)};
     for (int i = 0; i < tabKeys.size(); ++i)
         connect(new QShortcut(tabKeys[i], this), &QShortcut::activated, this, [this, i] { m_tabBar->setCurrentIndex(i); });
 
@@ -191,6 +215,17 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     connect(&m_state, &core::RepositoryState::opened, this, &RepositoryPage::onOpened);
     connect(&m_state, &core::RepositoryState::statusChanged, this, &RepositoryPage::onStatusChanged);
     connect(&m_state, &core::RepositoryState::putAsideChanged, this, &RepositoryPage::updateTabs);
+
+    // Look for new changes from others now and then, so the sync button can say "Get 2 new changes".
+    m_checkTimer->setInterval(5 * 60 * 1000);
+    connect(m_checkTimer, &QTimer::timeout, this, &RepositoryPage::checkOnline);
+    m_checkTimer->start();
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState appState) {
+        if (appState == Qt::ApplicationActive && m_checkTimer->remainingTime() < m_checkTimer->interval() - 60 * 1000) {
+            m_checkTimer->start(); // restart the interval
+            checkOnline();
+        }
+    });
     onOpened();
 }
 
@@ -205,7 +240,10 @@ void RepositoryPage::onOpened()
     m_versionsLoadedFor.clear();
     m_tabBar->setCurrentIndex(ChangesTab);
     showTab(ChangesTab);
+    m_lastCheckProblem.clear();
     onStatusChanged();
+    if (m_state.isOpen())
+        QTimer::singleShot(1500, this, &RepositoryPage::checkOnline);
 }
 
 void RepositoryPage::onStatusChanged()
@@ -219,6 +257,7 @@ void RepositoryPage::onStatusChanged()
     rebuildVersionPicker();
     updateTabs();
     updateNotices();
+    updateSyncButton();
 }
 
 void RepositoryPage::showTab(int index)
@@ -268,7 +307,10 @@ void RepositoryPage::updateNotices()
     const auto open = std::count_if(status.files.cbegin(), status.files.cend(),
                                     [](const core::FileChange &file) { return file.kind == core::ChangeKind::Conflicted; });
     QString text;
-    if (!status.pendingBringBack.isEmpty())
+    if (!status.syncVersion.isEmpty())
+        text = tr("Syncing \"%1\": you and someone else changed the same files. Nothing is overwritten until you decide.")
+                   .arg(status.syncVersion);
+    else if (!status.pendingBringBack.isEmpty())
         text = tr("Bringing work back: some files were changed in both places.");
     else if (!status.bringInVersion.isEmpty())
         text = tr("Bringing in \"%1\": some files were changed in both versions.").arg(status.bringInVersion);
@@ -497,6 +539,99 @@ void RepositoryPage::renameCurrentVersion()
                                                 tr("Rename"));
     if (!name.isEmpty())
         whenSucceeded(this, m_backend.renameVersion(current, name), [] {});
+}
+
+void RepositoryPage::updateSyncButton()
+{
+    using Action = core::SyncAdvice::Action;
+    using Blocker = core::SyncAdvice::Blocker;
+    const core::SyncAdvice advice = core::adviseSync(m_state.status());
+    QString label;
+    QString tip;
+    switch (advice.action) {
+    case Action::None:
+        label = tr("⬆  Publish");
+        break;
+    case Action::PublishProject:
+        label = tr("⬆  Publish to GitHub…");
+        tip = tr("Put this project online so it's backed up and your team can work on it.");
+        break;
+    case Action::PublishVersion:
+        label = tr("⬆  Publish this version");
+        tip = tr("This version is only on this computer so far. Upload it so others can see it.");
+        break;
+    case Action::Upload:
+        label = advice.toUpload == 1 ? tr("⬆  Publish 1 snapshot") : tr("⬆  Publish %1 snapshots").arg(advice.toUpload);
+        tip = tr("Upload the snapshots you saved so your team gets them.");
+        break;
+    case Action::Download:
+        label = advice.toDownload == 1 ? tr("⬇  Get 1 new change") : tr("⬇  Get %1 new changes").arg(advice.toDownload);
+        tip = tr("Others saved new snapshots online. Get them into your project folder.");
+        break;
+    case Action::Both:
+        label = tr("⇅  Sync: get %1, publish %2").arg(advice.toDownload).arg(advice.toUpload);
+        tip = tr("First your team's new snapshots come in, then yours are placed after them and uploaded. Nobody's work is overwritten.");
+        break;
+    case Action::UpToDate:
+        label = tr("✓  Up to date");
+        tip = tr("Everything you saved is online and you have everyone's changes. Click to check again.");
+        break;
+    }
+    switch (advice.blocker) {
+    case Blocker::None:
+        break;
+    case Blocker::NoSnapshot:
+        tip = tr("Save your first snapshot, then you can publish it.");
+        break;
+    case Blocker::Visiting:
+        tip = tr("You're looking at an old snapshot. Return to the latest first.");
+        break;
+    case Blocker::Deciding:
+        tip = tr("Decide about the files that were changed in two places first.");
+        break;
+    }
+    if (m_state.status().hasUnsavedChanges() && advice.enabled())
+        tip += QLatin1Char('\n') + tr("Unsaved changes stay on this computer until you save them as a snapshot.");
+    if (!m_lastCheckProblem.isEmpty() && advice.enabled())
+        tip += QLatin1Char('\n') + tr("Last check for new changes didn't work: %1").arg(m_lastCheckProblem);
+    m_sync->setText(label);
+    m_sync->setToolTip(tip);
+    m_sync->setEnabled(advice.enabled());
+}
+
+void RepositoryPage::onSyncClicked()
+{
+    const core::RepoStatus &status = m_state.status();
+    if (core::adviseSync(status).action == core::SyncAdvice::Action::PublishProject) {
+        PublishDialog dialog(m_backend, m_session, this);
+        dialog.exec();
+        return;
+    }
+    if (status.remoteUrl.contains(QLatin1StringView("github.com"), Qt::CaseInsensitive) && !m_session.isSignedIn()
+        && !SignInDialog::ensureSignedIn(m_session, this, tr("This project is on GitHub. Sign in so GitEase can sync it."))) {
+        return;
+    }
+    whenSucceeded(this, m_backend.sync(), [this] {
+        m_lastCheckProblem.clear();
+        if (m_state.status().needsDecisions())
+            m_tabBar->setCurrentIndex(ChangesTab);
+        updateSyncButton();
+    });
+}
+
+void RepositoryPage::checkOnline()
+{
+    const core::RepoStatus &status = m_state.status();
+    if (!m_state.isOpen() || !status.hasOnlineCopy() || status.needsDecisions())
+        return;
+    // Quiet: problems only show up in the sync button's tooltip.
+    onFinished(this, m_backend.checkOnline(), [this] {
+        m_lastCheckProblem.clear();
+        updateSyncButton();
+    }, [this](const core::UserFacingError &error) {
+        m_lastCheckProblem = error.title;
+        updateSyncButton();
+    });
 }
 
 void RepositoryPage::showUndo(const QString &message, std::function<void()> undo)

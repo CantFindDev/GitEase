@@ -33,6 +33,7 @@ struct VersionInfo {
     QString upstream;         // e.g. "origin/main"; empty if never shared
     bool isCurrent = false;
     bool isMergedIntoCurrent = false; // everything in it is already in the current version
+    int notInCurrent = 0;             // its snapshots that the current version doesn't have yet
 
     bool operator==(const VersionInfo &) const = default;
 };

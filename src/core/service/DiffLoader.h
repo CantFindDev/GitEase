@@ -18,6 +18,7 @@ inline constexpr int kMaxLines = 20000;
 struct Revisions {
     QString before = QStringLiteral("HEAD"); // a snapshot id or "HEAD"; empty = nothing before (first snapshot)
     QString after;                           // a snapshot id; empty = the files in the project folder now
+    bool yoursIsStage3 = false;              // files both sides changed while syncing: git's "ours" is the online side
 };
 
 // Adds steps that work out what to preview for `file` between the two sides.

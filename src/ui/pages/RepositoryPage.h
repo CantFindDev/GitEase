@@ -25,6 +25,8 @@ namespace gitease::ui {
 
 class BigTabBar;
 class ChangesView;
+class GitHubSession;
+class HelpView;
 class NoticeBar;
 class PutAsideView;
 class TimelineView;
@@ -34,10 +36,11 @@ class TimelineView;
 class RepositoryPage final : public QWidget {
     Q_OBJECT
 public:
-    RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, QWidget *parent = nullptr);
+    RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
+                   QWidget *parent = nullptr);
 
 private:
-    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab };
+    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab };
 
     void onOpened();
     void onStatusChanged();
@@ -51,6 +54,9 @@ private:
     void rebuildBringInMenu();
     void rebuildMoreMenu();
     void showUndo(const QString &message, std::function<void()> undo);
+    void updateSyncButton();
+    void onSyncClicked();
+    void checkOnline();
 
     void switchVersion(const QString &name);
     void startNewVersion();
@@ -59,6 +65,10 @@ private:
 
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
+    GitHubSession &m_session;
+    QPushButton *m_sync;
+    QTimer *m_checkTimer;
+    QString m_lastCheckProblem;
     QLabel *m_projectName;
     QLabel *m_projectPath;
     QComboBox *m_versionPicker;
@@ -78,6 +88,7 @@ private:
     TimelineView *m_history;
     TimelineView *m_allVersions;
     PutAsideView *m_putAside;
+    HelpView *m_help;
 
     QList<core::VersionInfo> m_versions;
     QString m_versionsLoadedFor; // version + snapshot the list was loaded for

@@ -1,10 +1,15 @@
 #include "app/Application.h"
 
+#include "core/github/HttpClient.h"
+#include "core/process/GitCredentials.h"
 #include "core/process/GitLocator.h"
 #include "core/service/GitService.h"
 #include "platform/IPlatform.h"
 #include "ui/MainWindow.h"
 #include "ui/ThemeController.h"
+#include "ui/online/GitHubSession.h"
+
+#include <QCoreApplication>
 
 #include <utility>
 
@@ -14,13 +19,18 @@ Application::Application()
     : m_platform(platform::createPlatform())
     , m_settings(m_qsettings)
     , m_recentRepos(m_qsettings)
+    , m_http(std::make_unique<core::QtHttpClient>(QStringLiteral("GitEase/%1").arg(QCoreApplication::applicationVersion())))
+    , m_session(new ui::GitHubSession(*m_platform, m_settings, *m_http, this))
     , m_theme(new ui::ThemeController(m_platform->preferredWidgetStyle(), this))
     , m_locator(new core::GitLocator(*m_platform, this))
 {
     connect(m_locator, &core::GitLocator::finished, this, &Application::onGitLocated);
 }
 
-Application::~Application() = default;
+Application::~Application()
+{
+    m_window.reset(); // before the session and web client it uses
+}
 
 void Application::start(const QString &folderToOpen)
 {
@@ -28,7 +38,11 @@ void Application::start(const QString &folderToOpen)
     m_platform->prepareApplication();
     m_theme->apply(m_settings.themeMode());
 
-    m_window = std::make_unique<ui::MainWindow>(*m_platform, m_settings, m_recentRepos, *m_theme);
+    // git asks this executable for the GitHub sign-in (see GitCredentials and AskPass).
+    core::GitCredentials::setAskPassProgram(QCoreApplication::applicationFilePath());
+    m_session->restore();
+
+    m_window = std::make_unique<ui::MainWindow>(*m_platform, m_settings, m_recentRepos, *m_theme, *m_session);
     connect(m_window.get(), &ui::MainWindow::checkForGitRequested, this, [this] {
         m_window->showSearchingForGit();
         m_locator->locate();

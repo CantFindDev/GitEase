@@ -1,6 +1,7 @@
 #include "ui/pages/WelcomePage.h"
 
 #include "core/fs/PathUtils.h"
+#include "ui/widgets/AccountButton.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -11,7 +12,7 @@
 
 namespace gitease::ui {
 
-WelcomePage::WelcomePage(QWidget *parent)
+WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     : QWidget(parent)
     , m_recentList(new QListWidget(this))
     , m_recentTitle(new QLabel(tr("Recent projects"), this))
@@ -32,6 +33,16 @@ WelcomePage::WelcomePage(QWidget *parent)
     openButton->setMinimumWidth(openButton->sizeHint().width() + 4 * openButton->fontMetrics().averageCharWidth());
     connect(openButton, &QPushButton::clicked, this, &WelcomePage::openFolderRequested);
 
+    auto *downloadButton = new QPushButton(tr("Download a project from GitHub…"), this);
+    downloadButton->setMinimumHeight(openButton->minimumHeight());
+    downloadButton->setToolTip(tr("Get a copy of a project that is online, for example one a teammate shared."));
+    connect(downloadButton, &QPushButton::clicked, this, &WelcomePage::downloadRequested);
+
+    auto *account = new AccountButton(session, this);
+    auto *accountHint = new QLabel(tr("Signing in lets you put projects online and work with your team."), this);
+    accountHint->setWordWrap(true);
+    accountHint->setForegroundRole(QPalette::PlaceholderText);
+
     QFont sectionFont = m_recentTitle->font();
     sectionFont.setBold(true);
     m_recentTitle->setFont(sectionFont);
@@ -46,7 +57,16 @@ WelcomePage::WelcomePage(QWidget *parent)
     column->addWidget(title);
     column->addWidget(subtitle);
     column->addSpacing(16);
-    column->addWidget(openButton, 0, Qt::AlignLeft);
+    auto *startButtons = new QHBoxLayout;
+    startButtons->addWidget(openButton);
+    startButtons->addWidget(downloadButton);
+    startButtons->addStretch();
+    column->addLayout(startButtons);
+    column->addSpacing(12);
+    auto *accountRow = new QHBoxLayout;
+    accountRow->addWidget(account);
+    accountRow->addWidget(accountHint, 1);
+    column->addLayout(accountRow);
     column->addSpacing(24);
     column->addWidget(m_recentTitle);
     column->addWidget(m_recentList, 10);

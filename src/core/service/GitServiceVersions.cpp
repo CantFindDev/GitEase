@@ -14,6 +14,7 @@
 #include "core/service/ServiceSteps.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
 #include <QTemporaryDir>
@@ -115,6 +116,18 @@ GitOperation *GitService::loadVersions(std::function<void(const QList<VersionInf
             const QStringList names = QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
             for (VersionInfo &info : *versions)
                 info.isMergedIntoCurrent = names.contains(info.name);
+        });
+        operation->addAction([root, versions](ScriptedGitOperation &self) {
+            for (qsizetype i = 0; i < versions->size(); ++i) {
+                if (versions->at(i).isCurrent)
+                    continue;
+                const GitCommand count{{QStringLiteral("rev-list"), QStringLiteral("--count"),
+                                        QStringLiteral("HEAD..") + branchRef(versions->at(i).name)}, root};
+                self.addCommand(count, [versions, i](ScriptedGitOperation &, const GitResult &result) {
+                    if (result.succeeded())
+                        (*versions)[i].notInCurrent = QString::fromLatin1(result.standardOutput).trimmed().toInt();
+                });
+            }
         });
     }
 
@@ -420,6 +433,14 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
     auto *operation = newOperation(tr("Keeping your choice"));
     const QString root = m_state->root();
     auto stages = std::make_shared<QSet<int>>();
+    // While syncing, git replays your snapshots onto the online ones, so git's "ours" (stage 2) is the
+    // online side and "theirs" (stage 3) is yours.
+    const bool yoursIsStage3 = m_state->status().replaying;
+    const RepoStatus &status = m_state->status();
+    const QString otherSide = !status.syncVersion.isEmpty()      ? tr("online copy")
+                            : !status.pendingBringBack.isEmpty() ? tr("put-aside work")
+                            : !status.bringInVersion.isEmpty()   ? tr("from %1").arg(status.bringInVersion)
+                                                                 : tr("other version");
 
     GitCommand list = literalPathCommand(root, {QStringLiteral("ls-files"), QStringLiteral("-u"), QStringLiteral("-z")}, path);
     list.readOnly = true;
@@ -430,7 +451,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
             *stages = parseStages(result.standardOutput);
     });
 
-    operation->addAction([root, path, choice, stages](ScriptedGitOperation &self) {
+    operation->addAction([root, path, choice, stages, yoursIsStage3, otherSide](ScriptedGitOperation &self) {
         if (stages->isEmpty() && choice != ConflictChoice::EditedByHand) {
             self.failWith(notAllowed(text("Already decided"), text("This file doesn't need a decision anymore.")));
             return;
@@ -449,9 +470,9 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
         switch (choice) {
         case ConflictChoice::Mine:
         case ConflictChoice::Theirs: {
-            const bool mine = choice == ConflictChoice::Mine;
-            if (stages->contains(mine ? 2 : 3)) {
-                self.addCommand(literalPathCommand(root, {QStringLiteral("checkout"), mine ? QStringLiteral("--ours") : QStringLiteral("--theirs")}, path));
+            const bool gitOurs = (choice == ConflictChoice::Mine) != yoursIsStage3;
+            if (stages->contains(gitOurs ? 2 : 3)) {
+                self.addCommand(literalPathCommand(root, {QStringLiteral("checkout"), gitOurs ? QStringLiteral("--ours") : QStringLiteral("--theirs")}, path));
             } else {
                 // That side deleted the file: keeping it means the file goes away.
                 self.addAction([absolute](ScriptedGitOperation &) { QFile::remove(absolute); });
@@ -476,7 +497,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
                 });
             }
             auto tempDir = std::make_shared<QTemporaryDir>();
-            self.addAction([root, absolute, blobs, tempDir](ScriptedGitOperation &op) {
+            self.addAction([root, absolute, blobs, tempDir, yoursIsStage3](ScriptedGitOperation &op) {
                 if (looksBinary(blobs->at(1)) || looksBinary(blobs->at(2))) {
                     op.failWith(notAllowed(text("Can't keep both here"),
                                            text("Both versions can only be combined for text files."),
@@ -493,8 +514,9 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
                         return;
                     }
                 }
+                // Yours first, then theirs.
                 const GitCommand combine{{QStringLiteral("merge-file"), QStringLiteral("-p"), QStringLiteral("--union"),
-                                          files[1], files[0], files[2]},
+                                          yoursIsStage3 ? files[2] : files[1], files[0], yoursIsStage3 ? files[1] : files[2]},
                                          root};
                 op.addCommand(combine, [absolute, tempDir, combine](ScriptedGitOperation &op2, const GitResult &result) {
                     // The exit code counts leftover clashes (0 with --union); above 127 means git failed.
@@ -511,6 +533,44 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
                 });
             });
             markDecided(self);
+            return;
+        }
+        case ConflictChoice::BothFiles: {
+            const int yoursStage = yoursIsStage3 ? 3 : 2;
+            const int theirsStage = yoursIsStage3 ? 2 : 3;
+            if (!stages->contains(yoursStage) || !stages->contains(theirsStage)) {
+                self.failWith(notAllowed(text("Can't keep both here"),
+                                         text("One side deleted this file, so there is only one version to keep.")));
+                return;
+            }
+            // A free name next to the file: "cover (online copy).psd", "cover (online copy 2).psd", ...
+            const QFileInfo info(path);
+            const QString folder = info.path() == QLatin1StringView(".") ? QString() : info.path() + QLatin1Char('/');
+            const QString suffix = info.completeSuffix().isEmpty() ? QString() : QLatin1Char('.') + info.completeSuffix();
+            QString copyPath;
+            for (int n = 1;; ++n) {
+                const QString label = n == 1 ? otherSide : QStringLiteral("%1 %2").arg(otherSide).arg(n);
+                copyPath = QStringLiteral("%1%2 (%3)%4").arg(folder, info.baseName(), label, suffix);
+                if (!QFileInfo::exists(PathUtils::absolutePath(root, copyPath)))
+                    break;
+            }
+            const QString copyAbsolute = PathUtils::absolutePath(root, copyPath);
+            const GitCommand theirsBlob{{QStringLiteral("cat-file"), QStringLiteral("blob"), QStringLiteral(":%1:").arg(theirsStage) + path}, root};
+            self.addCommand(theirsBlob, [copyAbsolute, theirsBlob](ScriptedGitOperation &op, const GitResult &result) {
+                if (!result.succeeded()) {
+                    op.failWith(theirsBlob, result);
+                    return;
+                }
+                QFile out(copyAbsolute);
+                if (!out.open(QIODevice::WriteOnly) || out.write(result.standardOutput) != result.standardOutput.size()) {
+                    op.failWith(UserFacingError{UserFacingError::Kind::FileInUse, text("A file couldn't be written"),
+                                                text("The copy of the other version couldn't be saved."),
+                                                text("Close the program using this file and try again."), out.errorString()});
+                }
+            });
+            self.addCommand(literalPathCommand(root, {QStringLiteral("checkout"), yoursIsStage3 ? QStringLiteral("--theirs") : QStringLiteral("--ours")}, path));
+            markDecided(self);
+            self.addCommand(literalPathCommand(root, {QStringLiteral("add")}, copyPath));
             return;
         }
         case ConflictChoice::EditedByHand: {
@@ -541,7 +601,14 @@ GitOperation *GitService::finishDecisions()
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
-    if (status.merging) {
+    const bool syncPending = !status.syncVersion.isEmpty();
+    if (status.replaying) {
+        addContinueReplaySteps(*operation, root, status.versionName, syncPending);
+    } else if (status.merging && syncPending) {
+        addIdentityCheckSteps(*operation, root);
+        addCommitAllSteps(*operation, root, tr("Brought in online changes"));
+        addPushSteps(*operation, root, status.syncVersion, true);
+    } else if (status.merging) {
         addIdentityCheckSteps(*operation, root);
         addCommitAllSteps(*operation, root,
                           status.bringInVersion.isEmpty() ? tr("Brought in changes") : tr("Brought in %1").arg(status.bringInVersion));
@@ -563,7 +630,14 @@ GitOperation *GitService::cancelDecisions()
     const RepoStatus &status = m_state->status();
     auto *operation = newOperation(tr("Going back"));
     const QString root = m_state->root();
-    if (status.merging) {
+    if (status.replaying || (status.merging && !status.syncVersion.isEmpty())) {
+        // Everything goes back to exactly how it was before syncing; the downloaded snapshots stay
+        // downloaded (they're just not combined with yours yet).
+        operation->addCommand(writeCommand(root, {status.replaying ? QStringLiteral("rebase") : QStringLiteral("merge"),
+                                                  QStringLiteral("--abort")}));
+        addUnsetConfigSteps(*operation, root, QStringLiteral("syncpending"));
+        addAutoBringBackSteps(*operation, root, status.versionName, true);
+    } else if (status.merging) {
         operation->addCommand(writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--abort")}));
         addUnsetConfigSteps(*operation, root, QStringLiteral("bringinversion"));
         addAutoBringBackSteps(*operation, root, status.versionName, false);

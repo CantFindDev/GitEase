@@ -15,7 +15,8 @@ class ScriptedGitOperation;
 // IGitBackend implemented by running the git command-line tool.
 // Implementation split: GitService.cpp (projects, changes, timeline, identity),
 // GitServiceVersions.cpp (versions, visiting, bringing in, decisions),
-// GitServicePutAside.cpp (put aside, bring back, backups).
+// GitServicePutAside.cpp (put aside, bring back, backups), GitServiceOnline.cpp (download, publish, sync),
+// GitServiceConflicts.cpp (both sides of a file, saving a combined file).
 class GitService final : public IGitBackend {
     Q_OBJECT
 public:
@@ -58,6 +59,8 @@ public:
     GitOperation *bringInVersion(const QString &version) override;
 
     GitOperation *resolveConflict(const QString &path, ConflictChoice choice) override;
+    GitOperation *loadConflict(const QString &path, std::function<void(const ConflictFile &)> onResult) override;
+    GitOperation *resolveConflictWithContent(const QString &path, const QByteArray &content) override;
     GitOperation *finishDecisions() override;
     GitOperation *cancelDecisions() override;
 
@@ -68,6 +71,15 @@ public:
                                     std::function<void(const QList<FileChange> &)> onResult) override;
     GitOperation *loadPutAsideDiff(const PutAsideEntry &entry, const FileChange &file,
                                    std::function<void(const FileDiff &)> onResult) override;
+
+    GitOperation *cloneProject(const QString &url, const QString &folder) override;
+    GitOperation *publishProject(const QString &url) override;
+    GitOperation *checkOnline() override;
+    GitOperation *sync() override;
+
+    GitOperation *runConsoleCommand(const QStringList &arguments, bool lookOnly,
+                                    std::function<void(const GitResult &)> onResult,
+                                    std::function<void(const QString &backupRef)> onBackup = {}) override;
 
     GitOperation *readIdentity(std::function<void(const Identity &)> onResult) override;
     GitOperation *saveIdentity(const Identity &identity, bool forAllProjects) override;
@@ -93,6 +105,16 @@ private:
     // Unless `allowMovedBase`, only work based on exactly the current snapshot is brought back.
     void addAutoBringBackSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
                                bool allowMovedBase);
+
+    // Syncing (GitServiceOnline.cpp). Each step list ends the sync itself: done, waiting for decisions, or failed.
+    void addSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry);
+    void addIntegrateSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry);
+    void addPushSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry);
+    void addFinishSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version);
+    void addStopSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
+                          const UserFacingError &error);
+    void addContinueReplaySteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
+                                bool syncPending);
 
     GitExecutable m_executable;
     RepositoryState *m_state;

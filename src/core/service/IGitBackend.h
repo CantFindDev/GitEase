@@ -8,6 +8,7 @@
 #include "core/model/Identity.h"
 #include "core/model/Snapshot.h"
 #include "core/model/Timeline.h"
+#include "core/process/GitCommand.h"
 
 #include <QObject>
 
@@ -114,6 +115,10 @@ public:
     // ---- Files two sides changed ----
 
     virtual GitOperation *resolveConflict(const QString &path, ConflictChoice choice) = 0;
+    // Both sides of the file (already the right way round while syncing), for combining line by line.
+    virtual GitOperation *loadConflict(const QString &path, std::function<void(const ConflictFile &)> onResult) = 0;
+    // Saves the file the user combined as the decision for `path`.
+    virtual GitOperation *resolveConflictWithContent(const QString &path, const QByteArray &content) = 0;
     // Completes bringing in (or bringing back) once every file is decided.
     virtual GitOperation *finishDecisions() = 0;
     // Puts everything back the way it was before bringing in (or bringing back) started.
@@ -130,6 +135,28 @@ public:
                                             std::function<void(const QList<FileChange> &)> onResult) = 0;
     virtual GitOperation *loadPutAsideDiff(const PutAsideEntry &entry, const FileChange &file,
                                            std::function<void(const FileDiff &)> onResult) = 0;
+
+    // ---- Online ----
+
+    // Downloads the project at `url` into `folder` (which must not exist yet or be empty). Doesn't open it.
+    virtual GitOperation *cloneProject(const QString &url, const QString &folder) = 0;
+    // Connects the open project to a new, empty online copy at `url` and uploads the current version.
+    virtual GitOperation *publishProject(const QString &url) = 0;
+    // Quietly looks for new snapshots online (updates the "N new changes" counts). Changes no files.
+    virtual GitOperation *checkOnline() = 0;
+    // Gets new snapshots from the online copy, puts yours after them (replay; merge only when your
+    // unpublished snapshots brought versions together) and uploads. Never overwrites anyone.
+    // Files both sides changed wait for decisions; finishDecisions() then continues the sync.
+    virtual GitOperation *sync() = 0;
+
+    // ---- Git console (Help tab) ----
+
+    // Runs `git <arguments>` in the open project, exactly as typed. Unless `lookOnly`, a safety backup of
+    // the files is taken first (`onBackup` gets its ref) and the status is refreshed afterwards.
+    // `onResult` always receives git's answer; the operation only fails if it couldn't run at all.
+    virtual GitOperation *runConsoleCommand(const QStringList &arguments, bool lookOnly,
+                                            std::function<void(const GitResult &)> onResult,
+                                            std::function<void(const QString &backupRef)> onBackup = {}) = 0;
 
     // ---- Identity ----
 

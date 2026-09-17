@@ -194,17 +194,20 @@ void addTextSteps(ScriptedGitOperation &operation, const QString &root, const Re
 }
 
 // A file both sides changed: compare "yours" (index stage 2) with "theirs" (stage 3).
-void addConflictSteps(ScriptedGitOperation &operation, const QString &root, SharedDiff diff, Callback onResult)
+void addConflictSteps(ScriptedGitOperation &operation, const QString &root, bool yoursIsStage3, SharedDiff diff,
+                      Callback onResult)
 {
+    const QString yours = yoursIsStage3 ? QStringLiteral(":3") : QStringLiteral(":2");
+    const QString theirs = yoursIsStage3 ? QStringLiteral(":2") : QStringLiteral(":3");
     const QString path = diff->file.path;
     const bool image = isPreviewableImagePath(path);
     const qint64 maxBytes = image ? kMaxImageBytes : kMaxTextBytes;
     diff->beforeLabel = QCoreApplication::translate("DiffLoader", "Yours");
     diff->afterLabel = QCoreApplication::translate("DiffLoader", "Theirs");
-    addSideSteps(operation, root, QStringLiteral(":2"), path, Side::Before, maxBytes, diff);
-    addSideSteps(operation, root, QStringLiteral(":3"), path, Side::After, maxBytes, diff);
+    addSideSteps(operation, root, yours, path, Side::Before, maxBytes, diff);
+    addSideSteps(operation, root, theirs, path, Side::After, maxBytes, diff);
 
-    operation.addAction([root, path, image, maxBytes, diff, onResult](ScriptedGitOperation &op) {
+    operation.addAction([root, path, image, maxBytes, diff, onResult, yours, theirs](ScriptedGitOperation &op) {
         const bool tooLarge = diff->beforeSize > maxBytes || diff->afterSize > maxBytes;
         if (tooLarge || image) {
             diff->kind = tooLarge ? FileDiff::Kind::TooLarge : FileDiff::Kind::Image;
@@ -236,8 +239,8 @@ void addConflictSteps(ScriptedGitOperation &operation, const QString &root, Shar
         }
         const GitCommand compare = readOnlyCommand(root, {QStringLiteral("diff"), QStringLiteral("--no-color"),
                                                           QStringLiteral("--no-ext-diff"), QStringLiteral("--ignore-cr-at-eol"),
-                                                          QStringLiteral("--unified=3"), QStringLiteral(":2:") + path,
-                                                          QStringLiteral(":3:") + path});
+                                                          QStringLiteral("--unified=3"), yours + QLatin1Char(':') + path,
+                                                          theirs + QLatin1Char(':') + path});
         op.addCommand(compare, [diff, onResult](ScriptedGitOperation &, const GitResult &result) {
             diff->beforeData.clear();
             diff->afterData.clear();
@@ -262,7 +265,7 @@ void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, co
     diff->file = file;
 
     if (file.kind == ChangeKind::Conflicted) {
-        addConflictSteps(operation, repositoryRoot, diff, std::move(onResult));
+        addConflictSteps(operation, repositoryRoot, revisions.yoursIsStage3, diff, std::move(onResult));
         return;
     }
     if (file.kind == ChangeKind::New || revisions.before.isEmpty()) {

@@ -12,11 +12,13 @@ namespace gitease::platform {
 class IPlatform;
 }
 namespace gitease::core {
+class IHttpClient;
 class GitLocator;
 class GitService;
 struct GitInstallation;
 }
 namespace gitease::ui {
+class GitHubSession;
 class MainWindow;
 class ThemeController;
 }
@@ -41,6 +43,8 @@ private:
     QSettings m_qsettings;
     AppSettings m_settings;
     RecentReposStore m_recentRepos;
+    std::unique_ptr<core::IHttpClient> m_http;
+    ui::GitHubSession *m_session;
     ui::ThemeController *m_theme;
     core::GitLocator *m_locator;
     core::GitService *m_gitService = nullptr;

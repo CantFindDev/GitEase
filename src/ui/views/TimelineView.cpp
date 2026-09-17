@@ -2,6 +2,7 @@
 
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
+#include "core/history/VersionCards.h"
 #include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
@@ -16,6 +17,7 @@
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
+#include "ui/widgets/VersionCardsWidget.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -90,7 +92,17 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_emptyState->setAlignment(Qt::AlignCenter);
     m_emptyState->setWordWrap(true);
     m_emptyState->setForegroundRole(QPalette::PlaceholderText);
-    m_stack->addWidget(m_list);
+    if (m_mode == Mode::AllVersions) {
+        m_cards = new VersionCardsWidget(m_stack);
+        m_list->hide();
+        m_stack->addWidget(m_cards);
+        connect(m_cards, &VersionCardsWidget::rowSelected, this, [this](int row) { showSnapshot(m_model->index(row)); });
+        connect(m_cards, &VersionCardsWidget::rowMenuRequested, this, &TimelineView::showRowMenu);
+        connect(m_cards, &VersionCardsWidget::switchRequested, this, &TimelineView::switchTo);
+        connect(m_cards, &VersionCardsWidget::bringInRequested, this, &TimelineView::bringIn);
+    } else {
+        m_stack->addWidget(m_list);
+    }
     m_stack->addWidget(m_emptyState);
 
     auto *left = new QWidget(this);
@@ -144,23 +156,39 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     detailsLayout->addWidget(m_fileTree, 1);
     detailsLayout->addLayout(restoreRow);
 
-    auto *right = new QSplitter(Qt::Vertical, this);
-    right->addWidget(details);
-    right->addWidget(m_preview);
-    right->setStretchFactor(0, 2);
-    right->setStretchFactor(1, 3);
-    right->setChildrenCollapsible(false);
-
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
-    splitter->addWidget(left);
-    splitter->addWidget(right);
-    splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 1);
-    splitter->setChildrenCollapsible(false);
-
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 8, 0, 0);
-    layout->addWidget(splitter);
+    if (m_mode == Mode::AllVersions) {
+        // Cards across the top; the selected snapshot's details and preview side by side underneath.
+        auto *bottom = new QSplitter(Qt::Horizontal, this);
+        bottom->addWidget(details);
+        bottom->addWidget(m_preview);
+        bottom->setStretchFactor(0, 2);
+        bottom->setStretchFactor(1, 3);
+        bottom->setChildrenCollapsible(false);
+        auto *splitter = new QSplitter(Qt::Vertical, this);
+        splitter->addWidget(left);
+        splitter->addWidget(bottom);
+        splitter->setStretchFactor(0, 3);
+        splitter->setStretchFactor(1, 2);
+        splitter->setChildrenCollapsible(false);
+        layout->addWidget(splitter);
+    } else {
+        auto *right = new QSplitter(Qt::Vertical, this);
+        right->addWidget(details);
+        right->addWidget(m_preview);
+        right->setStretchFactor(0, 2);
+        right->setStretchFactor(1, 3);
+        right->setChildrenCollapsible(false);
+
+        auto *splitter = new QSplitter(Qt::Horizontal, this);
+        splitter->addWidget(left);
+        splitter->addWidget(right);
+        splitter->setStretchFactor(0, 1);
+        splitter->setStretchFactor(1, 1);
+        splitter->setChildrenCollapsible(false);
+        layout->addWidget(splitter);
+    }
 
     connect(&m_state, &core::RepositoryState::opened, this, &TimelineView::onOpened);
     connect(&m_state, &core::RepositoryState::statusChanged, this, &TimelineView::onStatusChanged);
@@ -241,17 +269,23 @@ void TimelineView::reload()
             self->m_preview->showMessage(tr("Nothing to show yet"));
             return;
         }
-        self->m_stack->setCurrentWidget(self->m_list);
+        self->m_stack->setCurrentWidget(self->m_cards ? static_cast<QWidget *>(self->m_cards) : self->m_list);
+        if (self->m_cards) {
+            self->m_versions.clear();
+            self->showCards(); // right away with what's known; again once the version details are in
+            whenSucceeded(self, self->m_backend.loadVersions([self](const QList<core::VersionInfo> &versions) {
+                if (self)
+                    self->m_versions = versions;
+            }), [self] {
+                if (self)
+                    self->showCards();
+            });
+        }
         // Keep the selection; otherwise start where the project folder is right now.
         int row = self->m_model->rowForSnapshot(selected);
         if (row < 0)
             row = std::max(0, timeline.headRow);
-        const QModelIndex index = self->m_model->index(row);
-        if (self->m_list->currentIndex() == index)
-            self->showSnapshot(index); // same row number, but the row may show something else now
-        else
-            self->m_list->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
-        self->m_list->scrollTo(index);
+        self->selectRow(row);
     });
     onFinished(this, operation,
         [this] {
@@ -265,6 +299,58 @@ void TimelineView::reload()
                 m_stack->setCurrentWidget(m_emptyState);
             }
         });
+}
+
+void TimelineView::selectRow(int row)
+{
+    if (m_cards) {
+        m_cards->selectRow(row);
+        return;
+    }
+    const QModelIndex index = m_model->index(row);
+    if (m_list->currentIndex() == index)
+        showSnapshot(index); // same row number, but the row may show something else now
+    else
+        m_list->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+    m_list->scrollTo(index);
+}
+
+void TimelineView::showCards()
+{
+    if (!m_cards)
+        return;
+    const core::RepoStatus &status = m_state.status();
+    QList<core::VersionInfo> versions = m_versions;
+    if (versions.isEmpty()) {
+        // Not loaded yet: the versions the timeline knows about.
+        for (const core::TimelineLane &lane : m_model->timeline().lanes) {
+            if (!lane.fromVersion)
+                continue;
+            core::VersionInfo info;
+            info.name = lane.name;
+            info.isCurrent = lane.isCurrent;
+            versions.append(info);
+        }
+    }
+    const QString current = status.detached ? QString() : status.versionName;
+    const int selected = m_showingKept ? m_model->rowForSnapshot(m_kept.id) : m_model->rowForSnapshot(m_snapshot.id);
+    m_cards->setCards(m_model->timeline(), core::buildVersionCards(m_model->timeline(), versions), current,
+                      !status.needsDecisions() && !status.isVisiting());
+    if (selected >= 0)
+        m_cards->selectRow(selected);
+}
+
+void TimelineView::switchTo(const QString &version)
+{
+    whenSucceeded(this, m_backend.switchVersion(version), [] {});
+}
+
+void TimelineView::bringIn(const QString &version)
+{
+    const QString current = m_state.status().versionName;
+    BringInDialog dialog(m_backend, version, current, this);
+    if (dialog.exec() == QDialog::Accepted)
+        whenSucceeded(this, m_backend.bringInVersion(version), [] {});
 }
 
 void TimelineView::updateHeading()
@@ -287,6 +373,13 @@ void TimelineView::updateHeading()
         m_heading->setText(tr("%1<br><span style=\"color:gray\">%2, newest at the top. Click one to see what "
                               "changed. Snapshots made in another version say where they came from.</span>")
                                .arg(title, count));
+        return;
+    }
+
+    if (m_cards) {
+        m_heading->setText(tr("<b>All versions</b><br><span style=\"color:gray\">Each card is one version with its own "
+                              "snapshots, newest at the top. Click a snapshot to see what changed; red entries are work "
+                              "that was put aside.</span>"));
         return;
     }
 
@@ -504,15 +597,11 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
         const QString version = lane.name;
         actions.append({tr("Switch to \"%1\"").arg(version),
                         tr("Work on \"%1\" instead. Your unsaved work is kept safe and comes back when you return.").arg(version),
-                        [this, version] { whenSucceeded(this, m_backend.switchVersion(version), [] {}); }});
+                        [this, version] { switchTo(version); }});
         if (!currentVersion.isEmpty()) {
             actions.append({tr("Bring \"%1\" into \"%2\"…").arg(version, currentVersion),
                             tr("Copy the snapshots of \"%1\" into \"%2\". You'll see what comes in first.").arg(version, currentVersion),
-                            [this, version, currentVersion] {
-                                BringInDialog dialog(m_backend, version, currentVersion, this);
-                                if (dialog.exec() == QDialog::Accepted)
-                                    whenSucceeded(this, m_backend.bringInVersion(version), [] {});
-                            }});
+                            [this, version] { bringIn(version); }});
         }
     }
     return actions;
@@ -553,9 +642,13 @@ void TimelineView::rebuildActionButtons(int row)
 void TimelineView::showTimelineMenu(const QPoint &position)
 {
     const QModelIndex index = m_list->indexAt(position);
-    if (!index.isValid())
-        return;
-    const QList<RowAction> actions = actionsForRow(index.row());
+    if (index.isValid())
+        showRowMenu(index.row(), m_list->viewport()->mapToGlobal(position));
+}
+
+void TimelineView::showRowMenu(int row, const QPoint &globalPosition)
+{
+    const QList<RowAction> actions = actionsForRow(row);
     if (actions.isEmpty())
         return;
     QMenu menu(this);
@@ -566,7 +659,7 @@ void TimelineView::showTimelineMenu(const QPoint &position)
         item->setToolTip(action.toolTip);
         runs.append({item, action.run});
     }
-    const QAction *chosen = menu.exec(m_list->viewport()->mapToGlobal(position));
+    const QAction *chosen = menu.exec(globalPosition);
     for (const auto &[item, run] : std::as_const(runs)) {
         if (item == chosen) {
             run();

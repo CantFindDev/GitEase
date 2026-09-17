@@ -1,10 +1,12 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
 
 #include <memory>
+#include <optional>
 
 class QProcess;
 
@@ -47,6 +49,16 @@ public:
 
     // Called once after the QApplication exists, before any window is shown.
     virtual void prepareApplication() const = 0;
+
+    // ---- OS keychain: Windows Credential Manager, macOS Keychain, Linux Secret Service ----
+    // Synchronous; may briefly block (or show the system's unlock prompt on Linux).
+    virtual bool storeSecret(const QString &service, const QString &account, const QByteArray &secret) const = 0;
+    virtual std::optional<QByteArray> readSecret(const QString &service, const QString &account) const = 0;
+    virtual void deleteSecret(const QString &service, const QString &account) const = 0;
+
+    // Writes to this process's standard output, also for GUI programs started by another program
+    // (GitEase answering git's sign-in question). Works without a QApplication.
+    virtual void writeStandardOutput(const QByteArray &data) const = 0;
 };
 
 std::unique_ptr<IPlatform> createPlatform();

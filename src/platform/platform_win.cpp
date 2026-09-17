@@ -1,5 +1,7 @@
 #include "platform/IPlatform.h"
 
+#include "platform/Keychain.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFont>
@@ -99,6 +101,31 @@ public:
         const QString mdl2 = QStringLiteral("Segoe MDL2 Assets");
         if (!QFontDatabase::hasFamily(fluent) && QFontDatabase::hasFamily(mdl2))
             QFont::insertSubstitution(fluent, mdl2);
+    }
+
+    bool storeSecret(const QString &service, const QString &account, const QByteArray &secret) const override
+    {
+        return keychain::store(service, account, secret);
+    }
+
+    std::optional<QByteArray> readSecret(const QString &service, const QString &account) const override
+    {
+        return keychain::read(service, account);
+    }
+
+    void deleteSecret(const QString &service, const QString &account) const override
+    {
+        keychain::remove(service, account);
+    }
+
+    void writeStandardOutput(const QByteArray &data) const override
+    {
+        // A GUI program's C runtime may not be connected to the pipe git gave it; the handle is.
+        const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (output == nullptr || output == INVALID_HANDLE_VALUE)
+            return;
+        DWORD written = 0;
+        WriteFile(output, data.constData(), DWORD(data.size()), &written, nullptr);
     }
 };
 

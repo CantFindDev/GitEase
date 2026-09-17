@@ -25,6 +25,7 @@ struct GitInstallation;
 namespace gitease::ui {
 
 class AppStatusBar;
+class GitHubSession;
 class GitMissingPage;
 class RepositoryPage;
 class ThemeController;
@@ -34,7 +35,8 @@ class MainWindow final : public QMainWindow {
     Q_OBJECT
 public:
     MainWindow(const platform::IPlatform &platform, app::AppSettings &settings,
-               app::RecentReposStore &recentRepos, ThemeController &theme, QWidget *parent = nullptr);
+               app::RecentReposStore &recentRepos, ThemeController &theme, GitHubSession &session,
+               QWidget *parent = nullptr);
 
     void showSearchingForGit();
     void showGitMissing(const core::GitInstallation &installation);
@@ -54,6 +56,7 @@ private:
     void updateRecentMenu();
 
     void chooseFolder();
+    void downloadProject();
     void inspectAndOpen(const QString &folder);
     void handleInspection(const core::FolderInspection &inspection);
     void offerToStartTracking(const QString &folder);
@@ -68,6 +71,7 @@ private:
     app::AppSettings &m_settings;
     app::RecentReposStore &m_recentRepos;
     ThemeController &m_theme;
+    GitHubSession &m_session;
     core::IGitBackend *m_backend = nullptr;
 
     QStackedWidget *m_pages;
@@ -77,6 +81,7 @@ private:
     AppStatusBar *m_statusBar;
 
     QAction *m_openAction = nullptr;
+    QAction *m_downloadAction = nullptr;
     QAction *m_closeAction = nullptr;
     QAction *m_refreshAction = nullptr;
     QMenu *m_recentMenu = nullptr;

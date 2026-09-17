@@ -1,6 +1,7 @@
 #include "core/process/GitProcess.h"
 
 #include "core/parsing/ProgressParser.h"
+#include "core/process/GitCredentials.h"
 #include "platform/IPlatform.h"
 
 #include <QProcess>
@@ -31,6 +32,9 @@ void GitProcess::start()
     env.insert(QStringLiteral("GIT_EDITOR"), QStringLiteral(":"));        // never open an editor
     if (m_command.readOnly)
         env.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
+    const QMap<QString, QString> credentials = GitCredentials::environment();
+    for (auto it = credentials.cbegin(); it != credentials.cend(); ++it)
+        env.insert(it.key(), it.value());
     for (auto it = m_command.extraEnvironment.cbegin(); it != m_command.extraEnvironment.cend(); ++it)
         env.insert(it.key(), it.value());
     m_process->setProcessEnvironment(env);
@@ -38,6 +42,7 @@ void GitProcess::start()
     // Unquoted UTF-8 paths and no color codes, whatever the user's git config says.
     QStringList arguments{QStringLiteral("-c"), QStringLiteral("core.quotepath=false"),
                           QStringLiteral("-c"), QStringLiteral("color.ui=false")};
+    arguments += GitCredentials::configArguments();
     arguments += m_command.arguments;
     m_process->setProgram(m_executable.path);
     m_process->setArguments(arguments);

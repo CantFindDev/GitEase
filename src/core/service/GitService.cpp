@@ -17,6 +17,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #include <memory>
 
@@ -260,7 +261,29 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
                     status->bringInVersion = value;
                 else if (key == QLatin1StringView("gitease.bringbackpending"))
                     status->pendingBringBack = value;
+                else if (key == QLatin1StringView("gitease.syncpending"))
+                    status->syncVersion = value;
             }
+        });
+
+        const GitCommand remote{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("remote.origin.url")}, root};
+        self.addCommand(remote, [status](ScriptedGitOperation &, const GitResult &result) {
+            if (result.succeeded())
+                status->remoteUrl = firstLine(result.standardOutput);
+        });
+
+        // Syncing and waiting for decisions while replaying snapshots? Git keeps its state in a folder.
+        const GitCommand replayFolder{{QStringLiteral("rev-parse"), QStringLiteral("--git-path"), QStringLiteral("rebase-merge")}, root};
+        self.addCommand(replayFolder, [root, status](ScriptedGitOperation &, const GitResult &result) {
+            if (!result.succeeded())
+                return;
+            const QString folder = PathUtils::absolutePath(root, firstLine(result.standardOutput));
+            QFile headName(QDir(folder).filePath(QStringLiteral("head-name")));
+            if (!QFileInfo(folder).isDir() || !headName.open(QIODevice::ReadOnly))
+                return;
+            status->replaying = true;
+            status->detached = false;
+            status->versionName = QString::fromUtf8(headName.readAll()).trimmed().remove(QRegularExpression(QStringLiteral("^refs/heads/")));
         });
 
         const GitCommand keptWork{SafetyPoints::listArguments(), root};
@@ -318,7 +341,7 @@ GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(co
         if (m_state->root() != root)
             self.finishEarly();
     });
-    DiffLoader::addSteps(*operation, root, file, {hasSnapshot ? QStringLiteral("HEAD") : QString(), QString()},
+    DiffLoader::addSteps(*operation, root, file, {hasSnapshot ? QStringLiteral("HEAD") : QString(), QString(), m_state->status().replaying},
                          std::move(onResult));
     m_pendingDiff = operation;
     return enqueue(operation);

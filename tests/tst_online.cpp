@@ -1,0 +1,428 @@
+#include "core/github/DeviceFlow.h"
+#include "core/github/GitHub.h"
+#include "core/process/GitCredentials.h"
+#include "core/service/GitService.h"
+#include "core/service/RepositoryState.h"
+#include "platform/IPlatform.h"
+#include "support/OperationTracker.h"
+#include "support/TempRepo.h"
+
+#include <QDir>
+#include <QPointer>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+
+#include <memory>
+
+using namespace gitease;
+using namespace gitease::core;
+using gitease::test::TempRepo;
+using gitease::test::track;
+
+namespace {
+
+// Answers web requests from a function instead of the internet.
+class FakeHttp final : public IHttpClient {
+public:
+    std::function<HttpResponse(const HttpRequest &)> answer;
+    QList<HttpRequest> requests;
+
+    void send(const HttpRequest &request, QObject *context, std::function<void(const HttpResponse &)> onResponse) override
+    {
+        requests.append(request);
+        const HttpResponse response = answer(request);
+        QPointer<QObject> guard(context);
+        QTimer::singleShot(0, [guard, onResponse, response] {
+            if (guard)
+                onResponse(response);
+        });
+    }
+};
+
+HttpResponse json(int status, const QByteArray &body)
+{
+    return {status, body, {}};
+}
+
+} // namespace
+
+class TestOnline : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase()
+    {
+        QVERIFY2(!TempRepo::gitPath().isEmpty(), "git must be installed to run these tests");
+        QVERIFY(m_configDir.isValid());
+        qputenv("GIT_CONFIG_GLOBAL", m_configDir.filePath(QStringLiteral("gitconfig")).toUtf8());
+        qputenv("GIT_CONFIG_NOSYSTEM", "1");
+        m_platform = platform::createPlatform();
+    }
+
+    // ---- Sign-in (device flow) ----
+
+    void deviceFlowWaitsSlowsDownAndSucceeds()
+    {
+        FakeHttp http;
+        int polls = 0;
+        http.answer = [&](const HttpRequest &request) {
+            if (request.url.path() == QLatin1StringView("/login/device/code"))
+                return json(200, "{\"device_code\":\"dev123\",\"user_code\":\"ABCD-1234\",\"verification_uri\":\"https://github.com/login/device\",\"interval\":5,\"expires_in\":900}");
+            ++polls;
+            if (polls == 1)
+                return json(200, "{\"error\":\"authorization_pending\"}");
+            if (polls == 2)
+                return json(200, "{\"error\":\"slow_down\",\"interval\":10}");
+            return json(200, "{\"access_token\":\"gho_secret\",\"token_type\":\"bearer\",\"scope\":\"repo\"}");
+        };
+        DeviceFlow flow(http, QStringLiteral("client"), QStringLiteral("repo"));
+        QList<int> waits;
+        flow.setScheduler([&](int milliseconds, QObject *context, std::function<void()> callback) {
+            waits.append(milliseconds);
+            QTimer::singleShot(0, context, std::move(callback));
+        });
+        QSignalSpy code(&flow, &DeviceFlow::codeReady);
+        QSignalSpy done(&flow, &DeviceFlow::succeeded);
+        flow.start();
+        QTRY_COMPARE(done.size(), 1);
+        QCOMPARE(code.size(), 1);
+        QCOMPARE(code.first().at(0).toString(), QStringLiteral("ABCD-1234"));
+        QCOMPARE(done.first().at(0).toString(), QStringLiteral("gho_secret"));
+        QCOMPARE(waits, (QList<int>{5000, 5000, 10000}));
+        QVERIFY(http.requests.last().body.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"));
+        QVERIFY(http.requests.first().body.contains("client_id=client"));
+    }
+
+    void deviceFlowFailures_data()
+    {
+        QTest::addColumn<QByteArray>("pollAnswer");
+        QTest::addColumn<int>("failure");
+        QTest::newRow("denied") << QByteArray("{\"error\":\"access_denied\"}") << int(DeviceFlow::Failure::Denied);
+        QTest::newRow("expired") << QByteArray("{\"error\":\"expired_token\"}") << int(DeviceFlow::Failure::Expired);
+        QTest::newRow("disabled") << QByteArray("{\"error\":\"device_flow_disabled\"}") << int(DeviceFlow::Failure::Other);
+        QTest::newRow("offline") << QByteArray() << int(DeviceFlow::Failure::Offline);
+    }
+
+    void deviceFlowFailures()
+    {
+        QFETCH(QByteArray, pollAnswer);
+        QFETCH(int, failure);
+        FakeHttp http;
+        int polls = 0;
+        http.answer = [&](const HttpRequest &request) {
+            if (request.url.path() == QLatin1StringView("/login/device/code"))
+                return json(200, "{\"device_code\":\"d\",\"user_code\":\"C\",\"interval\":1}");
+            ++polls;
+            return pollAnswer.isEmpty() ? HttpResponse{0, {}, QStringLiteral("Host not found")} : json(200, pollAnswer);
+        };
+        DeviceFlow flow(http, QStringLiteral("client"), QStringLiteral("repo"));
+        flow.setScheduler([](int, QObject *context, std::function<void()> callback) { QTimer::singleShot(0, context, std::move(callback)); });
+        QSignalSpy failed(&flow, &DeviceFlow::failed);
+        flow.start();
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(int(failed.first().at(0).value<DeviceFlow::Failure>()), failure);
+        if (pollAnswer.isEmpty())
+            QCOMPARE(polls, 4); // a few network hiccups are tolerated before giving up
+        QVERIFY(!flow.isRunning());
+    }
+
+    void cancelledFlowIgnoresLateAnswers()
+    {
+        FakeHttp http;
+        http.answer = [](const HttpRequest &) { return json(200, "{\"access_token\":\"late\"}"); };
+        DeviceFlow flow(http, QStringLiteral("client"), QStringLiteral("repo"));
+        QSignalSpy done(&flow, &DeviceFlow::succeeded);
+        QSignalSpy failed(&flow, &DeviceFlow::failed);
+        flow.start();
+        flow.cancel();
+        QTest::qWait(50);
+        QCOMPARE(done.size(), 0);
+        QCOMPARE(failed.size(), 0);
+    }
+
+    // ---- GitHub API answers ----
+
+    void gitHubParsing()
+    {
+        const GitHubUser user = GitHubApi::parseUser("{\"login\":\"ada\",\"id\":42,\"name\":\"Ada Lovelace\",\"email\":null,\"avatar_url\":\"https://a/u/42?v=4\"}");
+        QCOMPARE(user.login, QStringLiteral("ada"));
+        QCOMPARE(user.name, QStringLiteral("Ada Lovelace"));
+        QVERIFY(user.email.isEmpty());
+        QCOMPARE(user.noReplyEmail(), QStringLiteral("42+ada@users.noreply.github.com"));
+        QCOMPARE(GitHubApi::parsePrimaryEmail("[{\"email\":\"old@x\",\"primary\":false,\"verified\":true},{\"email\":\"ada@x\",\"primary\":true,\"verified\":true}]"),
+                 QStringLiteral("ada@x"));
+
+        const QList<GitHubRepository> repositories = GitHubApi::parseRepositories(
+            "[{\"name\":\"book\",\"full_name\":\"ada/book\",\"private\":true,\"clone_url\":\"https://github.com/ada/book.git\",\"pushed_at\":\"2026-09-01T10:00:00Z\"},                 {\"name\":\"broken\"}]");
+        QCOMPARE(repositories.size(), 1);
+        QCOMPARE(repositories.first().fullName, QStringLiteral("ada/book"));
+        QVERIFY(repositories.first().isPrivate);
+        QVERIFY(repositories.first().pushedAt.isValid());
+
+        QCOMPARE(GitHubApi::errorFrom(json(422, "{\"message\":\"Repository creation failed.\",\"errors\":[{\"message\":\"name already exists on this account\"}]}")).kind,
+                 GitHubError::Kind::NameTaken);
+        QCOMPARE(GitHubApi::errorFrom(json(401, "{\"message\":\"Bad credentials\"}")).kind, GitHubError::Kind::SignedOut);
+        QCOMPARE(GitHubApi::errorFrom(HttpResponse{0, {}, QStringLiteral("offline")}).kind, GitHubError::Kind::Offline);
+        QVERIFY(!GitHubApi::errorFrom(json(201, "{}")).isError());
+    }
+
+    void fetchUserAsksForThePrimaryEmail()
+    {
+        FakeHttp http;
+        http.answer = [](const HttpRequest &request) {
+            if (request.url.path() == QLatin1StringView("/user/emails"))
+                return json(200, "[{\"email\":\"ada@x\",\"primary\":true,\"verified\":true}]");
+            return json(200, "{\"login\":\"ada\",\"id\":1}");
+        };
+        GitHubUser result;
+        bool called = false;
+        QObject context;
+        GitHubApi(http, QStringLiteral("tok")).fetchUser(&context, [&](const GitHubUser &user, const GitHubError &error) {
+            QVERIFY(!error.isError());
+            result = user;
+            called = true;
+        });
+        QTRY_VERIFY(called);
+        QCOMPARE(result.email, QStringLiteral("ada@x"));
+        QCOMPARE(http.requests.first().headers.contains(std::pair<QByteArray, QByteArray>("Authorization", "Bearer tok")), true);
+    }
+
+    // ---- Giving git the sign-in ----
+
+    void credentialAnswers()
+    {
+        const auto token = []() -> std::optional<QString> { return QStringLiteral("gho_secret"); };
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Username for 'https://github.com': "), QStringLiteral("ada"), token),
+                 std::optional<QString>(QStringLiteral("ada")));
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Password for 'https://ada@github.com': "), QStringLiteral("ada"), token),
+                 std::optional<QString>(QStringLiteral("gho_secret")));
+        // Never for other servers, other accounts, or when signed out.
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://ada@gitlab.com': "), QStringLiteral("ada"), token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://bob@github.com': "), QStringLiteral("ada"), token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'http://github.com': "), QStringLiteral("ada"), token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://github.com': "), QString(), token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Are you sure you want to continue connecting (yes/no)?"), QStringLiteral("ada"), token));
+    }
+
+    void gitGetsTheSignInOnlyWhileSignedIn()
+    {
+        GitCredentials::setAskPassProgram(QStringLiteral("/Applications/Git Ease/GitEase"));
+        GitCredentials::setGitHubLogin({});
+        QVERIFY(GitCredentials::configArguments().isEmpty());
+        QVERIFY(GitCredentials::environment().isEmpty());
+
+        GitCredentials::setGitHubLogin(QStringLiteral("ada"));
+        QVERIFY(GitCredentials::configArguments().contains(QStringLiteral("credential.https://github.com.helper=")));
+        const QMap<QString, QString> env = GitCredentials::environment();
+        QCOMPARE(env.value(QStringLiteral("GIT_ASKPASS")), QStringLiteral("/Applications/Git Ease/GitEase"));
+        QCOMPARE(env.value(QStringLiteral("GITEASE_GITHUB_LOGIN")), QStringLiteral("ada"));
+        for (const QString &value : env)
+            QVERIFY(!value.contains(QStringLiteral("gho_"))); // the token never travels this way
+        GitCredentials::setGitHubLogin({});
+        GitCredentials::setAskPassProgram({});
+    }
+
+    // ---- Publishing, downloading and syncing with an online copy ----
+
+    void init()
+    {
+        if (QString::fromLatin1(QTest::currentTestFunction()).startsWith(QLatin1StringView("sync"))
+            || QString::fromLatin1(QTest::currentTestFunction()).startsWith(QLatin1StringView("publish"))) {
+            setUpProjects();
+        }
+    }
+
+    void cleanup()
+    {
+        m_service.reset();
+        m_teammate.reset();
+        m_repo.reset();
+        m_onlineDir.reset();
+    }
+
+    void publishAndDownload()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        QCOMPARE(state().remoteUrl, m_onlineUrl);
+        QCOMPARE(state().upstream, QStringLiteral("origin/main"));
+        QCOMPARE(onlineHead(), head());
+
+        QTemporaryDir downloads;
+        const QString target = QDir(downloads.path()).filePath(QStringLiteral("indirilen proje"));
+        runOk(m_service->cloneProject(m_onlineUrl, target));
+        QFile story(QDir(target).filePath(QStringLiteral("story.txt")));
+        QVERIFY(story.open(QIODevice::ReadOnly));
+        QCOMPARE(story.readAll(), QByteArray("line one\nline two\nline three\n"));
+
+        const auto second = track(m_service->cloneProject(m_onlineUrl, target)); // not empty any more
+        QTRY_VERIFY(second->finished);
+        QCOMPARE(second->error.kind, UserFacingError::Kind::NotAllowed);
+    }
+
+    void syncGetsNewSnapshotsWithoutExtraSnapshots()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("notes.txt"), "from the teammate\n", QStringLiteral("Teammate notes"));
+        runOk(m_service->checkOnline());
+        QCOMPARE(state().behindCount, 1);
+
+        runOk(m_service->sync());
+        QCOMPARE(m_repo->readFile(QStringLiteral("notes.txt")), QByteArray("from the teammate\n"));
+        QCOMPARE(head(), onlineHead());
+        QCOMPARE(state().aheadCount, 0);
+        QCOMPARE(state().behindCount, 0);
+        QVERIFY(state().syncVersion.isEmpty());
+    }
+
+    void syncReplaysUnpublishedSnapshotsAfterTheOnlineOnes()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("notes.txt"), "from the teammate\n", QStringLiteral("Teammate notes"));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nline two changed here\nline three\n");
+        m_repo->commitAll(QStringLiteral("My story edit"));
+        m_repo->writeFile(QStringLiteral("draft.txt"), "unsaved idea\n"); // unsaved work must survive
+        refresh();
+
+        runOk(m_service->sync());
+        QCOMPARE(head(), onlineHead());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-list"), QStringLiteral("--merges"), QStringLiteral("--count"), QStringLiteral("HEAD")}).trimmed(),
+                 QByteArray("0")); // one straight line: no merge snapshot
+        QCOMPARE(subjectOf(QStringLiteral("HEAD")), QStringLiteral("My story edit"));
+        QCOMPARE(subjectOf(QStringLiteral("HEAD~1")), QStringLiteral("Teammate notes"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("draft.txt")), QByteArray("unsaved idea\n"));
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(!m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/before-sync/")}).isEmpty());
+    }
+
+    void syncWaitsForDecisionsThenContinues()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("story.txt"), "line one\nline two by the teammate\nline three\n", QStringLiteral("Teammate story"));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nline two by me\nline three\n");
+        m_repo->commitAll(QStringLiteral("My story"));
+        refresh();
+
+        runOk(m_service->sync());
+        QVERIFY(state().replaying);
+        QVERIFY(state().needsDecisions());
+        QVERIFY(state().hasConflicts());
+        QCOMPARE(state().versionName, QStringLiteral("main"));
+        QCOMPARE(state().syncVersion, QStringLiteral("main"));
+        QVERIFY(!state().isVisiting());
+
+        FileDiff preview;
+        const FileChange conflicted = state().files.first();
+        runOk(m_service->loadDiff(conflicted, [&](const FileDiff &diff) { preview = diff; }));
+        const auto containsText = [&](const char *text, DiffLine::Type type) {
+            for (const DiffHunk &hunk : preview.hunks) {
+                for (const DiffLine &line : hunk.lines) {
+                    if (line.type == type && line.text.contains(QLatin1StringView(text)))
+                        return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(containsText("by me", DiffLine::Type::Removed));        // left side: yours
+        QVERIFY(containsText("by the teammate", DiffLine::Type::Added)); // right side: theirs
+
+        runOk(m_service->resolveConflict(QStringLiteral("story.txt"), ConflictChoice::Mine));
+        runOk(m_service->finishDecisions());
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(state().syncVersion.isEmpty());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nline two by me\nline three\n"));
+        QCOMPARE(head(), onlineHead());
+        QCOMPARE(subjectOf(QStringLiteral("HEAD~1")), QStringLiteral("Teammate story")); // theirs is kept in history
+    }
+
+    void syncCanBeCancelledWhileDeciding()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("story.txt"), "line one\nline two by the teammate\nline three\n", QStringLiteral("Teammate story"));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nline two by me\nline three\n");
+        m_repo->commitAll(QStringLiteral("My story"));
+        const QByteArray before = head();
+        m_repo->writeFile(QStringLiteral("draft.txt"), "unsaved idea\n");
+        refresh();
+
+        runOk(m_service->sync());
+        QVERIFY(state().replaying);
+        QVERIFY(!m_repo->exists(QStringLiteral("draft.txt"))); // put aside while syncing
+        runOk(m_service->cancelDecisions());
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(state().syncVersion.isEmpty());
+        QCOMPARE(head(), before);
+        QCOMPARE(m_repo->readFile(QStringLiteral("draft.txt")), QByteArray("unsaved idea\n"));
+        QCOMPARE(state().behindCount, 1); // their snapshot is still waiting online
+    }
+
+    void syncPublishesANewVersion()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        runOk(m_service->createVersion(QStringLiteral("cover-ideas")));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "orange\n");
+        m_repo->commitAll(QStringLiteral("Orange cover"));
+        refresh();
+        runOk(m_service->sync());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("refs/remotes/origin/cover-ideas")}).trimmed(), head());
+        QCOMPARE(state().upstream, QStringLiteral("origin/cover-ideas"));
+    }
+
+private:
+    void setUpProjects()
+    {
+        m_onlineDir = std::make_unique<QTemporaryDir>();
+        QVERIFY(m_onlineDir->isValid());
+        m_onlineUrl = QDir(m_onlineDir->path()).filePath(QStringLiteral("çevrimiçi kopya.git"));
+        m_repo = std::make_unique<TempRepo>(QStringLiteral("yerel proje"));
+        QVERIFY(m_repo->isValid());
+        m_repo->git({QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("--bare"), QStringLiteral("--initial-branch=main"), m_onlineUrl});
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nline two\nline three\n");
+        m_repo->commitAll(QStringLiteral("First snapshot"));
+        m_service = std::make_unique<GitService>(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        runOk(m_service->openRepository(m_repo->root()));
+    }
+
+    // A teammate downloads the project, saves one snapshot and uploads it.
+    void teammateSaves(const QString &path, const QByteArray &content, const QString &message)
+    {
+        m_teammate = std::make_unique<TempRepo>(QStringLiteral("takım arkadaşı"));
+        m_teammate->git({QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("origin"), m_onlineUrl});
+        m_teammate->git({QStringLiteral("fetch"), QStringLiteral("-q"), QStringLiteral("origin")});
+        m_teammate->git({QStringLiteral("reset"), QStringLiteral("-q"), QStringLiteral("--hard"), QStringLiteral("origin/main")});
+        m_teammate->writeFile(path, content);
+        m_teammate->commitAll(message);
+        m_teammate->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), QStringLiteral("HEAD:main")});
+    }
+
+    const RepoStatus &state() const { return m_service->state()->status(); }
+    QByteArray head() const { return m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed(); }
+    QByteArray onlineHead() const
+    {
+        return m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("rev-parse"), QStringLiteral("main")}).trimmed();
+    }
+    QString subjectOf(const QString &revision) const
+    {
+        return QString::fromUtf8(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s"), revision})).trimmed();
+    }
+
+    void refresh() { runOk(m_service->refreshStatus()); }
+
+    void runOk(GitOperation *operation)
+    {
+        const auto outcome = track(operation);
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000);
+        QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.title + QLatin1Char('\n') + outcome->error.details));
+    }
+
+    QTemporaryDir m_configDir;
+    std::unique_ptr<platform::IPlatform> m_platform;
+    std::unique_ptr<QTemporaryDir> m_onlineDir;
+    QString m_onlineUrl;
+    std::unique_ptr<TempRepo> m_repo;
+    std::unique_ptr<TempRepo> m_teammate;
+    std::unique_ptr<GitService> m_service;
+};
+
+QTEST_GUILESS_MAIN(TestOnline)
+#include "tst_online.moc"

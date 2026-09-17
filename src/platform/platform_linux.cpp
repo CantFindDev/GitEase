@@ -1,5 +1,9 @@
 #include "platform/IPlatform.h"
 
+#include "platform/Keychain.h"
+
+#include <cstdio>
+
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -49,6 +53,27 @@ public:
     QString preferredWidgetStyle() const override { return {}; }
 
     void prepareApplication() const override {}
+
+    bool storeSecret(const QString &service, const QString &account, const QByteArray &secret) const override
+    {
+        return keychain::store(service, account, secret);
+    }
+
+    std::optional<QByteArray> readSecret(const QString &service, const QString &account) const override
+    {
+        return keychain::read(service, account);
+    }
+
+    void deleteSecret(const QString &service, const QString &account) const override
+    {
+        keychain::remove(service, account);
+    }
+
+    void writeStandardOutput(const QByteArray &data) const override
+    {
+        std::fwrite(data.constData(), 1, size_t(data.size()), stdout);
+        std::fflush(stdout);
+    }
 };
 
 } // namespace

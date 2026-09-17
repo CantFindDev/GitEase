@@ -9,6 +9,7 @@
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/IdentityDialog.h"
+#include "ui/dialogs/MergeEditorDialog.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
@@ -71,7 +72,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_decisionText(new QLabel(m_decisionButtons))
     , m_keepMine(new QPushButton(m_decisionButtons))
     , m_keepTheirs(new QPushButton(m_decisionButtons))
-    , m_keepBoth(new QPushButton(tr("Keep both"), m_decisionButtons))
+    , m_keepBoth(new QPushButton(tr("Keep all lines from both"), m_decisionButtons))
+    , m_combine(new QPushButton(tr("Combine line by line…"), m_decisionButtons))
+    , m_keepBothFiles(new QPushButton(tr("Keep both as separate files"), m_decisionButtons))
     , m_preview(new DiffView(this))
     , m_undo(std::move(undo))
 {
@@ -125,7 +128,14 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
 
     // ---- Decisions for a file both sides changed ----
     m_decisionText->setWordWrap(true);
-    m_keepBoth->setToolTip(tr("Text files only: keep the lines from both versions"));
+    m_keepBoth->setToolTip(tr("Text files only: every changed line from both versions is kept, yours first"));
+    m_combine->setToolTip(tr("Text files: pick exactly which lines to keep from each side, and see the result"));
+    m_keepBothFiles->setToolTip(tr("Nothing is lost: your version keeps the name, the other one is saved next to it as a copy"));
+    QFont combineFont = m_combine->font();
+    combineFont.setBold(true);
+    m_combine->setFont(combineFont);
+    connect(m_combine, &QPushButton::clicked, this, &ChangesView::openMergeEditor);
+    connect(m_keepBothFiles, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::BothFiles); });
     auto *openInEditor = new QPushButton(tr("Open in editor"), m_decisionButtons);
     auto *editedByHand = new QPushButton(tr("I fixed it by hand"), m_decisionButtons);
     editedByHand->setToolTip(tr("Use this after editing the file yourself so it contains what you want"));
@@ -139,11 +149,19 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     auto *decisionLayout = new QVBoxLayout(m_decisionButtons);
     decisionLayout->setContentsMargins(0, 0, 0, 6);
     auto *decisionRow = new QHBoxLayout;
-    for (QPushButton *button : {m_keepMine, m_keepTheirs, m_keepBoth, openInEditor, editedByHand})
+    for (QPushButton *button : {m_keepMine, m_keepTheirs, m_combine})
         decisionRow->addWidget(button);
     decisionRow->addStretch();
+    auto *moreRow = new QHBoxLayout;
+    auto *more = new QLabel(tr("More ways:"), m_decisionButtons);
+    more->setForegroundRole(QPalette::PlaceholderText);
+    moreRow->addWidget(more);
+    for (QPushButton *button : {m_keepBothFiles, m_keepBoth, openInEditor, editedByHand})
+        moreRow->addWidget(button);
+    moreRow->addStretch();
     decisionLayout->addWidget(m_decisionText);
     decisionLayout->addLayout(decisionRow);
+    decisionLayout->addLayout(moreRow);
     m_decisionButtons->hide();
 
     auto *left = new QWidget(this);
@@ -315,18 +333,15 @@ void ChangesView::loadPreview(bool pathChanged)
         m_preview->showLoading();
 
     QPointer<ChangesView> self(this);
-    const core::RepoStatus &status = m_state.status();
-    const QString mineLabel = status.pendingBringBack.isEmpty() ? tr("Yours") : tr("Saved version");
-    const QString theirsLabel = !status.pendingBringBack.isEmpty() ? tr("Put-aside work")
-                              : status.bringInVersion.isEmpty()    ? tr("Theirs")
-                                                                   : tr("\"%1\"").arg(status.bringInVersion);
-    core::GitOperation *operation = m_backend.loadDiff(*it, [self, request, mineLabel, theirsLabel](const core::FileDiff &diff) {
+    const QString mineLabel = yoursLabel();
+    const QString otherLabel = theirsLabel();
+    core::GitOperation *operation = m_backend.loadDiff(*it, [self, request, mineLabel, otherLabel](const core::FileDiff &diff) {
         if (!self || request != self->m_previewRequest)
             return;
         core::FileDiff labelled = diff;
         if (!labelled.beforeLabel.isEmpty()) {
             labelled.beforeLabel = mineLabel;
-            labelled.afterLabel = theirsLabel;
+            labelled.afterLabel = otherLabel;
         }
         self->m_preview->showDiff(labelled);
     });
@@ -457,6 +472,12 @@ void ChangesView::updateDecisionButtons()
                                     .arg(core::PathUtils::displayPath(m_currentPath)));
         m_keepMine->setText(tr("Keep saved version"));
         m_keepTheirs->setText(tr("Keep put-aside work"));
+    } else if (!status.syncVersion.isEmpty()) {
+        m_decisionText->setText(tr("You and someone else both changed \"%1\" since you last synced. Which do you want to keep? "
+                                   "Keeping one replaces the other person's changes in this file.")
+                                    .arg(core::PathUtils::displayPath(m_currentPath)));
+        m_keepMine->setText(tr("Keep yours"));
+        m_keepTheirs->setText(tr("Keep the online one"));
     } else {
         const QString other = status.bringInVersion.isEmpty() ? tr("the other version")
                                                               : QStringLiteral("\"%1\"").arg(status.bringInVersion);
@@ -478,6 +499,34 @@ void ChangesView::decide(core::ConflictChoice choice)
                    if (error.isError())
                        ErrorDialog::showError(error, this);
                });
+}
+
+QString ChangesView::yoursLabel() const
+{
+    return m_state.status().pendingBringBack.isEmpty() ? tr("Yours") : tr("Saved version");
+}
+
+QString ChangesView::theirsLabel() const
+{
+    const core::RepoStatus &status = m_state.status();
+    if (!status.pendingBringBack.isEmpty())
+        return tr("Put-aside work");
+    if (!status.syncVersion.isEmpty())
+        return tr("Online version");
+    return status.bringInVersion.isEmpty() ? tr("Theirs") : QStringLiteral("\"%1\"").arg(status.bringInVersion);
+}
+
+void ChangesView::openMergeEditor()
+{
+    if (m_currentPath.isEmpty())
+        return;
+    MergeEditorDialog dialog(m_backend, m_currentPath, yoursLabel(), theirsLabel(), this);
+    connect(&dialog, &MergeEditorDialog::notText, this, [this] {
+        QMessageBox::information(this, tr("This file can't be combined line by line"),
+                                 tr("Only text files can be combined line by line. For pictures, documents and other files, "
+                                    "keep one version, or choose \"Keep both as separate files\" so nothing is lost."));
+    });
+    dialog.exec();
 }
 
 void ChangesView::includeCaseRenames()

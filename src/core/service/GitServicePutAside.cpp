@@ -21,7 +21,7 @@ using namespace ServiceSteps;
 bool isAutomaticReason(const QString &reason)
 {
     return reason == QLatin1StringView("switch") || reason == QLatin1StringView("visit")
-           || reason == QLatin1StringView("bring-in");
+           || reason == QLatin1StringView("bring-in") || reason == QLatin1StringView("sync");
 }
 
 QStringList nulSeparatedPaths(const QByteArray &output)
@@ -89,7 +89,8 @@ void GitService::addAutoBringBackSteps(ScriptedGitOperation &operation, const QS
                 || !isAutomaticReason(entry.reason))
                 continue;
             const bool sameBase = entry.baseId == *head;
-            if (!sameBase && !(allowMovedBase && entry.reason == QLatin1StringView("bring-in")))
+            const bool followsNewSnapshots = entry.reason == QLatin1StringView("bring-in") || entry.reason == QLatin1StringView("sync");
+            if (!sameBase && !(allowMovedBase && followsNewSnapshots))
                 continue;
             addApplyEntrySteps(step, root, entry);
             return;

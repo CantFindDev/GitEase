@@ -12,6 +12,7 @@
 #include "platform/IPlatform.h"
 #include "ui/OperationFeedback.h"
 #include "ui/ThemeController.h"
+#include "ui/dialogs/CloneDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
 #include "ui/pages/RepositoryPage.h"
@@ -30,15 +31,17 @@
 namespace gitease::ui {
 
 MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &settings,
-                       app::RecentReposStore &recentRepos, ThemeController &theme, QWidget *parent)
+                       app::RecentReposStore &recentRepos, ThemeController &theme, GitHubSession &session,
+                       QWidget *parent)
     : QMainWindow(parent)
     , m_platform(platform)
     , m_settings(settings)
     , m_recentRepos(recentRepos)
     , m_theme(theme)
+    , m_session(session)
     , m_pages(new QStackedWidget(this))
     , m_gitMissingPage(new GitMissingPage(m_pages))
-    , m_welcomePage(new WelcomePage(m_pages))
+    , m_welcomePage(new WelcomePage(session, m_pages))
     , m_statusBar(new AppStatusBar(this))
 {
     setWindowTitle(QStringLiteral("GitEase"));
@@ -51,6 +54,7 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
 
     connect(m_gitMissingPage, &GitMissingPage::checkAgainRequested, this, &MainWindow::checkForGitRequested);
     connect(m_welcomePage, &WelcomePage::openFolderRequested, this, &MainWindow::chooseFolder);
+    connect(m_welcomePage, &WelcomePage::downloadRequested, this, &MainWindow::downloadProject);
     connect(m_welcomePage, &WelcomePage::recentProjectChosen, this, &MainWindow::inspectAndOpen);
 
     // Pick up changes made in other programs whenever the user comes back to GitEase.
@@ -69,6 +73,7 @@ void MainWindow::createMenus()
 
     m_openAction = fileMenu->addAction(tr("&Open Project Folder…"), QKeySequence::Open, this,
                                        &MainWindow::chooseFolder);
+    m_downloadAction = fileMenu->addAction(tr("&Download a Project…"), this, &MainWindow::downloadProject);
     m_recentMenu = fileMenu->addMenu(tr("Open &Recent"));
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::updateRecentMenu);
     m_closeAction = fileMenu->addAction(tr("&Close Project"), QKeySequence::Close, this,
@@ -101,6 +106,7 @@ void MainWindow::updateActions()
     const bool haveGit = m_backend != nullptr;
     const bool repoOpen = haveGit && m_backend->state()->isOpen();
     m_openAction->setEnabled(haveGit);
+    m_downloadAction->setEnabled(haveGit);
     m_recentMenu->setEnabled(haveGit);
     m_closeAction->setEnabled(repoOpen);
     m_refreshAction->setEnabled(repoOpen);
@@ -139,7 +145,7 @@ void MainWindow::setBackend(core::IGitBackend *backend)
     Q_ASSERT(!m_backend);
     m_backend = backend;
 
-    m_repositoryPage = new RepositoryPage(*backend, m_platform, m_pages);
+    m_repositoryPage = new RepositoryPage(*backend, m_platform, m_session, m_pages);
     m_pages->addWidget(m_repositoryPage);
 
     core::RepositoryState *state = backend->state();
@@ -169,6 +175,15 @@ void MainWindow::chooseFolder()
     const QString folder = QFileDialog::getExistingDirectory(this, tr("Choose a project folder"), start);
     if (!folder.isEmpty())
         inspectAndOpen(folder);
+}
+
+void MainWindow::downloadProject()
+{
+    if (!m_backend)
+        return;
+    CloneDialog dialog(*m_backend, m_session, m_settings, this);
+    if (dialog.exec() == QDialog::Accepted && !dialog.downloadedFolder().isEmpty())
+        openRepository(dialog.downloadedFolder());
 }
 
 void MainWindow::inspectAndOpen(const QString &folder)

@@ -46,6 +46,9 @@ private:
     void putAside();
     void updateDecisionButtons();
     void decide(core::ConflictChoice choice);
+    void openMergeEditor();
+    QString yoursLabel() const;
+    QString theirsLabel() const;
     // Offers "Undo" for an action whose previous state was kept under `ref`.
     void offerBringBack(const QString &message, const QString &ref);
     void askForIdentityThenSave(const QString &message);
@@ -73,6 +76,8 @@ private:
     QPushButton *m_keepMine;
     QPushButton *m_keepTheirs;
     QPushButton *m_keepBoth;
+    QPushButton *m_combine;
+    QPushButton *m_keepBothFiles;
     DiffView *m_preview;
     UndoPresenter m_undo;
 

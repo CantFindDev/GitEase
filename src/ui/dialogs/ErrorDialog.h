@@ -13,6 +13,8 @@ public:
     ErrorDialog(const core::UserFacingError &error, QWidget *parent = nullptr);
 
     static void showError(const core::UserFacingError &error, QWidget *parent);
+    // The searchable list of every known problem, starting with `query` (e.g. an error code).
+    static void showErrorLibrary(const QString &query, QWidget *parent);
 };
 
 } // namespace gitease::ui
