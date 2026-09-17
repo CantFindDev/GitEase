@@ -177,9 +177,15 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->addWidget(m_composer);
 
     // ---- Reserving a file (projects that store big files separately) ----
+    // Neutral rather than amber: this is information, not a warning.
+    m_reserveBar->setObjectName(QStringLiteral("reserveBar"));
+    m_reserveBar->setAttribute(Qt::WA_StyledBackground);
+    m_reserveBar->setStyleSheet(QStringLiteral(
+        "#reserveBar { background: rgba(125,125,125,0.14); border: 1px solid rgba(125,125,125,0.35); "
+        "border-radius: 6px; }"));
     m_reserveText->setWordWrap(true);
     auto *reserveLayout = new QHBoxLayout(m_reserveBar);
-    reserveLayout->setContentsMargins(8, 4, 8, 4);
+    reserveLayout->setContentsMargins(10, 8, 10, 8);
     reserveLayout->addWidget(m_reserveText, 1);
     reserveLayout->addWidget(m_reserveButton);
     connect(m_reserveButton, &QPushButton::clicked, this, &ChangesView::reserveOrGiveBack);
@@ -359,14 +365,15 @@ void ChangesView::loadLargeFileSetup()
 
 void ChangesView::updateReserveBar()
 {
-    // Reserving only means something for the big files the whole team shares through the online copy.
+    // Reserving only means something for the big files the whole team shares through the online
+    // copy -- but a file that is already reserved always shows, so it can be given back.
+    const core::FileLock *lock = core::lockFor(m_state.locks(), m_currentPath);
     const bool possible = m_state.status().hasOnlineCopy() && !m_currentPath.isEmpty()
-        && core::LargeFileTypes::matches(m_currentPath, m_largeFiles.trackedPatterns);
+        && (lock != nullptr || core::LargeFileTypes::matches(m_currentPath, m_largeFiles.trackedPatterns));
     m_reserveBar->setVisible(possible);
     if (!possible)
         return;
 
-    const core::FileLock *lock = core::lockFor(m_state.locks(), m_currentPath);
     const QString name = core::PathUtils::displayPath(m_currentPath);
     if (!lock) {
         m_reserveText->setText(tr("Nobody has reserved \"%1\". Reserve it while you work on it and your "

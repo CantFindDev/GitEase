@@ -383,8 +383,8 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
             reserved.size() == 1
                 ? tr("They reserved this file so that two people don't paint over each other. Your changes are "
                      "still here, they just can't go into a snapshot yet.")
-                : tr("%n file(s) you chose are reserved by other people. Your changes are still here, they just "
-                     "can't go into a snapshot yet.", nullptr, int(reserved.size())),
+                : tr("%1 of the files you chose are reserved by other people. Your changes are still here, "
+                     "they just can't go into a snapshot yet.").arg(reserved.size()),
             reserved.size() == 1
                 ? tr("Untick it and save the rest, or ask %1 to give it back.").arg(owner)
                 : tr("Untick the reserved files (%1) and save the rest, or ask the people holding them to give "

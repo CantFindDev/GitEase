@@ -119,10 +119,12 @@ void LargeFilesDialog::updateSummary()
         const QCheckBox *box = m_boxes.value(type.id);
         if (!box)
             continue;
-        const bool wasOn = core::LargeFileTypes::stateOf(type, m_tracked) != core::TrackingState::Off;
-        if (box->isChecked() && !wasOn)
+        // A type that is only partly set up (an older list, or one written by hand) still has
+        // something to change, whichever way the tick goes.
+        const core::TrackingState state = core::LargeFileTypes::stateOf(type, m_tracked);
+        if (box->isChecked() && state != core::TrackingState::On)
             turningOn.append(type.name);
-        else if (!box->isChecked() && wasOn)
+        else if (!box->isChecked() && state != core::TrackingState::Off)
             turningOff.append(type.name);
     }
 

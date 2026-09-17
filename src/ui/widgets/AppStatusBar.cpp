@@ -62,9 +62,13 @@ void AppStatusBar::showLocks(const QList<core::FileLock> &locks)
         m_lockLabel->clear();
         return;
     }
-    m_lockLabel->setText(mine == 0
-        ? tr("%n file(s) reserved by others", nullptr, int(locks.size()))
-        : tr("%n file(s) reserved, %1 by you", nullptr, int(locks.size())).arg(mine));
+    // Written out rather than left to %n: the plural forms only arrive with a translation.
+    if (locks.size() == 1)
+        m_lockLabel->setText(mine == 1 ? tr("1 file reserved by you") : tr("1 file reserved by someone else"));
+    else if (mine == 0)
+        m_lockLabel->setText(tr("%1 files reserved by other people").arg(locks.size()));
+    else
+        m_lockLabel->setText(tr("%1 files reserved, %2 by you").arg(locks.size()).arg(mine));
     m_lockLabel->setToolTip(tr("Somebody working on a reserved file is asking the others to leave it alone."));
 }
 
