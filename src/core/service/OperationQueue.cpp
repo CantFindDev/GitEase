@@ -25,6 +25,18 @@ void OperationQueue::enqueue(GitOperation *operation)
     }
 }
 
+bool OperationQueue::removePending(GitOperation *operation)
+{
+    const qsizetype index = m_pending.indexOf(operation);
+    if (index < 0)
+        return false;
+    m_pending.removeAt(index);
+    operation->deleteLater();
+    if (!isBusy())
+        emit busyChanged(false);
+    return true;
+}
+
 void OperationQueue::cancelAll()
 {
     while (!m_pending.isEmpty()) {

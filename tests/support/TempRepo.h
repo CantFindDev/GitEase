@@ -23,6 +23,8 @@ public:
     QByteArray git(const QStringList &arguments) const;
 
     void writeFile(const QString &relative, const QByteArray &content) const;
+    QByteArray readFile(const QString &relative) const; // empty if missing
+    bool exists(const QString &relative) const;
     void commitAll(const QString &message) const;
 
 private:

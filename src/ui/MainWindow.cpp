@@ -10,8 +10,8 @@
 #include "core/service/OperationQueue.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
+#include "ui/OperationFeedback.h"
 #include "ui/ThemeController.h"
-#include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
 #include "ui/pages/RepositoryPage.h"
@@ -139,10 +139,8 @@ void MainWindow::setBackend(core::IGitBackend *backend)
     Q_ASSERT(!m_backend);
     m_backend = backend;
 
-    m_repositoryPage = new RepositoryPage(*backend->state(), m_pages);
+    m_repositoryPage = new RepositoryPage(*backend, m_platform, m_pages);
     m_pages->addWidget(m_repositoryPage);
-    connect(m_repositoryPage, &RepositoryPage::showFolderRequested, this,
-            [this] { m_platform.revealInFileManager(m_backend->state()->root()); });
 
     core::RepositoryState *state = backend->state();
     connect(state, &core::RepositoryState::statusChanged, this,
@@ -182,7 +180,7 @@ void MainWindow::inspectAndOpen(const QString &folder)
         QMetaObject::invokeMethod(this, [this, inspection] { handleInspection(inspection); },
                                   Qt::QueuedConnection);
     });
-    whenSucceeded(operation, [] {});
+    ui::whenSucceeded(this, operation, [] {});
 }
 
 void MainWindow::handleInspection(const core::FolderInspection &inspection)
@@ -249,12 +247,12 @@ void MainWindow::offerToStartTracking(const QString &folder)
     if (box.clickedButton() != track)
         return;
 
-    whenSucceeded(m_backend->createRepository(folder), [this, folder] { openRepository(folder); });
+    ui::whenSucceeded(this, m_backend->createRepository(folder), [this, folder] { openRepository(folder); });
 }
 
 void MainWindow::openRepository(const QString &root)
 {
-    whenSucceeded(m_backend->openRepository(root), [this] {
+    ui::whenSucceeded(this, m_backend->openRepository(root), [this] {
         const QString openedRoot = m_backend->state()->root();
         m_recentRepos.add(openedRoot);
         m_welcomePage->setRecentProjects(m_recentRepos.existingEntries());
@@ -282,7 +280,7 @@ void MainWindow::refreshStatus(bool userRequested)
         return;
     core::GitOperation *operation = m_backend->refreshStatus();
     if (userRequested) {
-        whenSucceeded(operation, [] {});
+        ui::whenSucceeded(this, operation, [] {});
         return;
     }
     // Automatic refreshes shouldn't interrupt with dialogs; mention problems in the status bar.
@@ -311,22 +309,6 @@ void MainWindow::showAbout()
            "<p>Built with Qt %2, used under the GNU Lesser General Public License v3. "
            "Qt is a trademark of The Qt Company. See \"About Qt\" for details.</p>")
             .arg(QApplication::applicationVersion(), QString::fromLatin1(qVersion())));
-}
-
-void MainWindow::whenSucceeded(core::GitOperation *operation, std::function<void()> onSuccess)
-{
-    connect(operation, &core::GitOperation::finished, this, [this, operation, onSuccess = std::move(onSuccess)] {
-        // Copy what we need, then react from the event loop: dialogs run nested event loops,
-        // which must not happen while the operation is still delivering its signal.
-        const bool succeeded = operation->state() == core::GitOperation::State::Succeeded;
-        const core::UserFacingError error = operation->error();
-        QMetaObject::invokeMethod(this, [this, succeeded, error, onSuccess] {
-            if (succeeded)
-                onSuccess();
-            else if (error.isError())
-                ErrorDialog::showError(error, this);
-        }, Qt::QueuedConnection);
-    });
 }
 
 } // namespace gitease::ui

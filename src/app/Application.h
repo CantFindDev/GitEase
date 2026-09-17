@@ -30,11 +30,13 @@ public:
     Application();
     ~Application() override;
 
-    void start();
+    // `folderToOpen` (e.g. from the command line) is opened once Git has been found.
+    void start(const QString &folderToOpen = {});
 
 private:
     void onGitLocated(const core::GitInstallation &installation);
 
+    QString m_folderToOpen;
     std::unique_ptr<platform::IPlatform> m_platform;
     QSettings m_qsettings;
     AppSettings m_settings;

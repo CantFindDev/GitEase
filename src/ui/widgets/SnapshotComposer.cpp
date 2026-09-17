@@ -1,0 +1,89 @@
+#include "ui/widgets/SnapshotComposer.h"
+
+#include <QKeyEvent>
+#include <QLabel>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QVBoxLayout>
+
+namespace gitease::ui {
+
+SnapshotComposer::SnapshotComposer(QWidget *parent)
+    : QWidget(parent)
+    , m_counts(new QLabel(this))
+    , m_message(new QPlainTextEdit(this))
+    , m_save(new QPushButton(tr("Save snapshot"), this))
+{
+    m_message->setPlaceholderText(tr("Describe what you changed (required)"));
+    m_message->setTabChangesFocus(true);
+    m_message->setMaximumHeight(m_message->fontMetrics().lineSpacing() * 5);
+    m_message->installEventFilter(this);
+
+    m_save->setDefault(true);
+    // Ctrl+Enter on Windows/Linux, Cmd+Return on macOS (Qt maps Ctrl to Cmd there).
+    m_save->setToolTip(tr("Save the ticked files as a snapshot (%1)")
+                           .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)));
+
+    connect(m_message, &QPlainTextEdit::textChanged, this, &SnapshotComposer::updateButton);
+    connect(m_save, &QPushButton::clicked, this, [this] {
+        if (m_save->isEnabled())
+            emit saveRequested(message());
+    });
+
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(m_counts);
+    layout->addWidget(m_message);
+    layout->addWidget(m_save);
+
+    setFileCounts(0, 0);
+}
+
+void SnapshotComposer::setFileCounts(int chosen, int total)
+{
+    m_chosen = chosen;
+    if (total == 0)
+        m_counts->clear();
+    else if (chosen == total)
+        m_counts->setText(total == 1 ? tr("The file will be saved") : tr("All %1 files will be saved").arg(total));
+    else
+        m_counts->setText(tr("%1 of %2 files will be saved").arg(chosen).arg(total));
+    updateButton();
+}
+
+void SnapshotComposer::setSaving(bool saving)
+{
+    m_saving = saving;
+    m_save->setText(saving ? tr("Saving…") : tr("Save snapshot"));
+    updateButton();
+}
+
+void SnapshotComposer::clearMessage()
+{
+    m_message->clear();
+}
+
+QString SnapshotComposer::message() const
+{
+    return m_message->toPlainText().trimmed();
+}
+
+bool SnapshotComposer::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_message && event->type() == QEvent::KeyPress) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+        if (enter && key->modifiers().testFlag(Qt::ControlModifier)) {
+            m_save->click();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void SnapshotComposer::updateButton()
+{
+    m_save->setEnabled(!m_saving && m_chosen > 0 && !message().isEmpty());
+}
+
+} // namespace gitease::ui

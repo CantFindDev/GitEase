@@ -44,6 +44,9 @@ public:
 
     // Widget style key to use (empty = Qt's default for this OS). Must support light and dark.
     virtual QString preferredWidgetStyle() const = 0;
+
+    // Called once after the QApplication exists, before any window is shown.
+    virtual void prepareApplication() const = 0;
 };
 
 std::unique_ptr<IPlatform> createPlatform();

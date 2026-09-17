@@ -1,5 +1,6 @@
 # Shared helpers for tests (temporary repositories etc.)
 add_library(gitease_test_support STATIC
+    support/OperationTracker.h
     support/TempRepo.h support/TempRepo.cpp
 )
 target_include_directories(gitease_test_support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -24,3 +25,6 @@ gitease_add_test(tst_pathutils       SOURCES tst_pathutils.cpp       LIBRARIES g
 gitease_add_test(tst_errortranslator SOURCES tst_errortranslator.cpp LIBRARIES gitease_core)
 gitease_add_test(tst_settings        SOURCES tst_settings.cpp        LIBRARIES gitease_settings)
 gitease_add_test(tst_gitservice      SOURCES tst_gitservice.cpp      LIBRARIES gitease_core)
+gitease_add_test(tst_diffparser      SOURCES tst_diffparser.cpp      LIBRARIES gitease_core)
+gitease_add_test(tst_changedfilesmodel SOURCES tst_changedfilesmodel.cpp LIBRARIES gitease_core)
+gitease_add_test(tst_snapshots       SOURCES tst_snapshots.cpp       LIBRARIES gitease_core)

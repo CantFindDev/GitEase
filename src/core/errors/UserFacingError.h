@@ -16,6 +16,8 @@ struct UserFacingError {
         RepositoryBusy,
         NetworkUnavailable,
         SignInFailed,
+        IdentityMissing,   // snapshots need a name and email first
+        NotAllowed,        // a guard rail blocked the action; message explains why
         UnexpectedOutput,
         Unknown,
     };

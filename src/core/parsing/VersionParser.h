@@ -5,8 +5,9 @@
 
 namespace gitease::core {
 
-// Oldest git GitEase supports (needs `git switch`, `restore` and porcelain v2 branch headers).
-inline const QVersionNumber kMinimumGitVersion(2, 25, 0);
+// Oldest git GitEase supports: needs `restore`, porcelain v2 branch headers and
+// --pathspec-from-file on add/commit/restore (safe for any number of files and any file name).
+inline const QVersionNumber kMinimumGitVersion(2, 30, 0);
 
 // "git version 2.53.0.windows.2" -> 2.53.0 ; returns a null version if unrecognized.
 QVersionNumber parseGitVersion(const QByteArray &output);

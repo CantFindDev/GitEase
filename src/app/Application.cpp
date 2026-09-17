@@ -6,6 +6,8 @@
 #include "ui/MainWindow.h"
 #include "ui/ThemeController.h"
 
+#include <utility>
+
 namespace gitease::app {
 
 Application::Application()
@@ -20,8 +22,10 @@ Application::Application()
 
 Application::~Application() = default;
 
-void Application::start()
+void Application::start(const QString &folderToOpen)
 {
+    m_folderToOpen = folderToOpen;
+    m_platform->prepareApplication();
     m_theme->apply(m_settings.themeMode());
 
     m_window = std::make_unique<ui::MainWindow>(*m_platform, m_settings, m_recentRepos, *m_theme);
@@ -45,6 +49,8 @@ void Application::onGitLocated(const core::GitInstallation &installation)
 
     m_gitService = new core::GitService(core::GitExecutable{installation.gitPath, m_platform.get()}, this);
     m_window->setBackend(m_gitService);
+    if (!m_folderToOpen.isEmpty())
+        m_window->openFolder(std::exchange(m_folderToOpen, QString()));
 }
 
 } // namespace gitease::app

@@ -19,13 +19,18 @@ add_library(gitease_core STATIC
     core/errors/GitErrorTranslator.h   core/errors/GitErrorTranslator.cpp
     core/fs/PathUtils.h                core/fs/PathUtils.cpp
     core/fs/FileSystemProbe.h          core/fs/FileSystemProbe.cpp
+    core/fs/CaseMismatchScanner.h      core/fs/CaseMismatchScanner.cpp
     core/model/FileChange.h
+    core/model/FileDiff.h
+    core/model/Identity.h
     core/model/RepoStatus.h
     core/model/FolderInspection.h
     core/model/ChangedFilesModel.h     core/model/ChangedFilesModel.cpp
+    core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
     core/parsing/StatusParser.h        core/parsing/StatusParser.cpp
     core/parsing/ProgressParser.h      core/parsing/ProgressParser.cpp
     core/parsing/VersionParser.h       core/parsing/VersionParser.cpp
+    core/safety/SafetyPoints.h         core/safety/SafetyPoints.cpp
     core/process/GitCommand.h
     core/process/GitProcess.h          core/process/GitProcess.cpp
     core/process/GitLocator.h          core/process/GitLocator.cpp
@@ -33,6 +38,7 @@ add_library(gitease_core STATIC
     core/service/OperationQueue.h      core/service/OperationQueue.cpp
     core/service/RepositoryState.h     core/service/RepositoryState.cpp
     core/service/IGitBackend.h
+    core/service/DiffLoader.h          core/service/DiffLoader.cpp
     core/service/GitService.h          core/service/GitService.cpp
 )
 target_link_libraries(gitease_core PUBLIC Qt6::Core gitease_platform)
@@ -50,16 +56,22 @@ gitease_enable_warnings(gitease_settings)
 # ---- ui: widgets and dialogs ----
 add_library(gitease_ui STATIC
     ui/MainWindow.h                  ui/MainWindow.cpp
+    ui/OperationFeedback.h           ui/OperationFeedback.cpp
     ui/ThemeController.h             ui/ThemeController.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
     ui/pages/GitMissingPage.h        ui/pages/GitMissingPage.cpp
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
+    ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
     ui/dialogs/SettingsDialog.h      ui/dialogs/SettingsDialog.cpp
     ui/widgets/AppStatusBar.h        ui/widgets/AppStatusBar.cpp
     ui/widgets/ChangedFilesDelegate.h ui/widgets/ChangedFilesDelegate.cpp
+    ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
+    ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp
+    ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
+    ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp
 )
-target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings)
+target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings PRIVATE Qt6::Concurrent)
 gitease_enable_warnings(gitease_ui)
 
 # ---- the application ----

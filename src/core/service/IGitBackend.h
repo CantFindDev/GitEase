@@ -1,6 +1,9 @@
 #pragma once
 
+#include "core/fs/CaseMismatchScanner.h"
+#include "core/model/FileDiff.h"
 #include "core/model/FolderInspection.h"
+#include "core/model/Identity.h"
 
 #include <QObject>
 
@@ -15,6 +18,7 @@ class RepositoryState;
 // The asynchronous, plain-language repository API the UI talks to.
 // Every method returns immediately; the returned operation reports progress and completion.
 // Returned operations are valid until the event loop runs after their finished() signal.
+// Result callbacks run before finished() and only when the operation succeeds.
 class IGitBackend : public QObject {
     Q_OBJECT
 public:
@@ -22,6 +26,8 @@ public:
 
     virtual RepositoryState *state() const = 0;
     virtual OperationQueue *queue() const = 0;
+
+    // ---- Projects ----
 
     // Works out whether `folder` is a project GitEase can open. Doesn't need an open repository.
     virtual GitOperation *inspectFolder(const QString &folder,
@@ -37,6 +43,25 @@ public:
 
     // Reloads changed files and version info. Repeated calls while one is waiting are merged.
     virtual GitOperation *refreshStatus() = 0;
+
+    // ---- Changed files ----
+
+    // What to preview for one changed file. A newer request replaces one that hasn't started.
+    virtual GitOperation *loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult) = 0;
+
+    // Saves exactly `files` as a new snapshot. Fails with IdentityMissing if no name/email is set.
+    virtual GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files) = 0;
+
+    // Puts `files` back to how they were in the last snapshot, after making a safety backup.
+    virtual GitOperation *discardChanges(const QList<FileChange> &files) = 0;
+
+    // Makes Git record renames that only changed capital letters.
+    virtual GitOperation *includeCaseRenames(const QList<CaseMismatch> &renames) = 0;
+
+    // ---- Identity ----
+
+    virtual GitOperation *readIdentity(std::function<void(const Identity &)> onResult) = 0;
+    virtual GitOperation *saveIdentity(const Identity &identity, bool forAllProjects) = 0;
 };
 
 } // namespace gitease::core

@@ -1,0 +1,52 @@
+#pragma once
+
+#include "core/model/FileChange.h"
+
+#include <QByteArray>
+#include <QList>
+#include <QString>
+
+namespace gitease::core {
+
+struct DiffLine {
+    enum class Type { Context, Added, Removed };
+
+    Type type = Type::Context;
+    QString text;      // without the leading marker and without a trailing '\r'
+    int oldNumber = 0; // 0 when the line doesn't exist on that side
+    int newNumber = 0;
+
+    bool operator==(const DiffLine &) const = default;
+};
+
+struct DiffHunk {
+    int oldStart = 0;
+    int newStart = 0;
+    QString header;    // text after the @@ markers, often the enclosing function or heading
+    QList<DiffLine> lines;
+};
+
+// What the preview pane should show for one changed file.
+struct FileDiff {
+    enum class Kind {
+        Text,             // hunks
+        Image,            // beforeData / afterData (either may be empty for new/deleted files)
+        Binary,           // no preview; sizes only
+        TooLarge,         // too big to preview
+        LineEndingsOnly,  // only Windows/Mac/Linux line endings changed
+        PermissionsOnly,  // only the executable flag changed
+        RenameOnly,       // moved/renamed without content changes
+        Conflicted,       // handled by the conflict helper
+        NoChanges,        // nothing to show (e.g. the file changed back meanwhile)
+    };
+
+    Kind kind = Kind::NoChanges;
+    FileChange file;
+    QList<DiffHunk> hunks;
+    QByteArray beforeData;
+    QByteArray afterData;
+    qint64 beforeSize = -1; // -1 = doesn't exist on that side
+    qint64 afterSize = -1;
+};
+
+} // namespace gitease::core

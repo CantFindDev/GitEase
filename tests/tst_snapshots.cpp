@@ -1,0 +1,459 @@
+#include "core/fs/FileSystemProbe.h"
+#include "core/model/ChangedFilesModel.h"
+#include "core/safety/SafetyPoints.h"
+#include "core/service/GitService.h"
+#include "core/service/RepositoryState.h"
+#include "platform/IPlatform.h"
+#include "support/OperationTracker.h"
+#include "support/TempRepo.h"
+
+#include <QFile>
+#include <QRegularExpression>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+using namespace gitease;
+using namespace gitease::core;
+using gitease::test::TempRepo;
+using gitease::test::track;
+
+namespace {
+
+QList<FileChange> filesNamed(const RepoStatus &status, const QStringList &paths)
+{
+    QList<FileChange> result;
+    for (const FileChange &file : status.files) {
+        if (paths.contains(file.path))
+            result.append(file);
+    }
+    return result;
+}
+
+QStringList changedPaths(const RepoStatus &status)
+{
+    QStringList result;
+    for (const FileChange &file : status.files)
+        result.append(file.path);
+    result.sort();
+    return result;
+}
+
+} // namespace
+
+class TestSnapshots : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase()
+    {
+        QVERIFY2(!TempRepo::gitPath().isEmpty(), "git must be installed to run these tests");
+        // Keep the machine's own git settings (name, autocrlf, hooks...) out of these tests.
+        QVERIFY(m_configDir.isValid());
+        qputenv("GIT_CONFIG_GLOBAL", m_configDir.filePath(QStringLiteral("gitconfig")).toUtf8());
+        qputenv("GIT_CONFIG_NOSYSTEM", "1");
+        m_platform = platform::createPlatform();
+    }
+
+    void init()
+    {
+        QFile::remove(m_configDir.filePath(QStringLiteral("gitconfig")));
+        m_service = std::make_unique<GitService>(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+    }
+
+    void cleanup() { m_service.reset(); }
+
+    // ---- Save snapshot ----
+
+    void savesOnlyTheChosenFiles()
+    {
+        TempRepo repo(QStringLiteral("anlık görüntü projesi"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "a1\n");
+        repo.writeFile(QStringLiteral("b.txt"), "b1\n");
+        repo.commitAll(QStringLiteral("first"));
+
+        repo.writeFile(QStringLiteral("a.txt"), "a2\n");
+        repo.writeFile(QStringLiteral("b.txt"), "b2\n");
+        repo.writeFile(QStringLiteral("yeni klasör/not ğüş.txt"), "merhaba\n");
+        RepoStatus status = open(repo.root());
+        QCOMPARE(status.files.size(), 3);
+
+        const QString message = QStringLiteral("Bölüm 3 bitti\n\nKapak rengi değişti.");
+        const auto saved = track(m_service->saveSnapshot(
+            message, filesNamed(status, {QStringLiteral("a.txt"), QStringLiteral("yeni klasör/not ğüş.txt")})));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
+
+        QCOMPARE(changedPaths(m_service->state()->status()), QStringList{QStringLiteral("b.txt")});
+        const QString committed = QString::fromUtf8(repo.git({QStringLiteral("-c"), QStringLiteral("core.quotepath=false"),
+                                                              QStringLiteral("show"), QStringLiteral("--name-only"),
+                                                              QStringLiteral("--format="), QStringLiteral("HEAD")}));
+        QCOMPARE(committed.split(QLatin1Char('\n'), Qt::SkipEmptyParts),
+                 (QStringList{QStringLiteral("a.txt"), QStringLiteral("yeni klasör/not ğüş.txt")}));
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%B")})).trimmed(),
+                 message);
+    }
+
+    void savesDeletionsAndRenames()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("old name.txt"), "content\n");
+        repo.writeFile(QStringLiteral("gone.txt"), "bye\n");
+        repo.commitAll(QStringLiteral("first"));
+        repo.git({QStringLiteral("mv"), QStringLiteral("old name.txt"), QStringLiteral("new name.txt")});
+        QVERIFY(QFile::remove(repo.path(QStringLiteral("gone.txt"))));
+
+        const RepoStatus status = open(repo.root());
+        QCOMPARE(status.files.size(), 2);
+        const auto saved = track(m_service->saveSnapshot(QStringLiteral("tidy up"), status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
+
+        QVERIFY(m_service->state()->status().files.isEmpty());
+        const QString tree = QString::fromUtf8(repo.git({QStringLiteral("ls-tree"), QStringLiteral("--name-only"), QStringLiteral("HEAD")}));
+        QCOMPARE(tree.trimmed(), QStringLiteral("new name.txt"));
+    }
+
+    void firstSnapshotInNewProject()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("keep.txt"), "1");
+        repo.writeFile(QStringLiteral("later.txt"), "2");
+        const RepoStatus status = open(repo.root());
+        QVERIFY(!status.hasFirstSnapshot());
+
+        const auto saved = track(m_service->saveSnapshot(QStringLiteral("start"), filesNamed(status, {QStringLiteral("keep.txt")})));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
+        QVERIFY(m_service->state()->status().hasFirstSnapshot());
+        QCOMPARE(changedPaths(m_service->state()->status()), QStringList{QStringLiteral("later.txt")});
+    }
+
+    void missingIdentityBlocksSaveWithoutSideEffects()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "1");
+        repo.commitAll(QStringLiteral("first"));
+        repo.git({QStringLiteral("config"), QStringLiteral("--unset"), QStringLiteral("user.name")});
+        repo.writeFile(QStringLiteral("a.txt"), "2");
+        const QByteArray headBefore = repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        const RepoStatus status = open(repo.root());
+        const auto saved = track(m_service->saveSnapshot(QStringLiteral("try"), status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QCOMPARE(saved->error.kind, UserFacingError::Kind::IdentityMissing);
+        QCOMPARE(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), headBefore);
+        QVERIFY(repo.git({QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("--name-only")}).isEmpty());
+    }
+
+    void savingIdentityThenSnapshotWorks()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.git({QStringLiteral("config"), QStringLiteral("--unset"), QStringLiteral("user.name")});
+        repo.git({QStringLiteral("config"), QStringLiteral("--unset"), QStringLiteral("user.email")});
+        repo.writeFile(QStringLiteral("a.txt"), "1");
+        const RepoStatus status = open(repo.root());
+
+        const Identity me{QStringLiteral("Çağrı Gündüz"), QStringLiteral("cagri@example.com")};
+        const auto savedIdentity = track(m_service->saveIdentity(me, /*forAllProjects=*/true));
+        QTRY_VERIFY_WITH_TIMEOUT(savedIdentity->finished, 30000);
+        QVERIFY2(savedIdentity->succeeded(), qPrintable(savedIdentity->error.details));
+
+        Identity readBack;
+        const auto read = track(m_service->readIdentity([&](const Identity &identity) { readBack = identity; }));
+        QTRY_VERIFY_WITH_TIMEOUT(read->finished, 30000);
+        QCOMPARE(readBack.name, me.name);
+        QCOMPARE(readBack.email, me.email);
+
+        const auto saved = track(m_service->saveSnapshot(QStringLiteral("first"), status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%an <%ae>")})).trimmed(),
+                 QStringLiteral("Çağrı Gündüz <cagri@example.com>"));
+    }
+
+    void blockedWithoutMessage()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "1");
+        const RepoStatus status = open(repo.root());
+        const auto saved = track(m_service->saveSnapshot(QStringLiteral("   "), status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QCOMPARE(saved->error.kind, UserFacingError::Kind::NotAllowed);
+    }
+
+    // ---- Discard with safety backup ----
+
+    void discardRestoresFilesAndKeepsBackup()
+    {
+        TempRepo repo(QStringLiteral("geri al ğ"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("edited.txt"), "original\n");
+        repo.writeFile(QStringLiteral("deleted.txt"), "still here\n");
+        repo.writeFile(QStringLiteral("moved.txt"), "moving\n");
+        repo.writeFile(QStringLiteral("untouched.txt"), "same\n");
+        repo.commitAll(QStringLiteral("first"));
+
+        repo.writeFile(QStringLiteral("edited.txt"), "my unsaved work\n");
+        QVERIFY(QFile::remove(repo.path(QStringLiteral("deleted.txt"))));
+        repo.writeFile(QStringLiteral("yeni klasör/brand new.txt"), "new idea\n");
+        repo.git({QStringLiteral("mv"), QStringLiteral("moved.txt"), QStringLiteral("moved again.txt")});
+
+        const RepoStatus status = open(repo.root());
+        QCOMPARE(status.files.size(), 4);
+        const auto discarded = track(m_service->discardChanges(status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(discarded->finished, 30000);
+        QVERIFY2(discarded->succeeded(), qPrintable(discarded->error.details));
+
+        QVERIFY(m_service->state()->status().files.isEmpty());
+        QCOMPARE(repo.readFile(QStringLiteral("edited.txt")), QByteArray("original\n"));
+        QVERIFY(repo.exists(QStringLiteral("deleted.txt")));
+        QVERIFY(repo.exists(QStringLiteral("moved.txt")));
+        QVERIFY(!repo.exists(QStringLiteral("moved again.txt")));
+        QVERIFY(!repo.exists(QStringLiteral("yeni klasör/brand new.txt")));
+        QVERIFY(!repo.exists(QStringLiteral("yeni klasör"))); // emptied folder tidied up
+
+        // The backup holds exactly what was thrown away, including the never-saved new file.
+        const QStringList refs = QString::fromUtf8(repo.git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)"),
+                                                             SafetyPoints::kRefPrefix}))
+                                     .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        QCOMPARE(refs.size(), 1);
+        QCOMPARE(repo.git({QStringLiteral("show"), refs.first() + QStringLiteral(":edited.txt")}), QByteArray("my unsaved work\n"));
+        QCOMPARE(repo.git({QStringLiteral("show"), refs.first() + QStringLiteral(":yeni klasör/brand new.txt")}), QByteArray("new idea\n"));
+        QCOMPARE(repo.git({QStringLiteral("rev-parse"), refs.first() + QStringLiteral("^")}),
+                 repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}));
+    }
+
+    void discardOnlyTouchesChosenFiles()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "1\n");
+        repo.writeFile(QStringLiteral("b.txt"), "1\n");
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("a.txt"), "2\n");
+        repo.writeFile(QStringLiteral("b.txt"), "2\n");
+
+        const RepoStatus status = open(repo.root());
+        const auto discarded = track(m_service->discardChanges(filesNamed(status, {QStringLiteral("a.txt")})));
+        QTRY_VERIFY_WITH_TIMEOUT(discarded->finished, 30000);
+        QVERIFY2(discarded->succeeded(), qPrintable(discarded->error.details));
+        QCOMPARE(repo.readFile(QStringLiteral("a.txt")), QByteArray("1\n"));
+        QCOMPARE(repo.readFile(QStringLiteral("b.txt")), QByteArray("2\n"));
+    }
+
+    void discardInProjectWithoutSnapshots()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("staged.txt"), "s");
+        repo.writeFile(QStringLiteral("loose.txt"), "l");
+        repo.git({QStringLiteral("add"), QStringLiteral("staged.txt")});
+
+        const RepoStatus status = open(repo.root());
+        QCOMPARE(status.files.size(), 2);
+        const auto discarded = track(m_service->discardChanges(status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(discarded->finished, 30000);
+        QVERIFY2(discarded->succeeded(), qPrintable(discarded->error.details));
+        QVERIFY(!repo.exists(QStringLiteral("staged.txt")));
+        QVERIFY(!repo.exists(QStringLiteral("loose.txt")));
+        QVERIFY(m_service->state()->status().files.isEmpty());
+    }
+
+    void safetyRefNames()
+    {
+        const QString ref = SafetyPoints::makeRefName(QStringLiteral("Switch version: çizim/ana"),
+                                                      QDateTime(QDate(2026, 9, 17), QTime(8, 15, 30, 123)));
+        QVERIFY(ref.startsWith(QStringLiteral("refs/gitease/backup/20260917-081530-123-")));
+        QVERIFY(QRegularExpression(QStringLiteral("^refs/gitease/backup/[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]+-[a-z0-9-]+$"))
+                    .match(ref).hasMatch());
+    }
+
+    // ---- Previews ----
+
+    void previewModifiedText()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("story.txt"), "line one\nline two\nline three\n");
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("story.txt"), "line one\nline 2\nline three\n");
+
+        const FileDiff diff = loadDiffFor(repo, QStringLiteral("story.txt"));
+        QCOMPARE(diff.kind, FileDiff::Kind::Text);
+        QCOMPARE(diff.hunks.size(), 1);
+        const QList<DiffLine> &lines = diff.hunks.first().lines;
+        QVERIFY(std::any_of(lines.cbegin(), lines.cend(), [](const DiffLine &l) {
+            return l.type == DiffLine::Type::Removed && l.text == QLatin1StringView("line two");
+        }));
+        QVERIFY(std::any_of(lines.cbegin(), lines.cend(), [](const DiffLine &l) {
+            return l.type == DiffLine::Type::Added && l.text == QLatin1StringView("line 2");
+        }));
+    }
+
+    void previewLineEndingsOnly()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("notes.txt"), "one\ntwo\n");
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("notes.txt"), "one\r\ntwo\r\n");
+
+        QCOMPARE(loadDiffFor(repo, QStringLiteral("notes.txt")).kind, FileDiff::Kind::LineEndingsOnly);
+    }
+
+    void previewNewTextAndBinaryFiles()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("base.txt"), "x");
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("fikir.txt"), "birinci\nikinci\n");
+        repo.writeFile(QStringLiteral("model.fbx"), QByteArray("FBX\0\0\1\2", 7));
+
+        const FileDiff text = loadDiffFor(repo, QStringLiteral("fikir.txt"));
+        QCOMPARE(text.kind, FileDiff::Kind::Text);
+        QCOMPARE(text.hunks.first().lines.size(), 2);
+        QCOMPARE(text.afterSize, qint64(15));
+
+        const FileDiff binary = loadDiffFor(repo, QStringLiteral("model.fbx"));
+        QCOMPARE(binary.kind, FileDiff::Kind::Binary);
+        QCOMPARE(binary.afterSize, qint64(7));
+    }
+
+    void previewModifiedBinary()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("cover.psd"), QByteArray("8BPS\0\1old", 9));
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("cover.psd"), QByteArray("8BPS\0\1newer", 11));
+        QCOMPARE(loadDiffFor(repo, QStringLiteral("cover.psd")).kind, FileDiff::Kind::Binary);
+    }
+
+    void previewImageBeforeAndAfter()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        const QByteArray before("\x89PNG-before", 11);
+        const QByteArray after("\x89PNG-after!!", 12);
+        repo.writeFile(QStringLiteral("art/logo.png"), before);
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("art/logo.png"), after);
+
+        const FileDiff diff = loadDiffFor(repo, QStringLiteral("art/logo.png"));
+        QCOMPARE(diff.kind, FileDiff::Kind::Image);
+        QCOMPARE(diff.beforeData, before);
+        QCOMPARE(diff.afterData, after);
+        QCOMPARE(diff.beforeSize, qint64(before.size()));
+        QCOMPARE(diff.afterSize, qint64(after.size()));
+    }
+
+    void previewDeletedAndRenamed()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("gone.txt"), "a\nb\n");
+        repo.writeFile(QStringLiteral("before.txt"), "same content\n");
+        repo.commitAll(QStringLiteral("first"));
+        QVERIFY(QFile::remove(repo.path(QStringLiteral("gone.txt"))));
+        repo.git({QStringLiteral("mv"), QStringLiteral("before.txt"), QStringLiteral("after.txt")});
+
+        const FileDiff deleted = loadDiffFor(repo, QStringLiteral("gone.txt"));
+        QCOMPARE(deleted.kind, FileDiff::Kind::Text);
+        QCOMPARE(deleted.hunks.first().lines.size(), 2);
+        QCOMPARE(deleted.hunks.first().lines.first().type, DiffLine::Type::Removed);
+
+        QCOMPARE(loadDiffFor(repo, QStringLiteral("after.txt")).kind, FileDiff::Kind::RenameOnly);
+    }
+
+    void newerPreviewReplacesWaitingOne()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "a");
+        repo.writeFile(QStringLiteral("b.txt"), "b");
+        const RepoStatus status = open(repo.root());
+
+        // Occupy the queue so both previews are still waiting when the second is requested.
+        const auto busy = track(m_service->refreshStatus());
+        int firstCalls = 0;
+        int secondCalls = 0;
+        m_service->loadDiff(filesNamed(status, {QStringLiteral("a.txt")}).first(), [&](const FileDiff &) { ++firstCalls; });
+        const auto second = track(m_service->loadDiff(filesNamed(status, {QStringLiteral("b.txt")}).first(),
+                                                      [&](const FileDiff &) { ++secondCalls; }));
+        QTRY_VERIFY_WITH_TIMEOUT(second->finished && busy->finished, 30000);
+        QCOMPARE(firstCalls, 0);
+        QCOMPARE(secondCalls, 1);
+    }
+
+    // ---- Capital-letter renames Git can't see ----
+
+    void detectsAndRecordsCaseOnlyRenames()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        if (FileSystemProbe::isCaseSensitive(repo.root()).value_or(true))
+            QSKIP("This disk is case-sensitive; Git sees such renames by itself here.");
+
+        repo.writeFile(QStringLiteral("Art/logo.png"), "png");
+        repo.commitAll(QStringLiteral("first"));
+        // Rename like Explorer/Finder would: only the capital letter changes.
+        QVERIFY(QFile::rename(repo.path(QStringLiteral("Art/logo.png")), repo.path(QStringLiteral("Art/tmp.png"))));
+        QVERIFY(QFile::rename(repo.path(QStringLiteral("Art/tmp.png")), repo.path(QStringLiteral("Art/Logo.png"))));
+
+        const RepoStatus status = open(repo.root());
+        QVERIFY2(status.files.isEmpty(), "git itself doesn't see the rename on this disk");
+        const QList<CaseMismatch> mismatches = m_service->state()->caseMismatches();
+        QCOMPARE(mismatches.size(), 1);
+        QCOMPARE(mismatches.first(), (CaseMismatch{QStringLiteral("Art/logo.png"), QStringLiteral("Art/Logo.png")}));
+
+        const auto included = track(m_service->includeCaseRenames(mismatches));
+        QTRY_VERIFY_WITH_TIMEOUT(included->finished, 30000);
+        QVERIFY2(included->succeeded(), qPrintable(included->error.details));
+        const RepoStatus after = m_service->state()->status();
+        QCOMPARE(after.files.size(), 1);
+        QCOMPARE(after.files.first().kind, ChangeKind::Renamed);
+        QCOMPARE(after.files.first().path, QStringLiteral("Art/Logo.png"));
+        QVERIFY(m_service->state()->caseMismatches().isEmpty());
+    }
+
+private:
+    RepoStatus open(const QString &root)
+    {
+        const auto outcome = track(m_service->openRepository(root));
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000); }();
+        if (!outcome->succeeded())
+            QTest::qFail(qPrintable(outcome->error.details), __FILE__, __LINE__);
+        return m_service->state()->status();
+    }
+
+    FileDiff loadDiffFor(const TempRepo &repo, const QString &path)
+    {
+        const RepoStatus status = open(repo.root());
+        const QList<FileChange> match = filesNamed(status, {path});
+        if (match.isEmpty()) {
+            QTest::qFail(qPrintable(QStringLiteral("%1 is not in the changed files").arg(path)), __FILE__, __LINE__);
+            return {};
+        }
+        FileDiff result;
+        const auto outcome = track(m_service->loadDiff(match.first(), [&](const FileDiff &diff) { result = diff; }));
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000); }();
+        if (!outcome->succeeded())
+            QTest::qFail(qPrintable(outcome->error.details), __FILE__, __LINE__);
+        return result;
+    }
+
+    QTemporaryDir m_configDir;
+    std::unique_ptr<platform::IPlatform> m_platform;
+    std::unique_ptr<GitService> m_service;
+};
+
+QTEST_GUILESS_MAIN(TestSnapshots)
+#include "tst_snapshots.moc"

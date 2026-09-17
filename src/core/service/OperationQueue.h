@@ -20,6 +20,9 @@ public:
     bool isBusy() const { return m_current != nullptr || !m_pending.isEmpty(); }
     GitOperation *currentOperation() const { return m_current; }
 
+    // Removes an operation that hasn't started yet. Returns false if it's already running or done.
+    bool removePending(GitOperation *operation);
+
     // Drops operations that haven't started and cancels the running one.
     void cancelAll();
 

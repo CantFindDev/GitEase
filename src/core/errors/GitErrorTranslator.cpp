@@ -43,6 +43,12 @@ UserFacingError classify(const GitResult &result)
                     tr("Open a folder that belongs to your own account, or ask the owner of the "
                        "computer for help."));
     }
+    if (containsAny(err, {"author identity unknown", "please tell me who you are",
+                          "empty ident name", "unable to auto-detect email address"})) {
+        return make(Kind::IdentityMissing, tr("Tell GitEase who you are"),
+                    tr("Each snapshot records who made it, but your name and email aren't set yet."),
+                    tr("Enter your name and email, then save the snapshot again."));
+    }
     if (containsAny(err, {"not a git repository"})) {
         return make(Kind::NotARepository, tr("This folder isn't tracked yet"),
                     tr("GitEase isn't keeping snapshots of this folder."),

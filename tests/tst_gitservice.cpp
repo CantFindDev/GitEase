@@ -3,6 +3,7 @@
 #include "core/service/GitService.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
+#include "support/OperationTracker.h"
 #include "support/TempRepo.h"
 
 #include <QDir>
@@ -13,26 +14,9 @@
 using namespace gitease;
 using namespace gitease::core;
 using gitease::test::TempRepo;
+using gitease::test::track;
 
 namespace {
-
-// Records how an operation ended; the handle itself is deleted soon after finished().
-struct Outcome {
-    bool finished = false;
-    GitOperation::State state = GitOperation::State::Pending;
-    UserFacingError error;
-};
-
-std::shared_ptr<Outcome> track(GitOperation *operation)
-{
-    auto outcome = std::make_shared<Outcome>();
-    QObject::connect(operation, &GitOperation::finished, operation, [outcome, operation] {
-        outcome->finished = true;
-        outcome->state = operation->state();
-        outcome->error = operation->error();
-    });
-    return outcome;
-}
 
 const FileChange *findFile(const RepoStatus &status, const QString &path)
 {

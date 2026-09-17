@@ -85,6 +85,8 @@ public:
     }
 
     QString preferredWidgetStyle() const override { return {}; }
+
+    void prepareApplication() const override {}
 };
 
 } // namespace

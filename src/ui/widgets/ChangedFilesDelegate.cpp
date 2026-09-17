@@ -90,11 +90,13 @@ void ChangedFilesDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
     const QWidget *widget = opt.widget;
     QStyle *style = widget ? widget->style() : QApplication::style();
 
-    // Background and selection highlight.
+    // Background, selection highlight and the checkbox come from the platform style.
     opt.text.clear();
     style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
 
-    const QRect content = opt.rect.adjusted(kPadding, 3, -kPadding, -3);
+    const QRect checkRect = style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &opt, widget);
+    const int left = (checkRect.isValid() ? checkRect.right() : opt.rect.left()) + kPadding;
+    const QRect content(left, opt.rect.top() + 3, opt.rect.right() - kPadding - left, opt.rect.height() - 6);
     const core::ChangeKind kind = kindOf(index);
 
     const QRect badge(content.left(), content.top(), badgeWidth(opt.fontMetrics), content.height());

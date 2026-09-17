@@ -64,6 +64,17 @@ void TempRepo::writeFile(const QString &relative, const QByteArray &content) con
         QTest::qFail(qPrintable(QStringLiteral("could not write %1").arg(absolute)), __FILE__, __LINE__);
 }
 
+QByteArray TempRepo::readFile(const QString &relative) const
+{
+    QFile file(path(relative));
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+bool TempRepo::exists(const QString &relative) const
+{
+    return QFileInfo::exists(path(relative));
+}
+
 void TempRepo::commitAll(const QString &message) const
 {
     git({QStringLiteral("add"), QStringLiteral("--all")});

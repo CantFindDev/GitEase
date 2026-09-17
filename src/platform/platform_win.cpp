@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFont>
+#include <QFontDatabase>
 #include <QProcess>
 
 #ifndef NOMINMAX
@@ -87,6 +89,16 @@ public:
     {
         // The Windows 11 style is the native-looking style that also supports dark mode.
         return QStringLiteral("windows11");
+    }
+
+    void prepareApplication() const override
+    {
+        // The Windows 11 style draws check marks and arrows with the "Segoe Fluent Icons" font,
+        // which Windows 10 doesn't have. "Segoe MDL2 Assets" uses the same symbol codes.
+        const QString fluent = QStringLiteral("Segoe Fluent Icons");
+        const QString mdl2 = QStringLiteral("Segoe MDL2 Assets");
+        if (!QFontDatabase::hasFamily(fluent) && QFontDatabase::hasFamily(mdl2))
+            QFont::insertSubstitution(fluent, mdl2);
     }
 };
 

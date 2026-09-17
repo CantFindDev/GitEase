@@ -5,8 +5,6 @@
 
 #include <QMainWindow>
 
-#include <functional>
-
 class QAction;
 class QMenu;
 class QStackedWidget;
@@ -44,6 +42,9 @@ public:
     // Called once git is available. The window does not take ownership.
     void setBackend(core::IGitBackend *backend);
 
+    // Opens a project folder with the usual checks (not a project yet, part of a bigger one, ...).
+    void openFolder(const QString &folder) { inspectAndOpen(folder); }
+
 signals:
     void checkForGitRequested();
 
@@ -62,9 +63,6 @@ private:
 
     void showSettings();
     void showAbout();
-
-    // Runs onSuccess when the operation succeeds; shows a friendly error dialog otherwise.
-    void whenSucceeded(core::GitOperation *operation, std::function<void()> onSuccess);
 
     const platform::IPlatform &m_platform;
     app::AppSettings &m_settings;
