@@ -1,0 +1,50 @@
+#include "app/Application.h"
+
+#include "core/process/GitLocator.h"
+#include "core/service/GitService.h"
+#include "platform/IPlatform.h"
+#include "ui/MainWindow.h"
+#include "ui/ThemeController.h"
+
+namespace gitease::app {
+
+Application::Application()
+    : m_platform(platform::createPlatform())
+    , m_settings(m_qsettings)
+    , m_recentRepos(m_qsettings)
+    , m_theme(new ui::ThemeController(m_platform->preferredWidgetStyle(), this))
+    , m_locator(new core::GitLocator(*m_platform, this))
+{
+    connect(m_locator, &core::GitLocator::finished, this, &Application::onGitLocated);
+}
+
+Application::~Application() = default;
+
+void Application::start()
+{
+    m_theme->apply(m_settings.themeMode());
+
+    m_window = std::make_unique<ui::MainWindow>(*m_platform, m_settings, m_recentRepos, *m_theme);
+    connect(m_window.get(), &ui::MainWindow::checkForGitRequested, this, [this] {
+        m_window->showSearchingForGit();
+        m_locator->locate();
+    });
+    m_window->show();
+
+    m_locator->locate();
+}
+
+void Application::onGitLocated(const core::GitInstallation &installation)
+{
+    if (installation.status != core::GitInstallation::Status::Found) {
+        m_window->showGitMissing(installation);
+        return;
+    }
+    if (m_gitService)
+        return; // already running; "Check again" can't downgrade a working setup
+
+    m_gitService = new core::GitService(core::GitExecutable{installation.gitPath, m_platform.get()}, this);
+    m_window->setBackend(m_gitService);
+}
+
+} // namespace gitease::app

@@ -1,0 +1,54 @@
+#include "core/service/RepositoryState.h"
+
+#include "core/fs/PathUtils.h"
+#include "core/model/ChangedFilesModel.h"
+
+namespace gitease::core {
+
+RepositoryState::RepositoryState(QObject *parent)
+    : QObject(parent)
+    , m_changedFiles(new ChangedFilesModel(this))
+{
+}
+
+void RepositoryState::open(const QString &root, std::optional<bool> caseSensitive)
+{
+    m_root = root;
+    m_caseSensitive = caseSensitive;
+    m_status = {};
+    m_hasStatus = false;
+    m_caseCollisions.clear();
+    m_changedFiles->setFiles({});
+    emit opened(root);
+}
+
+void RepositoryState::close()
+{
+    if (!isOpen())
+        return;
+    m_root.clear();
+    m_status = {};
+    m_hasStatus = false;
+    m_caseCollisions.clear();
+    m_changedFiles->setFiles({});
+    emit closed();
+}
+
+void RepositoryState::setStatus(RepoStatus status)
+{
+    m_status = std::move(status);
+    m_hasStatus = true;
+
+    QStringList paths;
+    for (const FileChange &file : std::as_const(m_status.files)) {
+        paths.append(file.path);
+        if (!file.originalPath.isEmpty())
+            paths.append(file.originalPath);
+    }
+    m_caseCollisions = PathUtils::caseOnlyCollisions(paths);
+
+    m_changedFiles->setFiles(m_status.files);
+    emit statusChanged();
+}
+
+} // namespace gitease::core

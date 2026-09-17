@@ -1,0 +1,97 @@
+#include "platform/IPlatform.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
+
+namespace gitease::platform {
+namespace {
+
+QString tr(const char *text)
+{
+    return QCoreApplication::translate("MacPlatform", text);
+}
+
+const QStringList kToolDirectories = {
+    QStringLiteral("/opt/homebrew/bin"), // Homebrew on Apple Silicon
+    QStringLiteral("/usr/local/bin"),    // Homebrew on Intel, official installers
+};
+
+bool developerDirectoryHasGit(const QString &developerDir)
+{
+    return !developerDir.isEmpty()
+           && QFileInfo::exists(QDir(developerDir).filePath(QStringLiteral("usr/bin/git")));
+}
+
+class MacPlatform final : public IPlatform {
+public:
+    QStringList extraGitSearchDirectories() const override
+    {
+        return kToolDirectories + QStringList{QStringLiteral("/usr/bin")};
+    }
+
+    bool wouldTriggerInstallPrompt(const QString &gitPath) const override
+    {
+        if (QFileInfo(gitPath).absoluteFilePath() != QStringLiteral("/usr/bin/git"))
+            return false;
+
+        // /usr/bin/git is a shim that forwards to the active developer directory.
+        // If none has git, running it opens the "install Command Line Tools" dialog.
+        if (developerDirectoryHasGit(qEnvironmentVariable("DEVELOPER_DIR")))
+            return false;
+        const QFileInfo selectLink(QStringLiteral("/var/db/xcode_select_link"));
+        if (selectLink.isSymLink() && developerDirectoryHasGit(selectLink.symLinkTarget()))
+            return false;
+        return !developerDirectoryHasGit(QStringLiteral("/Library/Developer/CommandLineTools"))
+               && !developerDirectoryHasGit(
+                   QStringLiteral("/Applications/Xcode.app/Contents/Developer"));
+    }
+
+    GitInstallHelp gitInstallHelp() const override
+    {
+        return {tr("GitEase needs Git"),
+                {tr("Open the Terminal app (in Applications > Utilities)."),
+                 tr("Type:  xcode-select --install  and press Return."),
+                 tr("Click \"Install\" in the window that appears and wait for it to finish."),
+                 tr("Come back here and click \"Check again\".")},
+                QUrl(QStringLiteral("https://git-scm.com/download/mac"))};
+    }
+
+    void prepareGitProcess(QProcess &process) const override
+    {
+        // Apps started from Finder get a minimal PATH, so git couldn't find git-lfs or
+        // credential helpers installed by Homebrew. Add those folders if they are missing.
+        QProcessEnvironment env = process.processEnvironment();
+        if (env.isEmpty())
+            env = QProcessEnvironment::systemEnvironment();
+        QStringList path = env.value(QStringLiteral("PATH")).split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        for (const QString &dir : kToolDirectories) {
+            if (!path.contains(dir) && QFileInfo(dir).isDir())
+                path.append(dir);
+        }
+        env.insert(QStringLiteral("PATH"), path.join(QLatin1Char(':')));
+        process.setProcessEnvironment(env);
+    }
+
+    int legacyMaxPathLength() const override { return 0; }
+
+    bool isFileInUse(const QString &) const override { return false; }
+
+    void revealInFileManager(const QString &absolutePath) const override
+    {
+        QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-R"), absolutePath});
+    }
+
+    QString preferredWidgetStyle() const override { return {}; }
+};
+
+} // namespace
+
+std::unique_ptr<IPlatform> createPlatform()
+{
+    return std::make_unique<MacPlatform>();
+}
+
+} // namespace gitease::platform

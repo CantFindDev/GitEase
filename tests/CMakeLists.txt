@@ -1,0 +1,26 @@
+# Shared helpers for tests (temporary repositories etc.)
+add_library(gitease_test_support STATIC
+    support/TempRepo.h support/TempRepo.cpp
+)
+target_include_directories(gitease_test_support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(gitease_test_support PUBLIC Qt6::Core Qt6::Test)
+gitease_enable_warnings(gitease_test_support)
+
+# gitease_add_test(<name> SOURCES <files...> [LIBRARIES <targets...>])
+# One executable per Qt Test class, registered with CTest.
+function(gitease_add_test name)
+    cmake_parse_arguments(ARG "" "" "SOURCES;LIBRARIES" ${ARGN})
+    qt_add_executable(${name} ${ARG_SOURCES})
+    target_link_libraries(${name} PRIVATE Qt6::Test gitease_test_support ${ARG_LIBRARIES})
+    gitease_enable_warnings(${name})
+    gitease_deploy_qt_runtime(${name}) # tests need Qt6Test too, which the app doesn't deploy
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 120)
+endfunction()
+
+gitease_add_test(tst_statusparser    SOURCES tst_statusparser.cpp    LIBRARIES gitease_core)
+gitease_add_test(tst_parsers         SOURCES tst_parsers.cpp         LIBRARIES gitease_core)
+gitease_add_test(tst_pathutils       SOURCES tst_pathutils.cpp       LIBRARIES gitease_core)
+gitease_add_test(tst_errortranslator SOURCES tst_errortranslator.cpp LIBRARIES gitease_core)
+gitease_add_test(tst_settings        SOURCES tst_settings.cpp        LIBRARIES gitease_settings)
+gitease_add_test(tst_gitservice      SOURCES tst_gitservice.cpp      LIBRARIES gitease_core)

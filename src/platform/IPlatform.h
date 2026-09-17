@@ -1,0 +1,51 @@
+#pragma once
+
+#include <QString>
+#include <QStringList>
+#include <QUrl>
+
+#include <memory>
+
+class QProcess;
+
+namespace gitease::platform {
+
+struct GitInstallHelp {
+    QString title;
+    QStringList steps;
+    QUrl downloadUrl;
+};
+
+// Everything that differs between Windows, macOS and Linux lives behind this interface.
+// Exactly one implementation (platform_win/mac/linux.cpp) is compiled in, chosen by CMake.
+class IPlatform {
+public:
+    virtual ~IPlatform() = default;
+
+    // Folders searched for git after PATH (GUI apps on macOS don't inherit the shell PATH).
+    virtual QStringList extraGitSearchDirectories() const = 0;
+
+    // True if running this git would pop up an OS install dialog instead of running git
+    // (the macOS /usr/bin/git stub without Command Line Tools). Must not execute the file.
+    virtual bool wouldTriggerInstallPrompt(const QString &gitPath) const = 0;
+
+    virtual GitInstallHelp gitInstallHelp() const = 0;
+
+    // Called right before a git process starts, after its environment is set.
+    virtual void prepareGitProcess(QProcess &process) const = 0;
+
+    // Classic path length limit (260 on Windows), or 0 when there is no practical limit.
+    virtual int legacyMaxPathLength() const = 0;
+
+    // True if another program holds the file open so git can't replace it.
+    virtual bool isFileInUse(const QString &absolutePath) const = 0;
+
+    virtual void revealInFileManager(const QString &absolutePath) const = 0;
+
+    // Widget style key to use (empty = Qt's default for this OS). Must support light and dark.
+    virtual QString preferredWidgetStyle() const = 0;
+};
+
+std::unique_ptr<IPlatform> createPlatform();
+
+} // namespace gitease::platform

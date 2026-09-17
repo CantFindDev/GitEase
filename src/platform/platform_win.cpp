@@ -1,0 +1,100 @@
+#include "platform/IPlatform.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QProcess>
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+namespace gitease::platform {
+namespace {
+
+QString tr(const char *text)
+{
+    return QCoreApplication::translate("WindowsPlatform", text);
+}
+
+class WindowsPlatform final : public IPlatform {
+public:
+    QStringList extraGitSearchDirectories() const override
+    {
+        QStringList dirs;
+        // Resolve Program Files through the environment instead of assuming a drive letter.
+        for (const char *variable : {"ProgramW6432", "ProgramFiles"}) {
+            const QString root = qEnvironmentVariable(variable);
+            if (!root.isEmpty())
+                dirs << QDir(root).filePath(QStringLiteral("Git/cmd"));
+        }
+        const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
+        if (!localAppData.isEmpty())
+            dirs << QDir(localAppData).filePath(QStringLiteral("Programs/Git/cmd"));
+        dirs.removeDuplicates();
+        return dirs;
+    }
+
+    bool wouldTriggerInstallPrompt(const QString &) const override { return false; }
+
+    GitInstallHelp gitInstallHelp() const override
+    {
+        return {tr("GitEase needs Git for Windows"),
+                {tr("Download \"Git for Windows\" from the button below."),
+                 tr("Run the installer and keep all the default options."),
+                 tr("Come back here and click \"Check again\".")},
+                QUrl(QStringLiteral("https://git-scm.com/download/win"))};
+    }
+
+    void prepareGitProcess(QProcess &process) const override
+    {
+        // git.exe is a console program: without this a console window flashes on every call.
+        process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+            args->flags |= CREATE_NO_WINDOW;
+        });
+    }
+
+    int legacyMaxPathLength() const override { return MAX_PATH; }
+
+    bool isFileInUse(const QString &absolutePath) const override
+    {
+        const std::wstring path = QDir::toNativeSeparators(absolutePath).toStdWString();
+        // Asking for exclusive access fails with a sharing violation while another program has it open.
+        HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle != INVALID_HANDLE_VALUE) {
+            CloseHandle(handle);
+            return false;
+        }
+        const DWORD error = GetLastError();
+        return error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION;
+    }
+
+    void revealInFileManager(const QString &absolutePath) const override
+    {
+        QProcess explorer;
+        explorer.setProgram(QStringLiteral("explorer.exe"));
+        // Explorer only understands /select when the path is quoted after the comma.
+        explorer.setNativeArguments(
+            QStringLiteral("/select,\"%1\"").arg(QDir::toNativeSeparators(absolutePath)));
+        explorer.startDetached();
+    }
+
+    QString preferredWidgetStyle() const override
+    {
+        // The Windows 11 style is the native-looking style that also supports dark mode.
+        return QStringLiteral("windows11");
+    }
+};
+
+} // namespace
+
+std::unique_ptr<IPlatform> createPlatform()
+{
+    return std::make_unique<WindowsPlatform>();
+}
+
+} // namespace gitease::platform

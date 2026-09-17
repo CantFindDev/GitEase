@@ -1,0 +1,16 @@
+# Normalize text files in the repository; check out with native line endings.
+* text=auto
+
+# Files that must keep LF on every OS (run by bash / CMake on macOS and Linux).
+*.sh      text eol=lf
+*.desktop text eol=lf
+*.yml     text eol=lf
+
+# Windows-only scripts keep CRLF.
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+
+# Binary assets.
+*.png  binary
+*.ico  binary
+*.icns binary

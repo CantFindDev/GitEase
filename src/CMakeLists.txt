@@ -1,0 +1,81 @@
+# Dependency direction (no cycles): platform <- core <- ui <- GitEase ; settings <- ui
+
+# ---- platform: the only place allowed to contain OS-specific code ----
+add_library(gitease_platform STATIC platform/IPlatform.h)
+if(WIN32)
+    target_sources(gitease_platform PRIVATE platform/platform_win.cpp)
+elseif(APPLE)
+    target_sources(gitease_platform PRIVATE platform/platform_mac.cpp)
+else()
+    target_sources(gitease_platform PRIVATE platform/platform_linux.cpp)
+endif()
+target_include_directories(gitease_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(gitease_platform PUBLIC Qt6::Core PRIVATE Qt6::Gui)
+gitease_enable_warnings(gitease_platform)
+
+# ---- core: git service, parsing, models, operation queue (no widget code) ----
+add_library(gitease_core STATIC
+    core/errors/UserFacingError.h
+    core/errors/GitErrorTranslator.h   core/errors/GitErrorTranslator.cpp
+    core/fs/PathUtils.h                core/fs/PathUtils.cpp
+    core/fs/FileSystemProbe.h          core/fs/FileSystemProbe.cpp
+    core/model/FileChange.h
+    core/model/RepoStatus.h
+    core/model/FolderInspection.h
+    core/model/ChangedFilesModel.h     core/model/ChangedFilesModel.cpp
+    core/parsing/StatusParser.h        core/parsing/StatusParser.cpp
+    core/parsing/ProgressParser.h      core/parsing/ProgressParser.cpp
+    core/parsing/VersionParser.h       core/parsing/VersionParser.cpp
+    core/process/GitCommand.h
+    core/process/GitProcess.h          core/process/GitProcess.cpp
+    core/process/GitLocator.h          core/process/GitLocator.cpp
+    core/service/GitOperation.h        core/service/GitOperation.cpp
+    core/service/OperationQueue.h      core/service/OperationQueue.cpp
+    core/service/RepositoryState.h     core/service/RepositoryState.cpp
+    core/service/IGitBackend.h
+    core/service/GitService.h          core/service/GitService.cpp
+)
+target_link_libraries(gitease_core PUBLIC Qt6::Core gitease_platform)
+gitease_enable_warnings(gitease_core)
+
+# ---- settings: QSettings wrappers shared by the app and the UI ----
+add_library(gitease_settings STATIC
+    app/settings/AppSettings.h       app/settings/AppSettings.cpp
+    app/settings/RecentReposStore.h  app/settings/RecentReposStore.cpp
+)
+target_include_directories(gitease_settings PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(gitease_settings PUBLIC Qt6::Core)
+gitease_enable_warnings(gitease_settings)
+
+# ---- ui: widgets and dialogs ----
+add_library(gitease_ui STATIC
+    ui/MainWindow.h                  ui/MainWindow.cpp
+    ui/ThemeController.h             ui/ThemeController.cpp
+    ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
+    ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
+    ui/pages/GitMissingPage.h        ui/pages/GitMissingPage.cpp
+    ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
+    ui/dialogs/SettingsDialog.h      ui/dialogs/SettingsDialog.cpp
+    ui/widgets/AppStatusBar.h        ui/widgets/AppStatusBar.cpp
+    ui/widgets/ChangedFilesDelegate.h ui/widgets/ChangedFilesDelegate.cpp
+)
+target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings)
+gitease_enable_warnings(gitease_ui)
+
+# ---- the application ----
+configure_file(app/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/app/version.h" @ONLY)
+
+qt_add_executable(GitEase WIN32 MACOSX_BUNDLE
+    app/main.cpp
+    app/Application.h app/Application.cpp
+)
+target_include_directories(GitEase PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(GitEase PRIVATE gitease_ui)
+set_target_properties(GitEase PROPERTIES
+    MACOSX_BUNDLE_BUNDLE_NAME "GitEase"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "org.gitease.GitEase"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+)
+gitease_enable_warnings(GitEase)
+gitease_deploy_qt_runtime(GitEase)
