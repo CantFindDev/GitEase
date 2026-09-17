@@ -9,7 +9,7 @@
 
 namespace gitease::core {
 
-class ChangedFilesModel;
+class FileTreeModel;
 
 // The last known state of the open repository. Updated only by the backend.
 class RepositoryState final : public QObject {
@@ -22,7 +22,7 @@ public:
     const RepoStatus &status() const { return m_status; }
     bool hasStatus() const { return m_hasStatus; }
     std::optional<bool> caseSensitive() const { return m_caseSensitive; }
-    ChangedFilesModel *changedFiles() const { return m_changedFiles; }
+    FileTreeModel *changedFiles() const { return m_changedFiles; }
 
     // Changed paths that differ only by case (problematic on most Windows/Mac disks).
     QList<QStringList> caseCollisions() const { return m_caseCollisions; }
@@ -48,7 +48,7 @@ private:
     std::optional<bool> m_caseSensitive;
     QList<QStringList> m_caseCollisions;
     QList<CaseMismatch> m_caseMismatches;
-    ChangedFilesModel *m_changedFiles;
+    FileTreeModel *m_changedFiles;
 };
 
 } // namespace gitease::core

@@ -25,8 +25,12 @@ add_library(gitease_core STATIC
     core/model/Identity.h
     core/model/RepoStatus.h
     core/model/FolderInspection.h
-    core/model/ChangedFilesModel.h     core/model/ChangedFilesModel.cpp
+    core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
+    core/model/Snapshot.h
+    core/model/Timeline.h
+    core/history/TimelineLayout.h      core/history/TimelineLayout.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
+    core/parsing/LogParser.h           core/parsing/LogParser.cpp
     core/parsing/StatusParser.h        core/parsing/StatusParser.cpp
     core/parsing/ProgressParser.h      core/parsing/ProgressParser.cpp
     core/parsing/VersionParser.h       core/parsing/VersionParser.cpp
@@ -65,8 +69,12 @@ add_library(gitease_ui STATIC
     ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
     ui/dialogs/SettingsDialog.h      ui/dialogs/SettingsDialog.cpp
     ui/widgets/AppStatusBar.h        ui/widgets/AppStatusBar.cpp
-    ui/widgets/ChangedFilesDelegate.h ui/widgets/ChangedFilesDelegate.cpp
+    ui/views/ChangesView.h           ui/views/ChangesView.cpp
+    ui/views/TimelineView.h          ui/views/TimelineView.cpp
     ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
+    ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
+    ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp
+    ui/models/TimelineModel.h        ui/models/TimelineModel.cpp
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp
     ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp

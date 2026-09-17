@@ -1,5 +1,5 @@
 #include "core/fs/FileSystemProbe.h"
-#include "core/model/ChangedFilesModel.h"
+#include "core/model/FileTreeModel.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitService.h"
 #include "core/service/RepositoryState.h"
@@ -159,7 +159,7 @@ private slots:
         repo.writeFile(QStringLiteral("a.txt"), "1");
         const RepoStatus status = open(repo.root());
 
-        const Identity me{QStringLiteral("Çağrı Gündüz"), QStringLiteral("cagri@example.com")};
+        const Identity me{QStringLiteral("Ayşe Yılmaz"), QStringLiteral("ayse@example.com")};
         const auto savedIdentity = track(m_service->saveIdentity(me, /*forAllProjects=*/true));
         QTRY_VERIFY_WITH_TIMEOUT(savedIdentity->finished, 30000);
         QVERIFY2(savedIdentity->succeeded(), qPrintable(savedIdentity->error.details));
@@ -174,7 +174,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
         QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
         QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%an <%ae>")})).trimmed(),
-                 QStringLiteral("Çağrı Gündüz <cagri@example.com>"));
+                 QStringLiteral("Ayşe Yılmaz <ayse@example.com>"));
     }
 
     void blockedWithoutMessage()

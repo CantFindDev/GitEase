@@ -1,0 +1,258 @@
+#include "core/safety/SafetyPoints.h"
+#include "core/service/GitService.h"
+#include "core/service/RepositoryState.h"
+#include "platform/IPlatform.h"
+#include "support/OperationTracker.h"
+#include "support/TempRepo.h"
+
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+using namespace gitease;
+using namespace gitease::core;
+using gitease::test::TempRepo;
+using gitease::test::track;
+
+namespace {
+
+const Snapshot *findSnapshot(const Timeline &timeline, const QString &subject)
+{
+    for (const TimelineRow &row : timeline.rows) {
+        if (row.snapshot.subject == subject)
+            return &row.snapshot;
+    }
+    return nullptr;
+}
+
+const FileChange *findFile(const QList<FileChange> &files, const QString &path)
+{
+    for (const FileChange &file : files) {
+        if (file.path == path)
+            return &file;
+    }
+    return nullptr;
+}
+
+} // namespace
+
+class TestHistory : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase()
+    {
+        QVERIFY2(!TempRepo::gitPath().isEmpty(), "git must be installed to run these tests");
+        QVERIFY(m_configDir.isValid());
+        qputenv("GIT_CONFIG_GLOBAL", m_configDir.filePath(QStringLiteral("gitconfig")).toUtf8());
+        qputenv("GIT_CONFIG_NOSYSTEM", "1");
+        m_platform = platform::createPlatform();
+    }
+
+    void init()
+    {
+        m_repo = std::make_unique<TempRepo>(QStringLiteral("zaman çizelgesi"));
+        QVERIFY(m_repo->isValid());
+        // main: "First snapshot" -> "Story edit" -> merge; cover-ideas: "Orange cover" -> "Notes"
+        m_repo->writeFile(QStringLiteral("story.txt"), "one\n");
+        m_repo->writeFile(QStringLiteral("art/logo.png"), QByteArray("\x89PNG-blue", 9));
+        m_repo->commitAll(QStringLiteral("First snapshot"));
+        m_repo->git({QStringLiteral("checkout"), QStringLiteral("-q"), QStringLiteral("-b"), QStringLiteral("cover-ideas")});
+        m_repo->writeFile(QStringLiteral("art/logo.png"), QByteArray("\x89PNG-orange", 11));
+        m_repo->commitAll(QStringLiteral("Orange cover"));
+        m_repo->writeFile(QStringLiteral("notes ğ.txt"), "fikir\n");
+        m_repo->commitAll(QStringLiteral("Notes"));
+        m_repo->git({QStringLiteral("checkout"), QStringLiteral("-q"), QStringLiteral("main")});
+        m_repo->writeFile(QStringLiteral("story.txt"), "one\ntwo\n");
+        m_repo->commitAll(QStringLiteral("Story edit"));
+        m_repo->git({QStringLiteral("merge"), QStringLiteral("-q"), QStringLiteral("--no-ff"), QStringLiteral("-m"),
+                     QStringLiteral("Merge branch 'cover-ideas'"), QStringLiteral("cover-ideas")});
+
+        m_service = std::make_unique<GitService>(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        const auto opened = track(m_service->openRepository(m_repo->root()));
+        QTRY_VERIFY_WITH_TIMEOUT(opened->finished, 30000);
+        QVERIFY2(opened->succeeded(), qPrintable(opened->error.details));
+    }
+
+    void cleanup()
+    {
+        m_service.reset();
+        m_repo.reset();
+    }
+
+    void allVersionsTimeline()
+    {
+        const Timeline timeline = loadTimeline(true);
+        QCOMPARE(timeline.rows.size(), 5);
+        QCOMPARE(timeline.lanes.size(), 2);
+        QCOMPARE(timeline.columnCount, 2);
+
+        const TimelineLane &main = timeline.lanes[0];
+        QCOMPARE(main.name, QStringLiteral("main"));
+        QVERIFY(main.isCurrent);
+        QCOMPARE(main.column, 0);
+
+        const int mergeRow = rowOf(timeline, QStringLiteral("Merge branch 'cover-ideas'"));
+        const int orangeRow = rowOf(timeline, QStringLiteral("Orange cover"));
+        QCOMPARE(timeline.rows[mergeRow].lane, 0);
+        QCOMPARE(timeline.lanes[timeline.rows[orangeRow].lane].name, QStringLiteral("cover-ideas"));
+        QVERIFY(timeline.arrows.contains(TimelineArrow{TimelineArrow::Kind::BroughtIn, mergeRow, 1, 0}));
+        QVERIFY(timeline.arrows.contains(TimelineArrow{TimelineArrow::Kind::Started, orangeRow, 0, 1}));
+
+        for (const TimelineRow &row : timeline.rows)
+            QVERIFY(!row.notUploaded); // no online copy at all: nothing is marked
+    }
+
+    void onlyThisVersionTimeline()
+    {
+        const Timeline timeline = loadTimeline(false);
+        QCOMPARE(timeline.rows.size(), 3); // merge, story edit, first snapshot
+        QCOMPARE(timeline.lanes.size(), 1);
+        QVERIFY(timeline.arrows.isEmpty());
+    }
+
+    void notUploadedSnapshotsAreMarked()
+    {
+        QTemporaryDir remoteDir;
+        QVERIFY(remoteDir.isValid());
+        const QString remote = remoteDir.filePath(QStringLiteral("online kopya.git"));
+        m_repo->git({QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("--bare"), remote});
+        m_repo->git({QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("origin"), remote});
+        m_repo->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), QStringLiteral("main")});
+        m_repo->writeFile(QStringLiteral("story.txt"), "one\ntwo\nthree\n");
+        m_repo->commitAll(QStringLiteral("Not uploaded yet"));
+        refresh();
+
+        const Timeline timeline = loadTimeline(true);
+        for (const TimelineRow &row : timeline.rows)
+            QCOMPARE(row.notUploaded, row.snapshot.subject == QLatin1StringView("Not uploaded yet"));
+    }
+
+    void snapshotFiles()
+    {
+        const Timeline timeline = loadTimeline(true);
+
+        const QList<FileChange> first = loadFiles(*findSnapshot(timeline, QStringLiteral("First snapshot")));
+        QCOMPARE(first.size(), 2);
+        QCOMPARE(findFile(first, QStringLiteral("story.txt"))->kind, ChangeKind::New);
+
+        const QList<FileChange> notes = loadFiles(*findSnapshot(timeline, QStringLiteral("Notes")));
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.first().path, QStringLiteral("notes ğ.txt"));
+        QCOMPARE(notes.first().kind, ChangeKind::New);
+
+        // A merge shows what it brought in, compared with the version it continued.
+        const QList<FileChange> merge = loadFiles(*findSnapshot(timeline, QStringLiteral("Merge branch 'cover-ideas'")));
+        QCOMPARE(merge.size(), 2);
+        QCOMPARE(findFile(merge, QStringLiteral("art/logo.png"))->kind, ChangeKind::Modified);
+        QCOMPARE(findFile(merge, QStringLiteral("notes ğ.txt"))->kind, ChangeKind::New);
+    }
+
+    void snapshotPreviews()
+    {
+        const Timeline timeline = loadTimeline(true);
+
+        const Snapshot orange = *findSnapshot(timeline, QStringLiteral("Orange cover"));
+        const FileDiff image = loadDiff(orange, loadFiles(orange).first());
+        QCOMPARE(image.kind, FileDiff::Kind::Image);
+        QCOMPARE(image.beforeData, QByteArray("\x89PNG-blue", 9));
+        QCOMPARE(image.afterData, QByteArray("\x89PNG-orange", 11));
+
+        const Snapshot first = *findSnapshot(timeline, QStringLiteral("First snapshot"));
+        const FileDiff added = loadDiff(first, *findFile(loadFiles(first), QStringLiteral("story.txt")));
+        QCOMPARE(added.kind, FileDiff::Kind::Text);
+        QCOMPARE(added.hunks.first().lines.first().text, QStringLiteral("one"));
+
+        const Snapshot edit = *findSnapshot(timeline, QStringLiteral("Story edit"));
+        const FileDiff text = loadDiff(edit, loadFiles(edit).first());
+        QCOMPARE(text.kind, FileDiff::Kind::Text);
+        QVERIFY(std::any_of(text.hunks.first().lines.cbegin(), text.hunks.first().lines.cend(), [](const DiffLine &line) {
+            return line.type == DiffLine::Type::Added && line.text == QLatin1StringView("two");
+        }));
+    }
+
+    void restoreFileMakesANewSnapshotAndKeepsHistory()
+    {
+        const Timeline timeline = loadTimeline(true);
+        const Snapshot first = *findSnapshot(timeline, QStringLiteral("First snapshot"));
+        m_repo->writeFile(QStringLiteral("unrelated.txt"), "work in progress\n"); // must stay unsaved
+        const QByteArray headBefore = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        const auto restored = track(m_service->restoreFileFromSnapshot(first, QStringLiteral("story.txt")));
+        QTRY_VERIFY_WITH_TIMEOUT(restored->finished, 30000);
+        QVERIFY2(restored->succeeded(), qPrintable(restored->error.details));
+
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("one\n"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD~1")}), headBefore); // appended, not rewritten
+        QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")}))
+                    .startsWith(QStringLiteral("Restored \"story.txt\"")));
+        QCOMPARE(m_repo->git({QStringLiteral("show"), QStringLiteral("--name-only"), QStringLiteral("--format="), QStringLiteral("HEAD")}).trimmed(),
+                 QByteArray("story.txt"));
+        QCOMPARE(m_repo->git({QStringLiteral("status"), QStringLiteral("--porcelain")}).trimmed(), QByteArray("?? unrelated.txt"));
+        QVERIFY(!m_repo->git({QStringLiteral("for-each-ref"), SafetyPoints::kRefPrefix}).isEmpty());
+    }
+
+    void restoringAnIdenticalFileSaysSo()
+    {
+        const Timeline timeline = loadTimeline(true);
+        const Snapshot edit = *findSnapshot(timeline, QStringLiteral("Story edit"));
+        const auto restored = track(m_service->restoreFileFromSnapshot(edit, QStringLiteral("story.txt")));
+        QTRY_VERIFY_WITH_TIMEOUT(restored->finished, 30000);
+        QCOMPARE(restored->error.kind, UserFacingError::Kind::NotAllowed);
+    }
+
+private:
+    Timeline loadTimeline(bool allVersions)
+    {
+        Timeline result;
+        const auto outcome = track(m_service->loadTimeline(allVersions, [&](const Timeline &timeline) { result = timeline; }));
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000); }();
+        if (!outcome->succeeded())
+            QTest::qFail(qPrintable(outcome->error.details), __FILE__, __LINE__);
+        return result;
+    }
+
+    QList<FileChange> loadFiles(const Snapshot &snapshot)
+    {
+        QList<FileChange> result;
+        const auto outcome = track(m_service->loadSnapshotFiles(snapshot, [&](const QList<FileChange> &files) { result = files; }));
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000); }();
+        if (!outcome->succeeded())
+            QTest::qFail(qPrintable(outcome->error.details), __FILE__, __LINE__);
+        return result;
+    }
+
+    FileDiff loadDiff(const Snapshot &snapshot, const FileChange &file)
+    {
+        FileDiff result;
+        const auto outcome = track(m_service->loadSnapshotDiff(snapshot, file, [&](const FileDiff &diff) { result = diff; }));
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000); }();
+        if (!outcome->succeeded())
+            QTest::qFail(qPrintable(outcome->error.details), __FILE__, __LINE__);
+        return result;
+    }
+
+    void refresh()
+    {
+        const auto outcome = track(m_service->refreshStatus());
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000); }();
+    }
+
+    static int rowOf(const Timeline &timeline, const QString &subject)
+    {
+        for (int i = 0; i < timeline.rows.size(); ++i) {
+            if (timeline.rows[i].snapshot.subject == subject)
+                return i;
+        }
+        return -1;
+    }
+
+    QTemporaryDir m_configDir;
+    std::unique_ptr<platform::IPlatform> m_platform;
+    std::unique_ptr<TempRepo> m_repo;
+    std::unique_ptr<GitService> m_service;
+};
+
+QTEST_GUILESS_MAIN(TestHistory)
+#include "tst_history.moc"

@@ -1,0 +1,335 @@
+#include "core/model/FileTreeModel.h"
+
+#include "core/fs/PathUtils.h"
+
+#include <QCoreApplication>
+
+#include <algorithm>
+
+namespace gitease::core {
+
+struct FileTreeModel::Node {
+    QString name;         // shown text; may be "a/b" for collapsed folders
+    QString path;         // full repo-relative path
+    int fileIndex = -1;   // index into m_files, or -1 for folders
+    Node *parent = nullptr;
+    int row = 0;
+    int fileCount = 0;    // files in this subtree
+    int checkedCount = 0; // checked files in this subtree
+    std::vector<std::unique_ptr<Node>> children;
+
+    bool isFolder() const { return fileIndex < 0; }
+};
+
+FileTreeModel::FileTreeModel(bool checkable, QObject *parent)
+    : QAbstractItemModel(parent)
+    , m_checkable(checkable)
+    , m_root(std::make_unique<Node>())
+{
+}
+
+FileTreeModel::~FileTreeModel() = default;
+
+void FileTreeModel::setFiles(QList<FileChange> files)
+{
+    std::stable_sort(files.begin(), files.end(), [](const FileChange &a, const FileChange &b) {
+        return a.path.compare(b.path, Qt::CaseInsensitive) < 0;
+    });
+
+    // Forget choices for files that are no longer in the list.
+    QSet<QString> present;
+    for (const FileChange &file : std::as_const(files))
+        present.insert(file.path);
+    const int checkedBefore = checkedCount();
+    m_unchecked.intersect(present);
+
+    if (files == m_files) {
+        if (checkedCount() != checkedBefore) {
+            updateCounts(m_root.get());
+            emitChangedRecursively(m_root.get());
+            emit checkedCountChanged();
+        }
+        return;
+    }
+
+    const bool samePaths = files.size() == m_files.size()
+        && std::equal(files.cbegin(), files.cend(), m_files.cbegin(),
+                      [](const FileChange &a, const FileChange &b) { return a.path == b.path; });
+    m_files = std::move(files);
+    if (samePaths) {
+        // Same rows, different details: update in place so expansion and selection stay put.
+        updateCounts(m_root.get());
+        emitChangedRecursively(m_root.get());
+    } else {
+        beginResetModel();
+        rebuild();
+        endResetModel();
+    }
+    emit checkedCountChanged();
+}
+
+void FileTreeModel::rebuild()
+{
+    m_root = std::make_unique<Node>();
+
+    for (int i = 0; i < m_files.size(); ++i) {
+        const QStringList parts = m_files.at(i).path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        Node *folder = m_root.get();
+        QString folderPath;
+        for (int p = 0; p + 1 < parts.size(); ++p) {
+            folderPath = folderPath.isEmpty() ? parts.at(p) : folderPath + QLatin1Char('/') + parts.at(p);
+            auto it = std::find_if(folder->children.begin(), folder->children.end(), [&](const auto &child) {
+                return child->isFolder() && child->name == parts.at(p);
+            });
+            if (it == folder->children.end()) {
+                auto child = std::make_unique<Node>();
+                child->name = parts.at(p);
+                child->path = folderPath;
+                child->parent = folder;
+                folder->children.push_back(std::move(child));
+                it = std::prev(folder->children.end());
+            }
+            folder = it->get();
+        }
+        auto leaf = std::make_unique<Node>();
+        leaf->name = parts.isEmpty() ? m_files.at(i).path : parts.last();
+        leaf->path = m_files.at(i).path;
+        leaf->fileIndex = i;
+        leaf->parent = folder;
+        folder->children.push_back(std::move(leaf));
+    }
+
+    // Collapse chains of single folders and order children: folders first, then files, by name.
+    const auto tidy = [](Node *node, const auto &self) -> void {
+        for (auto &child : node->children) {
+            while (child->isFolder() && child->children.size() == 1 && child->children.front()->isFolder()) {
+                std::unique_ptr<Node> only = std::move(child->children.front());
+                child->name += QLatin1Char('/') + only->name;
+                child->path = only->path;
+                child->children = std::move(only->children);
+                for (auto &grandchild : child->children)
+                    grandchild->parent = child.get();
+            }
+            self(child.get(), self);
+        }
+        std::stable_sort(node->children.begin(), node->children.end(), [](const auto &a, const auto &b) {
+            if (a->isFolder() != b->isFolder())
+                return a->isFolder();
+            return a->name.compare(b->name, Qt::CaseInsensitive) < 0;
+        });
+        for (int row = 0; row < int(node->children.size()); ++row)
+            node->children[row]->row = row;
+    };
+    tidy(m_root.get(), tidy);
+    updateCounts(m_root.get());
+}
+
+void FileTreeModel::updateCounts(Node *node)
+{
+    if (!node->isFolder()) {
+        node->fileCount = 1;
+        node->checkedCount = m_unchecked.contains(node->path) ? 0 : 1;
+        return;
+    }
+    node->fileCount = 0;
+    node->checkedCount = 0;
+    for (auto &child : node->children) {
+        updateCounts(child.get());
+        node->fileCount += child->fileCount;
+        node->checkedCount += child->checkedCount;
+    }
+}
+
+FileTreeModel::Node *FileTreeModel::nodeFor(const QModelIndex &index) const
+{
+    return index.isValid() ? static_cast<Node *>(index.internalPointer()) : m_root.get();
+}
+
+QModelIndex FileTreeModel::indexFor(const Node *node) const
+{
+    return node == m_root.get() || !node ? QModelIndex() : createIndex(node->row, 0, node);
+}
+
+const FileChange *FileTreeModel::fileAt(const QModelIndex &index) const
+{
+    const Node *node = index.isValid() ? nodeFor(index) : nullptr;
+    return node && !node->isFolder() ? &m_files.at(node->fileIndex) : nullptr;
+}
+
+QModelIndex FileTreeModel::indexForPath(const QString &filePath) const
+{
+    const auto find = [&](const Node *node, const auto &self) -> const Node * {
+        for (const auto &child : node->children) {
+            if (!child->isFolder() && child->path == filePath)
+                return child.get();
+            if (child->isFolder() && filePath.startsWith(child->path + QLatin1Char('/')))
+                return self(child.get(), self);
+        }
+        return nullptr;
+    };
+    return indexFor(find(m_root.get(), find));
+}
+
+void FileTreeModel::collectFiles(const Node *node, QList<int> &fileIndexes) const
+{
+    if (!node->isFolder()) {
+        fileIndexes.append(node->fileIndex);
+        return;
+    }
+    for (const auto &child : node->children)
+        collectFiles(child.get(), fileIndexes);
+}
+
+QList<FileChange> FileTreeModel::filesUnder(const QModelIndex &index) const
+{
+    QList<int> indexes;
+    collectFiles(nodeFor(index), indexes);
+    QList<FileChange> result;
+    for (int i : std::as_const(indexes))
+        result.append(m_files.at(i));
+    return result;
+}
+
+QList<FileChange> FileTreeModel::checkedFiles() const
+{
+    QList<FileChange> checked;
+    for (const FileChange &file : m_files) {
+        if (!m_unchecked.contains(file.path))
+            checked.append(file);
+    }
+    return checked;
+}
+
+int FileTreeModel::checkedCount() const
+{
+    return int(std::count_if(m_files.cbegin(), m_files.cend(),
+                             [this](const FileChange &file) { return !m_unchecked.contains(file.path); }));
+}
+
+void FileTreeModel::setAllChecked(bool checked)
+{
+    if (checked) {
+        m_unchecked.clear();
+    } else {
+        for (const FileChange &file : std::as_const(m_files))
+            m_unchecked.insert(file.path);
+    }
+    updateCounts(m_root.get());
+    emitChangedRecursively(m_root.get());
+    emit checkedCountChanged();
+}
+
+void FileTreeModel::emitChangedRecursively(const Node *node)
+{
+    if (node->children.empty())
+        return;
+    const QModelIndex parentIndex = indexFor(node);
+    emit dataChanged(index(0, 0, parentIndex), index(int(node->children.size()) - 1, 0, parentIndex));
+    for (const auto &child : node->children)
+        emitChangedRecursively(child.get());
+}
+
+QModelIndex FileTreeModel::index(int row, int column, const QModelIndex &parent) const
+{
+    const Node *node = nodeFor(parent);
+    if (column != 0 || row < 0 || row >= int(node->children.size()))
+        return {};
+    return createIndex(row, 0, node->children[row].get());
+}
+
+QModelIndex FileTreeModel::parent(const QModelIndex &child) const
+{
+    return child.isValid() ? indexFor(nodeFor(child)->parent) : QModelIndex();
+}
+
+int FileTreeModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.column() > 0 ? 0 : int(nodeFor(parent)->children.size());
+}
+
+int FileTreeModel::columnCount(const QModelIndex &) const
+{
+    return 1;
+}
+
+QVariant FileTreeModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid())
+        return {};
+    const Node *node = nodeFor(index);
+    const FileChange *file = node->isFolder() ? nullptr : &m_files.at(node->fileIndex);
+
+    switch (role) {
+    case Qt::DisplayRole:
+        return PathUtils::displayPath(node->name);
+    case Qt::ToolTipRole:
+        if (file && file->kind == ChangeKind::Renamed)
+            return QCoreApplication::translate("FileTreeModel", "%1\nRenamed from %2")
+                .arg(PathUtils::displayPath(file->path), PathUtils::displayPath(file->originalPath));
+        return PathUtils::displayPath(node->path);
+    case Qt::CheckStateRole:
+        if (!m_checkable)
+            return {};
+        if (node->checkedCount == 0)
+            return Qt::Unchecked;
+        return node->checkedCount == node->fileCount ? Qt::Checked : Qt::PartiallyChecked;
+    case PathRole:
+        return node->path;
+    case OriginalPathRole:
+        return file ? file->originalPath : QString();
+    case KindRole:
+        return file ? QVariant(int(file->kind)) : QVariant();
+    case IsFolderRole:
+        return node->isFolder();
+    case FileCountRole:
+        return node->fileCount;
+    default:
+        return {};
+    }
+}
+
+bool FileTreeModel::setData(const QModelIndex &index, const QVariant &value, int role)
+{
+    if (!m_checkable || role != Qt::CheckStateRole || !index.isValid())
+        return false;
+
+    // A partially ticked folder becomes fully ticked when clicked.
+    const bool check = value.value<Qt::CheckState>() != Qt::Unchecked;
+    QList<int> indexes;
+    collectFiles(nodeFor(index), indexes);
+    for (int i : std::as_const(indexes)) {
+        if (check)
+            m_unchecked.remove(m_files.at(i).path);
+        else
+            m_unchecked.insert(m_files.at(i).path);
+    }
+    updateCounts(m_root.get());
+
+    // The row, everything inside it and every folder above it may show a different tick now.
+    for (const Node *ancestor = nodeFor(index); ancestor && ancestor != m_root.get(); ancestor = ancestor->parent)
+        emit dataChanged(indexFor(ancestor), indexFor(ancestor), {Qt::CheckStateRole});
+    emitChangedRecursively(nodeFor(index));
+    emit checkedCountChanged();
+    return true;
+}
+
+Qt::ItemFlags FileTreeModel::flags(const QModelIndex &index) const
+{
+    Qt::ItemFlags result = QAbstractItemModel::flags(index);
+    if (m_checkable && index.isValid())
+        result |= Qt::ItemIsUserCheckable;
+    return result;
+}
+
+QHash<int, QByteArray> FileTreeModel::roleNames() const
+{
+    QHash<int, QByteArray> names = QAbstractItemModel::roleNames();
+    names.insert(PathRole, "path");
+    names.insert(OriginalPathRole, "originalPath");
+    names.insert(KindRole, "kind");
+    names.insert(IsFolderRole, "isFolder");
+    names.insert(FileCountRole, "fileCount");
+    return names;
+}
+
+} // namespace gitease::core

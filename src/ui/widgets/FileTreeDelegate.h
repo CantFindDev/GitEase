@@ -6,8 +6,9 @@
 
 namespace gitease::ui {
 
-// Draws a colored plain-language badge ("New", "Edited", ...) in front of each changed file.
-class ChangedFilesDelegate final : public QStyledItemDelegate {
+// Rows of a FileTreeModel: folders with an icon and file count, files with a colored
+// plain-language badge ("New", "Edited", ...). Checkboxes come from the platform style.
+class FileTreeDelegate final : public QStyledItemDelegate {
     Q_OBJECT
 public:
     using QStyledItemDelegate::QStyledItemDelegate;

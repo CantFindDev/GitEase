@@ -14,6 +14,7 @@ namespace gitease::core::DiffLoader {
 namespace {
 
 using Callback = std::function<void(const FileDiff &)>;
+using SharedDiff = std::shared_ptr<FileDiff>;
 
 int lineCount(const QList<DiffHunk> &hunks)
 {
@@ -50,103 +51,113 @@ GitCommand readOnlyCommand(const QString &root, QStringList arguments)
     return cmd;
 }
 
-// New files (or any file in a project without snapshots): everything comes from disk.
-void addNewFileSteps(ScriptedGitOperation &operation, const QString &root, FileDiff diff, Callback onResult)
+enum class Side { Before, After };
+
+// Fills one side's size (and content, if it is at most `maxBytes`) from a snapshot or from disk.
+// Content from a snapshot goes through --filters, so Git LFS files come back as the real file.
+void addSideSteps(ScriptedGitOperation &operation, const QString &root, const QString &revision,
+                  const QString &path, Side side, qint64 maxBytes, SharedDiff diff)
 {
-    operation.addAction([root, diff, onResult](ScriptedGitOperation &) mutable {
-        const QString absolute = PathUtils::absolutePath(root, diff.file.path);
-        const QFileInfo info(absolute);
-        if (!info.isFile()) {
-            onResult(diff); // changed back or removed meanwhile: NoChanges
-            return;
-        }
-        diff.afterSize = info.size();
+    const auto store = [side, diff](qint64 size, QByteArray data) {
+        (side == Side::Before ? diff->beforeSize : diff->afterSize) = size;
+        (side == Side::Before ? diff->beforeData : diff->afterData) = std::move(data);
+    };
 
-        if (isPreviewableImagePath(diff.file.path)) {
-            if (diff.afterSize > kMaxImageBytes) {
-                diff.kind = FileDiff::Kind::TooLarge;
-            } else {
-                diff.kind = FileDiff::Kind::Image;
-                diff.afterData = readHead(absolute, kMaxImageBytes);
-            }
-            onResult(diff);
-            return;
-        }
+    if (revision.isEmpty()) {
+        operation.addAction([root, path, maxBytes, store](ScriptedGitOperation &) {
+            const QString absolute = PathUtils::absolutePath(root, path);
+            const QFileInfo info(absolute);
+            if (info.isFile())
+                store(info.size(), info.size() <= maxBytes ? readHead(absolute, maxBytes) : QByteArray());
+        });
+        return;
+    }
 
-        const QByteArray content = readHead(absolute, kMaxTextBytes + 1);
-        if (looksBinary(content)) {
-            diff.kind = FileDiff::Kind::Binary;
-        } else if (diff.afterSize > kMaxTextBytes) {
-            diff.kind = FileDiff::Kind::TooLarge;
-        } else {
-            DiffHunk hunk = addedFileHunk(QString::fromUtf8(content));
-            diff.kind = hunk.lines.size() > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
-            if (diff.kind == FileDiff::Kind::Text && !hunk.lines.isEmpty())
-                diff.hunks.append(std::move(hunk));
-        }
-        onResult(diff);
-    });
-}
-
-void addImageSteps(ScriptedGitOperation &operation, const QString &root, FileDiff diff, Callback onResult)
-{
-    auto shared = std::make_shared<FileDiff>(std::move(diff));
-    shared->kind = FileDiff::Kind::Image;
-    const QString before = QStringLiteral("HEAD:") + (shared->file.originalPath.isEmpty() ? shared->file.path
-                                                                                       : shared->file.originalPath);
-
-    const GitCommand size = readOnlyCommand(root, {QStringLiteral("cat-file"), QStringLiteral("-s"), before});
-    operation.addCommand(size, [shared, root, before](ScriptedGitOperation &op, const GitResult &result) {
+    const QString object = revision + QLatin1Char(':') + path;
+    const GitCommand size = readOnlyCommand(root, {QStringLiteral("cat-file"), QStringLiteral("-s"), object});
+    operation.addCommand(size, [root, object, maxBytes, store](ScriptedGitOperation &op, const GitResult &result) {
         if (!result.succeeded())
-            return; // not in the last snapshot after all: show only the new side
-        shared->beforeSize = QString::fromUtf8(result.standardOutput).trimmed().toLongLong();
-        if (shared->beforeSize > kMaxImageBytes) {
-            shared->kind = FileDiff::Kind::TooLarge;
+            return; // the file doesn't exist on this side
+        const qint64 bytes = QString::fromUtf8(result.standardOutput).trimmed().toLongLong();
+        store(bytes, {});
+        if (bytes > maxBytes)
             return;
-        }
-        // --filters applies smudge filters, so Git LFS images come back as the real picture.
-        const GitCommand content = readOnlyCommand(root, {QStringLiteral("cat-file"), QStringLiteral("--filters"), before});
-        op.addCommand(content, [shared](ScriptedGitOperation &, const GitResult &contentResult) {
+        const GitCommand content = readOnlyCommand(root, {QStringLiteral("cat-file"), QStringLiteral("--filters"), object});
+        op.addCommand(content, [bytes, store](ScriptedGitOperation &, const GitResult &contentResult) {
             if (contentResult.succeeded())
-                shared->beforeData = contentResult.standardOutput;
+                store(bytes, contentResult.standardOutput);
         });
     });
+}
 
-    operation.addAction([shared, root, onResult](ScriptedGitOperation &) {
-        if (shared->file.kind != ChangeKind::Deleted) {
-            const QString absolute = PathUtils::absolutePath(root, shared->file.path);
-            const QFileInfo info(absolute);
-            if (info.isFile()) {
-                shared->afterSize = info.size();
-                if (shared->afterSize > kMaxImageBytes)
-                    shared->kind = FileDiff::Kind::TooLarge;
-                else if (shared->kind == FileDiff::Kind::Image)
-                    shared->afterData = readHead(absolute, kMaxImageBytes);
-            }
+// A file that didn't exist before: show its whole content as added.
+void addNewFileSteps(ScriptedGitOperation &operation, const QString &root, const Revisions &revisions,
+                     SharedDiff diff, Callback onResult)
+{
+    const bool image = isPreviewableImagePath(diff->file.path);
+    addSideSteps(operation, root, revisions.after, diff->file.path, Side::After,
+                 image ? kMaxImageBytes : kMaxTextBytes, diff);
+
+    operation.addAction([image, diff, onResult](ScriptedGitOperation &) {
+        if (diff->afterSize < 0) {
+            onResult(*diff); // changed back or removed meanwhile: NoChanges
+            return;
         }
-        onResult(*shared);
+        if (image) {
+            diff->kind = diff->afterSize > kMaxImageBytes ? FileDiff::Kind::TooLarge : FileDiff::Kind::Image;
+        } else if (looksBinary(diff->afterData)) {
+            diff->kind = FileDiff::Kind::Binary;
+        } else if (diff->afterSize > kMaxTextBytes) {
+            diff->kind = FileDiff::Kind::TooLarge;
+        } else {
+            DiffHunk hunk = addedFileHunk(QString::fromUtf8(diff->afterData));
+            diff->kind = hunk.lines.size() > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
+            if (diff->kind == FileDiff::Kind::Text && !hunk.lines.isEmpty())
+                diff->hunks.append(std::move(hunk));
+        }
+        if (diff->kind != FileDiff::Kind::Image)
+            diff->afterData.clear(); // only pictures need the raw bytes in the UI
+        onResult(*diff);
     });
 }
 
-void addTextSteps(ScriptedGitOperation &operation, const QString &root, FileDiff diff, Callback onResult)
+void addImageSteps(ScriptedGitOperation &operation, const QString &root, const Revisions &revisions,
+                   SharedDiff diff, Callback onResult)
 {
-    QStringList args{QStringLiteral("diff"), QStringLiteral("HEAD"), QStringLiteral("--no-color"),
-                     QStringLiteral("--no-ext-diff"), QStringLiteral("--no-textconv"), QStringLiteral("-M"),
-                     QStringLiteral("--ignore-cr-at-eol"), QStringLiteral("--unified=3"), QStringLiteral("--"),
-                     diff.file.path};
-    if (!diff.file.originalPath.isEmpty())
-        args << diff.file.originalPath;
+    const QString beforePath = diff->file.originalPath.isEmpty() ? diff->file.path : diff->file.originalPath;
+    addSideSteps(operation, root, revisions.before, beforePath, Side::Before, kMaxImageBytes, diff);
+    if (diff->file.kind != ChangeKind::Deleted)
+        addSideSteps(operation, root, revisions.after, diff->file.path, Side::After, kMaxImageBytes, diff);
+
+    operation.addAction([diff, onResult](ScriptedGitOperation &) {
+        const bool tooLarge = diff->beforeSize > kMaxImageBytes || diff->afterSize > kMaxImageBytes;
+        diff->kind = tooLarge ? FileDiff::Kind::TooLarge : FileDiff::Kind::Image;
+        onResult(*diff);
+    });
+}
+
+void addTextSteps(ScriptedGitOperation &operation, const QString &root, const Revisions &revisions,
+                  SharedDiff diff, Callback onResult)
+{
+    QStringList args{QStringLiteral("diff"), revisions.before};
+    if (!revisions.after.isEmpty())
+        args << revisions.after;
+    args << QStringLiteral("--no-color") << QStringLiteral("--no-ext-diff") << QStringLiteral("--no-textconv")
+         << QStringLiteral("-M") << QStringLiteral("--ignore-cr-at-eol") << QStringLiteral("--unified=3")
+         << QStringLiteral("--") << diff->file.path;
+    if (!diff->file.originalPath.isEmpty())
+        args << diff->file.originalPath;
     const GitCommand command = readOnlyCommand(root, args);
 
-    operation.addCommand(command, [command, root, diff, onResult](ScriptedGitOperation &op,
-                                                                  const GitResult &result) mutable {
+    operation.addCommand(command, [command, root, revisions, diff, onResult](ScriptedGitOperation &op,
+                                                                             const GitResult &result) {
         if (!result.succeeded()) {
             op.failWith(command, result);
             return;
         }
         if (result.standardOutput.size() > 2 * kMaxTextBytes) {
-            diff.kind = FileDiff::Kind::TooLarge;
-            onResult(diff);
+            diff->kind = FileDiff::Kind::TooLarge;
+            onResult(*diff);
             return;
         }
         std::optional<ParsedDiff> parsed = parseDiff(result.standardOutput);
@@ -155,52 +166,54 @@ void addTextSteps(ScriptedGitOperation &operation, const QString &root, FileDiff
             return;
         }
 
-        const QFileInfo onDisk(PathUtils::absolutePath(root, diff.file.path));
-        if (diff.file.kind != ChangeKind::Deleted && onDisk.isFile())
-            diff.afterSize = onDisk.size();
+        if (revisions.after.isEmpty() && diff->file.kind != ChangeKind::Deleted) {
+            const QFileInfo onDisk(PathUtils::absolutePath(root, diff->file.path));
+            if (onDisk.isFile())
+                diff->afterSize = onDisk.size();
+        }
 
         if (parsed->binary || isLfsPointer(parsed->hunks)) {
-            diff.kind = FileDiff::Kind::Binary;
+            diff->kind = FileDiff::Kind::Binary;
         } else if (!parsed->hunks.isEmpty()) {
-            diff.kind = lineCount(parsed->hunks) > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
-            if (diff.kind == FileDiff::Kind::Text)
-                diff.hunks = std::move(parsed->hunks);
+            diff->kind = lineCount(parsed->hunks) > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
+            if (diff->kind == FileDiff::Kind::Text)
+                diff->hunks = std::move(parsed->hunks);
         } else if (parsed->renamed) {
-            diff.kind = FileDiff::Kind::RenameOnly;
+            diff->kind = FileDiff::Kind::RenameOnly;
         } else if (parsed->modeChanged) {
-            diff.kind = FileDiff::Kind::PermissionsOnly;
-        } else if (diff.file.kind == ChangeKind::Modified) {
+            diff->kind = FileDiff::Kind::PermissionsOnly;
+        } else if (diff->file.kind == ChangeKind::Modified) {
             // Listed as changed, but identical once line endings are ignored.
-            diff.kind = FileDiff::Kind::LineEndingsOnly;
+            diff->kind = FileDiff::Kind::LineEndingsOnly;
         } else {
-            diff.kind = FileDiff::Kind::NoChanges; // e.g. an empty file was deleted
+            diff->kind = FileDiff::Kind::NoChanges; // e.g. an empty file was deleted
         }
-        onResult(diff);
+        onResult(*diff);
     });
 }
 
 } // namespace
 
 void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const FileChange &file,
-              bool hasSnapshot, std::function<void(const FileDiff &)> onResult)
+              const Revisions &revisions, std::function<void(const FileDiff &)> onResult)
 {
-    FileDiff diff;
-    diff.file = file;
+    auto diff = std::make_shared<FileDiff>();
+    diff->file = file;
 
     if (file.kind == ChangeKind::Conflicted) {
-        diff.kind = FileDiff::Kind::Conflicted;
-        operation.addAction([diff, onResult](ScriptedGitOperation &) { onResult(diff); });
+        diff->kind = FileDiff::Kind::Conflicted;
+        operation.addAction([diff, onResult](ScriptedGitOperation &) { onResult(*diff); });
         return;
     }
-    if (file.kind == ChangeKind::New || !hasSnapshot) {
-        addNewFileSteps(operation, repositoryRoot, std::move(diff), std::move(onResult));
+    if (file.kind == ChangeKind::New || revisions.before.isEmpty()) {
+        addNewFileSteps(operation, repositoryRoot, revisions, diff, std::move(onResult));
         return;
     }
     if (isPreviewableImagePath(file.path)) {
-        addImageSteps(operation, repositoryRoot, std::move(diff), std::move(onResult));
+        addImageSteps(operation, repositoryRoot, revisions, diff, std::move(onResult));
         return;
     }
-    addTextSteps(operation, repositoryRoot, std::move(diff), std::move(onResult));
+    addTextSteps(operation, repositoryRoot, revisions, diff, std::move(onResult));
 }
 
 } // namespace gitease::core::DiffLoader

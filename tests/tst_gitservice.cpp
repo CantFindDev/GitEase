@@ -1,4 +1,4 @@
-#include "core/model/ChangedFilesModel.h"
+#include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
 #include "core/service/GitService.h"
 #include "core/service/RepositoryState.h"
@@ -124,7 +124,7 @@ private slots:
         QCOMPARE(renamed->kind, ChangeKind::Renamed);
         QCOMPARE(renamed->originalPath, QStringLiteral("Çizimler/eski taslak.psd"));
 
-        QCOMPARE(m_service->state()->changedFiles()->rowCount(), 4);
+        QCOMPARE(m_service->state()->changedFiles()->files().size(), 4);
     }
 
     void freshRepositoryHasNoSnapshots()

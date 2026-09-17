@@ -14,10 +14,15 @@ inline constexpr qint64 kMaxTextBytes = 4 * 1024 * 1024;
 inline constexpr qint64 kMaxImageBytes = 64 * 1024 * 1024;
 inline constexpr int kMaxLines = 20000;
 
-// Adds steps that work out what to preview for `file` compared with the last snapshot.
-// `hasSnapshot` is false in a brand-new project, where every file is new.
+// The two sides being compared.
+struct Revisions {
+    QString before = QStringLiteral("HEAD"); // a snapshot id or "HEAD"; empty = nothing before (first snapshot)
+    QString after;                           // a snapshot id; empty = the files in the project folder now
+};
+
+// Adds steps that work out what to preview for `file` between the two sides.
 void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const FileChange &file,
-              bool hasSnapshot, std::function<void(const FileDiff &)> onResult);
+              const Revisions &revisions, std::function<void(const FileDiff &)> onResult);
 
 } // namespace DiffLoader
 } // namespace gitease::core

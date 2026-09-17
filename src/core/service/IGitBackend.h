@@ -4,6 +4,8 @@
 #include "core/model/FileDiff.h"
 #include "core/model/FolderInspection.h"
 #include "core/model/Identity.h"
+#include "core/model/Snapshot.h"
+#include "core/model/Timeline.h"
 
 #include <QObject>
 
@@ -57,6 +59,24 @@ public:
 
     // Makes Git record renames that only changed capital letters.
     virtual GitOperation *includeCaseRenames(const QList<CaseMismatch> &renames) = 0;
+
+    // ---- Timeline ----
+
+    // Snapshots arranged into version lanes. `allVersions` = every version; otherwise only the
+    // current version's own line of snapshots. Empty before the first snapshot.
+    virtual GitOperation *loadTimeline(bool allVersions, std::function<void(const Timeline &)> onResult) = 0;
+
+    // The files a snapshot changed compared with the snapshot before it.
+    virtual GitOperation *loadSnapshotFiles(const Snapshot &snapshot,
+                                            std::function<void(const QList<FileChange> &)> onResult) = 0;
+
+    // What `file` looked like before and after `snapshot`. A newer request replaces one that hasn't started.
+    virtual GitOperation *loadSnapshotDiff(const Snapshot &snapshot, const FileChange &file,
+                                           std::function<void(const FileDiff &)> onResult) = 0;
+
+    // Puts `path` back to how it was in `snapshot` and saves that as a new snapshot.
+    // History is never rewritten; the current files are backed up first.
+    virtual GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) = 0;
 
     // ---- Identity ----
 

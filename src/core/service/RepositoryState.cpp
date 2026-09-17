@@ -1,13 +1,13 @@
 #include "core/service/RepositoryState.h"
 
 #include "core/fs/PathUtils.h"
-#include "core/model/ChangedFilesModel.h"
+#include "core/model/FileTreeModel.h"
 
 namespace gitease::core {
 
 RepositoryState::RepositoryState(QObject *parent)
     : QObject(parent)
-    , m_changedFiles(new ChangedFilesModel(this))
+    , m_changedFiles(new FileTreeModel(/*checkable=*/true, this))
 {
 }
 

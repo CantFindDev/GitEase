@@ -31,6 +31,13 @@ public:
     GitOperation *discardChanges(const QList<FileChange> &files) override;
     GitOperation *includeCaseRenames(const QList<CaseMismatch> &renames) override;
 
+    GitOperation *loadTimeline(bool allVersions, std::function<void(const Timeline &)> onResult) override;
+    GitOperation *loadSnapshotFiles(const Snapshot &snapshot,
+                                    std::function<void(const QList<FileChange> &)> onResult) override;
+    GitOperation *loadSnapshotDiff(const Snapshot &snapshot, const FileChange &file,
+                                   std::function<void(const FileDiff &)> onResult) override;
+    GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) override;
+
     GitOperation *readIdentity(std::function<void(const Identity &)> onResult) override;
     GitOperation *saveIdentity(const Identity &identity, bool forAllProjects) override;
 
@@ -40,6 +47,7 @@ private:
     GitOperation *enqueue(ScriptedGitOperation *operation);
     void addStatusSteps(ScriptedGitOperation &operation);
     void addCaseMismatchSteps(ScriptedGitOperation &operation, const QString &root);
+    void replacePendingDiff(GitOperation *operation);
 
     GitExecutable m_executable;
     RepositoryState *m_state;
