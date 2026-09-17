@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/fs/CaseMismatchScanner.h"
+#include "core/model/PutAsideEntry.h"
 #include "core/model/RepoStatus.h"
 
 #include <QObject>
@@ -30,16 +31,21 @@ public:
     // Tracked files renamed on disk only by capital letters, which Git can't see on this disk.
     QList<CaseMismatch> caseMismatches() const { return m_caseMismatches; }
 
+    // Put-aside work and safety backups, newest first. Refreshed together with the status.
+    const QList<PutAsideEntry> &putAside() const { return m_putAside; }
+
     void open(const QString &root, std::optional<bool> caseSensitive);
     void close();
     void setStatus(RepoStatus status);
     void setCaseMismatches(QList<CaseMismatch> mismatches);
+    void setPutAside(QList<PutAsideEntry> entries);
 
 signals:
     void opened(const QString &root);
     void closed();
     void statusChanged();
     void caseMismatchesChanged();
+    void putAsideChanged();
 
 private:
     QString m_root;
@@ -48,6 +54,7 @@ private:
     std::optional<bool> m_caseSensitive;
     QList<QStringList> m_caseCollisions;
     QList<CaseMismatch> m_caseMismatches;
+    QList<PutAsideEntry> m_putAside;
     FileTreeModel *m_changedFiles;
 };
 

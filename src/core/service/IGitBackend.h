@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/fs/CaseMismatchScanner.h"
+#include "core/model/BringIn.h"
+#include "core/model/PutAsideEntry.h"
 #include "core/model/FileDiff.h"
 #include "core/model/FolderInspection.h"
 #include "core/model/Identity.h"
@@ -55,7 +57,9 @@ public:
     virtual GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files) = 0;
 
     // Puts `files` back to how they were in the last snapshot, after making a safety backup.
-    virtual GitOperation *discardChanges(const QList<FileChange> &files) = 0;
+    // `onBackup` receives the backup's ref (e.g. for an Undo button).
+    virtual GitOperation *discardChanges(const QList<FileChange> &files,
+                                         std::function<void(const QString &backupRef)> onBackup = {}) = 0;
 
     // Makes Git record renames that only changed capital letters.
     virtual GitOperation *includeCaseRenames(const QList<CaseMismatch> &renames) = 0;
@@ -77,6 +81,55 @@ public:
     // Puts `path` back to how it was in `snapshot` and saves that as a new snapshot.
     // History is never rewritten; the current files are backed up first.
     virtual GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) = 0;
+
+    // ---- Versions ----
+    // Unsaved work is never lost: switching away puts it aside automatically, and switching back
+    // brings it back automatically when nothing else changed in between.
+
+    virtual GitOperation *loadVersions(std::function<void(const QList<VersionInfo> &)> onResult) = 0;
+
+    // Starts a new version from the current snapshot (unsaved work comes along) or from an older
+    // snapshot (unsaved work is put aside). Also used for "Keep working from here" while visiting.
+    virtual GitOperation *createVersion(const QString &name, const QString &fromSnapshotId = {}) = 0;
+    virtual GitOperation *switchVersion(const QString &name) = 0;
+    virtual GitOperation *renameVersion(const QString &name, const QString &newName) = 0;
+    // Only versions whose snapshots are all part of another version can be deleted.
+    virtual GitOperation *deleteVersion(const QString &name) = 0;
+
+    // ---- Visiting old snapshots ----
+
+    // Makes the project folder look like `snapshot` for a while. Unsaved work is put aside.
+    virtual GitOperation *visitSnapshot(const Snapshot &snapshot) = 0;
+    // Goes back to the version the visit started from and brings its unsaved work back.
+    virtual GitOperation *returnToLatest() = 0;
+
+    // ---- Bringing another version in ----
+
+    virtual GitOperation *previewBringIn(const QString &version,
+                                         std::function<void(const BringInPreview &)> onResult) = 0;
+    // Moves the current version ahead when possible (no extra snapshot); otherwise makes one
+    // "brought in" snapshot. Files both sides changed wait for decisions (status().needsDecisions()).
+    virtual GitOperation *bringInVersion(const QString &version) = 0;
+
+    // ---- Files two sides changed ----
+
+    virtual GitOperation *resolveConflict(const QString &path, ConflictChoice choice) = 0;
+    // Completes bringing in (or bringing back) once every file is decided.
+    virtual GitOperation *finishDecisions() = 0;
+    // Puts everything back the way it was before bringing in (or bringing back) started.
+    virtual GitOperation *cancelDecisions() = 0;
+
+    // ---- Put aside & backups ----
+
+    // Moves all unsaved changes out of the project folder so they can be brought back later.
+    virtual GitOperation *putAside(std::function<void(const QString &ref)> onPutAside = {}) = 0;
+    // Brings kept work back into the project folder. Current unsaved work is put aside first.
+    virtual GitOperation *bringBack(const PutAsideEntry &entry) = 0;
+    virtual GitOperation *forgetPutAside(const PutAsideEntry &entry) = 0;
+    virtual GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
+                                            std::function<void(const QList<FileChange> &)> onResult) = 0;
+    virtual GitOperation *loadPutAsideDiff(const PutAsideEntry &entry, const FileChange &file,
+                                           std::function<void(const FileDiff &)> onResult) = 0;
 
     // ---- Identity ----
 

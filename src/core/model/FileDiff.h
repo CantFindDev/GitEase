@@ -47,6 +47,10 @@ struct FileDiff {
     QByteArray afterData;
     qint64 beforeSize = -1; // -1 = doesn't exist on that side
     qint64 afterSize = -1;
+
+    // Set when the two sides aren't "before/now" (e.g. "Yours" / "Theirs" for a file both sides changed).
+    QString beforeLabel;
+    QString afterLabel;
 };
 
 } // namespace gitease::core

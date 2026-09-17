@@ -1,12 +1,15 @@
 #include "ui/widgets/TimelineDelegate.h"
 
 #include "core/history/TimelineLayout.h"
+#include "ui/KeptWorkText.h"
 #include "ui/models/TimelineModel.h"
 
 #include <QApplication>
 #include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
+
+#include <algorithm>
 
 namespace gitease::ui {
 namespace {
@@ -150,12 +153,18 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         drawArrowHead(*painter, tip, direction, color);
     }
 
-    // The snapshot's dot. Snapshots that bring in another version are drawn as rings.
-    const QColor dotColor = laneColor(timeline.lanes[row->lane].colorIndex);
+    // The dot: lane-colored for snapshots; red with a hole for kept work (put aside or backed up).
+    const QColor keptColor(0xd1, 0x4b, 0x4b);
+    const QColor dotColor = row->isKept ? keptColor : laneColor(timeline.lanes[row->lane].colorIndex);
     const QPointF center(laneX(row->lane), dotY);
-    painter->setPen(QPen(row->snapshot.isMerge() ? dotColor : background, 2));
-    painter->setBrush(row->snapshot.isMerge() ? background : dotColor);
+    painter->setPen(QPen(background, 2));
+    painter->setBrush(dotColor);
     painter->drawEllipse(center, kDotRadius + 1, kDotRadius + 1);
+    if (row->isKept) {
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(background);
+        painter->drawEllipse(center, 2.0, 2.0);
+    }
 
     // First line: version labels (where a version currently is), then the description.
     int x = textLeft;
@@ -164,14 +173,27 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     QFont labelFont = option.font;
     labelFont.setPointSizeF(labelFont.pointSizeF() * 0.9);
     const QFontMetrics labelMetrics(labelFont);
-    for (int laneIndex : model->tipLanesAt(index.row())) {
-        const core::TimelineLane &lane = timeline.lanes[laneIndex];
-        const QString label = lane.isCurrent ? tr("%1 (you are here)").arg(lane.name) : lane.name;
+    struct Pill {
+        QString text;
+        QColor color;
+    };
+    QList<Pill> pills;
+    const bool visiting = std::none_of(timeline.lanes.cbegin(), timeline.lanes.cend(), [](const core::TimelineLane &l) { return l.isCurrent; });
+    if (visiting && timeline.headRow == index.row())
+        pills.append({tr("You are here"), option.palette.color(QPalette::Highlight)});
+    if (!row->isKept) {
+        for (int laneIndex : model->tipLanesAt(index.row())) {
+            const core::TimelineLane &lane = timeline.lanes[laneIndex];
+            pills.append({lane.isCurrent ? tr("%1 (you are here)").arg(lane.name) : lane.name, laneColor(lane.colorIndex)});
+        }
+    }
+    for (const Pill &pillInfo : std::as_const(pills)) {
+        const QString &label = pillInfo.text;
         const QRect pill(x, firstLineTop, labelMetrics.horizontalAdvance(label) + 12, lineHeight);
         if (pill.right() > rect.right() - 40)
             break;
         painter->setPen(Qt::NoPen);
-        painter->setBrush(laneColor(lane.colorIndex));
+        painter->setBrush(pillInfo.color);
         painter->drawRoundedRect(pill, lineHeight / 2.0, lineHeight / 2.0);
         painter->setPen(Qt::white);
         painter->setFont(labelFont);
@@ -182,14 +204,15 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     QFont subjectFont = option.font;
     subjectFont.setBold(true);
     painter->setFont(subjectFont);
-    painter->setPen(textColor);
+    painter->setPen(row->isKept && !selected ? keptColor : textColor);
     const QRect subjectRect(x, firstLineTop, rect.right() - 8 - x, lineHeight);
+    const QString subject = row->isKept ? KeptWorkText::title(row->kept) : row->snapshot.subject;
     painter->drawText(subjectRect, Qt::AlignLeft | Qt::AlignVCenter,
-                      QFontMetrics(subjectFont).elidedText(row->snapshot.subject, Qt::ElideRight, subjectRect.width()));
+                      QFontMetrics(subjectFont).elidedText(subject, Qt::ElideRight, subjectRect.width()));
 
     // Second line: who and when, and whether it's still only on this computer.
     painter->setFont(option.font);
-    const QString who = QStringLiteral("%1 · %2").arg(row->snapshot.authorName,
+    const QString who = QStringLiteral("%1 · %2").arg(row->isKept ? KeptWorkText::reason(row->kept) : row->snapshot.authorName,
                                                      friendlyTime(row->snapshot.when, QDateTime::currentDateTime()));
     const QRect secondLine(textLeft, firstLineTop + lineHeight + 2, rect.right() - 8 - textLeft, lineHeight);
     painter->setPen(selected ? textColor : quietColor);

@@ -1,5 +1,7 @@
 #include "ui/models/TimelineModel.h"
 
+#include "ui/KeptWorkText.h"
+
 namespace gitease::ui {
 
 TimelineModel::TimelineModel(QObject *parent)
@@ -56,8 +58,10 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return {};
     switch (role) {
     case Qt::DisplayRole:
-        return row->snapshot.subject;
+        return row->isKept ? KeptWorkText::title(row->kept) : row->snapshot.subject;
     case Qt::ToolTipRole:
+        if (row->isKept)
+            return KeptWorkText::title(row->kept) + QLatin1Char('\n') + KeptWorkText::reason(row->kept);
         return QStringLiteral("%1\n\n%2 <%3>").arg(row->snapshot.description, row->snapshot.authorName,
                                                   row->snapshot.authorEmail);
     case SnapshotIdRole:

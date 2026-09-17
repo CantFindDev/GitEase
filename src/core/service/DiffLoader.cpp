@@ -5,6 +5,7 @@
 #include "core/parsing/DiffParser.h"
 #include "core/service/GitOperation.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 
@@ -192,6 +193,66 @@ void addTextSteps(ScriptedGitOperation &operation, const QString &root, const Re
     });
 }
 
+// A file both sides changed: compare "yours" (index stage 2) with "theirs" (stage 3).
+void addConflictSteps(ScriptedGitOperation &operation, const QString &root, SharedDiff diff, Callback onResult)
+{
+    const QString path = diff->file.path;
+    const bool image = isPreviewableImagePath(path);
+    const qint64 maxBytes = image ? kMaxImageBytes : kMaxTextBytes;
+    diff->beforeLabel = QCoreApplication::translate("DiffLoader", "Yours");
+    diff->afterLabel = QCoreApplication::translate("DiffLoader", "Theirs");
+    addSideSteps(operation, root, QStringLiteral(":2"), path, Side::Before, maxBytes, diff);
+    addSideSteps(operation, root, QStringLiteral(":3"), path, Side::After, maxBytes, diff);
+
+    operation.addAction([root, path, image, maxBytes, diff, onResult](ScriptedGitOperation &op) {
+        const bool tooLarge = diff->beforeSize > maxBytes || diff->afterSize > maxBytes;
+        if (tooLarge || image) {
+            diff->kind = tooLarge ? FileDiff::Kind::TooLarge : FileDiff::Kind::Image;
+            onResult(*diff);
+            return;
+        }
+        if (looksBinary(diff->beforeData) || looksBinary(diff->afterData)) {
+            diff->kind = FileDiff::Kind::Binary;
+            onResult(*diff);
+            return;
+        }
+        diff->kind = FileDiff::Kind::Text;
+        if (diff->beforeSize < 0 || diff->afterSize < 0) {
+            // One side deleted the file: show the remaining side as added or removed lines.
+            const bool onlyTheirs = diff->beforeSize < 0;
+            DiffHunk hunk = addedFileHunk(QString::fromUtf8(onlyTheirs ? diff->afterData : diff->beforeData));
+            if (!onlyTheirs) {
+                for (DiffLine &line : hunk.lines) {
+                    line.type = DiffLine::Type::Removed;
+                    std::swap(line.oldNumber, line.newNumber);
+                }
+            }
+            if (!hunk.lines.isEmpty())
+                diff->hunks.append(hunk);
+            diff->beforeData.clear();
+            diff->afterData.clear();
+            onResult(*diff);
+            return;
+        }
+        const GitCommand compare = readOnlyCommand(root, {QStringLiteral("diff"), QStringLiteral("--no-color"),
+                                                          QStringLiteral("--no-ext-diff"), QStringLiteral("--ignore-cr-at-eol"),
+                                                          QStringLiteral("--unified=3"), QStringLiteral(":2:") + path,
+                                                          QStringLiteral(":3:") + path});
+        op.addCommand(compare, [diff, onResult](ScriptedGitOperation &, const GitResult &result) {
+            diff->beforeData.clear();
+            diff->afterData.clear();
+            const std::optional<ParsedDiff> parsed = result.started ? parseDiff(result.standardOutput) : std::nullopt;
+            if (!parsed)
+                diff->kind = FileDiff::Kind::Conflicted; // explain in words instead
+            else if (parsed->hunks.isEmpty())
+                diff->kind = FileDiff::Kind::LineEndingsOnly;
+            else
+                diff->hunks = parsed->hunks;
+            onResult(*diff);
+        });
+    });
+}
+
 } // namespace
 
 void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const FileChange &file,
@@ -201,8 +262,7 @@ void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, co
     diff->file = file;
 
     if (file.kind == ChangeKind::Conflicted) {
-        diff->kind = FileDiff::Kind::Conflicted;
-        operation.addAction([diff, onResult](ScriptedGitOperation &) { onResult(*diff); });
+        addConflictSteps(operation, repositoryRoot, diff, std::move(onResult));
         return;
     }
     if (file.kind == ChangeKind::New || revisions.before.isEmpty()) {

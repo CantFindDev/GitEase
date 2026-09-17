@@ -27,6 +27,7 @@ QString sizeSummary(const core::FileDiff &diff)
 
 DiffView::DiffView(QWidget *parent)
     : QWidget(parent)
+    , m_caption(new QLabel(this))
     , m_stack(new QStackedWidget(this))
     , m_messagePage(new QWidget(m_stack))
     , m_messageTitle(new QLabel(m_messagePage))
@@ -57,6 +58,9 @@ DiffView::DiffView(QWidget *parent)
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    m_caption->setForegroundRole(QPalette::PlaceholderText);
+    m_caption->hide();
+    layout->addWidget(m_caption);
     layout->addWidget(m_stack);
 
     showMessage(tr("Select a file to see what changed"));
@@ -67,6 +71,7 @@ void DiffView::showMessage(const QString &title, const QString &details)
     m_messageTitle->setText(title);
     m_messageDetails->setText(details);
     m_messageDetails->setVisible(!details.isEmpty());
+    m_caption->hide();
     m_stack->setCurrentWidget(m_messagePage);
 }
 
@@ -78,6 +83,11 @@ void DiffView::showLoading()
 void DiffView::showDiff(const core::FileDiff &diff)
 {
     using Kind = core::FileDiff::Kind;
+    const bool labelled = !diff.beforeLabel.isEmpty();
+    const auto showCaption = [this, &diff, labelled] {
+        m_caption->setText(tr("−  %1          +  %2").arg(diff.beforeLabel, diff.afterLabel));
+        m_caption->setVisible(labelled);
+    };
     switch (diff.kind) {
     case Kind::Text:
         if (diff.hunks.isEmpty()) {
@@ -86,9 +96,11 @@ void DiffView::showDiff(const core::FileDiff &diff)
         }
         m_text->showHunks(diff.hunks);
         m_stack->setCurrentWidget(m_text);
+        showCaption();
         return;
     case Kind::Image:
-        m_images->showImages(diff.beforeData, diff.beforeSize, diff.afterData, diff.afterSize);
+        m_images->showImages(diff.beforeData, diff.beforeSize, diff.afterData, diff.afterSize,
+                             labelled ? diff.beforeLabel : tr("Before"), labelled ? diff.afterLabel : tr("Now"));
         m_stack->setCurrentWidget(m_images);
         return;
     case Kind::Binary:
@@ -111,8 +123,8 @@ void DiffView::showDiff(const core::FileDiff &diff)
                     tr("Previously \"%1\".").arg(core::PathUtils::displayPath(diff.file.originalPath)));
         return;
     case Kind::Conflicted:
-        showMessage(tr("Two people changed the same file"),
-                    tr("You'll be able to choose which version to keep here in a later update."));
+        showMessage(tr("Both sides changed this file"),
+                    tr("Choose which version to keep with the buttons above."));
         return;
     case Kind::NoChanges:
         showMessage(tr("Nothing to show"), tr("This file has no visible changes right now."));

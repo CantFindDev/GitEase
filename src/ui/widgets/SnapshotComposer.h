@@ -21,6 +21,7 @@ public:
 
 signals:
     void saveRequested(const QString &message);
+    void putAsideRequested();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -31,7 +32,9 @@ private:
     QLabel *m_counts;
     QPlainTextEdit *m_message;
     QPushButton *m_save;
+    QPushButton *m_putAside;
     int m_chosen = 0;
+    int m_total = 0;
     bool m_saving = false;
 };
 

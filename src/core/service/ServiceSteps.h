@@ -1,0 +1,49 @@
+#pragma once
+
+#include "core/errors/UserFacingError.h"
+#include "core/model/FileChange.h"
+#include "core/process/GitCommand.h"
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+// Building blocks shared by the GitService implementation files. Not part of the public API.
+namespace gitease::core {
+
+class ScriptedGitOperation;
+
+namespace ServiceSteps {
+
+QString text(const char *source); // translated in the "GitService" context
+QString firstLine(const QByteArray &output);
+
+// A command that changes the repository.
+GitCommand writeCommand(const QString &root, QStringList arguments);
+
+// Paths passed on stdin, NUL-separated, taken literally (no wildcards) — safe for any name and count.
+GitCommand pathspecCommand(const QString &root, QStringList arguments, const QStringList &paths);
+
+// A single path argument taken literally.
+GitCommand literalPathCommand(const QString &root, QStringList arguments, const QString &path);
+
+UserFacingError notAllowed(const QString &title, const QString &message, const QString &suggestion = {});
+
+bool anyConflicted(const QList<FileChange> &files);
+
+// Fails the operation with IdentityMissing if no name or email is configured.
+void addIdentityCheckSteps(ScriptedGitOperation &operation, const QString &root);
+
+// Commits exactly `paths` with `message`. If there turns out to be nothing to save, fails with NotAllowed.
+void addCommitSteps(ScriptedGitOperation &operation, const QString &root, const QString &message,
+                    const QStringList &paths);
+
+// Commits everything that is staged (used to finish bringing in another version).
+void addCommitAllSteps(ScriptedGitOperation &operation, const QString &root, const QString &message);
+
+// Repository-local GitEase settings (git config gitease.<key>).
+void addSetConfigSteps(ScriptedGitOperation &operation, const QString &root, const QString &key, const QString &value);
+void addUnsetConfigSteps(ScriptedGitOperation &operation, const QString &root, const QString &key);
+
+} // namespace ServiceSteps
+} // namespace gitease::core

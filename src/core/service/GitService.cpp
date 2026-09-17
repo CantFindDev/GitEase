@@ -11,19 +11,19 @@
 #include "core/service/GitOperation.h"
 #include "core/service/OperationQueue.h"
 #include "core/service/RepositoryState.h"
+#include "core/service/ServiceSteps.h"
 #include "platform/IPlatform.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QTemporaryDir>
 
-#include <algorithm>
 #include <memory>
 
 namespace gitease::core {
 namespace {
+
+using namespace ServiceSteps;
 
 // Beyond this many tracked files, the capital-letter rename check is skipped to stay fast.
 constexpr qsizetype kMaxCaseScanFiles = 50000;
@@ -60,31 +60,6 @@ FolderInspection interpretRevParse(const QString &folder, const GitResult &resul
     return {kind, folder, root};
 }
 
-// Paths passed on stdin, NUL-separated, taken literally (no wildcards) — safe for any name and count.
-GitCommand pathspecCommand(const QString &root, QStringList arguments, const QStringList &paths)
-{
-    arguments << QStringLiteral("--pathspec-from-file=-") << QStringLiteral("--pathspec-file-nul");
-    GitCommand command{std::move(arguments), root};
-    command.readOnly = false;
-    command.extraEnvironment.insert(QStringLiteral("GIT_LITERAL_PATHSPECS"), QStringLiteral("1"));
-    for (const QString &path : paths) {
-        command.standardInput += path.toUtf8();
-        command.standardInput += '\0';
-    }
-    return command;
-}
-
-UserFacingError notAllowed(const QString &title, const QString &message, const QString &suggestion)
-{
-    return {UserFacingError::Kind::NotAllowed, title, message, suggestion, {}};
-}
-
-bool hasConflicts(const QList<FileChange> &files)
-{
-    return std::any_of(files.cbegin(), files.cend(),
-                       [](const FileChange &file) { return file.kind == ChangeKind::Conflicted; });
-}
-
 bool isUntracked(const FileChange &file)
 {
     return file.indexCode == '?';
@@ -108,71 +83,6 @@ bool removeNewFile(const QString &root, const QString &path)
             break;
     }
     return true;
-}
-
-QString serviceText(const char *text)
-{
-    return QCoreApplication::translate("GitService", text);
-}
-
-// Fails the operation with IdentityMissing if no name or email is configured.
-void addIdentityCheckSteps(ScriptedGitOperation &operation, const QString &root)
-{
-    auto identity = std::make_shared<Identity>();
-    for (const char *key : {"user.name", "user.email"}) {
-        const bool isName = qstrcmp(key, "user.name") == 0;
-        GitCommand readKey{{QStringLiteral("config"), QStringLiteral("--get"), QString::fromLatin1(key)}, root};
-        operation.addCommand(readKey, [identity, isName, readKey](ScriptedGitOperation &self, const GitResult &result) {
-            if (result.succeeded())
-                (isName ? identity->name : identity->email) = QString::fromUtf8(result.standardOutput).trimmed();
-            else if (!result.started || result.crashed || result.exitCode != 1)
-                self.failWith(readKey, result); // exit code 1 just means "not set"
-        });
-    }
-    operation.addAction([identity](ScriptedGitOperation &self) {
-        if (!identity->isComplete()) {
-            self.failWith(UserFacingError{UserFacingError::Kind::IdentityMissing, serviceText("Tell GitEase who you are"),
-                                          serviceText("Each snapshot records who made it, but your name and email aren't set yet."),
-                                          serviceText("Enter your name and email, then save the snapshot again."), {}});
-        }
-    });
-}
-
-// Commits exactly `paths` with `message`. The message goes through a file because stdin
-// carries the path list. If there turns out to be nothing to save, fails with NotAllowed.
-void addCommitSteps(ScriptedGitOperation &operation, const QString &root, const QString &message,
-                    const QStringList &paths)
-{
-    auto messageDir = std::make_shared<QTemporaryDir>();
-    operation.addAction([messageDir, message, root, paths](ScriptedGitOperation &self) {
-        const QString messagePath = messageDir->filePath(QStringLiteral("message.txt"));
-        QFile messageFile(messagePath);
-        if (!messageDir->isValid() || !messageFile.open(QIODevice::WriteOnly)
-            || messageFile.write(message.toUtf8()) < 0) {
-            self.failWith(UserFacingError{UserFacingError::Kind::Unknown, serviceText("Couldn't save the snapshot"),
-                                          serviceText("GitEase couldn't write a temporary file."),
-                                          serviceText("Check that your disk isn't full, then try again."),
-                                          messageFile.errorString()});
-            return;
-        }
-        messageFile.close();
-        const GitCommand commit = pathspecCommand(root, {QStringLiteral("commit"), QStringLiteral("--quiet"),
-                                                         QStringLiteral("--file"), messagePath},
-                                                  paths);
-        // Capturing messageDir keeps the message file alive until git has read it.
-        self.addCommand(commit, [commit, messageDir](ScriptedGitOperation &step, const GitResult &result) {
-            if (result.succeeded())
-                return;
-            const QString output = QString::fromUtf8(result.standardOutput) + result.standardError;
-            if (result.exitCode == 1 && (output.contains(QLatin1StringView("nothing to commit"))
-                                         || output.contains(QLatin1StringView("no changes added to commit")))) {
-                step.failWith(notAllowed(serviceText("Nothing new to save"),
-                                         serviceText("These files are already exactly like that."), {}));
-                return;
-            }
-            step.failWith(commit, result);
-        });
-    });
 }
 
 } // namespace
@@ -201,6 +111,29 @@ GitOperation *GitService::enqueue(ScriptedGitOperation *operation)
 {
     m_queue->enqueue(operation);
     return operation;
+}
+
+std::optional<UserFacingError> GitService::blockedWhileDeciding() const
+{
+    if (!m_state->status().needsDecisions())
+        return std::nullopt;
+    return notAllowed(tr("Some files are waiting for your decision"),
+                      tr("Two sides changed the same files. Decide what to keep for each one first."),
+                      tr("Choose \"Finish\" when every file is decided, or \"Cancel and go back\"."));
+}
+
+std::optional<UserFacingError> GitService::blockedBeforeFirstSnapshot() const
+{
+    if (m_state->status().hasFirstSnapshot())
+        return std::nullopt;
+    return notAllowed(tr("Save your first snapshot first"),
+                      tr("This needs at least one saved snapshot to work with."));
+}
+
+QString GitService::currentVersionForKeeping() const
+{
+    const RepoStatus &status = m_state->status();
+    return status.detached ? QString() : status.versionName;
 }
 
 // ---- Projects ----
@@ -244,9 +177,7 @@ GitOperation *GitService::inspectFolder(const QString &folder,
 GitOperation *GitService::createRepository(const QString &folder)
 {
     auto *operation = newOperation(tr("Starting to track the folder"));
-    GitCommand command{{QStringLiteral("init")}, folder};
-    command.readOnly = false;
-    operation->addCommand(command);
+    operation->addCommand(writeCommand(folder, {QStringLiteral("init")}));
     return enqueue(operation);
 }
 
@@ -280,29 +211,71 @@ GitOperation *GitService::refreshStatus()
 
 void GitService::addStatusSteps(ScriptedGitOperation &operation)
 {
-    // The command is built when the step runs, so it always targets the repository open at that time.
+    // Commands are built when the step runs, so they always target the repository open at that time.
     operation.addAction([this](ScriptedGitOperation &self) {
         if (!m_state->isOpen()) {
             self.finishEarly();
             return;
         }
         const QString root = m_state->root();
-        GitCommand command{{QStringLiteral("status"), QStringLiteral("--porcelain=v2"), QStringLiteral("-z"),
-                            QStringLiteral("--branch"), QStringLiteral("--untracked-files=all")},
-                           root};
-        self.addCommand(command, [this, command, root](ScriptedGitOperation &step, const GitResult &result) {
+        auto status = std::make_shared<RepoStatus>();
+        auto kept = std::make_shared<QList<PutAsideEntry>>();
+
+        const GitCommand command{{QStringLiteral("status"), QStringLiteral("--porcelain=v2"), QStringLiteral("-z"),
+                                  QStringLiteral("--branch"), QStringLiteral("--untracked-files=all")},
+                                 root};
+        self.addCommand(command, [command, status](ScriptedGitOperation &step, const GitResult &result) {
             if (!result.succeeded()) {
                 step.failWith(command, result);
                 return;
             }
-            std::optional<RepoStatus> status = parseStatus(result.standardOutput);
-            if (!status) {
+            std::optional<RepoStatus> parsed = parseStatus(result.standardOutput);
+            if (!parsed)
                 step.failWith(GitErrorTranslator::unexpectedOutput(command, result));
-                return;
+            else
+                *status = std::move(*parsed);
+        });
+
+        // Bringing another version in and waiting for decisions?
+        const GitCommand mergeHead{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
+                                    QStringLiteral("MERGE_HEAD")},
+                                   root};
+        self.addCommand(mergeHead, [status](ScriptedGitOperation &, const GitResult &result) {
+            status->merging = result.succeeded();
+        });
+
+        // What GitEase itself is in the middle of.
+        const GitCommand settings{{QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--get-regexp"),
+                                   QStringLiteral("^gitease\\.")},
+                                  root};
+        self.addCommand(settings, [status](ScriptedGitOperation &, const GitResult &result) {
+            if (!result.succeeded())
+                return; // exit code 1: nothing set
+            for (const QString &line : QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                const QString key = line.section(QLatin1Char(' '), 0, 0);
+                const QString value = line.section(QLatin1Char(' '), 1);
+                if (key == QLatin1StringView("gitease.visitreturn"))
+                    status->visitReturnVersion = value;
+                else if (key == QLatin1StringView("gitease.bringinversion"))
+                    status->bringInVersion = value;
+                else if (key == QLatin1StringView("gitease.bringbackpending"))
+                    status->pendingBringBack = value;
             }
+        });
+
+        const GitCommand keptWork{SafetyPoints::listArguments(), root};
+        self.addCommand(keptWork, [kept](ScriptedGitOperation &, const GitResult &result) {
+            if (result.succeeded())
+                *kept = SafetyPoints::parseEntries(result.standardOutput);
+        });
+
+        self.addAction([this, root, status, kept](ScriptedGitOperation &step) {
             if (m_state->root() != root)
                 return; // a different project was opened meanwhile
+            if (!status->detached)
+                status->visitReturnVersion.clear(); // left over from a visit ended by another tool
             const bool hasSnapshot = status->hasFirstSnapshot();
+            m_state->setPutAside(std::move(*kept));
             m_state->setStatus(std::move(*status));
             if (hasSnapshot && m_state->caseSensitive() == false)
                 addCaseMismatchSteps(step, root);
@@ -354,19 +327,26 @@ GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(co
 GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileChange> &files)
 {
     const QString description = tr("Saving a snapshot");
+    const RepoStatus &status = m_state->status();
+    if (status.isVisiting()) {
+        return enqueue(blockedOperation(description, UserFacingError{UserFacingError::Kind::NeedsNewVersion,
+            tr("Start a new version to save here"),
+            tr("You're looking at an old snapshot. Saving here starts a new version, so nothing newer is affected."),
+            tr("Give the new version a name, then save."), {}}));
+    }
     if (files.isEmpty()) {
         return enqueue(blockedOperation(description, notAllowed(tr("No files chosen"),
-            tr("Tick at least one changed file to include in the snapshot."), {})));
+            tr("Tick at least one changed file to include in the snapshot."))));
     }
     if (message.trimmed().isEmpty()) {
         return enqueue(blockedOperation(description, notAllowed(tr("Describe your snapshot"),
             tr("A short description helps you and your team find this snapshot later."),
             tr("Write what you changed, for example \"Finished chapter 3\"."))));
     }
-    if (hasConflicts(files)) {
+    if (anyConflicted(files) || status.needsDecisions()) {
         return enqueue(blockedOperation(description, notAllowed(tr("Two people changed the same file"),
-            tr("Some chosen files were changed by you and someone else at the same time."),
-            tr("Decide which version to keep first, then save the snapshot."))));
+            tr("Some files were changed on both sides and are waiting for your decision."),
+            tr("Decide which version to keep first, then finish."))));
     }
 
     auto *operation = newOperation(description);
@@ -396,14 +376,15 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
     return enqueue(operation);
 }
 
-GitOperation *GitService::discardChanges(const QList<FileChange> &files)
+GitOperation *GitService::discardChanges(const QList<FileChange> &files,
+                                         std::function<void(const QString &backupRef)> onBackup)
 {
     const QString description = tr("Discarding changes");
     if (files.isEmpty())
-        return enqueue(blockedOperation(description, notAllowed(tr("No files chosen"), tr("Choose the files to discard."), {})));
-    if (hasConflicts(files)) {
+        return enqueue(blockedOperation(description, notAllowed(tr("No files chosen"), tr("Choose the files to discard."))));
+    if (anyConflicted(files) || m_state->status().needsDecisions()) {
         return enqueue(blockedOperation(description, notAllowed(tr("Two people changed the same file"),
-            tr("Changes can't be discarded while two versions of a file are waiting for a decision."),
+            tr("Changes can't be discarded while files are waiting for a decision."),
             tr("Decide which version to keep first."))));
     }
 
@@ -427,7 +408,10 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files)
     });
 
     // 2. Safety backup of everything, so this can be undone.
-    SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("discard"));
+    auto backupRef = std::make_shared<QString>();
+    SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("discard"), currentVersionForKeeping(), backupRef);
+    if (onBackup)
+        operation->addAction([backupRef, onBackup](ScriptedGitOperation &) { onBackup(*backupRef); });
 
     // 3. Put tracked files back; remove new ones.
     QStringList trackedPaths;
@@ -510,9 +494,11 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     struct Collected {
         QList<VersionTip> versions;
         QString currentVersion;
+        QString head;
         bool hasRemote = false;
         QList<Snapshot> snapshots;
         QSet<QString> notUploaded;
+        QList<PutAsideEntry> kept;
     };
     auto collected = std::make_shared<Collected>();
 
@@ -526,13 +512,25 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
 
     GitCommand current{{QStringLiteral("symbolic-ref"), QStringLiteral("-q"), QStringLiteral("--short"), QStringLiteral("HEAD")}, root};
     operation->addCommand(current, [collected](ScriptedGitOperation &, const GitResult &result) {
-        if (result.succeeded()) // fails when viewing an old snapshot directly; that's fine
+        if (result.succeeded()) // fails while visiting an old snapshot; that's fine
             collected->currentVersion = QString::fromUtf8(result.standardOutput).trimmed();
+    });
+
+    GitCommand head{{QStringLiteral("rev-parse"), QStringLiteral("HEAD")}, root};
+    operation->addCommand(head, [collected](ScriptedGitOperation &, const GitResult &result) {
+        if (result.succeeded())
+            collected->head = firstLine(result.standardOutput);
     });
 
     GitCommand remotes{{QStringLiteral("remote")}, root};
     operation->addCommand(remotes, [collected](ScriptedGitOperation &, const GitResult &result) {
         collected->hasRemote = result.succeeded() && !result.standardOutput.trimmed().isEmpty();
+    });
+
+    const GitCommand keptWork{SafetyPoints::listArguments(), root};
+    operation->addCommand(keptWork, [collected](ScriptedGitOperation &, const GitResult &result) {
+        if (result.succeeded())
+            collected->kept = SafetyPoints::parseEntries(result.standardOutput);
     });
 
     const QStringList revisions = allVersions ? QStringList{QStringLiteral("--branches"), QStringLiteral("HEAD")}
@@ -576,7 +574,8 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
         if (!allVersions) {
             versions.removeIf([&](const VersionTip &tip) { return tip.name != collected->currentVersion; });
         }
-        onResult(buildTimeline(collected->snapshots, versions, collected->currentVersion, collected->notUploaded));
+        onResult(buildTimeline(collected->snapshots, versions, collected->currentVersion, collected->notUploaded,
+                               collected->kept, collected->head));
     });
     return enqueue(operation);
 }
@@ -622,13 +621,20 @@ GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, cons
 {
     const QString description = tr("Restoring a file");
     if (path.isEmpty() || snapshot.id.isEmpty())
-        return enqueue(blockedOperation(description, notAllowed(tr("No file chosen"), tr("Choose a file to restore."), {})));
+        return enqueue(blockedOperation(description, notAllowed(tr("No file chosen"), tr("Choose a file to restore."))));
+    if (const auto blocked = blockedWhileDeciding())
+        return enqueue(blockedOperation(description, *blocked));
+    if (m_state->status().isVisiting()) {
+        return enqueue(blockedOperation(description, notAllowed(tr("Return to the latest snapshot first"),
+            tr("You're looking at an old snapshot. Restoring a file saves a new snapshot, which needs a version."),
+            tr("Choose \"Return to latest\" or \"Keep working from here\" first."))));
+    }
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
 
     addIdentityCheckSteps(*operation, root);
-    SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("restore"));
+    SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("restore"), currentVersionForKeeping());
     operation->addCommand(pathspecCommand(root, {QStringLiteral("restore"), QStringLiteral("--source=") + snapshot.id,
                                                  QStringLiteral("--staged"), QStringLiteral("--worktree")},
                                           {path}));
@@ -661,7 +667,7 @@ GitOperation *GitService::saveIdentity(const Identity &identity, bool forAllProj
 {
     if (!identity.isComplete()) {
         return enqueue(blockedOperation(tr("Saving your name"), notAllowed(tr("Name and email needed"),
-            tr("Both your name and your email are needed."), {})));
+            tr("Both your name and your email are needed."))));
     }
     auto *operation = newOperation(tr("Saving your name"));
     const bool global = forAllProjects || !m_state->isOpen();
@@ -669,11 +675,9 @@ GitOperation *GitService::saveIdentity(const Identity &identity, bool forAllProj
     const QList<std::pair<QString, QString>> values{{QStringLiteral("user.name"), identity.name.trimmed()},
                                                     {QStringLiteral("user.email"), identity.email.trimmed()}};
     for (const auto &[key, value] : values) {
-        GitCommand writeKey{{QStringLiteral("config"), global ? QStringLiteral("--global") : QStringLiteral("--local"),
-                          key, value},
-                         folder};
-        writeKey.readOnly = false;
-        operation->addCommand(writeKey);
+        operation->addCommand(writeCommand(folder, {QStringLiteral("config"),
+                                                    global ? QStringLiteral("--global") : QStringLiteral("--local"),
+                                                    key, value}));
     }
     return enqueue(operation);
 }

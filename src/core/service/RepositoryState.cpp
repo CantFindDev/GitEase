@@ -19,6 +19,7 @@ void RepositoryState::open(const QString &root, std::optional<bool> caseSensitiv
     m_hasStatus = false;
     m_caseCollisions.clear();
     m_caseMismatches.clear();
+    m_putAside.clear();
     m_changedFiles->setFiles({});
     emit opened(root);
 }
@@ -32,6 +33,7 @@ void RepositoryState::close()
     m_hasStatus = false;
     m_caseCollisions.clear();
     m_caseMismatches.clear();
+    m_putAside.clear();
     m_changedFiles->setFiles({});
     emit closed();
 }
@@ -59,6 +61,14 @@ void RepositoryState::setCaseMismatches(QList<CaseMismatch> mismatches)
         return;
     m_caseMismatches = std::move(mismatches);
     emit caseMismatchesChanged();
+}
+
+void RepositoryState::setPutAside(QList<PutAsideEntry> entries)
+{
+    if (entries == m_putAside)
+        return;
+    m_putAside = std::move(entries);
+    emit putAsideChanged();
 }
 
 } // namespace gitease::core

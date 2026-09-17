@@ -23,6 +23,7 @@ public:
     void showDiff(const core::FileDiff &diff);
 
 private:
+    QLabel *m_caption; // names the two sides when they aren't simply before/now
     QStackedWidget *m_stack;
     QWidget *m_messagePage;
     QLabel *m_messageTitle;

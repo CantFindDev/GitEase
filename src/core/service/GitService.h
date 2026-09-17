@@ -6,11 +6,16 @@
 
 #include <QPointer>
 
+#include <optional>
+
 namespace gitease::core {
 
 class ScriptedGitOperation;
 
 // IGitBackend implemented by running the git command-line tool.
+// Implementation split: GitService.cpp (projects, changes, timeline, identity),
+// GitServiceVersions.cpp (versions, visiting, bringing in, decisions),
+// GitServicePutAside.cpp (put aside, bring back, backups).
 class GitService final : public IGitBackend {
     Q_OBJECT
 public:
@@ -28,7 +33,8 @@ public:
 
     GitOperation *loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult) override;
     GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files) override;
-    GitOperation *discardChanges(const QList<FileChange> &files) override;
+    GitOperation *discardChanges(const QList<FileChange> &files,
+                                 std::function<void(const QString &backupRef)> onBackup = {}) override;
     GitOperation *includeCaseRenames(const QList<CaseMismatch> &renames) override;
 
     GitOperation *loadTimeline(bool allVersions, std::function<void(const Timeline &)> onResult) override;
@@ -37,6 +43,31 @@ public:
     GitOperation *loadSnapshotDiff(const Snapshot &snapshot, const FileChange &file,
                                    std::function<void(const FileDiff &)> onResult) override;
     GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) override;
+
+    GitOperation *loadVersions(std::function<void(const QList<VersionInfo> &)> onResult) override;
+    GitOperation *createVersion(const QString &name, const QString &fromSnapshotId = {}) override;
+    GitOperation *switchVersion(const QString &name) override;
+    GitOperation *renameVersion(const QString &name, const QString &newName) override;
+    GitOperation *deleteVersion(const QString &name) override;
+
+    GitOperation *visitSnapshot(const Snapshot &snapshot) override;
+    GitOperation *returnToLatest() override;
+
+    GitOperation *previewBringIn(const QString &version,
+                                 std::function<void(const BringInPreview &)> onResult) override;
+    GitOperation *bringInVersion(const QString &version) override;
+
+    GitOperation *resolveConflict(const QString &path, ConflictChoice choice) override;
+    GitOperation *finishDecisions() override;
+    GitOperation *cancelDecisions() override;
+
+    GitOperation *putAside(std::function<void(const QString &ref)> onPutAside = {}) override;
+    GitOperation *bringBack(const PutAsideEntry &entry) override;
+    GitOperation *forgetPutAside(const PutAsideEntry &entry) override;
+    GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
+                                    std::function<void(const QList<FileChange> &)> onResult) override;
+    GitOperation *loadPutAsideDiff(const PutAsideEntry &entry, const FileChange &file,
+                                   std::function<void(const FileDiff &)> onResult) override;
 
     GitOperation *readIdentity(std::function<void(const Identity &)> onResult) override;
     GitOperation *saveIdentity(const Identity &identity, bool forAllProjects) override;
@@ -48,6 +79,20 @@ private:
     void addStatusSteps(ScriptedGitOperation &operation);
     void addCaseMismatchSteps(ScriptedGitOperation &operation, const QString &root);
     void replacePendingDiff(GitOperation *operation);
+
+    // Guard rails shared by actions that move the project folder to another snapshot.
+    std::optional<UserFacingError> blockedWhileDeciding() const;
+    std::optional<UserFacingError> blockedBeforeFirstSnapshot() const;
+
+    // The version unsaved work belongs to right now (empty while visiting an old snapshot).
+    QString currentVersionForKeeping() const;
+
+    // Applies a kept entry onto the (clean) project folder. Clashing files wait for decisions.
+    void addApplyEntrySteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry);
+    // Brings back the newest work that was put aside automatically when leaving `version`.
+    // Unless `allowMovedBase`, only work based on exactly the current snapshot is brought back.
+    void addAutoBringBackSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
+                               bool allowMovedBase);
 
     GitExecutable m_executable;
     RepositoryState *m_state;

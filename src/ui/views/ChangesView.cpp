@@ -9,11 +9,13 @@
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/IdentityDialog.h"
+#include "ui/dialogs/VersionNameDialog.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/SnapshotComposer.h"
 
 #include <QCheckBox>
+#include <QDesktopServices>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -24,6 +26,7 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QTreeView>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -50,7 +53,8 @@ QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &paren
 
 } // namespace
 
-ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform, QWidget *parent)
+ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform, UndoPresenter undo,
+                         QWidget *parent)
     : QWidget(parent)
     , m_backend(backend)
     , m_platform(platform)
@@ -63,7 +67,13 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_files(new QTreeView(this))
     , m_emptyState(new QLabel(tr("Nothing has changed since your last snapshot."), this))
     , m_composer(new SnapshotComposer(this))
+    , m_decisionButtons(new QWidget(this))
+    , m_decisionText(new QLabel(m_decisionButtons))
+    , m_keepMine(new QPushButton(m_decisionButtons))
+    , m_keepTheirs(new QPushButton(m_decisionButtons))
+    , m_keepBoth(new QPushButton(tr("Keep both"), m_decisionButtons))
     , m_preview(new DiffView(this))
+    , m_undo(std::move(undo))
 {
     // ---- Warnings ----
     m_collisionWarning->setStyleSheet(QStringLiteral("QLabel { %1 padding: 8px; }").arg(kWarningStyle));
@@ -111,6 +121,30 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_emptyState->setForegroundRole(QPalette::PlaceholderText);
 
     connect(m_composer, &SnapshotComposer::saveRequested, this, &ChangesView::save);
+    connect(m_composer, &SnapshotComposer::putAsideRequested, this, &ChangesView::putAside);
+
+    // ---- Decisions for a file both sides changed ----
+    m_decisionText->setWordWrap(true);
+    m_keepBoth->setToolTip(tr("Text files only: keep the lines from both versions"));
+    auto *openInEditor = new QPushButton(tr("Open in editor"), m_decisionButtons);
+    auto *editedByHand = new QPushButton(tr("I fixed it by hand"), m_decisionButtons);
+    editedByHand->setToolTip(tr("Use this after editing the file yourself so it contains what you want"));
+    connect(m_keepMine, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Mine); });
+    connect(m_keepTheirs, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Theirs); });
+    connect(m_keepBoth, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Both); });
+    connect(editedByHand, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::EditedByHand); });
+    connect(openInEditor, &QPushButton::clicked, this, [this] {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(core::PathUtils::absolutePath(m_state.root(), m_currentPath)));
+    });
+    auto *decisionLayout = new QVBoxLayout(m_decisionButtons);
+    decisionLayout->setContentsMargins(0, 0, 0, 6);
+    auto *decisionRow = new QHBoxLayout;
+    for (QPushButton *button : {m_keepMine, m_keepTheirs, m_keepBoth, openInEditor, editedByHand})
+        decisionRow->addWidget(button);
+    decisionRow->addStretch();
+    decisionLayout->addWidget(m_decisionText);
+    decisionLayout->addLayout(decisionRow);
+    m_decisionButtons->hide();
 
     auto *left = new QWidget(this);
     auto *leftLayout = new QVBoxLayout(left);
@@ -121,8 +155,14 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->addWidget(m_composer);
 
     auto *splitter = new QSplitter(Qt::Horizontal, this);
+    auto *right = new QWidget(this);
+    auto *rightLayout = new QVBoxLayout(right);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->addWidget(m_decisionButtons);
+    rightLayout->addWidget(m_preview, 1);
+
     splitter->addWidget(left);
-    splitter->addWidget(m_preview);
+    splitter->addWidget(right);
     splitter->setStretchFactor(0, 2);
     splitter->setStretchFactor(1, 3);
     splitter->setChildrenCollapsible(false);
@@ -157,8 +197,10 @@ void ChangesView::onStatusChanged()
     m_files->setVisible(hasFiles);
     m_emptyState->setVisible(loaded && !hasFiles);
     m_emptyState->setText(loaded ? tr("Nothing has changed since your last snapshot.") : tr("Looking for changes…"));
-    m_composer->setVisible(hasFiles);
+    // While deciding about clashing files, finishing happens from the bar at the top instead.
+    m_composer->setVisible(hasFiles && !m_state.status().needsDecisions());
     updateWarnings();
+    updateDecisionButtons();
     updateCounts();
 
     // The file may have been edited in another program: refresh its preview quietly.
@@ -256,6 +298,7 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
     const QString path = current.data(core::FileTreeModel::PathRole).toString();
     const bool changed = path != m_currentPath;
     m_currentPath = path;
+    updateDecisionButtons();
     loadPreview(changed);
 }
 
@@ -272,9 +315,20 @@ void ChangesView::loadPreview(bool pathChanged)
         m_preview->showLoading();
 
     QPointer<ChangesView> self(this);
-    core::GitOperation *operation = m_backend.loadDiff(*it, [self, request](const core::FileDiff &diff) {
-        if (self && request == self->m_previewRequest)
-            self->m_preview->showDiff(diff);
+    const core::RepoStatus &status = m_state.status();
+    const QString mineLabel = status.pendingBringBack.isEmpty() ? tr("Yours") : tr("Saved version");
+    const QString theirsLabel = !status.pendingBringBack.isEmpty() ? tr("Put-aside work")
+                              : status.bringInVersion.isEmpty()    ? tr("Theirs")
+                                                                   : tr("\"%1\"").arg(status.bringInVersion);
+    core::GitOperation *operation = m_backend.loadDiff(*it, [self, request, mineLabel, theirsLabel](const core::FileDiff &diff) {
+        if (!self || request != self->m_previewRequest)
+            return;
+        core::FileDiff labelled = diff;
+        if (!labelled.beforeLabel.isEmpty()) {
+            labelled.beforeLabel = mineLabel;
+            labelled.afterLabel = theirsLabel;
+        }
+        self->m_preview->showDiff(labelled);
     });
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_previewRequest)
@@ -296,10 +350,19 @@ void ChangesView::save(const QString &message)
         [this, message](const core::UserFacingError &error) {
             m_composer->setSaving(false);
             setActionRunning(false);
-            if (error.kind == core::UserFacingError::Kind::IdentityMissing)
+            if (error.kind == core::UserFacingError::Kind::IdentityMissing) {
                 askForIdentityThenSave(message);
-            else if (error.isError())
+            } else if (error.kind == core::UserFacingError::Kind::NeedsNewVersion) {
+                // Saving while visiting an old snapshot: start a version there first, then save.
+                const QString name = VersionNameDialog::ask(this, tr("Start a new version"),
+                    tr("You're looking at an old snapshot. Saving here starts a new version, so nothing newer is affected."),
+                    QStringLiteral("new-version"), tr("Start version and save"));
+                if (!name.isEmpty())
+                    whenSucceeded(this, m_backend.createVersion(name), [this, message] { save(message); });
+            }
+            else if (error.isError()) {
                 ErrorDialog::showError(error, this);
+            }
         });
 }
 
@@ -332,7 +395,84 @@ void ChangesView::confirmAndDiscard(const QList<core::FileChange> &files)
         return;
 
     setActionRunning(true);
-    onFinished(this, m_backend.discardChanges(files), [this] { setActionRunning(false); },
+    auto backupRef = std::make_shared<QString>();
+    const QString undoText = files.size() == 1 ? tr("Discarded changes to \"%1\".").arg(core::PathUtils::displayPath(files.first().path))
+                                               : tr("Discarded changes to %1 files.").arg(files.size());
+    onFinished(this, m_backend.discardChanges(files, [backupRef](const QString &ref) { *backupRef = ref; }),
+               [this, backupRef, undoText] {
+                   setActionRunning(false);
+                   offerBringBack(undoText, *backupRef);
+               },
+               [this](const core::UserFacingError &error) {
+                   setActionRunning(false);
+                   if (error.isError())
+                       ErrorDialog::showError(error, this);
+               });
+}
+
+void ChangesView::putAside()
+{
+    setActionRunning(true);
+    auto ref = std::make_shared<QString>();
+    const int count = int(m_model.files().size());
+    const QString undoText = count == 1 ? tr("Put 1 changed file aside.") : tr("Put %1 changed files aside.").arg(count);
+    onFinished(this, m_backend.putAside([ref](const QString &created) { *ref = created; }),
+               [this, ref, undoText] {
+                   setActionRunning(false);
+                   offerBringBack(undoText, *ref);
+               },
+               [this](const core::UserFacingError &error) {
+                   setActionRunning(false);
+                   if (error.isError())
+                       ErrorDialog::showError(error, this);
+               });
+}
+
+void ChangesView::offerBringBack(const QString &message, const QString &ref)
+{
+    if (!m_undo || ref.isEmpty())
+        return;
+    m_undo(message, [this, ref] {
+        const QList<core::PutAsideEntry> &entries = m_state.putAside();
+        const auto entry = std::find_if(entries.cbegin(), entries.cend(),
+                                        [&](const core::PutAsideEntry &candidate) { return candidate.ref == ref; });
+        if (entry != entries.cend())
+            whenSucceeded(this, m_backend.bringBack(*entry), [] {});
+    });
+}
+
+void ChangesView::updateDecisionButtons()
+{
+    const core::RepoStatus &status = m_state.status();
+    const auto &files = m_model.files();
+    const auto current = std::find_if(files.cbegin(), files.cend(),
+                                      [this](const core::FileChange &file) { return file.path == m_currentPath; });
+    const bool conflicted = current != files.cend() && current->kind == core::ChangeKind::Conflicted;
+    m_decisionButtons->setVisible(conflicted);
+    if (!conflicted)
+        return;
+
+    if (!status.pendingBringBack.isEmpty()) {
+        m_decisionText->setText(tr("Your put-aside work and your saved files both changed \"%1\". Which do you want to keep?")
+                                    .arg(core::PathUtils::displayPath(m_currentPath)));
+        m_keepMine->setText(tr("Keep saved version"));
+        m_keepTheirs->setText(tr("Keep put-aside work"));
+    } else {
+        const QString other = status.bringInVersion.isEmpty() ? tr("the other version")
+                                                              : QStringLiteral("\"%1\"").arg(status.bringInVersion);
+        m_decisionText->setText(tr("You and %1 both changed \"%2\". Which do you want to keep?")
+                                    .arg(other, core::PathUtils::displayPath(m_currentPath)));
+        m_keepMine->setText(tr("Keep yours"));
+        m_keepTheirs->setText(status.bringInVersion.isEmpty() ? tr("Keep theirs") : tr("Keep %1").arg(other));
+    }
+}
+
+void ChangesView::decide(core::ConflictChoice choice)
+{
+    if (m_currentPath.isEmpty())
+        return;
+    setActionRunning(true);
+    onFinished(this, m_backend.resolveConflict(m_currentPath, choice), [this] { setActionRunning(false); },
                [this](const core::UserFacingError &error) {
                    setActionRunning(false);
                    if (error.isError())

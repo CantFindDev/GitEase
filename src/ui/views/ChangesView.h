@@ -1,12 +1,15 @@
 #pragma once
 
+#include "core/model/BringIn.h"
 #include "core/model/FileChange.h"
+#include "ui/KeptWorkText.h"
 
 #include <QSet>
 #include <QWidget>
 
 class QCheckBox;
 class QLabel;
+class QPushButton;
 class QTreeView;
 
 namespace gitease::core {
@@ -27,7 +30,8 @@ class SnapshotComposer;
 class ChangesView final : public QWidget {
     Q_OBJECT
 public:
-    ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform, QWidget *parent = nullptr);
+    ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform, UndoPresenter undo,
+                QWidget *parent = nullptr);
 
 private:
     void onOpened();
@@ -39,6 +43,11 @@ private:
     void loadPreview(bool pathChanged);
 
     void save(const QString &message);
+    void putAside();
+    void updateDecisionButtons();
+    void decide(core::ConflictChoice choice);
+    // Offers "Undo" for an action whose previous state was kept under `ref`.
+    void offerBringBack(const QString &message, const QString &ref);
     void askForIdentityThenSave(const QString &message);
     void confirmAndDiscard(const QList<core::FileChange> &files);
     void includeCaseRenames();
@@ -59,7 +68,13 @@ private:
     QTreeView *m_files;
     QLabel *m_emptyState;
     SnapshotComposer *m_composer;
+    QWidget *m_decisionButtons; // shown above the preview for a file both sides changed
+    QLabel *m_decisionText;
+    QPushButton *m_keepMine;
+    QPushButton *m_keepTheirs;
+    QPushButton *m_keepBoth;
     DiffView *m_preview;
+    UndoPresenter m_undo;
 
     QString m_currentPath;           // selected file; survives list refreshes
     QSet<QString> m_collapsedFolders; // folders the user closed; everything else starts open

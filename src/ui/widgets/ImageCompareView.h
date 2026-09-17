@@ -13,7 +13,8 @@ public:
     explicit ImageCompareView(QWidget *parent = nullptr);
 
     // Empty data means that side doesn't exist (new or deleted file). Sizes are in bytes, -1 = absent.
-    void showImages(const QByteArray &before, qint64 beforeSize, const QByteArray &after, qint64 afterSize);
+    void showImages(const QByteArray &before, qint64 beforeSize, const QByteArray &after, qint64 afterSize,
+                    const QString &beforeTitle, const QString &afterTitle);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -32,6 +33,8 @@ private:
     Side m_before;
     Side m_after;
     bool m_decoding = false;
+    QString m_beforeTitle;
+    QString m_afterTitle;
     QFutureWatcher<Decoded> m_watcher; // setFuture() drops results of a superseded decode
 };
 

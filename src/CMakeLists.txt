@@ -23,6 +23,9 @@ add_library(gitease_core STATIC
     core/model/FileChange.h
     core/model/FileDiff.h
     core/model/Identity.h
+    core/model/BringIn.h
+    core/model/PutAsideEntry.h
+    core/model/VersionNames.h          core/model/VersionNames.cpp
     core/model/RepoStatus.h
     core/model/FolderInspection.h
     core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
@@ -44,6 +47,9 @@ add_library(gitease_core STATIC
     core/service/IGitBackend.h
     core/service/DiffLoader.h          core/service/DiffLoader.cpp
     core/service/GitService.h          core/service/GitService.cpp
+    core/service/GitServicePutAside.cpp
+    core/service/GitServiceVersions.cpp
+    core/service/ServiceSteps.h        core/service/ServiceSteps.cpp
 )
 target_link_libraries(gitease_core PUBLIC Qt6::Core gitease_platform)
 gitease_enable_warnings(gitease_core)
@@ -60,17 +66,22 @@ gitease_enable_warnings(gitease_settings)
 # ---- ui: widgets and dialogs ----
 add_library(gitease_ui STATIC
     ui/MainWindow.h                  ui/MainWindow.cpp
+    ui/KeptWorkText.h                ui/KeptWorkText.cpp
     ui/OperationFeedback.h           ui/OperationFeedback.cpp
     ui/ThemeController.h             ui/ThemeController.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
     ui/pages/GitMissingPage.h        ui/pages/GitMissingPage.cpp
+    ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
     ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
     ui/dialogs/SettingsDialog.h      ui/dialogs/SettingsDialog.cpp
+    ui/dialogs/VersionNameDialog.h   ui/dialogs/VersionNameDialog.cpp
     ui/widgets/AppStatusBar.h        ui/widgets/AppStatusBar.cpp
     ui/views/ChangesView.h           ui/views/ChangesView.cpp
+    ui/views/PutAsideView.h          ui/views/PutAsideView.cpp
     ui/views/TimelineView.h          ui/views/TimelineView.cpp
+    ui/widgets/NoticeBar.h           ui/widgets/NoticeBar.cpp
     ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
     ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp

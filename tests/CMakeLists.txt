@@ -31,3 +31,4 @@ gitease_add_test(tst_logparser       SOURCES tst_logparser.cpp       LIBRARIES g
 gitease_add_test(tst_timelinelayout  SOURCES tst_timelinelayout.cpp  LIBRARIES gitease_core)
 gitease_add_test(tst_history         SOURCES tst_history.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_snapshots       SOURCES tst_snapshots.cpp       LIBRARIES gitease_core)
+gitease_add_test(tst_versions        SOURCES tst_versions.cpp        LIBRARIES gitease_core)

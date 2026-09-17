@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/FileChange.h"
+#include "core/model/PutAsideEntry.h"
 #include "core/model/Snapshot.h"
 
 #include <QWidget>
@@ -43,6 +44,7 @@ private:
     void showSnapshot(const QModelIndex &index);
     void showFilePreview(const QModelIndex &index);
     void showFileContextMenu(const QPoint &position);
+    void showTimelineMenu(const QPoint &position);
     void confirmAndRestore(const core::FileChange &file);
 
     core::IGitBackend &m_backend;
@@ -65,6 +67,8 @@ private:
     bool m_loading = false;
     QString m_lastHead;
     core::Snapshot m_snapshot;   // the selected snapshot
+    core::PutAsideEntry m_kept;  // the selected kept work, when a red row is selected
+    bool m_showingKept = false;
     QString m_selectedFilePath;  // survives switching between snapshots
     int m_request = 0;
 };

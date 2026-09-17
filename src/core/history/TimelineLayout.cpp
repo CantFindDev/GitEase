@@ -17,13 +17,14 @@ bool isMainName(const QString &name)
     return mainNames.contains(name, Qt::CaseInsensitive);
 }
 
-// "Merge branch 'cover-ideas' into main" -> "cover-ideas"
+// "Merge branch 'cover-ideas' into main" -> "cover-ideas"; also GitEase's own "Brought in cover-ideas".
 QString versionNameFromMerge(const QString &subject)
 {
     static const QRegularExpression patterns[] = {
         QRegularExpression(QStringLiteral(R"(^Merge branch '([^']+)')")),
         QRegularExpression(QStringLiteral(R"(^Merge remote-tracking branch '(?:[^/']+/)?([^']+)')")),
         QRegularExpression(QStringLiteral(R"(^Merge pull request #\d+ from [^/\s]+/(\S+))")),
+        QRegularExpression(QStringLiteral(R"(^Brought in (\S+))")),
     };
     for (const QRegularExpression &pattern : patterns) {
         const QRegularExpressionMatch match = pattern.match(subject);
@@ -42,14 +43,18 @@ int colorFor(const QString &name, bool isCurrentOrMain)
 
 class Builder {
 public:
-    Builder(const QList<Snapshot> &snapshots, const QString &currentVersion)
+    Builder(const QList<Snapshot> &snapshots, const QString &currentVersion, const QString &headId)
         : m_currentVersion(currentVersion)
     {
         m_timeline.rows.reserve(snapshots.size());
         for (const Snapshot &snapshot : snapshots) {
             m_rowOf.insert(snapshot.id, int(m_timeline.rows.size()));
-            m_timeline.rows.append({snapshot, -1, false});
+            TimelineRow row;
+            row.snapshot = snapshot;
+            row.lane = -1;
+            m_timeline.rows.append(row);
         }
+        m_timeline.headRow = m_rowOf.value(headId, -1);
     }
 
     // Claims the unclaimed snapshots from `startRow` back along first parents into a new lane.
@@ -62,7 +67,6 @@ public:
         info.isCurrent = fromVersion && name == m_currentVersion;
         info.colorIndex = colorFor(name, info.isCurrent || isMainName(name));
         info.tipRow = startRow;
-        info.topRow = startRow;
         m_timeline.lanes.append(info);
 
         int row = startRow;
@@ -70,10 +74,8 @@ public:
         while (row >= 0 && m_timeline.rows[row].lane < 0) {
             m_timeline.rows[row].lane = lane;
             oldest = row;
-            const QStringList &parents = m_timeline.rows[row].snapshot.parents;
-            row = parents.isEmpty() ? -1 : m_rowOf.value(parents.first(), -1);
+            row = firstParentRow(row);
         }
-        m_timeline.lanes[lane].bottomRow = oldest;
         if (row >= 0) // continued from a snapshot that belongs to another lane
             m_timeline.arrows.append({TimelineArrow::Kind::Started, oldest, m_timeline.rows[row].lane, lane});
     }
@@ -127,21 +129,143 @@ public:
                 if (parentRow < 0)
                     continue;
                 const int fromLane = m_timeline.rows[parentRow].lane;
+                // Drawn at the snapshot that came in: the merge row itself is hidden below.
                 if (fromLane != current.lane)
-                    m_timeline.arrows.append({TimelineArrow::Kind::BroughtIn, row, fromLane, current.lane});
+                    m_timeline.arrows.append({TimelineArrow::Kind::BroughtIn, parentRow, fromLane, current.lane});
             }
         }
     }
 
-    void extendLanesToArrows()
+    void hideMerges()
     {
-        // A lane's line must reach every arrow that leaves or enters it.
-        for (const TimelineArrow &arrow : std::as_const(m_timeline.arrows)) {
-            for (int lane : {arrow.fromLane, arrow.toLane}) {
-                TimelineLane &info = m_timeline.lanes[lane];
-                info.topRow = std::min(info.topRow, arrow.row);
-                info.bottomRow = std::max(info.bottomRow, arrow.row);
+        const QList<TimelineRow> &rows = m_timeline.rows;
+        const int count = int(rows.size());
+        QList<int> newIndex(count, -1);
+        int next = 0;
+        for (int row = 0; row < count; ++row) {
+            if (!rows[row].snapshot.isMerge())
+                newIndex[row] = next++;
+        }
+        if (next == count)
+            return;
+
+        // A hidden row stands in for the nearest visible snapshot further down its own lane.
+        const auto visibleOlderInLane = [&](int row) {
+            const int lane = row >= 0 ? rows[row].lane : -1;
+            while (row >= 0 && newIndex[row] < 0) {
+                row = firstParentRow(row);
+                if (row >= 0 && rows[row].lane != lane)
+                    return -1;
             }
+            return row >= 0 ? newIndex[row] : -1;
+        };
+        const auto visibleNewerInLane = [&](int row) {
+            for (int candidate = row - 1; candidate >= 0; --candidate) {
+                if (rows[candidate].lane == rows[row].lane && newIndex[candidate] >= 0)
+                    return newIndex[candidate];
+            }
+            return -1;
+        };
+
+        QList<TimelineArrow> arrows;
+        for (TimelineArrow arrow : std::as_const(m_timeline.arrows)) {
+            const int mapped = newIndex[arrow.row] >= 0 ? newIndex[arrow.row]
+                             : arrow.kind == TimelineArrow::Kind::BroughtIn ? visibleOlderInLane(arrow.row)
+                                                                           : visibleNewerInLane(arrow.row);
+            if (mapped < 0)
+                continue;
+            arrow.row = mapped;
+            if (!arrows.contains(arrow))
+                arrows.append(arrow);
+        }
+        m_timeline.arrows = arrows;
+
+        for (TimelineLane &lane : m_timeline.lanes)
+            lane.tipRow = lane.tipRow < 0 ? -1 : visibleOlderInLane(lane.tipRow);
+        m_timeline.headRow = m_timeline.headRow < 0 ? -1 : visibleOlderInLane(m_timeline.headRow);
+
+        QList<TimelineRow> kept;
+        kept.reserve(next);
+        for (int row = 0; row < count; ++row) {
+            if (newIndex[row] >= 0)
+                kept.append(rows[row]);
+        }
+        replaceRows(std::move(kept));
+    }
+
+    void insertKept(const QList<PutAsideEntry> &entries)
+    {
+        struct Placement {
+            int before;
+            int lane;
+            PutAsideEntry entry;
+        };
+        QList<Placement> placements;
+        const QList<TimelineRow> &rows = m_timeline.rows;
+        for (const PutAsideEntry &entry : entries) { // newest first
+            const int base = entry.canBringBack() ? m_rowOf.value(entry.baseId, -1) : -1;
+            if (base < 0)
+                continue;
+            // At its time among the snapshots, but always above the snapshot it was based on.
+            int before = base;
+            for (int row = 0; row < base; ++row) {
+                if (!rows[row].isKept && rows[row].snapshot.when < entry.when) {
+                    before = row;
+                    break;
+                }
+            }
+            placements.append({before, rows[base].lane, entry});
+        }
+        if (placements.isEmpty())
+            return;
+
+        QList<int> newIndex(rows.size(), -1);
+        QList<TimelineRow> merged;
+        for (int row = 0; row < rows.size(); ++row) {
+            for (const Placement &placement : std::as_const(placements)) {
+                if (placement.before != row)
+                    continue;
+                TimelineRow keptRow;
+                keptRow.isKept = true;
+                keptRow.kept = placement.entry;
+                keptRow.lane = placement.lane;
+                keptRow.snapshot.id = placement.entry.id;
+                keptRow.snapshot.when = placement.entry.when;
+                merged.append(keptRow);
+            }
+            newIndex[row] = int(merged.size());
+            merged.append(rows[row]);
+        }
+
+        for (TimelineArrow &arrow : m_timeline.arrows)
+            arrow.row = newIndex[arrow.row];
+        for (TimelineLane &lane : m_timeline.lanes)
+            lane.tipRow = lane.tipRow < 0 ? -1 : newIndex[lane.tipRow];
+        m_timeline.headRow = m_timeline.headRow < 0 ? -1 : newIndex[m_timeline.headRow];
+        replaceRows(std::move(merged));
+    }
+
+    void computeSpans()
+    {
+        // A lane's line runs through all its rows and reaches every arrow that leaves or enters it.
+        for (TimelineLane &lane : m_timeline.lanes) {
+            lane.topRow = INT_MAX;
+            lane.bottomRow = -1;
+        }
+        const auto include = [this](int lane, int row) {
+            TimelineLane &info = m_timeline.lanes[lane];
+            info.topRow = std::min(info.topRow, row);
+            info.bottomRow = std::max(info.bottomRow, row);
+        };
+        for (int row = 0; row < m_timeline.rows.size(); ++row)
+            include(m_timeline.rows[row].lane, row);
+        for (const TimelineArrow &arrow : std::as_const(m_timeline.arrows)) {
+            include(arrow.fromLane, arrow.row);
+            include(arrow.toLane, arrow.row);
+        }
+        for (TimelineLane &lane : m_timeline.lanes) {
+            if (lane.bottomRow < 0)
+                lane.topRow = -1; // nothing visible (e.g. a lane made only of hidden merges)
         }
     }
 
@@ -149,8 +273,10 @@ public:
     {
         // Greedy interval packing: the current version gets column 0, the rest in claim order.
         QList<int> order;
-        for (int i = 0; i < m_timeline.lanes.size(); ++i)
-            order.append(i);
+        for (int i = 0; i < m_timeline.lanes.size(); ++i) {
+            if (m_timeline.lanes[i].bottomRow >= 0)
+                order.append(i);
+        }
         std::stable_sort(order.begin(), order.end(), [this](int a, int b) {
             return m_timeline.lanes[a].isCurrent && !m_timeline.lanes[b].isCurrent;
         });
@@ -181,12 +307,28 @@ public:
     void markNotUploaded(const QSet<QString> &notUploaded)
     {
         for (TimelineRow &row : m_timeline.rows)
-            row.notUploaded = notUploaded.contains(row.snapshot.id);
+            row.notUploaded = !row.isKept && notUploaded.contains(row.snapshot.id);
     }
 
     Timeline take() { return std::move(m_timeline); }
 
 private:
+    int firstParentRow(int row) const
+    {
+        const QStringList &parents = m_timeline.rows[row].snapshot.parents;
+        return parents.isEmpty() ? -1 : m_rowOf.value(parents.first(), -1);
+    }
+
+    void replaceRows(QList<TimelineRow> rows)
+    {
+        m_timeline.rows = std::move(rows);
+        m_rowOf.clear();
+        for (int row = 0; row < m_timeline.rows.size(); ++row) {
+            if (!m_timeline.rows[row].isKept)
+                m_rowOf.insert(m_timeline.rows[row].snapshot.id, row);
+        }
+    }
+
     QString m_currentVersion;
     Timeline m_timeline;
     QHash<QString, int> m_rowOf;
@@ -195,13 +337,16 @@ private:
 } // namespace
 
 Timeline buildTimeline(const QList<Snapshot> &snapshots, const QList<VersionTip> &versions,
-                       const QString &currentVersion, const QSet<QString> &notUploaded)
+                       const QString &currentVersion, const QSet<QString> &notUploaded,
+                       const QList<PutAsideEntry> &kept, const QString &headId)
 {
-    Builder builder(snapshots, currentVersion);
+    Builder builder(snapshots, currentVersion, headId);
     builder.claimVersions(versions);
     builder.claimLeftovers();
     builder.addMergeArrows();
-    builder.extendLanesToArrows();
+    builder.hideMerges();
+    builder.insertKept(kept);
+    builder.computeSpans();
     builder.assignColumns();
     builder.markNotUploaded(notUploaded);
     return builder.take();

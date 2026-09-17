@@ -5,7 +5,12 @@
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
 #include "core/service/RepositoryState.h"
+#include "core/model/VersionNames.h"
+#include "ui/KeptWorkText.h"
 #include "ui/OperationFeedback.h"
+#include "ui/dialogs/BringInDialog.h"
+#include "ui/dialogs/VersionNameDialog.h"
+#include "ui/views/PutAsideView.h"
 #include "ui/models/TimelineModel.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
@@ -81,6 +86,8 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_list->setSelectionMode(QAbstractItemView::SingleSelection);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     connect(m_list->selectionModel(), &QItemSelectionModel::currentChanged, this, &TimelineView::showSnapshot);
+    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_list, &QListView::customContextMenuRequested, this, &TimelineView::showTimelineMenu);
 
     m_emptyState->setAlignment(Qt::AlignCenter);
     m_emptyState->setWordWrap(true);
@@ -139,6 +146,10 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
 
     connect(&m_state, &core::RepositoryState::opened, this, &TimelineView::onOpened);
     connect(&m_state, &core::RepositoryState::statusChanged, this, &TimelineView::onStatusChanged);
+    connect(&m_state, &core::RepositoryState::putAsideChanged, this, [this] {
+        m_needsReload = true; // red rows for kept work
+        reloadIfNeeded();
+    });
     onOpened();
 }
 
@@ -201,7 +212,10 @@ void TimelineView::reload()
             return;
         }
         self->m_stack->setCurrentWidget(self->m_list);
-        const int row = std::max(0, self->m_model->rowForSnapshot(selected));
+        // Keep the selection; otherwise start where the project folder is right now.
+        int row = self->m_model->rowForSnapshot(selected);
+        if (row < 0)
+            row = std::max(0, timeline.headRow);
         self->m_list->selectionModel()->setCurrentIndex(self->m_model->index(row), QItemSelectionModel::ClearAndSelect);
         self->m_list->scrollTo(self->m_model->index(row));
     });
@@ -224,7 +238,35 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     const core::TimelineRow *row = m_model->rowAt(index.row());
     if (!row)
         return;
-    const bool sameSnapshot = row->snapshot.id == m_snapshot.id;
+    if (row->isKept) {
+        const bool sameEntry = m_showingKept && row->kept.ref == m_kept.ref;
+        m_showingKept = true;
+        m_kept = row->kept;
+        m_snapshot = {};
+        m_snapshotTitle->setText(KeptWorkText::title(m_kept));
+        m_snapshotDetails->setText(tr("%1 · %2\n\nRight-click it in the timeline to bring it back.")
+                                       .arg(KeptWorkText::reason(m_kept), QLocale().toString(m_kept.when, QLocale::LongFormat)));
+        if (sameEntry && !m_files->files().isEmpty())
+            return;
+        const int request = ++m_request;
+        m_files->setFiles({});
+        m_preview->showLoading();
+        QPointer<TimelineView> self(this);
+        onFinished(this, m_backend.loadPutAsideFiles(m_kept, [self, request](const QList<core::FileChange> &files) {
+            if (!self || request != self->m_request)
+                return;
+            self->m_files->setFiles(files);
+            const QModelIndex first = firstFile(*self->m_files);
+            if (first.isValid())
+                self->m_fileTree->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
+        }), {}, [this, request](const core::UserFacingError &error) {
+            if (error.isError() && request == m_request)
+                m_preview->showMessage(error.title, error.message);
+        });
+        return;
+    }
+    const bool sameSnapshot = !m_showingKept && row->snapshot.id == m_snapshot.id;
+    m_showingKept = false;
     m_snapshot = row->snapshot;
 
     m_snapshotTitle->setText(m_snapshot.subject);
@@ -274,10 +316,12 @@ void TimelineView::showFilePreview(const QModelIndex &index)
     const int request = ++m_request;
     m_preview->showLoading();
     QPointer<TimelineView> self(this);
-    const auto operation = m_backend.loadSnapshotDiff(m_snapshot, *file, [self, request](const core::FileDiff &diff) {
+    const auto showResult = [self, request](const core::FileDiff &diff) {
         if (self && request == self->m_request)
             self->m_preview->showDiff(diff);
-    });
+    };
+    const auto operation = m_showingKept ? m_backend.loadPutAsideDiff(m_kept, *file, showResult)
+                                         : m_backend.loadSnapshotDiff(m_snapshot, *file, showResult);
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
             m_preview->showMessage(error.title, error.message);
@@ -287,7 +331,7 @@ void TimelineView::showFilePreview(const QModelIndex &index)
 void TimelineView::showFileContextMenu(const QPoint &position)
 {
     const core::FileChange *file = m_files->fileAt(m_fileTree->indexAt(position));
-    if (!file)
+    if (!file || m_showingKept)
         return;
     QMenu menu(this);
     QAction *restore = menu.addAction(tr("Restore this file to this version…"));
@@ -313,6 +357,67 @@ void TimelineView::confirmAndRestore(const core::FileChange &file)
     if (box.clickedButton() != restore)
         return;
     whenSucceeded(this, m_backend.restoreFileFromSnapshot(m_snapshot, file.path), [] {});
+}
+
+void TimelineView::showTimelineMenu(const QPoint &position)
+{
+    const QModelIndex index = m_list->indexAt(position);
+    const core::TimelineRow *row = m_model->rowAt(index.row());
+    if (!row)
+        return;
+    const core::Timeline &timeline = m_model->timeline();
+    QMenu menu(this);
+
+    if (row->isKept) {
+        const core::PutAsideEntry entry = row->kept;
+        QAction *bringBack = menu.addAction(tr("Bring back"));
+        bringBack->setEnabled(entry.canBringBack());
+        QAction *forget = menu.addAction(tr("Forget…"));
+        const QAction *chosen = menu.exec(m_list->viewport()->mapToGlobal(position));
+        if (chosen == bringBack)
+            whenSucceeded(this, m_backend.bringBack(entry), [] {});
+        else if (chosen == forget)
+            PutAsideView::confirmAndForget(this, m_backend, entry);
+        return;
+    }
+
+    const core::Snapshot snapshot = row->snapshot;
+    const core::TimelineLane &lane = timeline.lanes[row->lane];
+    const bool isHere = timeline.headRow == index.row();
+    const QString currentVersion = m_state.status().detached ? QString() : m_state.status().versionName;
+
+    QAction *visit = menu.addAction(tr("Visit this snapshot"));
+    visit->setEnabled(!isHere);
+    QAction *newVersion = menu.addAction(tr("Start a new version from here…"));
+    QAction *switchTo = nullptr;
+    QAction *bringIn = nullptr;
+    if (lane.fromVersion && lane.name != currentVersion) {
+        menu.addSeparator();
+        if (lane.tipRow == index.row())
+            switchTo = menu.addAction(tr("Switch to \"%1\"").arg(lane.name));
+        if (!currentVersion.isEmpty())
+            bringIn = menu.addAction(tr("Bring \"%1\" into \"%2\"…").arg(lane.name, currentVersion));
+    }
+
+    const QAction *chosen = menu.exec(m_list->viewport()->mapToGlobal(position));
+    if (!chosen)
+        return;
+    if (chosen == visit) {
+        whenSucceeded(this, m_backend.visitSnapshot(snapshot), [] {});
+    } else if (chosen == newVersion) {
+        const QString name = VersionNameDialog::ask(this, tr("Start a new version"),
+            tr("A new version starts from \"%1\". Your current version stays exactly as it is.").arg(snapshot.subject),
+            core::VersionNames::suggestionFromSubject(snapshot.subject), tr("Start version"));
+        if (!name.isEmpty())
+            whenSucceeded(this, m_backend.createVersion(name, snapshot.id), [] {});
+    } else if (chosen == switchTo) {
+        whenSucceeded(this, m_backend.switchVersion(lane.name), [] {});
+    } else if (chosen == bringIn) {
+        const QString version = lane.name;
+        BringInDialog dialog(m_backend, version, currentVersion, this);
+        if (dialog.exec() == QDialog::Accepted)
+            whenSucceeded(this, m_backend.bringInVersion(version), [] {});
+    }
 }
 
 } // namespace gitease::ui

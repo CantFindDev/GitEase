@@ -1,0 +1,444 @@
+#include "core/model/VersionNames.h"
+#include "core/safety/SafetyPoints.h"
+#include "core/service/GitService.h"
+#include "core/service/RepositoryState.h"
+#include "platform/IPlatform.h"
+#include "support/OperationTracker.h"
+#include "support/TempRepo.h"
+
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+using namespace gitease;
+using namespace gitease::core;
+using gitease::test::Outcome;
+using gitease::test::TempRepo;
+using gitease::test::track;
+
+class TestVersions : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase()
+    {
+        QVERIFY2(!TempRepo::gitPath().isEmpty(), "git must be installed to run these tests");
+        QVERIFY(m_configDir.isValid());
+        qputenv("GIT_CONFIG_GLOBAL", m_configDir.filePath(QStringLiteral("gitconfig")).toUtf8());
+        qputenv("GIT_CONFIG_NOSYSTEM", "1");
+        m_platform = platform::createPlatform();
+    }
+
+    void init()
+    {
+        m_repo = std::make_unique<TempRepo>(QStringLiteral("sürüm projesi"));
+        QVERIFY(m_repo->isValid());
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nline two\nline three\n");
+        m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1original", 14));
+        m_repo->commitAll(QStringLiteral("First snapshot"));
+        m_service = std::make_unique<GitService>(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        runOk(m_service->openRepository(m_repo->root()));
+    }
+
+    void cleanup()
+    {
+        m_service.reset();
+        m_repo.reset();
+    }
+
+    // ---- Pure helpers ----
+
+    void versionNamesFromUserText_data()
+    {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("spaces") << QStringLiteral("Cover ideas") << QStringLiteral("Cover-ideas");
+        QTest::newRow("turkish") << QStringLiteral("kapak fikirleri ğüş") << QStringLiteral("kapak-fikirleri-ğüş");
+        QTest::newRow("forbidden characters") << QStringLiteral("what? *really*: [v2]~^") << QStringLiteral("what-really-v2]");
+        QTest::newRow("dots and slashes") << QStringLiteral("../art//v1..2.lock") << QStringLiteral("art/v1.2");
+        QTest::newRow("only punctuation") << QStringLiteral(" -./ ") << QString();
+        QTest::newRow("reserved") << QStringLiteral("HEAD") << QString();
+    }
+
+    void versionNamesFromUserText()
+    {
+        QFETCH(QString, typed);
+        QFETCH(QString, expected);
+        QCOMPARE(VersionNames::fromUserText(typed), expected);
+    }
+
+    void versionNameSuggestion()
+    {
+        QCOMPARE(VersionNames::suggestionFromSubject(QStringLiteral("Opening paragraph!")), QStringLiteral("from-opening-paragraph"));
+        QCOMPARE(VersionNames::suggestionFromSubject(QStringLiteral("???")), QStringLiteral("new-version"));
+    }
+
+    void keptEntriesParsing()
+    {
+        const QByteArray a(40, 'a');
+        const QByteArray b(40, 'b');
+        const QByteArray c(40, 'c');
+        QByteArray output = "refs/gitease/aside/20260917-1-switch" + QByteArray(1, '\0') + a + '\0' + "1758100000" + '\0'
+                            + b + ' ' + c + '\0' + "On main: GitEase|put-aside|switch|main\n";
+        output += "refs/gitease/backup/20260916-1-discard" + QByteArray(1, '\0') + b + '\0' + "1758000000" + '\0'
+                  + a + ' ' + c + '\0' + "GitEase|backup|discard|kapak-fikirleri\n";
+        output += "refs/gitease/backup/old" + QByteArray(1, '\0') + c + '\0' + "1757000000" + '\0' + a + '\0'
+                  + "GitEase safety backup\n";
+        const QList<PutAsideEntry> entries = SafetyPoints::parseEntries(output);
+        QCOMPARE(entries.size(), 3);
+        QCOMPARE(entries[0].kind, PutAsideEntry::Kind::PutAside);
+        QCOMPARE(entries[0].reason, QStringLiteral("switch"));
+        QCOMPARE(entries[0].versionName, QStringLiteral("main"));
+        QCOMPARE(entries[0].baseId, QString::fromLatin1(b));
+        QCOMPARE(entries[1].kind, PutAsideEntry::Kind::Backup);
+        QCOMPARE(entries[1].versionName, QStringLiteral("kapak-fikirleri"));
+        QVERIFY(!entries[2].canBringBack()); // older backups had a single parent
+    }
+
+    // ---- Put aside & bring back ----
+
+    void putAsideAndBringBack()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmy unsaved edit\nline three\n");
+        m_repo->writeFile(QStringLiteral("yeni klasör/fikir ğ.txt"), "new idea\n");
+        refresh();
+
+        QString ref;
+        runOk(m_service->putAside([&](const QString &created) { ref = created; }));
+        QVERIFY(ref.startsWith(SafetyPoints::kAsidePrefix));
+        QVERIFY(!state().hasUnsavedChanges());
+        QVERIFY(!m_repo->exists(QStringLiteral("yeni klasör/fikir ğ.txt")));
+        QCOMPARE(m_service->state()->putAside().size(), 1);
+        const PutAsideEntry entry = m_service->state()->putAside().first();
+        QCOMPARE(entry.kind, PutAsideEntry::Kind::PutAside);
+        QCOMPARE(entry.versionName, QStringLiteral("main"));
+        QVERIFY(m_repo->git({QStringLiteral("stash"), QStringLiteral("list")}).isEmpty()); // the user's stash list stays clean
+
+        // Looking inside shows both the edit and the new file.
+        QList<FileChange> files;
+        runOk(m_service->loadPutAsideFiles(entry, [&](const QList<FileChange> &result) { files = result; }));
+        QCOMPARE(files.size(), 2);
+        FileDiff newFileDiff;
+        const auto newFile = std::find_if(files.cbegin(), files.cend(), [](const FileChange &f) { return f.path.startsWith(QStringLiteral("yeni")); });
+        QVERIFY(newFile != files.cend());
+        runOk(m_service->loadPutAsideDiff(entry, *newFile, [&](const FileDiff &diff) { newFileDiff = diff; }));
+        QCOMPARE(newFileDiff.kind, FileDiff::Kind::Text);
+        QCOMPARE(newFileDiff.hunks.first().lines.first().text, QStringLiteral("new idea"));
+
+        runOk(m_service->bringBack(entry));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nmy unsaved edit\nline three\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("yeni klasör/fikir ğ.txt")), QByteArray("new idea\n"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
+    }
+
+    void nothingToPutAside()
+    {
+        QCOMPARE(runExpectingError(m_service->putAside()).kind, UserFacingError::Kind::NotAllowed);
+    }
+
+    void backupsCanBeBroughtBack()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "discarded work\n");
+        refresh();
+        QString backupRef;
+        runOk(m_service->discardChanges(state().files, [&](const QString &ref) { backupRef = ref; }));
+        QVERIFY(backupRef.startsWith(SafetyPoints::kRefPrefix));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nline two\nline three\n"));
+
+        const PutAsideEntry backup = m_service->state()->putAside().first();
+        QCOMPARE(backup.kind, PutAsideEntry::Kind::Backup);
+        QVERIFY(backup.canBringBack());
+        runOk(m_service->bringBack(backup));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("discarded work\n"));
+    }
+
+    // ---- Versions ----
+
+    void createRenameAndDeleteVersions()
+    {
+        runOk(m_service->createVersion(QStringLiteral("Kapak fikirleri")));
+        QCOMPARE(state().versionName, QStringLiteral("Kapak-fikirleri"));
+        QCOMPARE(runExpectingError(m_service->createVersion(QStringLiteral("Kapak fikirleri"))).kind, UserFacingError::Kind::NotAllowed);
+
+        runOk(m_service->renameVersion(QStringLiteral("Kapak-fikirleri"), QStringLiteral("cover ideas")));
+        QCOMPARE(state().versionName, QStringLiteral("cover-ideas"));
+
+        // Can't delete the version in use, nor one with snapshots of its own.
+        QCOMPARE(runExpectingError(m_service->deleteVersion(QStringLiteral("cover-ideas"))).kind, UserFacingError::Kind::NotAllowed);
+        m_repo->writeFile(QStringLiteral("cover.txt"), "orange\n");
+        m_repo->commitAll(QStringLiteral("Orange cover"));
+        runOk(m_service->switchVersion(QStringLiteral("main")));
+        QCOMPARE(runExpectingError(m_service->deleteVersion(QStringLiteral("cover-ideas"))).kind, UserFacingError::Kind::NotAllowed);
+
+        runOk(m_service->bringInVersion(QStringLiteral("cover-ideas")));
+        runOk(m_service->deleteVersion(QStringLiteral("cover-ideas")));
+        QList<VersionInfo> versions;
+        runOk(m_service->loadVersions([&](const QList<VersionInfo> &result) { versions = result; }));
+        QCOMPARE(versions.size(), 1);
+        QVERIFY(versions.first().isCurrent);
+    }
+
+    void eachVersionKeepsItsUnsavedWork()
+    {
+        m_repo->git({QStringLiteral("branch"), QStringLiteral("other")});
+        m_repo->writeFile(QStringLiteral("story.txt"), "main's unsaved work\n");
+        refresh();
+
+        runOk(m_service->switchVersion(QStringLiteral("other")));
+        QCOMPARE(state().versionName, QStringLiteral("other"));
+        QVERIFY(!state().hasUnsavedChanges());
+        m_repo->writeFile(QStringLiteral("notes.txt"), "other's unsaved work\n");
+        refresh();
+
+        runOk(m_service->switchVersion(QStringLiteral("main")));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("main's unsaved work\n"));
+        QVERIFY(!m_repo->exists(QStringLiteral("notes.txt")));
+
+        runOk(m_service->switchVersion(QStringLiteral("other")));
+        QCOMPARE(m_repo->readFile(QStringLiteral("notes.txt")), QByteArray("other's unsaved work\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nline two\nline three\n"));
+        // main's work is waiting for main; nothing was lost.
+        QCOMPARE(m_service->state()->putAside().size(), 1);
+        QCOMPARE(m_service->state()->putAside().first().versionName, QStringLiteral("main"));
+    }
+
+    // ---- Visiting old snapshots ----
+
+    void visitOldSnapshotAndReturn()
+    {
+        const QString first = head();
+        m_repo->writeFile(QStringLiteral("story.txt"), "second version\n");
+        m_repo->commitAll(QStringLiteral("Second snapshot"));
+        m_repo->writeFile(QStringLiteral("story.txt"), "unsaved on top of second\n");
+        refresh();
+
+        runOk(m_service->visitSnapshot(snapshot(first)));
+        QVERIFY(state().isVisiting());
+        QCOMPARE(state().visitReturnVersion, QStringLiteral("main"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nline two\nline three\n"));
+
+        QCOMPARE(runExpectingError(m_service->saveSnapshot(QStringLiteral("x"), {})).kind, UserFacingError::Kind::NeedsNewVersion);
+
+        runOk(m_service->returnToLatest());
+        QVERIFY(!state().isVisiting());
+        QCOMPARE(state().versionName, QStringLiteral("main"));
+        QVERIFY(state().visitReturnVersion.isEmpty());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("unsaved on top of second\n"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
+    }
+
+    void keepWorkingFromAnOldSnapshot()
+    {
+        const QString first = head();
+        m_repo->writeFile(QStringLiteral("story.txt"), "second version\n");
+        m_repo->commitAll(QStringLiteral("Second snapshot"));
+
+        runOk(m_service->visitSnapshot(snapshot(first)));
+        m_repo->writeFile(QStringLiteral("story.txt"), "a different direction\n");
+        refresh();
+        runOk(m_service->createVersion(QStringLiteral("different direction")));
+
+        QCOMPARE(state().versionName, QStringLiteral("different-direction"));
+        QVERIFY(!state().isVisiting());
+        QVERIFY(state().visitReturnVersion.isEmpty());
+        QCOMPARE(head(), first);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("a different direction\n")); // edits came along
+    }
+
+    // ---- Bringing versions in ----
+
+    void bringInMovesAheadWithoutExtraSnapshot()
+    {
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), QStringLiteral("feature")});
+        m_repo->writeFile(QStringLiteral("feature.txt"), "new feature\n");
+        m_repo->commitAll(QStringLiteral("Feature work"));
+        const QString featureTip = head();
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("main")});
+        refresh();
+
+        BringInPreview preview;
+        runOk(m_service->previewBringIn(QStringLiteral("feature"), [&](const BringInPreview &result) { preview = result; }));
+        QVERIFY(preview.fastForward);
+        QVERIFY(!preview.alreadyIncluded);
+        QCOMPARE(preview.snapshots.size(), 1);
+        QCOMPARE(preview.files.size(), 1);
+
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        QCOMPARE(head(), featureTip);
+        QVERIFY(m_repo->git({QStringLiteral("log"), QStringLiteral("--merges"), QStringLiteral("--oneline")}).isEmpty());
+    }
+
+    void bringInWhenBothMovedMakesOneSnapshot()
+    {
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), QStringLiteral("feature")});
+        m_repo->writeFile(QStringLiteral("feature.txt"), "new feature\n");
+        m_repo->commitAll(QStringLiteral("Feature work"));
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("main")});
+        m_repo->writeFile(QStringLiteral("main.txt"), "main work\n");
+        m_repo->commitAll(QStringLiteral("Main work"));
+        m_repo->writeFile(QStringLiteral("story.txt"), "unsaved while bringing in\n");
+        refresh();
+
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        QVERIFY(!state().needsDecisions());
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")})).trimmed(),
+                 QStringLiteral("Brought in feature"));
+        QVERIFY(m_repo->exists(QStringLiteral("feature.txt")));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("unsaved while bringing in\n"));
+    }
+
+    void decidingAboutFilesBothSidesChanged()
+    {
+        makeConflictingVersions();
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        QVERIFY(state().merging);
+        QVERIFY(state().hasConflicts());
+        QCOMPARE(state().bringInVersion, QStringLiteral("feature"));
+
+        // Blocked while deciding.
+        QCOMPARE(runExpectingError(m_service->finishDecisions()).kind, UserFacingError::Kind::NotAllowed);
+        QCOMPARE(runExpectingError(m_service->switchVersion(QStringLiteral("feature"))).kind, UserFacingError::Kind::NotAllowed);
+
+        // A preview of a clashing text file compares yours with theirs.
+        const auto storyChange = std::find_if(state().files.cbegin(), state().files.cend(),
+                                              [](const FileChange &f) { return f.path == QLatin1StringView("story.txt"); });
+        QVERIFY(storyChange != state().files.cend());
+        FileDiff preview;
+        runOk(m_service->loadDiff(*storyChange, [&](const FileDiff &diff) { preview = diff; }));
+        QCOMPARE(preview.kind, FileDiff::Kind::Text);
+        QCOMPARE(preview.beforeLabel, QStringLiteral("Yours"));
+
+        runOk(m_service->resolveConflict(QStringLiteral("story.txt"), ConflictChoice::Both));
+        runOk(m_service->resolveConflict(QStringLiteral("art/cover.psd"), ConflictChoice::Theirs));
+        QVERIFY(!state().hasConflicts());
+        const QByteArray story = m_repo->readFile(QStringLiteral("story.txt"));
+        QVERIFY(story.contains("main's line two"));
+        QVERIFY(story.contains("feature's line two"));
+        QVERIFY(!story.contains("<<<<<<<"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/cover.psd")), QByteArray("8BPS\0\1feature", 13));
+
+        runOk(m_service->finishDecisions());
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(state().bringInVersion.isEmpty());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("--merges"), QStringLiteral("HEAD")}).trimmed(),
+                 QByteArray("1"));
+    }
+
+    void keepMineAndEditedByHand()
+    {
+        makeConflictingVersions();
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        runOk(m_service->resolveConflict(QStringLiteral("art/cover.psd"), ConflictChoice::Mine));
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/cover.psd")), QByteArray("8BPS\0\1main", 10));
+
+        // Still has markers: refused. Fixed by hand: accepted.
+        QCOMPARE(runExpectingError(m_service->resolveConflict(QStringLiteral("story.txt"), ConflictChoice::EditedByHand)).kind,
+                 UserFacingError::Kind::NotAllowed);
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nhand-merged line two\nline three\n");
+        runOk(m_service->resolveConflict(QStringLiteral("story.txt"), ConflictChoice::EditedByHand));
+        runOk(m_service->finishDecisions());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nhand-merged line two\nline three\n"));
+    }
+
+    void cancelBringingIn()
+    {
+        makeConflictingVersions();
+        m_repo->writeFile(QStringLiteral("notes.txt"), "unsaved note\n");
+        refresh();
+        const QString before = head();
+
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        QVERIFY(state().merging);
+        runOk(m_service->cancelDecisions());
+        QVERIFY(!state().needsDecisions());
+        QCOMPARE(head(), before);
+        QCOMPARE(m_repo->readFile(QStringLiteral("notes.txt")), QByteArray("unsaved note\n"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
+    }
+
+    void bringingBackOntoChangedFilesAsksForDecisions()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nkept line two\nline three\n");
+        refresh();
+        runOk(m_service->putAside());
+        const PutAsideEntry entry = m_service->state()->putAside().first();
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nsaved line two\nline three\n");
+        m_repo->commitAll(QStringLiteral("Saved something else"));
+        refresh();
+
+        runOk(m_service->bringBack(entry));
+        QVERIFY(state().hasConflicts());
+        QCOMPARE(state().pendingBringBack, entry.ref);
+
+        // Cancel: back to the saved snapshot, and the kept work is still there to try again.
+        runOk(m_service->cancelDecisions());
+        QVERIFY(!state().needsDecisions());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nsaved line two\nline three\n"));
+        QVERIFY(std::any_of(m_service->state()->putAside().cbegin(), m_service->state()->putAside().cend(),
+                            [&](const PutAsideEntry &e) { return e.ref == entry.ref; }));
+
+        // Try again and keep the kept work's line this time.
+        runOk(m_service->bringBack(entry));
+        runOk(m_service->resolveConflict(QStringLiteral("story.txt"), ConflictChoice::Theirs));
+        runOk(m_service->finishDecisions());
+        QVERIFY(!state().needsDecisions());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nkept line two\nline three\n"));
+        QVERIFY(std::none_of(m_service->state()->putAside().cbegin(), m_service->state()->putAside().cend(),
+                             [&](const PutAsideEntry &e) { return e.ref == entry.ref; }));
+    }
+
+private:
+    const RepoStatus &state() const { return m_service->state()->status(); }
+
+    QString head() const
+    {
+        return QString::fromLatin1(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed());
+    }
+
+    Snapshot snapshot(const QString &id) const
+    {
+        Snapshot result;
+        result.id = id;
+        return result;
+    }
+
+    void makeConflictingVersions()
+    {
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), QStringLiteral("feature")});
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nfeature's line two\nline three\n");
+        m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1feature", 13));
+        m_repo->commitAll(QStringLiteral("Feature edits"));
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("main")});
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmain's line two\nline three\n");
+        m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1main", 10));
+        m_repo->commitAll(QStringLiteral("Main edits"));
+        refresh();
+    }
+
+    void refresh() { runOk(m_service->refreshStatus()); }
+
+    void runOk(GitOperation *operation)
+    {
+        const auto outcome = track(operation);
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000);
+        QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.title + QLatin1Char('\n') + outcome->error.details));
+    }
+
+    UserFacingError runExpectingError(GitOperation *operation)
+    {
+        const auto outcome = track(operation);
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000); }();
+        if (outcome->succeeded())
+            QTest::qFail("expected the operation to be refused", __FILE__, __LINE__);
+        return outcome->error;
+    }
+
+    QTemporaryDir m_configDir;
+    std::unique_ptr<platform::IPlatform> m_platform;
+    std::unique_ptr<TempRepo> m_repo;
+    std::unique_ptr<GitService> m_service;
+};
+
+QTEST_GUILESS_MAIN(TestVersions)
+#include "tst_versions.moc"

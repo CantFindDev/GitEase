@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/PutAsideEntry.h"
 #include "core/model/Snapshot.h"
 
 #include <QList>
@@ -7,16 +8,16 @@
 
 namespace gitease::core {
 
-// One version's column in the timeline. Rows count from 0 = newest snapshot.
+// One version's column in the timeline. Rows count from 0 = newest.
 struct TimelineLane {
     QString name;          // version name, or a name recovered from a merge description
     bool fromVersion = false; // true if a version (branch) with this name still exists
     bool isCurrent = false;
     int column = 0;
     int colorIndex = 0;
-    int topRow = 0;        // newest row the lane's line reaches (a snapshot or an arrow)
-    int bottomRow = 0;     // oldest row the lane's line reaches
-    int tipRow = -1;       // row of the version's latest snapshot, if it has one
+    int topRow = -1;       // newest row the lane's line reaches (a snapshot, kept work or an arrow)
+    int bottomRow = -1;    // oldest row the lane's line reaches
+    int tipRow = -1;       // row of the version's latest visible snapshot, if any
 };
 
 struct TimelineArrow {
@@ -34,16 +35,21 @@ struct TimelineArrow {
 };
 
 struct TimelineRow {
-    Snapshot snapshot;
+    Snapshot snapshot;         // for kept work: id and time of the kept commit
     int lane = 0;
     bool notUploaded = false;
+    bool isKept = false;       // unsaved work put aside, or a safety backup (drawn red)
+    PutAsideEntry kept;
 };
 
+// Snapshots that bring another version in are not shown as rows; their "brought in" arrow is drawn
+// from the snapshot that came in instead, so the timeline never fills up with merge messages.
 struct Timeline {
     QList<TimelineRow> rows;   // newest first
     QList<TimelineLane> lanes;
     QList<TimelineArrow> arrows;
     int columnCount = 0;
+    int headRow = -1;          // where the project folder is right now
 
     bool isEmpty() const { return rows.isEmpty(); }
 };

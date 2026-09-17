@@ -84,21 +84,22 @@ private slots:
     void allVersionsTimeline()
     {
         const Timeline timeline = loadTimeline(true);
-        QCOMPARE(timeline.rows.size(), 5);
+        QCOMPARE(timeline.rows.size(), 4); // the merge snapshot itself is not shown
         QCOMPARE(timeline.lanes.size(), 2);
         QCOMPARE(timeline.columnCount, 2);
+        QCOMPARE(rowOf(timeline, QStringLiteral("Merge branch 'cover-ideas'")), -1);
 
         const TimelineLane &main = timeline.lanes[0];
         QCOMPARE(main.name, QStringLiteral("main"));
         QVERIFY(main.isCurrent);
         QCOMPARE(main.column, 0);
 
-        const int mergeRow = rowOf(timeline, QStringLiteral("Merge branch 'cover-ideas'"));
+        const int notesRow = rowOf(timeline, QStringLiteral("Notes"));
         const int orangeRow = rowOf(timeline, QStringLiteral("Orange cover"));
-        QCOMPARE(timeline.rows[mergeRow].lane, 0);
         QCOMPARE(timeline.lanes[timeline.rows[orangeRow].lane].name, QStringLiteral("cover-ideas"));
-        QVERIFY(timeline.arrows.contains(TimelineArrow{TimelineArrow::Kind::BroughtIn, mergeRow, 1, 0}));
+        QVERIFY(timeline.arrows.contains(TimelineArrow{TimelineArrow::Kind::BroughtIn, notesRow, 1, 0}));
         QVERIFY(timeline.arrows.contains(TimelineArrow{TimelineArrow::Kind::Started, orangeRow, 0, 1}));
+        QCOMPARE(timeline.headRow, rowOf(timeline, QStringLiteral("Story edit")));
 
         for (const TimelineRow &row : timeline.rows)
             QVERIFY(!row.notUploaded); // no online copy at all: nothing is marked
@@ -107,7 +108,7 @@ private slots:
     void onlyThisVersionTimeline()
     {
         const Timeline timeline = loadTimeline(false);
-        QCOMPARE(timeline.rows.size(), 3); // merge, story edit, first snapshot
+        QCOMPARE(timeline.rows.size(), 2); // story edit, first snapshot (the merge is hidden)
         QCOMPARE(timeline.lanes.size(), 1);
         QVERIFY(timeline.arrows.isEmpty());
     }
@@ -142,8 +143,12 @@ private slots:
         QCOMPARE(notes.first().path, QStringLiteral("notes ğ.txt"));
         QCOMPARE(notes.first().kind, ChangeKind::New);
 
-        // A merge shows what it brought in, compared with the version it continued.
-        const QList<FileChange> merge = loadFiles(*findSnapshot(timeline, QStringLiteral("Merge branch 'cover-ideas'")));
+        // A merge (not shown on the timeline) still lists what it brought in, compared with the version it continued.
+        Snapshot mergeSnapshot;
+        mergeSnapshot.id = QString::fromLatin1(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed());
+        mergeSnapshot.parents = {QString::fromLatin1(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD^1")}).trimmed()),
+                                 QString::fromLatin1(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD^2")}).trimmed())};
+        const QList<FileChange> merge = loadFiles(mergeSnapshot);
         QCOMPARE(merge.size(), 2);
         QCOMPARE(findFile(merge, QStringLiteral("art/logo.png"))->kind, ChangeKind::Modified);
         QCOMPARE(findFile(merge, QStringLiteral("notes ğ.txt"))->kind, ChangeKind::New);

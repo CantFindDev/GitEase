@@ -39,8 +39,10 @@ ImageCompareView::ImageCompareView(QWidget *parent)
 }
 
 void ImageCompareView::showImages(const QByteArray &before, qint64 beforeSize, const QByteArray &after,
-                                  qint64 afterSize)
+                                  qint64 afterSize, const QString &beforeTitle, const QString &afterTitle)
 {
+    m_beforeTitle = beforeTitle;
+    m_afterTitle = afterTitle;
     m_before = {beforeSize >= 0, false, {}, beforeSize};
     m_after = {afterSize >= 0, false, {}, afterSize};
     m_decoding = true;
@@ -63,8 +65,8 @@ void ImageCompareView::paintEvent(QPaintEvent *)
         return;
     }
     const int half = (area.width() - kMargin) / 2;
-    paintSide(painter, QRect(area.left(), area.top(), half, area.height()), tr("Before"), m_before);
-    paintSide(painter, QRect(area.left() + half + kMargin, area.top(), half, area.height()), tr("Now"), m_after);
+    paintSide(painter, QRect(area.left(), area.top(), half, area.height()), m_beforeTitle, m_before);
+    paintSide(painter, QRect(area.left() + half + kMargin, area.top(), half, area.height()), m_afterTitle, m_after);
 }
 
 void ImageCompareView::paintSide(QPainter &painter, const QRect &area, const QString &title, const Side &side) const

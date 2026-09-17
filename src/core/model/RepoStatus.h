@@ -5,6 +5,8 @@
 #include <QList>
 #include <QString>
 
+#include <algorithm>
+
 namespace gitease::core {
 
 struct RepoStatus {
@@ -16,8 +18,23 @@ struct RepoStatus {
     int behindCount = 0;        // "new changes from others" (as of the last fetch)
     QList<FileChange> files;
 
+    // What GitEase is in the middle of (kept in the repository's local git config as gitease.*).
+    bool merging = false;        // bringing another version in; waiting for decisions on some files
+    QString bringInVersion;      // the version being brought in, if GitEase started it
+    QString visitReturnVersion;  // visiting an old snapshot: the version "Return to latest" goes back to
+    QString pendingBringBack;    // bringing back put-aside work that clashed: the entry's ref
+
     bool hasUpstream() const { return !upstream.isEmpty(); }
     bool hasFirstSnapshot() const { return !headCommit.isEmpty(); }
+    bool isVisiting() const { return detached && hasFirstSnapshot(); }
+    bool hasUnsavedChanges() const { return !files.isEmpty(); }
+    bool hasConflicts() const
+    {
+        return std::any_of(files.cbegin(), files.cend(),
+                           [](const FileChange &file) { return file.kind == ChangeKind::Conflicted; });
+    }
+    // Waiting for the user to decide about files that two sides changed (or to cancel).
+    bool needsDecisions() const { return merging || !pendingBringBack.isEmpty() || hasConflicts(); }
 };
 
 } // namespace gitease::core

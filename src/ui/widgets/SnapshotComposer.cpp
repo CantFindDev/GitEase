@@ -1,5 +1,6 @@
 #include "ui/widgets/SnapshotComposer.h"
 
+#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPlainTextEdit>
@@ -13,6 +14,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     , m_counts(new QLabel(this))
     , m_message(new QPlainTextEdit(this))
     , m_save(new QPushButton(tr("Save snapshot"), this))
+    , m_putAside(new QPushButton(tr("Put aside"), this))
 {
     m_message->setPlaceholderText(tr("Describe what you changed (required)"));
     m_message->setTabChangesFocus(true);
@@ -25,6 +27,8 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
                            .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)));
 
     connect(m_message, &QPlainTextEdit::textChanged, this, &SnapshotComposer::updateButton);
+    m_putAside->setToolTip(tr("Move all changes out of the way for now. You can bring them back any time from the Put aside tab."));
+    connect(m_putAside, &QPushButton::clicked, this, &SnapshotComposer::putAsideRequested);
     connect(m_save, &QPushButton::clicked, this, [this] {
         if (m_save->isEnabled())
             emit saveRequested(message());
@@ -34,7 +38,10 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_counts);
     layout->addWidget(m_message);
-    layout->addWidget(m_save);
+    auto *buttons = new QHBoxLayout;
+    buttons->addWidget(m_putAside);
+    buttons->addWidget(m_save, 1);
+    layout->addLayout(buttons);
 
     setFileCounts(0, 0);
 }
@@ -42,6 +49,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
 void SnapshotComposer::setFileCounts(int chosen, int total)
 {
     m_chosen = chosen;
+    m_total = total;
     if (total == 0)
         m_counts->clear();
     else if (chosen == total)
@@ -84,6 +92,7 @@ bool SnapshotComposer::eventFilter(QObject *watched, QEvent *event)
 void SnapshotComposer::updateButton()
 {
     m_save->setEnabled(!m_saving && m_chosen > 0 && !message().isEmpty());
+    m_putAside->setEnabled(!m_saving && m_total > 0);
 }
 
 } // namespace gitease::ui
