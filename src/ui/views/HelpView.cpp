@@ -44,6 +44,16 @@ QString guideText()
         "after them and uploads the result. It never overwrites anyone: if someone uploaded while you were working, "
         "GitEase gets their work first and asks you about any file you both changed.</p>"
 
+        "<h3>Big files</h3>"
+        "<p>Photos, videos, 3D scenes and Photoshop files are huge, and a project crawls if every version of them "
+        "is kept in the history. Under <b>More → Big files</b> you tick the kinds of file that are big in "
+        "your project, and GitEase stores those alongside the project instead of inside its history. Your folder "
+        "looks exactly the same; only the storing changes, and everyone on the team gets the same setup.</p>"
+        "<p>In a project set up that way you can also <b>reserve</b> a file while you work on it. Select it in "
+        "\"Changed files\" and click \"Reserve this file\": everyone else sees a lock next to it and can't save "
+        "changes to it until you give it back. That matters for files nobody can combine line by line — a "
+        "PSD or a video is either yours or theirs.</p>"
+
         "<h3>Nothing is lost</h3>"
         "<p>Before anything risky — discarding changes, switching versions, syncing, restoring a file, running a Git "
         "command in this tab — GitEase keeps a copy of your files. Everything it kept is in the \"Put aside\" tab, "
@@ -52,7 +62,7 @@ QString guideText()
         "<h3>If you know Git</h3>"
         "<p>The plain words map onto Git like this: snapshot = commit, version = branch, put aside = stash, "
         "\"Sync\" = fetch, then replay your unpushed commits (rebase) on top, then push. \"Bring changes from\" is a "
-        "merge that fast-forwards when it can. The history is never rewritten behind your back, and GitEase never "
+        "merge that fast-forwards when it can. Big files = Git LFS, and reserving a file = git lfs lock. The history is never rewritten behind your back, and GitEase never "
         "force-pushes.</p>");
 }
 

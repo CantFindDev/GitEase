@@ -3,6 +3,7 @@
 #include "core/model/FileChange.h"
 
 #include <QAbstractItemModel>
+#include <QHash>
 #include <QSet>
 
 #include <memory>
@@ -22,12 +23,16 @@ public:
         KindRole,                    // files: ChangeKind as int
         IsFolderRole,
         FileCountRole,               // folders: number of files inside
+        LockOwnerRole,               // files: who reserved this file, empty when nobody did
+        LockIsMineRole,              // files: true when the reservation is the user's own
     };
 
     explicit FileTreeModel(bool checkable, QObject *parent = nullptr);
     ~FileTreeModel() override;
 
     void setFiles(QList<FileChange> files);
+    // Who has reserved which file (path -> owner name), and which of those are the user's own.
+    void setLocks(QHash<QString, QString> ownerByPath, QSet<QString> mine);
     const QList<FileChange> &files() const { return m_files; }
     bool isCheckable() const { return m_checkable; }
 
@@ -64,6 +69,8 @@ private:
     bool m_checkable;
     QList<FileChange> m_files;
     QSet<QString> m_unchecked; // by path, so choices survive refreshes
+    QHash<QString, QString> m_lockOwners;
+    QSet<QString> m_myLocks;
     std::unique_ptr<Node> m_root;
 };
 

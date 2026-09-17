@@ -2,6 +2,7 @@
 
 #include "core/model/BringIn.h"
 #include "core/model/FileChange.h"
+#include "core/model/LargeFileSetup.h"
 #include "ui/KeptWorkText.h"
 
 #include <QSet>
@@ -45,6 +46,10 @@ private:
     void save(const QString &message);
     void putAside();
     void updateDecisionButtons();
+    // "Reserve this file so others don't change it" for projects that store big files separately.
+    void loadLargeFileSetup();
+    void updateReserveBar();
+    void reserveOrGiveBack();
     void decide(core::ConflictChoice choice);
     void openMergeEditor();
     QString yoursLabel() const;
@@ -78,9 +83,14 @@ private:
     QPushButton *m_keepBoth;
     QPushButton *m_combine;
     QPushButton *m_keepBothFiles;
+    QWidget *m_reserveBar;
+    QLabel *m_reserveText;
+    QPushButton *m_reserveButton;
     DiffView *m_preview;
     UndoPresenter m_undo;
 
+    core::LargeFileSetup m_largeFiles; // which files this project stores separately
+    QString m_setupHead;             // the snapshot m_largeFiles was read for
     QString m_currentPath;           // selected file; survives list refreshes
     QSet<QString> m_collapsedFolders; // folders the user closed; everything else starts open
     int m_previewRequest = 0;

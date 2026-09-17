@@ -20,6 +20,8 @@ void RepositoryState::open(const QString &root, std::optional<bool> caseSensitiv
     m_caseCollisions.clear();
     m_caseMismatches.clear();
     m_putAside.clear();
+    m_locks.clear();
+    m_changedFiles->setLocks({}, {}); // no lock marks left over from the project before
     m_changedFiles->setFiles({});
     emit opened(root);
 }
@@ -34,6 +36,8 @@ void RepositoryState::close()
     m_caseCollisions.clear();
     m_caseMismatches.clear();
     m_putAside.clear();
+    m_locks.clear();
+    m_changedFiles->setLocks({}, {}); // no lock marks left over from the project before
     m_changedFiles->setFiles({});
     emit closed();
 }
@@ -69,6 +73,23 @@ void RepositoryState::setPutAside(QList<PutAsideEntry> entries)
         return;
     m_putAside = std::move(entries);
     emit putAsideChanged();
+}
+
+void RepositoryState::setLocks(QList<FileLock> locks)
+{
+    if (locks == m_locks)
+        return;
+    m_locks = std::move(locks);
+
+    QHash<QString, QString> owners;
+    QSet<QString> mine;
+    for (const FileLock &lock : std::as_const(m_locks)) {
+        owners.insert(lock.path, lock.owner);
+        if (lock.mine)
+            mine.insert(lock.path);
+    }
+    m_changedFiles->setLocks(std::move(owners), std::move(mine));
+    emit locksChanged();
 }
 
 } // namespace gitease::core

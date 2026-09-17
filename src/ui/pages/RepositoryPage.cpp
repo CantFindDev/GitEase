@@ -9,6 +9,7 @@
 #include "platform/IPlatform.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BringInDialog.h"
+#include "ui/dialogs/LargeFilesDialog.h"
 #include "ui/dialogs/PublishDialog.h"
 #include "ui/dialogs/SignInDialog.h"
 #include "ui/online/GitHubSession.h"
@@ -476,6 +477,15 @@ void RepositoryPage::rebuildMoreMenu()
     rename->setEnabled(!current.isEmpty());
     connect(rename, &QAction::triggered, this, &RepositoryPage::renameCurrentVersion);
 
+    QAction *bigFiles = m_moreMenu->addAction(tr("Big files (photos, video, 3D)…"));
+    bigFiles->setToolTip(tr("Keep huge files out of the history so the project stays quick."));
+    connect(bigFiles, &QAction::triggered, this, [this] {
+        LargeFilesDialog dialog(m_backend, this);
+        if (dialog.exec() == QDialog::Accepted)
+            m_backend.refreshLocks();
+    });
+
+    m_moreMenu->addSeparator();
     QMenu *remove = m_moreMenu->addMenu(tr("Delete a version"));
     remove->setToolTipsVisible(true);
     for (const core::VersionInfo &version : std::as_const(m_versions)) {
@@ -624,6 +634,7 @@ void RepositoryPage::checkOnline()
     const core::RepoStatus &status = m_state.status();
     if (!m_state.isOpen() || !status.hasOnlineCopy() || status.needsDecisions())
         return;
+    m_backend.refreshLocks(); // who is working on which big file; quiet, never shows an error
     // Quiet: problems only show up in the sync button's tooltip.
     onFinished(this, m_backend.checkOnline(), [this] {
         m_lastCheckProblem.clear();

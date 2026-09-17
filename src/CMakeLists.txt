@@ -27,6 +27,8 @@ add_library(gitease_core STATIC
     core/fs/FileSystemProbe.h          core/fs/FileSystemProbe.cpp
     core/fs/CaseMismatchScanner.h      core/fs/CaseMismatchScanner.cpp
     core/model/FileChange.h
+    core/model/FileLock.h              core/model/FileLock.cpp
+    core/model/LargeFileSetup.h
     core/model/FileDiff.h
     core/model/Identity.h
     core/model/BringIn.h
@@ -38,10 +40,12 @@ add_library(gitease_core STATIC
     core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
     core/model/Snapshot.h
     core/model/Timeline.h
+    core/lfs/LargeFileTypes.h          core/lfs/LargeFileTypes.cpp
     core/history/TimelineLayout.h      core/history/TimelineLayout.cpp
     core/history/VersionCards.h        core/history/VersionCards.cpp
     core/merge/MergeDocument.h         core/merge/MergeDocument.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
+    core/parsing/LockParser.h          core/parsing/LockParser.cpp
     core/parsing/LogParser.h           core/parsing/LogParser.cpp
     core/parsing/StatusParser.h        core/parsing/StatusParser.cpp
     core/parsing/ProgressParser.h      core/parsing/ProgressParser.cpp
@@ -65,6 +69,7 @@ add_library(gitease_core STATIC
     core/service/GitServiceOnline.cpp
     core/service/GitServiceConflicts.cpp
     core/service/GitServiceConsole.cpp
+    core/service/GitServiceLargeFiles.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
     core/service/ServiceSteps.h        core/service/ServiceSteps.cpp
 )
@@ -95,6 +100,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/PublishDialog.h       ui/dialogs/PublishDialog.cpp
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
     ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
+    ui/dialogs/LargeFilesDialog.h    ui/dialogs/LargeFilesDialog.cpp
     ui/dialogs/MergeEditorDialog.h   ui/dialogs/MergeEditorDialog.cpp
     ui/dialogs/SettingsDialog.h      ui/dialogs/SettingsDialog.cpp
     ui/dialogs/SignInDialog.h        ui/dialogs/SignInDialog.cpp

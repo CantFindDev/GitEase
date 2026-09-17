@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/FileLock.h"
 #include "core/model/RepoStatus.h"
 
 #include <QStatusBar>
@@ -16,12 +17,15 @@ public:
     explicit AppStatusBar(QWidget *parent = nullptr);
 
     void showRepositoryStatus(const core::RepoStatus &status);
+    // "2 files reserved (1 by you)", or nothing when this project has no reservations.
+    void showLocks(const QList<core::FileLock> &locks);
     void clearRepository();
     void setBusy(bool busy, const QString &description = {});
 
 private:
     QLabel *m_versionLabel;
     QLabel *m_syncLabel;
+    QLabel *m_lockLabel;
     QLabel *m_activityLabel;
     QProgressBar *m_activityBar;
 };

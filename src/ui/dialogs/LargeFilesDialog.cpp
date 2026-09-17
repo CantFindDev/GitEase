@@ -1,0 +1,177 @@
+#include "ui/dialogs/LargeFilesDialog.h"
+
+#include "core/service/GitOperation.h"
+#include "core/service/IGitBackend.h"
+#include "ui/OperationFeedback.h"
+#include "ui/dialogs/ErrorDialog.h"
+
+#include <QCheckBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QVBoxLayout>
+
+namespace gitease::ui {
+
+LargeFilesDialog::LargeFilesDialog(core::IGitBackend &backend, QWidget *parent)
+    : QDialog(parent)
+    , m_backend(backend)
+    , m_intro(new QLabel(this))
+    , m_problem(new QLabel(this))
+    , m_summary(new QLabel(this))
+    , m_save(new QPushButton(tr("Save this setup"), this))
+    , m_close(new QPushButton(tr("Close"), this))
+{
+    setWindowTitle(tr("Big files"));
+
+    m_intro->setWordWrap(true);
+    m_intro->setText(tr("Photos, videos and 3D scenes are huge, and a project slows down badly if every "
+                        "version of them is kept in the history. Tick the kinds of file that are big in "
+                        "this project and GitEase will store them alongside it instead.\n"
+                        "You keep working exactly as before — the files in your folder don't change."));
+
+    auto *types = new QVBoxLayout;
+    for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
+        auto *box = new QCheckBox(type.name, this);
+        box->setToolTip(type.patterns.join(QLatin1String("  ")));
+        auto *examples = new QLabel(type.examples, this);
+        examples->setForegroundRole(QPalette::PlaceholderText);
+        examples->setWordWrap(true);
+        examples->setContentsMargins(24, 0, 0, 6);
+
+        connect(box, &QCheckBox::toggled, this, &LargeFilesDialog::updateSummary);
+        m_boxes.insert(type.id, box);
+        types->addWidget(box);
+        types->addWidget(examples);
+    }
+    types->addStretch();
+
+    auto *typesHolder = new QWidget(this);
+    typesHolder->setLayout(types);
+    auto *scroll = new QScrollArea(this);
+    scroll->setWidget(typesHolder);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+
+    m_summary->setWordWrap(true);
+    m_problem->setWordWrap(true);
+    m_problem->setStyleSheet(QStringLiteral("color: #e0703a;"));
+    m_problem->hide();
+
+    m_save->setDefault(true);
+    connect(m_save, &QPushButton::clicked, this, &LargeFilesDialog::apply);
+    connect(m_close, &QPushButton::clicked, this, &QDialog::reject);
+
+    auto *buttons = new QHBoxLayout;
+    buttons->addStretch();
+    buttons->addWidget(m_close);
+    buttons->addWidget(m_save);
+
+    auto *layout = new QVBoxLayout(this);
+    layout->addWidget(m_intro);
+    layout->addSpacing(8);
+    layout->addWidget(scroll, 1);
+    layout->addWidget(m_summary);
+    layout->addWidget(m_problem);
+    layout->addLayout(buttons);
+    resize(620, 560);
+
+    load();
+}
+
+void LargeFilesDialog::load()
+{
+    setBusy(true);
+    onFinished(this, m_backend.loadLargeFileSetup([this](const core::LargeFileSetup &setup) {
+        m_available = setup.available;
+        m_tracked = setup.trackedPatterns;
+        for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
+            QCheckBox *box = m_boxes.value(type.id);
+            if (!box)
+                continue;
+            const QSignalBlocker blocker(box);
+            box->setChecked(core::LargeFileTypes::stateOf(type, m_tracked) != core::TrackingState::Off);
+        }
+    }), [this] {
+        setBusy(false);
+        if (!m_available) {
+            m_problem->setText(tr("Git LFS isn't installed on this computer, and it's what does the storing. "
+                                  "Install it from git-lfs.com (or reinstall GitEase, which includes it), then "
+                                  "open this window again."));
+            m_problem->show();
+            m_save->setEnabled(false);
+        }
+        updateSummary();
+    }, [this](const core::UserFacingError &error) {
+        setBusy(false);
+        m_problem->setText(error.title);
+        m_problem->show();
+        m_save->setEnabled(false);
+    });
+}
+
+void LargeFilesDialog::updateSummary()
+{
+    QStringList turningOn;
+    QStringList turningOff;
+    for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
+        const QCheckBox *box = m_boxes.value(type.id);
+        if (!box)
+            continue;
+        const bool wasOn = core::LargeFileTypes::stateOf(type, m_tracked) != core::TrackingState::Off;
+        if (box->isChecked() && !wasOn)
+            turningOn.append(type.name);
+        else if (!box->isChecked() && wasOn)
+            turningOff.append(type.name);
+    }
+
+    QStringList lines;
+    if (!turningOn.isEmpty())
+        lines.append(tr("From now on, these are stored alongside the project: %1.").arg(turningOn.join(tr(", "))));
+    if (!turningOff.isEmpty())
+        lines.append(tr("These go back to being stored the normal way: %1.").arg(turningOff.join(tr(", "))));
+    if (lines.isEmpty()) {
+        lines.append(m_tracked.isEmpty() ? tr("Nothing is stored separately yet.")
+                                         : tr("Already set up. Tick or untick something to change it."));
+    } else {
+        lines.append(tr("Files you already saved stay where they are; this counts from your next snapshot on."));
+    }
+    m_summary->setText(lines.join(QLatin1Char('\n')));
+    m_save->setEnabled(!m_busy && m_available && (!turningOn.isEmpty() || !turningOff.isEmpty()));
+}
+
+void LargeFilesDialog::apply()
+{
+    QStringList add;
+    QStringList remove;
+    for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
+        const QCheckBox *box = m_boxes.value(type.id);
+        if (!box)
+            continue;
+        const bool wasOn = core::LargeFileTypes::stateOf(type, m_tracked) != core::TrackingState::Off;
+        if (box->isChecked())
+            add.append(type.patterns);
+        else if (wasOn)
+            remove.append(type.patterns);
+    }
+
+    setBusy(true);
+    m_problem->hide();
+    onFinished(this, m_backend.setLargeFileTypes(add, remove), [this] { accept(); },
+               [this](const core::UserFacingError &error) {
+                   setBusy(false);
+                   updateSummary();
+                   if (error.kind != core::UserFacingError::Kind::None)
+                       ErrorDialog::showError(error, this);
+               });
+}
+
+void LargeFilesDialog::setBusy(bool busy)
+{
+    m_busy = busy;
+    m_save->setEnabled(!busy && m_available);
+    m_close->setEnabled(!busy);
+}
+
+} // namespace gitease::ui

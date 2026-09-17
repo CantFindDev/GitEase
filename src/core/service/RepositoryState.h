@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/fs/CaseMismatchScanner.h"
+#include "core/model/FileLock.h"
 #include "core/model/PutAsideEntry.h"
 #include "core/model/RepoStatus.h"
 
@@ -34,11 +35,15 @@ public:
     // Put-aside work and safety backups, newest first. Refreshed together with the status.
     const QList<PutAsideEntry> &putAside() const { return m_putAside; }
 
+    // Files somebody has reserved in the online copy (only projects using Git LFS have these).
+    const QList<FileLock> &locks() const { return m_locks; }
+
     void open(const QString &root, std::optional<bool> caseSensitive);
     void close();
     void setStatus(RepoStatus status);
     void setCaseMismatches(QList<CaseMismatch> mismatches);
     void setPutAside(QList<PutAsideEntry> entries);
+    void setLocks(QList<FileLock> locks);
 
 signals:
     void opened(const QString &root);
@@ -46,6 +51,7 @@ signals:
     void statusChanged();
     void caseMismatchesChanged();
     void putAsideChanged();
+    void locksChanged();
 
 private:
     QString m_root;
@@ -55,6 +61,7 @@ private:
     QList<QStringList> m_caseCollisions;
     QList<CaseMismatch> m_caseMismatches;
     QList<PutAsideEntry> m_putAside;
+    QList<FileLock> m_locks;
     FileTreeModel *m_changedFiles;
 };
 

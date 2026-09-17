@@ -16,7 +16,8 @@ class ScriptedGitOperation;
 // Implementation split: GitService.cpp (projects, changes, timeline, identity),
 // GitServiceVersions.cpp (versions, visiting, bringing in, decisions),
 // GitServicePutAside.cpp (put aside, bring back, backups), GitServiceOnline.cpp (download, publish, sync),
-// GitServiceConflicts.cpp (both sides of a file, saving a combined file).
+// GitServiceConflicts.cpp (both sides of a file, saving a combined file),
+// GitServiceLargeFiles.cpp (big files and the reservations that go with them).
 class GitService final : public IGitBackend {
     Q_OBJECT
 public:
@@ -77,6 +78,14 @@ public:
     GitOperation *checkOnline() override;
     GitOperation *sync() override;
 
+    GitOperation *loadLargeFileSetup(std::function<void(const LargeFileSetup &)> onResult) override;
+    GitOperation *setLargeFileTypes(const QStringList &patterns, const QStringList &stopTracking = {}) override;
+
+    GitOperation *refreshLocks() override;
+    GitOperation *lockFile(const QString &path) override;
+    GitOperation *unlockFile(const QString &path) override;
+    void setOnlineAccount(const QString &login) override { m_onlineAccount = login; }
+
     GitOperation *runConsoleCommand(const QStringList &arguments, bool lookOnly,
                                     std::function<void(const GitResult &)> onResult,
                                     std::function<void(const QString &backupRef)> onBackup = {}) override;
@@ -116,7 +125,14 @@ private:
     void addContinueReplaySteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
                                 bool syncPending);
 
+    // Reserving a file only makes sense in an open project that other people can see.
+    std::optional<UserFacingError> blockedBeforeReserving() const;
+
+    // Reads locks from the online copy into the state. Never fails the operation it is part of.
+    void addLockSteps(ScriptedGitOperation &operation, const QString &root);
+
     GitExecutable m_executable;
+    QString m_onlineAccount;
     RepositoryState *m_state;
     OperationQueue *m_queue;
     QPointer<GitOperation> m_pendingRefresh;

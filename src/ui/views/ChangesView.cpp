@@ -1,6 +1,7 @@
 #include "ui/views/ChangesView.h"
 
 #include "core/fs/PathUtils.h"
+#include "core/lfs/LargeFileTypes.h"
 #include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
@@ -75,6 +76,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_keepBoth(new QPushButton(tr("Keep all lines from both"), m_decisionButtons))
     , m_combine(new QPushButton(tr("Combine line by line…"), m_decisionButtons))
     , m_keepBothFiles(new QPushButton(tr("Keep both as separate files"), m_decisionButtons))
+    , m_reserveBar(new QWidget(this))
+    , m_reserveText(new QLabel(m_reserveBar))
+    , m_reserveButton(new QPushButton(m_reserveBar))
     , m_preview(new DiffView(this))
     , m_undo(std::move(undo))
 {
@@ -172,11 +176,21 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->addWidget(m_emptyState, 1);
     leftLayout->addWidget(m_composer);
 
+    // ---- Reserving a file (projects that store big files separately) ----
+    m_reserveText->setWordWrap(true);
+    auto *reserveLayout = new QHBoxLayout(m_reserveBar);
+    reserveLayout->setContentsMargins(8, 4, 8, 4);
+    reserveLayout->addWidget(m_reserveText, 1);
+    reserveLayout->addWidget(m_reserveButton);
+    connect(m_reserveButton, &QPushButton::clicked, this, &ChangesView::reserveOrGiveBack);
+    m_reserveBar->hide();
+
     auto *splitter = new QSplitter(Qt::Horizontal, this);
     auto *right = new QWidget(this);
     auto *rightLayout = new QVBoxLayout(right);
     rightLayout->setContentsMargins(0, 0, 0, 0);
     rightLayout->addWidget(m_decisionButtons);
+    rightLayout->addWidget(m_reserveBar);
     rightLayout->addWidget(m_preview, 1);
 
     splitter->addWidget(left);
@@ -196,6 +210,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(&m_state, &core::RepositoryState::caseMismatchesChanged, this, &ChangesView::updateWarnings);
     connect(&m_model, &core::FileTreeModel::checkedCountChanged, this, &ChangesView::updateCounts);
     connect(&m_model, &QAbstractItemModel::modelReset, this, &ChangesView::onListRebuilt);
+    connect(&m_state, &core::RepositoryState::locksChanged, this, &ChangesView::updateReserveBar);
     onOpened();
 }
 
@@ -203,6 +218,8 @@ void ChangesView::onOpened()
 {
     m_currentPath.clear();
     m_collapsedFolders.clear();
+    m_largeFiles = {};
+    m_setupHead.clear(); // onStatusChanged() reads the new project's setup
     ++m_previewRequest;
     m_preview->showMessage(tr("Select a file to see what changed"));
     onStatusChanged();
@@ -211,6 +228,11 @@ void ChangesView::onOpened()
 void ChangesView::onStatusChanged()
 {
     const bool loaded = m_state.hasStatus();
+    // A new snapshot (saved here or brought in) can change which files are stored separately.
+    if (m_state.status().headCommit != m_setupHead) {
+        m_setupHead = m_state.status().headCommit;
+        loadLargeFileSetup();
+    }
     const bool hasFiles = !m_model.files().isEmpty();
     m_files->setVisible(hasFiles);
     m_emptyState->setVisible(loaded && !hasFiles);
@@ -219,6 +241,7 @@ void ChangesView::onStatusChanged()
     m_composer->setVisible(hasFiles && !m_state.status().needsDecisions());
     updateWarnings();
     updateDecisionButtons();
+    updateReserveBar(); // the project may have gone online, or the file may be gone
     updateCounts();
 
     // The file may have been edited in another program: refresh its preview quietly.
@@ -317,7 +340,68 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
     const bool changed = path != m_currentPath;
     m_currentPath = path;
     updateDecisionButtons();
+    updateReserveBar();
     loadPreview(changed);
+}
+
+void ChangesView::loadLargeFileSetup()
+{
+    if (!m_state.isOpen())
+        return;
+    QPointer<ChangesView> self(this);
+    m_backend.loadLargeFileSetup([self](const core::LargeFileSetup &setup) {
+        if (!self)
+            return;
+        self->m_largeFiles = setup;
+        self->updateReserveBar();
+    });
+}
+
+void ChangesView::updateReserveBar()
+{
+    // Reserving only means something for the big files the whole team shares through the online copy.
+    const bool possible = m_state.status().hasOnlineCopy() && !m_currentPath.isEmpty()
+        && core::LargeFileTypes::matches(m_currentPath, m_largeFiles.trackedPatterns);
+    m_reserveBar->setVisible(possible);
+    if (!possible)
+        return;
+
+    const core::FileLock *lock = core::lockFor(m_state.locks(), m_currentPath);
+    const QString name = core::PathUtils::displayPath(m_currentPath);
+    if (!lock) {
+        m_reserveText->setText(tr("Nobody has reserved \"%1\". Reserve it while you work on it and your "
+                                  "teammates will be told to leave it alone.").arg(name));
+        m_reserveButton->setText(tr("Reserve this file"));
+        m_reserveButton->setEnabled(m_runningActions == 0);
+        m_reserveButton->show();
+    } else if (lock->mine) {
+        m_reserveText->setText(tr("You reserved \"%1\". Give it back when you're done so others can work on it.")
+                                   .arg(name));
+        m_reserveButton->setText(tr("Give it back"));
+        m_reserveButton->setEnabled(m_runningActions == 0);
+        m_reserveButton->show();
+    } else {
+        m_reserveText->setText(tr("%1 is working on \"%2\" right now. You can still edit it, but it can't go "
+                                  "into a snapshot until they give it back.").arg(lock->owner, name));
+        m_reserveButton->hide();
+    }
+}
+
+void ChangesView::reserveOrGiveBack()
+{
+    if (m_currentPath.isEmpty())
+        return;
+    const core::FileLock *lock = core::lockFor(m_state.locks(), m_currentPath);
+    const bool giveBack = lock && lock->mine;
+    setActionRunning(true);
+    const QString path = m_currentPath;
+    core::GitOperation *operation = giveBack ? m_backend.unlockFile(path) : m_backend.lockFile(path);
+    onFinished(this, operation, [this] { setActionRunning(false); },
+               [this](const core::UserFacingError &error) {
+                   setActionRunning(false);
+                   if (error.isError())
+                       ErrorDialog::showError(error, this);
+               });
 }
 
 void ChangesView::loadPreview(bool pathChanged)
@@ -592,6 +676,7 @@ void ChangesView::setActionRunning(bool running)
     m_renameBanner->setEnabled(idle);
     m_composer->setEnabled(idle);
     m_files->setEnabled(idle); // ticks must not change while a snapshot or discard runs
+    m_reserveButton->setEnabled(idle);
 }
 
 } // namespace gitease::ui

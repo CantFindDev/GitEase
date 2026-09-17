@@ -4,8 +4,10 @@
 #include "core/model/BringIn.h"
 #include "core/model/PutAsideEntry.h"
 #include "core/model/FileDiff.h"
+#include "core/model/FileLock.h"
 #include "core/model/FolderInspection.h"
 #include "core/model/Identity.h"
+#include "core/model/LargeFileSetup.h"
 #include "core/model/Snapshot.h"
 #include "core/model/Timeline.h"
 #include "core/process/GitCommand.h"
@@ -148,6 +150,29 @@ public:
     // unpublished snapshots brought versions together) and uploads. Never overwrites anyone.
     // Files both sides changed wait for decisions; finishDecisions() then continues the sync.
     virtual GitOperation *sync() = 0;
+
+    // ---- Big files (photos, videos, 3D scenes) ----
+
+    // Which kinds of big file this project already stores separately, and whether this computer
+    // can do it at all (Git LFS installed).
+    virtual GitOperation *loadLargeFileSetup(std::function<void(const LargeFileSetup &)> onResult) = 0;
+
+    // Stores `patterns` separately from now on (and stops doing it for `stopTracking`), then saves
+    // the change as its own snapshot so everyone working on the project gets the same setup.
+    virtual GitOperation *setLargeFileTypes(const QStringList &patterns,
+                                            const QStringList &stopTracking = {}) = 0;
+
+    // ---- Files reserved so two people can't paint over each other ----
+
+    // Asks the online copy who has reserved what. Quiet: a failure only clears the list.
+    virtual GitOperation *refreshLocks() = 0;
+    // Reserves `path` for this person, or gives it back. Only their own reservation can be given back.
+    virtual GitOperation *lockFile(const QString &path) = 0;
+    virtual GitOperation *unlockFile(const QString &path) = 0;
+
+    // The name the online service knows the person by, so GitEase can tell their own
+    // reservations from other people's. Empty while signed out.
+    virtual void setOnlineAccount(const QString &login) = 0;
 
     // ---- Git console (Help tab) ----
 

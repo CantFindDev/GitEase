@@ -15,6 +15,7 @@
 #include "ui/dialogs/CloneDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
+#include "ui/online/GitHubSession.h"
 #include "ui/pages/RepositoryPage.h"
 #include "ui/pages/WelcomePage.h"
 #include "ui/widgets/AppStatusBar.h"
@@ -151,6 +152,15 @@ void MainWindow::setBackend(core::IGitBackend *backend)
     core::RepositoryState *state = backend->state();
     connect(state, &core::RepositoryState::statusChanged, this,
             [this, state] { m_statusBar->showRepositoryStatus(state->status()); });
+    connect(state, &core::RepositoryState::locksChanged, this,
+            [this, state] { m_statusBar->showLocks(state->locks()); });
+
+    // So GitEase can tell the user's own reservations from other people's.
+    const auto tellBackendWhoIsSignedIn = [this, backend] {
+        backend->setOnlineAccount(m_session.isSignedIn() ? m_session.user().login : QString());
+    };
+    connect(&m_session, &GitHubSession::changed, this, tellBackendWhoIsSignedIn);
+    tellBackendWhoIsSignedIn();
 
     core::OperationQueue *queue = backend->queue();
     connect(queue, &core::OperationQueue::operationStarted, this,

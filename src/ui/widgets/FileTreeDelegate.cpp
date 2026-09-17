@@ -132,7 +132,24 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         painter->setPen(Qt::white);
         painter->drawText(badge, Qt::AlignCenter, badgeText(kind));
 
-        const QRect textRect = content.adjusted(badge.width() + kPadding, 0, 0, 0);
+        QRect textRect = content.adjusted(badge.width() + kPadding, 0, 0, 0);
+
+        // Somebody reserved this file: say who, right after the name.
+        const QString owner = index.data(core::FileTreeModel::LockOwnerRole).toString();
+        if (!owner.isEmpty()) {
+            const bool mine = index.data(core::FileTreeModel::LockIsMineRole).toBool();
+            const QString mark = mine ? tr("🔒 reserved by you")
+                                      : tr("🔒 reserved by %1").arg(owner);
+            const int markWidth = std::min(opt.fontMetrics.horizontalAdvance(mark) + kPadding,
+                                           textRect.width() / 2);
+            painter->setPen(opt.palette.color(opt.state.testFlag(QStyle::State_Selected)
+                                                  ? QPalette::HighlightedText
+                                                  : QPalette::PlaceholderText));
+            painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignRight,
+                              opt.fontMetrics.elidedText(mark, Qt::ElideRight, markWidth));
+            textRect.setRight(textRect.right() - markWidth);
+        }
+
         painter->setPen(opt.palette.color(textRole));
         painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft,
                           opt.fontMetrics.elidedText(text, Qt::ElideMiddle, textRect.width()));
@@ -153,7 +170,14 @@ bool FileTreeDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, con
     if (event->type() != QEvent::ToolTip || !index.isValid() || isFolder(index))
         return QStyledItemDelegate::helpEvent(event, view, option, index);
 
-    const QString tip = index.data(Qt::ToolTipRole).toString() + QLatin1Char('\n') + longDescription(kindOf(index));
+    QString tip = index.data(Qt::ToolTipRole).toString() + QLatin1Char('\n') + longDescription(kindOf(index));
+    const QString lockOwner = index.data(core::FileTreeModel::LockOwnerRole).toString();
+    if (!lockOwner.isEmpty()) {
+        tip += QLatin1Char('\n');
+        tip += index.data(core::FileTreeModel::LockIsMineRole).toBool()
+            ? tr("You reserved this file, so nobody else can change it until you give it back.")
+            : tr("%1 reserved this file, so your changes to it can't be saved yet.").arg(lockOwner);
+    }
     QToolTip::showText(event->globalPos(), tip, view);
     return true;
 }

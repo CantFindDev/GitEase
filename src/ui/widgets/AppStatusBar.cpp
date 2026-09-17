@@ -9,6 +9,7 @@ AppStatusBar::AppStatusBar(QWidget *parent)
     : QStatusBar(parent)
     , m_versionLabel(new QLabel(this))
     , m_syncLabel(new QLabel(this))
+    , m_lockLabel(new QLabel(this))
     , m_activityLabel(new QLabel(this))
     , m_activityBar(new QProgressBar(this))
 {
@@ -20,6 +21,7 @@ AppStatusBar::AppStatusBar(QWidget *parent)
 
     addWidget(m_versionLabel);
     addWidget(m_syncLabel);
+    addWidget(m_lockLabel);
     addPermanentWidget(m_activityLabel);
     addPermanentWidget(m_activityBar);
 
@@ -48,12 +50,32 @@ void AppStatusBar::showRepositoryStatus(const core::RepoStatus &status)
     m_syncLabel->setVisible(true);
 }
 
+void AppStatusBar::showLocks(const QList<core::FileLock> &locks)
+{
+    qsizetype mine = 0;
+    for (const core::FileLock &lock : locks) {
+        if (lock.mine)
+            ++mine;
+    }
+    m_lockLabel->setVisible(!locks.isEmpty());
+    if (locks.isEmpty()) {
+        m_lockLabel->clear();
+        return;
+    }
+    m_lockLabel->setText(mine == 0
+        ? tr("%n file(s) reserved by others", nullptr, int(locks.size()))
+        : tr("%n file(s) reserved, %1 by you", nullptr, int(locks.size())).arg(mine));
+    m_lockLabel->setToolTip(tr("Somebody working on a reserved file is asking the others to leave it alone."));
+}
+
 void AppStatusBar::clearRepository()
 {
     m_versionLabel->clear();
     m_syncLabel->clear();
+    m_lockLabel->clear();
     m_versionLabel->setVisible(false);
     m_syncLabel->setVisible(false);
+    m_lockLabel->setVisible(false);
 }
 
 void AppStatusBar::setBusy(bool busy, const QString &description)

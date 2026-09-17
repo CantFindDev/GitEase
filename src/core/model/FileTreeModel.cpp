@@ -30,6 +30,16 @@ FileTreeModel::FileTreeModel(bool checkable, QObject *parent)
 
 FileTreeModel::~FileTreeModel() = default;
 
+void FileTreeModel::setLocks(QHash<QString, QString> ownerByPath, QSet<QString> mine)
+{
+    if (ownerByPath == m_lockOwners && mine == m_myLocks)
+        return;
+    m_lockOwners = std::move(ownerByPath);
+    m_myLocks = std::move(mine);
+    if (m_root)
+        emitChangedRecursively(m_root.get());
+}
+
 void FileTreeModel::setFiles(QList<FileChange> files)
 {
     std::stable_sort(files.begin(), files.end(), [](const FileChange &a, const FileChange &b) {
@@ -283,6 +293,10 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
         return node->isFolder();
     case FileCountRole:
         return node->fileCount;
+    case LockOwnerRole:
+        return file ? m_lockOwners.value(file->path) : QString();
+    case LockIsMineRole:
+        return file && m_myLocks.contains(file->path);
     default:
         return {};
     }
@@ -329,6 +343,8 @@ QHash<int, QByteArray> FileTreeModel::roleNames() const
     names.insert(KindRole, "kind");
     names.insert(IsFolderRole, "isFolder");
     names.insert(FileCountRole, "fileCount");
+    names.insert(LockOwnerRole, "lockOwner");
+    names.insert(LockIsMineRole, "lockIsMine");
     return names;
 }
 

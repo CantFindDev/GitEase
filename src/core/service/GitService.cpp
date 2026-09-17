@@ -4,6 +4,7 @@
 #include "core/fs/FileSystemProbe.h"
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
+#include "core/model/FileLock.h"
 #include "core/parsing/LogParser.h"
 #include "core/parsing/StatusParser.h"
 #include "core/safety/SafetyPoints.h"
@@ -370,6 +371,24 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
         return enqueue(blockedOperation(description, notAllowed(tr("Two people changed the same file"),
             tr("Some files were changed on both sides and are waiting for your decision."),
             tr("Decide which version to keep first, then finish."))));
+    }
+    // Somebody reserved one of these files, so a snapshot with it could never be uploaded.
+    const QStringList reserved = lockedByOthers(files, m_state->locks());
+    if (!reserved.isEmpty()) {
+        const FileLock *lock = lockFor(m_state->locks(), reserved.constFirst());
+        const QString owner = lock ? lock->owner : tr("someone else");
+        return enqueue(blockedOperation(description, notAllowed(
+            reserved.size() == 1 ? tr("%1 is working on \"%2\"").arg(owner, reserved.constFirst())
+                                 : tr("Other people are working on some of these files"),
+            reserved.size() == 1
+                ? tr("They reserved this file so that two people don't paint over each other. Your changes are "
+                     "still here, they just can't go into a snapshot yet.")
+                : tr("%n file(s) you chose are reserved by other people. Your changes are still here, they just "
+                     "can't go into a snapshot yet.", nullptr, int(reserved.size())),
+            reserved.size() == 1
+                ? tr("Untick it and save the rest, or ask %1 to give it back.").arg(owner)
+                : tr("Untick the reserved files (%1) and save the rest, or ask the people holding them to give "
+                     "them back.").arg(reserved.join(QStringLiteral(", "))))));
     }
 
     auto *operation = newOperation(description);
