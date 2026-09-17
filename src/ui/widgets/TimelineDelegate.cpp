@@ -42,10 +42,11 @@ void drawArrowHead(QPainter &painter, const QPointF &tip, qreal direction, const
 
 QColor TimelineDelegate::laneColor(int colorIndex)
 {
-    // Distinct in both light and dark themes; index 0 (main / current) is blue.
+    // Distinct in both light and dark themes: 0 = main (blue), the last one = gray for versions that are
+    // gone. No red: red always means kept work.
     static const QColor colors[core::kTimelineColorCount] = {
         QColor(0x3d, 0x7a, 0xd6), QColor(0xe0, 0x7b, 0x39), QColor(0x2e, 0x9e, 0x5b), QColor(0x9b, 0x59, 0xd0),
-        QColor(0xd1, 0x49, 0x7b), QColor(0x1f, 0xa3, 0xa3), QColor(0xc9, 0xa2, 0x27), QColor(0xd1, 0x4b, 0x4b),
+        QColor(0xd1, 0x49, 0x7b), QColor(0x1f, 0xa3, 0xa3), QColor(0xc9, 0xa2, 0x27), QColor(0x8a, 0x8f, 0x98),
     };
     return colors[qBound(0, colorIndex, core::kTimelineColorCount - 1)];
 }
@@ -184,7 +185,8 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     if (!row->isKept) {
         for (int laneIndex : model->tipLanesAt(index.row())) {
             const core::TimelineLane &lane = timeline.lanes[laneIndex];
-            pills.append({lane.isCurrent ? tr("%1 (you are here)").arg(lane.name) : lane.name, laneColor(lane.colorIndex)});
+            pills.append({lane.isCurrent ? tr("%1 · you are here").arg(lane.name) : tr("%1 · latest").arg(lane.name),
+                          laneColor(lane.colorIndex)});
         }
     }
     for (const Pill &pillInfo : std::as_const(pills)) {
@@ -217,14 +219,18 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     const QRect secondLine(textLeft, firstLineTop + lineHeight + 2, rect.right() - 8 - textLeft, lineHeight);
     painter->setPen(selected ? textColor : quietColor);
     painter->drawText(secondLine, Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(who, Qt::ElideRight, secondLine.width()));
-    if (row->notUploaded) {
-        const QString mark = tr("⬆ not uploaded");
-        const int whoWidth = metrics.horizontalAdvance(who) + 16;
-        if (whoWidth + metrics.horizontalAdvance(mark) < secondLine.width()) {
-            painter->setPen(selected ? textColor : laneColor(1));
-            painter->drawText(secondLine.adjusted(whoWidth, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, mark);
-        }
-    }
+    int markLeft = metrics.horizontalAdvance(who) + 16;
+    const auto addMark = [&](const QString &mark, const QColor &color) {
+        if (markLeft + metrics.horizontalAdvance(mark) >= secondLine.width())
+            return;
+        painter->setPen(selected ? textColor : color);
+        painter->drawText(secondLine.adjusted(markLeft, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, mark);
+        markLeft += metrics.horizontalAdvance(mark) + 16;
+    };
+    if (!row->cameFrom.isEmpty())
+        addMark(tr("● from \"%1\"").arg(row->cameFrom), laneColor(row->cameFromColor));
+    if (row->notUploaded)
+        addMark(tr("⬆ not uploaded"), laneColor(1));
     painter->restore();
 }
 

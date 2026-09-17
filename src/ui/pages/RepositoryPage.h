@@ -6,11 +6,12 @@
 
 #include <functional>
 
+class QComboBox;
 class QLabel;
 class QMenu;
-class QTabWidget;
+class QPushButton;
+class QStackedWidget;
 class QTimer;
-class QToolButton;
 
 namespace gitease::core {
 class IGitBackend;
@@ -22,44 +23,65 @@ class IPlatform;
 
 namespace gitease::ui {
 
+class BigTabBar;
 class ChangesView;
 class NoticeBar;
 class PutAsideView;
 class TimelineView;
 
-// The open project: name, the versions menu, notices (visiting, decisions, undo) and the
-// Changes / Timeline / Put aside tabs.
+// The open project: its name, the version picker ("You're working on [main ▾]"), notices (visiting,
+// decisions, undo) and the big tabs: Changed files / History of this version / All versions / Put aside.
 class RepositoryPage final : public QWidget {
     Q_OBJECT
 public:
     RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, QWidget *parent = nullptr);
 
 private:
+    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab };
+
     void onOpened();
     void onStatusChanged();
-    void updateTabTitles();
+    void showTab(int index);
+    void updateTabs();
     void updateNotices();
-    void rebuildVersionMenu();
+    void loadVersionList();
+    void rebuildVersionPicker();
+    void onVersionPicked(int index);
+    void updateVersionHint();
+    void rebuildBringInMenu();
+    void rebuildMoreMenu();
     void showUndo(const QString &message, std::function<void()> undo);
 
     void switchVersion(const QString &name);
     void startNewVersion();
     void renameCurrentVersion();
+    void bringIn(const QString &name);
 
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
     QLabel *m_projectName;
     QLabel *m_projectPath;
-    QToolButton *m_versionButton;
-    QMenu *m_versionMenu;
+    QComboBox *m_versionPicker;
+    QPushButton *m_newVersion;
+    QPushButton *m_bringIn;
+    QMenu *m_bringInMenu;
+    QPushButton *m_more;
+    QMenu *m_moreMenu;
+    QLabel *m_versionHint;
     NoticeBar *m_visitNotice;
     NoticeBar *m_decisionNotice;
     NoticeBar *m_undoNotice;
     QTimer *m_undoTimer;
-    QTabWidget *m_tabs;
+    BigTabBar *m_tabBar;
+    QStackedWidget *m_pages;
     ChangesView *m_changes;
-    TimelineView *m_timeline;
+    TimelineView *m_history;
+    TimelineView *m_allVersions;
     PutAsideView *m_putAside;
+
+    QList<core::VersionInfo> m_versions;
+    QString m_versionsLoadedFor; // version + snapshot the list was loaded for
+    bool m_loadingVersions = false;
     bool m_wasDeciding = false;
 };
 

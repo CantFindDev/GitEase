@@ -66,8 +66,8 @@ public:
 
     // ---- Timeline ----
 
-    // Snapshots arranged into version lanes. `allVersions` = every version; otherwise only the
-    // current version's own line of snapshots. Empty before the first snapshot.
+    // Snapshots arranged into version lanes. `allVersions` = every version side by side; otherwise
+    // the history of the current version as one line (buildVersionHistory). Empty before the first snapshot.
     virtual GitOperation *loadTimeline(bool allVersions, std::function<void(const Timeline &)> onResult) = 0;
 
     // The files a snapshot changed compared with the snapshot before it.

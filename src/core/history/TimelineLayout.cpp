@@ -34,18 +34,27 @@ QString versionNameFromMerge(const QString &subject)
     return {};
 }
 
-int colorFor(const QString &name, bool isCurrentOrMain)
+// FNV-1a: the same number for a name on every run and every computer (unlike qHash).
+quint32 stableHash(const QString &text)
 {
-    if (isCurrentOrMain)
-        return 0;
-    return int(qHash(name) % uint(kTimelineColorCount - 1)) + 1;
+    quint32 hash = 2166136261u;
+    for (const QChar c : text) {
+        hash ^= c.unicode();
+        hash *= 16777619u;
+    }
+    return hash;
 }
 
 class Builder {
 public:
-    Builder(const QList<Snapshot> &snapshots, const QString &currentVersion, const QString &headId)
+    Builder(const QList<Snapshot> &snapshots, const QList<VersionTip> &versions, const QString &currentVersion,
+            const QString &headId)
         : m_currentVersion(currentVersion)
     {
+        QStringList names;
+        for (const VersionTip &tip : versions)
+            names.append(tip.name);
+        m_colors = versionColors(names);
         m_timeline.rows.reserve(snapshots.size());
         for (const Snapshot &snapshot : snapshots) {
             m_rowOf.insert(snapshot.id, int(m_timeline.rows.size()));
@@ -65,7 +74,7 @@ public:
         info.name = name;
         info.fromVersion = fromVersion;
         info.isCurrent = fromVersion && name == m_currentVersion;
-        info.colorIndex = colorFor(name, info.isCurrent || isMainName(name));
+        info.colorIndex = fromVersion ? m_colors.value(name, kTimelineGoneColor) : kTimelineGoneColor;
         info.tipRow = startRow;
         m_timeline.lanes.append(info);
 
@@ -114,9 +123,11 @@ public:
             if (m_timeline.rows[row].lane >= 0)
                 continue;
             QString name = nameFromMerge.value(m_timeline.rows[row].snapshot.id);
-            if (name.isEmpty())
+            const bool known = !name.isEmpty();
+            if (!known)
                 name = QCoreApplication::translate("Timeline", "Earlier version");
             claim(row, name, false);
+            m_timeline.lanes.last().nameKnown = known;
         }
     }
 
@@ -330,17 +341,49 @@ private:
     }
 
     QString m_currentVersion;
+    QHash<QString, int> m_colors;
     Timeline m_timeline;
     QHash<QString, int> m_rowOf;
 };
 
 } // namespace
 
+QHash<QString, int> versionColors(const QStringList &names)
+{
+    QStringList sorted = names;
+    sorted.removeDuplicates();
+    std::sort(sorted.begin(), sorted.end());
+
+    QHash<QString, int> colors;
+    const int choices = kTimelineGoneColor - 1; // colors 1 .. kTimelineGoneColor - 1
+    QList<bool> used(kTimelineGoneColor, false);
+    for (const QString &name : std::as_const(sorted)) {
+        if (isMainName(name))
+            colors.insert(name, 0);
+    }
+    for (const QString &name : std::as_const(sorted)) {
+        if (isMainName(name))
+            continue;
+        const int preferred = int(stableHash(name) % uint(choices)) + 1;
+        int color = preferred;
+        for (int step = 0; step < choices; ++step) {
+            const int candidate = (preferred - 1 + step) % choices + 1;
+            if (!used[candidate]) {
+                color = candidate;
+                break;
+            }
+        }
+        colors.insert(name, color);
+        used[color] = true;
+    }
+    return colors;
+}
+
 Timeline buildTimeline(const QList<Snapshot> &snapshots, const QList<VersionTip> &versions,
                        const QString &currentVersion, const QSet<QString> &notUploaded,
                        const QList<PutAsideEntry> &kept, const QString &headId)
 {
-    Builder builder(snapshots, currentVersion, headId);
+    Builder builder(snapshots, versions, currentVersion, headId);
     builder.claimVersions(versions);
     builder.claimLeftovers();
     builder.addMergeArrows();
@@ -350,6 +393,57 @@ Timeline buildTimeline(const QList<Snapshot> &snapshots, const QList<VersionTip>
     builder.assignColumns();
     builder.markNotUploaded(notUploaded);
     return builder.take();
+}
+
+Timeline buildVersionHistory(const QList<Snapshot> &snapshots, const QList<VersionTip> &versions,
+                             const QString &currentVersion, const QSet<QString> &notUploaded,
+                             const QList<PutAsideEntry> &kept, const QString &headId,
+                             const QSet<QString> &inHistory)
+{
+    const Timeline all = buildTimeline(snapshots, versions, currentVersion, notUploaded, kept, headId);
+
+    // The one lane: the current version, or while visiting, whatever the visited snapshot belongs to.
+    TimelineLane lane;
+    const int headLane = all.headRow >= 0 ? all.rows[all.headRow].lane : -1;
+    lane.isCurrent = !currentVersion.isEmpty();
+    lane.fromVersion = lane.isCurrent;
+    if (lane.isCurrent) {
+        QStringList names;
+        for (const VersionTip &tip : versions)
+            names.append(tip.name);
+        lane.name = currentVersion;
+        lane.colorIndex = versionColors(names).value(currentVersion, kTimelineGoneColor);
+    } else if (headLane >= 0) {
+        lane.name = all.lanes[headLane].name;
+        lane.colorIndex = all.lanes[headLane].colorIndex;
+    }
+
+    Timeline history;
+    QList<int> newIndex(all.rows.size(), -1);
+    for (int i = 0; i < all.rows.size(); ++i) {
+        const TimelineRow &row = all.rows[i];
+        if (!inHistory.contains(row.isKept ? row.kept.baseId : row.snapshot.id))
+            continue;
+        TimelineRow copy = row;
+        copy.lane = 0;
+        const TimelineLane &from = all.lanes[row.lane];
+        if (!row.isKept && from.nameKnown && from.name != lane.name) {
+            copy.cameFrom = from.name;
+            copy.cameFromColor = from.colorIndex;
+        }
+        newIndex[i] = int(history.rows.size());
+        history.rows.append(copy);
+    }
+    if (history.rows.isEmpty())
+        return {};
+
+    history.headRow = all.headRow >= 0 ? newIndex[all.headRow] : -1;
+    lane.topRow = 0;
+    lane.bottomRow = int(history.rows.size()) - 1;
+    lane.tipRow = lane.isCurrent ? history.headRow : -1;
+    history.lanes.append(lane);
+    history.columnCount = 1;
+    return history;
 }
 
 } // namespace gitease::core

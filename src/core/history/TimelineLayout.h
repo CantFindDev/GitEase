@@ -2,11 +2,19 @@
 
 #include "core/model/Timeline.h"
 
+#include <QHash>
 #include <QSet>
+#include <QStringList>
 
 namespace gitease::core {
 
 inline constexpr int kTimelineColorCount = 8;
+inline constexpr int kTimelineGoneColor = kTimelineColorCount - 1; // gray: a version that no longer exists
+
+// A color for every version that stays the same whichever version is current: main/master is always
+// color 0 (blue); the others get a color from their name, and different versions get different colors
+// while there are enough. Red is never used: it's reserved for kept work.
+QHash<QString, int> versionColors(const QStringList &names);
 
 // Arranges snapshots into one lane (column) per version, so lines never cross:
 //  - each version claims its own snapshots by walking back along its first parents;
@@ -23,5 +31,14 @@ inline constexpr int kTimelineColorCount = 8;
 Timeline buildTimeline(const QList<Snapshot> &snapshots, const QList<VersionTip> &versions,
                        const QString &currentVersion, const QSet<QString> &notUploaded,
                        const QList<PutAsideEntry> &kept = {}, const QString &headId = {});
+
+// The history of the version you're on as one straight line in that version's color: every snapshot
+// in `inHistory` (all snapshots the project folder is built from, including ones brought in), merges
+// hidden, no arrows. Snapshots made in another version say where they came from (`cameFrom`).
+// `snapshots` and `versions` are the same as for buildTimeline() over all versions, so names match.
+Timeline buildVersionHistory(const QList<Snapshot> &snapshots, const QList<VersionTip> &versions,
+                             const QString &currentVersion, const QSet<QString> &notUploaded,
+                             const QList<PutAsideEntry> &kept, const QString &headId,
+                             const QSet<QString> &inHistory);
 
 } // namespace gitease::core

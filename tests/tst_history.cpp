@@ -1,3 +1,4 @@
+#include "core/history/TimelineLayout.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitService.h"
 #include "core/service/RepositoryState.h"
@@ -105,12 +106,43 @@ private slots:
             QVERIFY(!row.notUploaded); // no online copy at all: nothing is marked
     }
 
-    void onlyThisVersionTimeline()
+    void historyOfThisVersionIsOneLine()
     {
         const Timeline timeline = loadTimeline(false);
-        QCOMPARE(timeline.rows.size(), 2); // story edit, first snapshot (the merge is hidden)
+        // Everything main is built from, brought-in snapshots included; the merge itself is hidden.
+        QCOMPARE(timeline.rows.size(), 4);
         QCOMPARE(timeline.lanes.size(), 1);
+        QCOMPARE(timeline.columnCount, 1);
         QVERIFY(timeline.arrows.isEmpty());
+        QCOMPARE(timeline.lanes[0].name, QStringLiteral("main"));
+        QVERIFY(timeline.lanes[0].isCurrent);
+        QCOMPARE(timeline.lanes[0].colorIndex, 0);
+        for (const TimelineRow &row : timeline.rows)
+            QCOMPARE(row.lane, 0);
+        QCOMPARE(timeline.rows[rowOf(timeline, QStringLiteral("Notes"))].cameFrom, QStringLiteral("cover-ideas"));
+        QCOMPARE(timeline.rows[rowOf(timeline, QStringLiteral("Orange cover"))].cameFrom, QStringLiteral("cover-ideas"));
+        QVERIFY(timeline.rows[rowOf(timeline, QStringLiteral("Story edit"))].cameFrom.isEmpty());
+        QVERIFY(timeline.rows[rowOf(timeline, QStringLiteral("First snapshot"))].cameFrom.isEmpty());
+        QCOMPARE(timeline.headRow, rowOf(timeline, QStringLiteral("Story edit")));
+    }
+
+    void historyOfAnotherVersionKeepsItsColor()
+    {
+        const Timeline before = loadTimeline(true);
+        const int coverColor = before.lanes[before.rows[rowOf(before, QStringLiteral("Notes"))].lane].colorIndex;
+
+        m_repo->git({QStringLiteral("checkout"), QStringLiteral("-q"), QStringLiteral("cover-ideas")});
+        refresh();
+        const Timeline timeline = loadTimeline(false);
+        QCOMPARE(timeline.rows.size(), 3); // Notes, Orange cover, First snapshot
+        QCOMPARE(rowOf(timeline, QStringLiteral("Story edit")), -1);
+        QCOMPARE(timeline.lanes[0].name, QStringLiteral("cover-ideas"));
+        QCOMPARE(timeline.lanes[0].colorIndex, coverColor); // same color as in "All versions" while on main
+        QCOMPARE(timeline.rows[rowOf(timeline, QStringLiteral("First snapshot"))].cameFrom, QStringLiteral("main"));
+        QCOMPARE(timeline.headRow, rowOf(timeline, QStringLiteral("Notes")));
+
+        const Timeline all = loadTimeline(true);
+        QCOMPARE(all.lanes[all.rows[rowOf(all, QStringLiteral("Notes"))].lane].colorIndex, coverColor);
     }
 
     void notUploadedSnapshotsAreMarked()

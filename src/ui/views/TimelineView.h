@@ -6,9 +6,12 @@
 
 #include <QWidget>
 
+#include <functional>
+
+class QHBoxLayout;
 class QLabel;
 class QListView;
-class QRadioButton;
+class QPushButton;
 class QStackedWidget;
 class QTreeView;
 
@@ -26,46 +29,65 @@ namespace gitease::ui {
 class DiffView;
 class TimelineModel;
 
-// "Timeline" tab: snapshots in version lanes; selecting one shows its files and previews,
-// and any file can be restored to how it was in that snapshot.
+// A list of snapshots; selecting one shows what it changed, with buttons for what you can do with it
+// (go back to it, start a new version from it, ...). Two flavours:
+//  - CurrentVersion: the history of the version you're on, one straight line in its color;
+//  - AllVersions: every version in its own colored lane, with a color legend.
 class TimelineView final : public QWidget {
     Q_OBJECT
 public:
-    TimelineView(core::IGitBackend &backend, const platform::IPlatform &platform, QWidget *parent = nullptr);
+    enum class Mode { CurrentVersion, AllVersions };
+
+    TimelineView(core::IGitBackend &backend, const platform::IPlatform &platform, Mode mode, QWidget *parent = nullptr);
 
     // Loads lazily: only while the tab is visible, and again when something changed.
     void setActive(bool active);
 
 private:
+    struct RowAction {
+        QString text;
+        QString toolTip;
+        std::function<void()> run;
+    };
+
     void onOpened();
     void onStatusChanged();
     void reloadIfNeeded();
     void reload();
+    void updateHeading();
     void showSnapshot(const QModelIndex &index);
     void showFilePreview(const QModelIndex &index);
+    void updateRestoreButton();
     void showFileContextMenu(const QPoint &position);
     void showTimelineMenu(const QPoint &position);
     void confirmAndRestore(const core::FileChange &file);
+    QList<RowAction> actionsForRow(int row);
+    void rebuildActionButtons(int row);
 
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
+    Mode m_mode;
     TimelineModel *m_model;
     core::FileTreeModel *m_files;
 
-    QRadioButton *m_allVersions;
-    QRadioButton *m_thisVersion;
+    QLabel *m_heading;
     QStackedWidget *m_stack;
     QListView *m_list;
     QLabel *m_emptyState;
     QLabel *m_snapshotTitle;
     QLabel *m_snapshotDetails;
+    QWidget *m_actions;
+    QHBoxLayout *m_actionsLayout;
+    QLabel *m_filesLabel;
     QTreeView *m_fileTree;
+    QPushButton *m_restore;
     DiffView *m_preview;
 
     bool m_active = false;
     bool m_needsReload = true;
     bool m_loading = false;
     QString m_lastHead;
+    QString m_lastVersion;
     core::Snapshot m_snapshot;   // the selected snapshot
     core::PutAsideEntry m_kept;  // the selected kept work, when a red row is selected
     bool m_showingKept = false;

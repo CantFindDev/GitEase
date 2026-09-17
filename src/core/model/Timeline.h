@@ -12,9 +12,10 @@ namespace gitease::core {
 struct TimelineLane {
     QString name;          // version name, or a name recovered from a merge description
     bool fromVersion = false; // true if a version (branch) with this name still exists
+    bool nameKnown = true;    // false for "Earlier version" (no merge description to name it)
     bool isCurrent = false;
     int column = 0;
-    int colorIndex = 0;
+    int colorIndex = 0;       // stable per version name, see versionColors()
     int topRow = -1;       // newest row the lane's line reaches (a snapshot, kept work or an arrow)
     int bottomRow = -1;    // oldest row the lane's line reaches
     int tipRow = -1;       // row of the version's latest visible snapshot, if any
@@ -40,6 +41,8 @@ struct TimelineRow {
     bool notUploaded = false;
     bool isKept = false;       // unsaved work put aside, or a safety backup (drawn red)
     PutAsideEntry kept;
+    QString cameFrom;          // history of one version: the version this snapshot was made in, if another
+    int cameFromColor = 0;
 };
 
 // Snapshots that bring another version in are not shown as rows; their "brought in" arrow is drawn

@@ -2,6 +2,8 @@
 
 #include <QTest>
 
+#include <algorithm>
+
 using namespace gitease::core;
 using Kind = TimelineArrow::Kind;
 
@@ -250,6 +252,90 @@ private slots:
                                                 {tip("main", "c3")}, QString(), {}, {}, id("c2"));
         QCOMPARE(timeline.headRow, 1);
         QVERIFY(!timeline.lanes[0].isCurrent); // no current version while visiting
+    }
+
+    void versionColorsAreStable()
+    {
+        const QHash<QString, int> colors = versionColors({QStringLiteral("main"), QStringLiteral("cover-ideas"),
+                                                          QStringLiteral("ending"), QStringLiteral("sketches")});
+        QCOMPARE(colors.value(QStringLiteral("main")), 0);
+        QList<int> others{colors.value(QStringLiteral("cover-ideas")), colors.value(QStringLiteral("ending")),
+                          colors.value(QStringLiteral("sketches"))};
+        for (int color : others) {
+            QVERIFY(color > 0);
+            QVERIFY(color < kTimelineGoneColor);
+        }
+        std::sort(others.begin(), others.end());
+        QVERIFY(std::adjacent_find(others.begin(), others.end()) == others.end()); // all different
+        // Same answer in any order, and whichever version is current.
+        QCOMPARE(versionColors({QStringLiteral("sketches"), QStringLiteral("ending"), QStringLiteral("main"),
+                                QStringLiteral("cover-ideas")}),
+                 colors);
+        const QList<Snapshot> snapshots{snap("f1", {"c1"}), snap("c1", {})};
+        const QList<VersionTip> tips{tip("main", "c1"), tip("cover-ideas", "f1")};
+        const Timeline onMain = buildTimeline(snapshots, tips, QStringLiteral("main"), {});
+        const Timeline onCover = buildTimeline(snapshots, tips, QStringLiteral("cover-ideas"), {});
+        QCOMPARE(onMain.lanes[laneOf(onMain, QStringLiteral("cover-ideas"))].colorIndex, colors.value(QStringLiteral("cover-ideas")));
+        QCOMPARE(onCover.lanes[laneOf(onCover, QStringLiteral("cover-ideas"))].colorIndex, colors.value(QStringLiteral("cover-ideas")));
+        QCOMPARE(onCover.lanes[laneOf(onCover, QStringLiteral("main"))].colorIndex, 0);
+    }
+
+    void deletedVersionsAreGray()
+    {
+        const QList<Snapshot> snapshots{snap("m", {"c2", "f1"}, "Merge branch 'cover-ideas' into main"),
+                                        snap("f1", {"c1"}), snap("c2", {"c1"}), snap("c1", {})};
+        const Timeline timeline = buildTimeline(snapshots, {tip("main", "m")}, QStringLiteral("main"), {});
+        QCOMPARE(timeline.lanes[laneOf(timeline, QStringLiteral("cover-ideas"))].colorIndex, kTimelineGoneColor);
+    }
+
+    void versionHistoryIsOneLineWithOrigins()
+    {
+        // feature started from main's c1, brought in main's c2 later (m), then saved f2.
+        const QList<Snapshot> snapshots{snap("f2", {"m"}), snap("m", {"f1", "c2"}, "Brought in main"), snap("c3", {"c2"}),
+                                        snap("c2", {"c1"}), snap("f1", {"c1"}), snap("c1", {})};
+        const QList<VersionTip> tips{tip("main", "c3"), tip("feature", "f2")};
+        const QSet<QString> inHistory{id("f2"), id("m"), id("c2"), id("f1"), id("c1")};
+        PutAsideEntry kept;
+        kept.id = id("k1");
+        kept.baseId = id("f2");
+        PutAsideEntry elsewhere; // based on a snapshot that isn't part of this version
+        elsewhere.id = id("k2");
+        elsewhere.baseId = id("c3");
+
+        const Timeline history = buildVersionHistory(snapshots, tips, QStringLiteral("feature"), {}, {kept, elsewhere},
+                                                     id("f2"), inHistory);
+        QCOMPARE(history.lanes.size(), 1);
+        QCOMPARE(history.columnCount, 1);
+        QVERIFY(history.arrows.isEmpty());
+        QCOMPARE(history.lanes[0].name, QStringLiteral("feature"));
+        QCOMPARE(history.lanes[0].colorIndex, versionColors({QStringLiteral("main"), QStringLiteral("feature")}).value(QStringLiteral("feature")));
+
+        QStringList ids;
+        for (const TimelineRow &row : history.rows) {
+            QCOMPARE(row.lane, 0);
+            ids.append(row.isKept ? QStringLiteral("kept:") + row.kept.id : row.snapshot.id);
+        }
+        QCOMPARE(ids, (QStringList{QStringLiteral("kept:") + id("k1"), id("f2"), id("c2"), id("f1"), id("c1")}));
+        QCOMPARE(history.headRow, 1);
+        QCOMPARE(history.lanes[0].tipRow, 1);
+        QVERIFY(history.rows[1].cameFrom.isEmpty());
+        QCOMPARE(history.rows[2].cameFrom, QStringLiteral("main"));
+        QCOMPARE(history.rows[2].cameFromColor, 0);
+        QVERIFY(history.rows[3].cameFrom.isEmpty());
+        QCOMPARE(history.rows[4].cameFrom, QStringLiteral("main"));
+    }
+
+    void versionHistoryWhileVisiting()
+    {
+        const QList<Snapshot> snapshots{snap("c3", {"c2"}), snap("c2", {"c1"}), snap("c1", {})};
+        const Timeline history = buildVersionHistory(snapshots, {tip("main", "c3")}, QString(), {}, {}, id("c2"),
+                                                     {id("c2"), id("c1")});
+        QCOMPARE(history.rows.size(), 2);
+        QCOMPARE(history.headRow, 0);
+        QVERIFY(!history.lanes[0].isCurrent);
+        QCOMPARE(history.lanes[0].tipRow, -1);
+        QCOMPARE(history.lanes[0].name, QStringLiteral("main"));
+        QVERIFY(history.rows[1].cameFrom.isEmpty());
     }
 
     void emptyHistory()

@@ -499,6 +499,7 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
         QList<Snapshot> snapshots;
         QSet<QString> notUploaded;
         QList<PutAsideEntry> kept;
+        QSet<QString> inHistory; // only for the current version's history
     };
     auto collected = std::make_shared<Collected>();
 
@@ -533,8 +534,22 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
             collected->kept = SafetyPoints::parseEntries(result.standardOutput);
     });
 
-    const QStringList revisions = allVersions ? QStringList{QStringLiteral("--branches"), QStringLiteral("HEAD")}
-                                              : QStringList{QStringLiteral("--first-parent"), QStringLiteral("HEAD")};
+    // Both views read every version, so each snapshot is named after the version it was made in.
+    const QStringList revisions{QStringLiteral("--branches"), QStringLiteral("HEAD")};
+    if (!allVersions) {
+        GitCommand history{{QStringLiteral("rev-list"), QStringLiteral("--max-count=%1").arg(kMaxTimelineSnapshots),
+                            QStringLiteral("HEAD")}, root};
+        operation->addCommand(history, [collected, history](ScriptedGitOperation &self, const GitResult &result) {
+            if (!result.succeeded()) {
+                self.failWith(history, result);
+                return;
+            }
+            for (const QByteArray &line : result.standardOutput.split('\n')) {
+                if (!line.trimmed().isEmpty())
+                    collected->inHistory.insert(QString::fromLatin1(line.trimmed()));
+            }
+        });
+    }
     QStringList logArguments{QStringLiteral("log"), QStringLiteral("--date-order"),
                              QStringLiteral("--max-count=%1").arg(kMaxTimelineSnapshots)};
     logArguments += logFormatArguments();
@@ -570,12 +585,13 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     });
 
     operation->addAction([collected, allVersions, onResult](ScriptedGitOperation &) {
-        QList<VersionTip> versions = collected->versions;
-        if (!allVersions) {
-            versions.removeIf([&](const VersionTip &tip) { return tip.name != collected->currentVersion; });
+        if (allVersions) {
+            onResult(buildTimeline(collected->snapshots, collected->versions, collected->currentVersion,
+                                   collected->notUploaded, collected->kept, collected->head));
+        } else {
+            onResult(buildVersionHistory(collected->snapshots, collected->versions, collected->currentVersion,
+                                         collected->notUploaded, collected->kept, collected->head, collected->inHistory));
         }
-        onResult(buildTimeline(collected->snapshots, versions, collected->currentVersion, collected->notUploaded,
-                               collected->kept, collected->head));
     });
     return enqueue(operation);
 }

@@ -1,6 +1,7 @@
 #include "ui/pages/RepositoryPage.h"
 
 #include "core/fs/PathUtils.h"
+#include "core/history/TimelineLayout.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
 #include "core/service/RepositoryState.h"
@@ -11,23 +12,45 @@
 #include "ui/views/ChangesView.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/views/TimelineView.h"
+#include "ui/widgets/BigTabBar.h"
 #include "ui/widgets/NoticeBar.h"
+#include "ui/widgets/TimelineDelegate.h"
 
+#include <QComboBox>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPointer>
 #include <QPushButton>
-#include <QTabWidget>
+#include <QShortcut>
+#include <QStackedWidget>
 #include <QTimer>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
 
 namespace gitease::ui {
+namespace {
+
+constexpr int kVersionRole = Qt::UserRole + 1;   // version name to switch to
+constexpr int kNewVersionRole = Qt::UserRole + 2; // the "Start a new version…" entry
+
+QIcon colorDot(const QColor &color, bool hollow = false)
+{
+    QPixmap pixmap(32, 32);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(color, 5));
+    painter.setBrush(hollow ? QBrush(Qt::transparent) : QBrush(color));
+    painter.drawEllipse(QRectF(5, 5, 22, 22));
+    return QIcon(pixmap);
+}
+
+} // namespace
 
 RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, QWidget *parent)
     : QWidget(parent)
@@ -35,20 +58,27 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_state(*backend.state())
     , m_projectName(new QLabel(this))
     , m_projectPath(new QLabel(this))
-    , m_versionButton(new QToolButton(this))
-    , m_versionMenu(new QMenu(this))
+    , m_versionPicker(new QComboBox(this))
+    , m_newVersion(new QPushButton(tr("+  New version…"), this))
+    , m_bringIn(new QPushButton(tr("Bring in changes from…"), this))
+    , m_bringInMenu(new QMenu(this))
+    , m_more(new QPushButton(tr("More"), this))
+    , m_moreMenu(new QMenu(this))
+    , m_versionHint(new QLabel(this))
     , m_visitNotice(new NoticeBar(NoticeBar::Tone::Info, this))
     , m_decisionNotice(new NoticeBar(NoticeBar::Tone::Warning, this))
     , m_undoNotice(new NoticeBar(NoticeBar::Tone::Neutral, this))
     , m_undoTimer(new QTimer(this))
-    , m_tabs(new QTabWidget(this))
+    , m_tabBar(new BigTabBar(this))
+    , m_pages(new QStackedWidget(this))
     , m_changes(new ChangesView(backend, platform,
                                 [this](const QString &message, std::function<void()> undo) { showUndo(message, std::move(undo)); },
-                                m_tabs))
-    , m_timeline(new TimelineView(backend, platform, m_tabs))
-    , m_putAside(new PutAsideView(backend, m_tabs))
+                                m_pages))
+    , m_history(new TimelineView(backend, platform, TimelineView::Mode::CurrentVersion, m_pages))
+    , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, m_pages))
+    , m_putAside(new PutAsideView(backend, m_pages))
 {
-    // ---- Header ----
+    // ---- Project name ----
     QFont nameFont = m_projectName->font();
     nameFont.setBold(true);
     nameFont.setPointSizeF(nameFont.pointSizeF() * 1.5);
@@ -56,27 +86,73 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_projectPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_projectPath->setForegroundRole(QPalette::PlaceholderText);
 
-    m_versionButton->setPopupMode(QToolButton::InstantPopup);
-    m_versionButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_versionButton->setMenu(m_versionMenu);
-    m_versionButton->setToolTip(tr("Versions let you try ideas side by side (\"branches\" in Git)."));
-    m_versionMenu->setToolTipsVisible(true);
-    connect(m_versionMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildVersionMenu);
-
-    auto *showFolder = new QPushButton(tr("Show in folder"), this);
+    auto *showFolder = new QPushButton(tr("Open project folder"), this);
+    showFolder->setToolTip(tr("Show this project's files in your file manager."));
     connect(showFolder, &QPushButton::clicked, this, [this, &platform] { platform.revealInFileManager(m_state.root()); });
 
     auto *headerText = new QVBoxLayout;
+    headerText->setSpacing(0);
     headerText->addWidget(m_projectName);
     headerText->addWidget(m_projectPath);
     auto *header = new QHBoxLayout;
     header->addLayout(headerText, 1);
-    header->addWidget(m_versionButton, 0, Qt::AlignTop);
     header->addWidget(showFolder, 0, Qt::AlignTop);
 
+    // ---- Version bar: which version you're on, and what you can do with versions ----
+    auto *versionBar = new QWidget(this);
+    versionBar->setObjectName(QStringLiteral("versionBar"));
+    versionBar->setAttribute(Qt::WA_StyledBackground);
+    versionBar->setStyleSheet(QStringLiteral("#versionBar { background: rgba(128,128,128,0.10); "
+                                             "border: 1px solid rgba(128,128,128,0.35); border-radius: 8px; }"));
+
+    auto *workingOn = new QLabel(tr("You're working on:"), versionBar);
+    QFont workingOnFont = workingOn->font();
+    workingOnFont.setBold(true);
+    workingOnFont.setPointSizeF(workingOnFont.pointSizeF() * 1.1);
+    workingOn->setFont(workingOnFont);
+
+    QFont pickerFont = m_versionPicker->font();
+    pickerFont.setPointSizeF(pickerFont.pointSizeF() * 1.15);
+    pickerFont.setBold(true);
+    m_versionPicker->setFont(pickerFont);
+    m_versionPicker->setMinimumWidth(260);
+    m_versionPicker->setIconSize(QSize(14, 14));
+    m_versionPicker->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_versionPicker->setToolTip(tr("Pick a version to switch to it. Your unsaved work is kept safe and comes back "
+                                   "when you return.\n(Versions are called \"branches\" in Git.)"));
+    connect(m_versionPicker, &QComboBox::activated, this, &RepositoryPage::onVersionPicked);
+
+    m_newVersion->setToolTip(tr("Try an idea without changing the version you're on. You can switch back any time."));
+    connect(m_newVersion, &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
+
+    m_bringIn->setMenu(m_bringInMenu);
+    m_bringIn->setToolTip(tr("Copy the snapshots of another version into the one you're working on."));
+    connect(m_bringInMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildBringInMenu);
+
+    m_more->setMenu(m_moreMenu);
+    m_moreMenu->setToolTipsVisible(true);
+    connect(m_moreMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildMoreMenu);
+
+    m_versionHint->setWordWrap(true);
+    m_versionHint->setForegroundRole(QPalette::PlaceholderText);
+
+    auto *versionRow = new QHBoxLayout;
+    versionRow->addWidget(workingOn);
+    versionRow->addWidget(m_versionPicker);
+    versionRow->addSpacing(12);
+    versionRow->addWidget(m_newVersion);
+    versionRow->addWidget(m_bringIn);
+    versionRow->addWidget(m_more);
+    versionRow->addStretch();
+    auto *versionLayout = new QVBoxLayout(versionBar);
+    versionLayout->setContentsMargins(12, 10, 12, 8);
+    versionLayout->setSpacing(4);
+    versionLayout->addLayout(versionRow);
+    versionLayout->addWidget(m_versionHint);
+
     // ---- Notices ----
-    m_visitNotice->setText(tr("You're looking at an old snapshot. Your files look exactly like they did back then; "
-                              "nothing newer is lost."));
+    m_visitNotice->setText(tr("You went back to an old snapshot. Your files look exactly like they did back then. "
+                              "Nothing newer is lost."));
     connect(m_visitNotice->addButton(tr("Return to latest")), &QPushButton::clicked, this,
             [this] { whenSucceeded(this, m_backend.returnToLatest(), [] {}); });
     connect(m_visitNotice->addButton(tr("Keep working from here…")), &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
@@ -88,24 +164,33 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     connect(m_undoTimer, &QTimer::timeout, m_undoNotice, &QWidget::hide);
 
     // ---- Tabs ----
-    m_tabs->setDocumentMode(true);
-    m_tabs->addTab(m_changes, QString());
-    m_tabs->addTab(m_timeline, tr("Timeline"));
-    m_tabs->addTab(m_putAside, QString());
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
-        m_timeline->setActive(m_tabs->widget(index) == m_timeline);
-    });
+    m_tabBar->addTab(tr("Changed files"), tr("Edit files, then save a snapshot"));
+    m_tabBar->addTab(tr("History"), tr("Every snapshot of the version you're on"));
+    m_tabBar->addTab(tr("All versions"), tr("Every version side by side"));
+    m_tabBar->addTab(tr("Put aside"), tr("Work kept safe for later"));
+    m_pages->addWidget(m_changes);
+    m_pages->addWidget(m_history);
+    m_pages->addWidget(m_allVersions);
+    m_pages->addWidget(m_putAside);
+    connect(m_tabBar, &BigTabBar::currentChanged, this, &RepositoryPage::showTab);
+    const QList<QKeySequence> tabKeys{QKeySequence(Qt::CTRL | Qt::Key_1), QKeySequence(Qt::CTRL | Qt::Key_2),
+                                      QKeySequence(Qt::CTRL | Qt::Key_3), QKeySequence(Qt::CTRL | Qt::Key_4)};
+    for (int i = 0; i < tabKeys.size(); ++i)
+        connect(new QShortcut(tabKeys[i], this), &QShortcut::activated, this, [this, i] { m_tabBar->setCurrentIndex(i); });
 
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(header);
+    layout->addWidget(versionBar);
     layout->addWidget(m_visitNotice);
     layout->addWidget(m_decisionNotice);
     layout->addWidget(m_undoNotice);
-    layout->addWidget(m_tabs, 1);
+    layout->addSpacing(4);
+    layout->addWidget(m_tabBar);
+    layout->addWidget(m_pages, 1);
 
     connect(&m_state, &core::RepositoryState::opened, this, &RepositoryPage::onOpened);
     connect(&m_state, &core::RepositoryState::statusChanged, this, &RepositoryPage::onStatusChanged);
-    connect(&m_state, &core::RepositoryState::putAsideChanged, this, &RepositoryPage::updateTabTitles);
+    connect(&m_state, &core::RepositoryState::putAsideChanged, this, &RepositoryPage::updateTabs);
     onOpened();
 }
 
@@ -114,29 +199,55 @@ void RepositoryPage::onOpened()
     const QString root = m_state.root();
     m_projectName->setText(QFileInfo(root).fileName());
     m_projectPath->setText(core::PathUtils::displayPath(root));
-    m_tabs->setCurrentWidget(m_changes);
     m_undoNotice->hide();
     m_wasDeciding = false;
+    m_versions.clear();
+    m_versionsLoadedFor.clear();
+    m_tabBar->setCurrentIndex(ChangesTab);
+    showTab(ChangesTab);
     onStatusChanged();
 }
 
 void RepositoryPage::onStatusChanged()
 {
     const core::RepoStatus &status = m_state.status();
-    m_versionButton->setText(status.isVisiting() ? tr("Visiting an old snapshot ▾")
-                             : status.versionName.isEmpty() ? tr("Versions ▾")
-                                                            : tr("Version: %1 ▾").arg(status.versionName));
-    m_versionButton->setEnabled(status.hasFirstSnapshot());
-    updateTabTitles();
+    const QString key = QStringLiteral("%1|%2|%3").arg(status.versionName, status.headCommit).arg(status.detached);
+    if (m_state.isOpen() && m_state.hasStatus() && key != m_versionsLoadedFor) {
+        m_versionsLoadedFor = key;
+        loadVersionList();
+    }
+    rebuildVersionPicker();
+    updateTabs();
     updateNotices();
 }
 
-void RepositoryPage::updateTabTitles()
+void RepositoryPage::showTab(int index)
 {
-    const qsizetype changed = m_state.status().files.size();
-    m_tabs->setTabText(m_tabs->indexOf(m_changes), changed > 0 ? tr("Changes (%1)").arg(changed) : tr("Changes"));
+    m_pages->setCurrentIndex(index);
+    m_history->setActive(index == HistoryTab);
+    m_allVersions->setActive(index == AllVersionsTab);
+}
+
+void RepositoryPage::updateTabs()
+{
+    const core::RepoStatus &status = m_state.status();
+    const qsizetype changed = status.files.size();
+    m_tabBar->setBadge(ChangesTab, changed > 0 ? QString::number(changed) : QString(), true);
+
+    if (status.isVisiting()) {
+        m_tabBar->setTitle(HistoryTab, tr("History"));
+        m_tabBar->setHint(HistoryTab, tr("Snapshots up to the old one you went back to"));
+    } else if (!status.versionName.isEmpty()) {
+        m_tabBar->setTitle(HistoryTab, tr("History of \"%1\"").arg(status.versionName));
+        m_tabBar->setHint(HistoryTab, tr("Every snapshot of the version you're on"));
+    } else {
+        m_tabBar->setTitle(HistoryTab, tr("History"));
+        m_tabBar->setHint(HistoryTab, tr("Every snapshot you saved"));
+    }
+
+    m_tabBar->setBadge(AllVersionsTab, m_versions.size() > 1 ? QString::number(m_versions.size()) : QString());
     const qsizetype kept = m_state.putAside().size();
-    m_tabs->setTabText(m_tabs->indexOf(m_putAside), kept > 0 ? tr("Put aside (%1)").arg(kept) : tr("Put aside"));
+    m_tabBar->setBadge(PutAsideTab, kept > 0 ? QString::number(kept) : QString());
 }
 
 void RepositoryPage::updateNotices()
@@ -151,7 +262,7 @@ void RepositoryPage::updateNotices()
         return;
     }
     if (!m_wasDeciding)
-        m_tabs->setCurrentWidget(m_changes); // the files to decide about are listed there
+        m_tabBar->setCurrentIndex(ChangesTab); // the files to decide about are listed there
     m_wasDeciding = true;
 
     const auto open = std::count_if(status.files.cbegin(), status.files.cend(),
@@ -183,70 +294,177 @@ void RepositoryPage::updateNotices()
     });
 }
 
-void RepositoryPage::rebuildVersionMenu()
+void RepositoryPage::loadVersionList()
 {
-    m_versionMenu->clear();
-    const QAction *loading = m_versionMenu->addAction(tr("Loading versions…"));
-    Q_UNUSED(loading)
+    if (!m_state.status().hasFirstSnapshot()) {
+        m_versions.clear();
+        return;
+    }
+    if (m_loadingVersions)
+        return; // the running load is followed by another one below
+    m_loadingVersions = true;
+    const QString requestedFor = m_versionsLoadedFor;
     QPointer<RepositoryPage> self(this);
-    whenSucceeded(this, m_backend.loadVersions([self](const QList<core::VersionInfo> &versions) {
-        if (!self)
+    onFinished(this, m_backend.loadVersions([self](const QList<core::VersionInfo> &versions) {
+        if (self)
+            self->m_versions = versions;
+    }), [this, requestedFor] {
+        m_loadingVersions = false;
+        if (requestedFor != m_versionsLoadedFor) {
+            loadVersionList(); // the version changed while loading
             return;
-        QMenu *menu = self->m_versionMenu;
-        menu->clear();
-        const core::RepoStatus &status = self->m_state.status();
-        const bool busyDeciding = status.needsDecisions();
-        QString current;
-
-        for (const core::VersionInfo &version : versions) {
-            QAction *action = menu->addAction(version.name);
-            action->setCheckable(true);
-            action->setChecked(version.isCurrent);
-            action->setEnabled(!busyDeciding);
-            if (version.isCurrent)
-                current = version.name;
-            else
-                connect(action, &QAction::triggered, self, [self, name = version.name] { self->switchVersion(name); });
         }
-        menu->addSeparator();
+        rebuildVersionPicker();
+        updateTabs();
+    }, [this](const core::UserFacingError &) { m_loadingVersions = false; });
+}
 
-        QAction *create = menu->addAction(tr("New version from here…"));
-        create->setEnabled(!busyDeciding);
-        connect(create, &QAction::triggered, self, &RepositoryPage::startNewVersion);
+void RepositoryPage::rebuildVersionPicker()
+{
+    const core::RepoStatus &status = m_state.status();
+    const QSignalBlocker blocker(m_versionPicker);
+    m_versionPicker->clear();
 
-        QMenu *bringIn = menu->addMenu(tr("Bring changes from"));
-        QMenu *remove = menu->addMenu(tr("Delete a version"));
-        for (const core::VersionInfo &version : versions) {
-            if (version.isCurrent)
-                continue;
-            QAction *bring = bringIn->addAction(version.name);
-            bring->setEnabled(!current.isEmpty() && !busyDeciding);
-            connect(bring, &QAction::triggered, self, [self, name = version.name, current] {
-                BringInDialog dialog(self->m_backend, name, current, self);
-                if (dialog.exec() == QDialog::Accepted)
-                    whenSucceeded(self, self->m_backend.bringInVersion(name), [] {});
-            });
+    if (!status.hasFirstSnapshot()) {
+        m_versionPicker->addItem(tr("Nothing saved yet"));
+        m_versionPicker->setEnabled(false);
+        m_newVersion->setEnabled(false);
+        m_bringIn->setEnabled(false);
+        m_more->setEnabled(false);
+        updateVersionHint();
+        return;
+    }
 
-            QAction *del = remove->addAction(version.name);
-            del->setEnabled(version.isMergedIntoCurrent && !busyDeciding);
-            if (!version.isMergedIntoCurrent)
-                del->setToolTip(tr("It has snapshots that aren't in your current version yet. Bring it in first."));
-            connect(del, &QAction::triggered, self, [self, name = version.name] {
-                const auto answer = QMessageBox::question(self, tr("Delete version?"),
-                    tr("Delete \"%1\"? Everything in it is already part of your current version.").arg(name),
-                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-                if (answer == QMessageBox::Yes)
-                    whenSucceeded(self, self->m_backend.deleteVersion(name), [] {});
-            });
-        }
-        bringIn->setEnabled(!bringIn->isEmpty());
-        remove->setEnabled(!remove->isEmpty());
+    QStringList names;
+    for (const core::VersionInfo &version : std::as_const(m_versions))
+        names.append(version.name);
+    if (!status.versionName.isEmpty() && !names.contains(status.versionName))
+        names.append(status.versionName); // the list is still loading
+    const QHash<QString, int> colors = core::versionColors(names);
 
-        if (!current.isEmpty()) {
-            QAction *rename = menu->addAction(tr("Rename \"%1\"…").arg(current));
-            connect(rename, &QAction::triggered, self, &RepositoryPage::renameCurrentVersion);
-        }
-    }), [] {});
+    if (status.isVisiting()) {
+        m_versionPicker->addItem(colorDot(palette().color(QPalette::PlaceholderText), true), tr("An old snapshot (looking back)"));
+        m_versionPicker->setItemData(0, tr("Your files look like an old snapshot right now."), Qt::ToolTipRole);
+    }
+    for (const QString &name : std::as_const(names)) {
+        m_versionPicker->addItem(colorDot(TimelineDelegate::laneColor(colors.value(name))), name);
+        m_versionPicker->setItemData(m_versionPicker->count() - 1, name, kVersionRole);
+        if (name == status.versionName && !status.detached)
+            m_versionPicker->setCurrentIndex(m_versionPicker->count() - 1);
+    }
+    m_versionPicker->insertSeparator(m_versionPicker->count());
+    m_versionPicker->addItem(tr("+  Start a new version…"));
+    m_versionPicker->setItemData(m_versionPicker->count() - 1, true, kNewVersionRole);
+    if (status.isVisiting())
+        m_versionPicker->setCurrentIndex(0);
+
+    const bool deciding = status.needsDecisions();
+    m_versionPicker->setEnabled(!deciding);
+    m_newVersion->setEnabled(!deciding);
+    m_bringIn->setEnabled(!deciding && !status.isVisiting() && names.size() > 1);
+    m_bringIn->setToolTip(names.size() > 1 ? tr("Copy the snapshots of another version into the one you're working on.")
+                                           : tr("There is only one version so far, so there's nothing to bring in."));
+    m_more->setEnabled(!deciding);
+    updateVersionHint();
+}
+
+void RepositoryPage::onVersionPicked(int index)
+{
+    const bool wantsNew = m_versionPicker->itemData(index, kNewVersionRole).toBool();
+    const QString name = m_versionPicker->itemData(index, kVersionRole).toString();
+    rebuildVersionPicker(); // show where you really are until the switch has happened
+    if (wantsNew) {
+        startNewVersion();
+        return;
+    }
+    const core::RepoStatus &status = m_state.status();
+    if (!name.isEmpty() && (status.detached || name != status.versionName))
+        switchVersion(name);
+}
+
+void RepositoryPage::updateVersionHint()
+{
+    const core::RepoStatus &status = m_state.status();
+    QString hint;
+    if (!status.hasFirstSnapshot())
+        hint = tr("Save your first snapshot in \"Changed files\". After that you can make versions to try ideas.");
+    else if (status.needsDecisions())
+        hint = tr("Finish deciding about the files below first (or cancel), then you can switch versions again.");
+    else if (status.isVisiting())
+        hint = tr("You went back in time. Pick a version from the list to go back to it, or keep working from here "
+                  "as a new version.");
+    else if (m_versions.size() <= 1)
+        hint = tr("Want to try an idea without changing \"%1\"? Click \"New version\". You can always come back "
+                  "to \"%1\" with the list.").arg(status.versionName);
+    else
+        hint = tr("To switch, pick another version from the list. Your unsaved work stays with \"%1\" and comes back "
+                  "when you return.").arg(status.versionName);
+    m_versionHint->setText(hint);
+}
+
+void RepositoryPage::rebuildBringInMenu()
+{
+    m_bringInMenu->clear();
+    const QString current = m_state.status().versionName;
+    const QHash<QString, int> colors = [this] {
+        QStringList names;
+        for (const core::VersionInfo &version : std::as_const(m_versions))
+            names.append(version.name);
+        return core::versionColors(names);
+    }();
+    for (const core::VersionInfo &version : std::as_const(m_versions)) {
+        if (version.isCurrent)
+            continue;
+        QAction *action = m_bringInMenu->addAction(colorDot(TimelineDelegate::laneColor(colors.value(version.name))),
+                                                   tr("\"%1\" into \"%2\"…").arg(version.name, current));
+        connect(action, &QAction::triggered, this, [this, name = version.name] { bringIn(name); });
+    }
+    if (m_bringInMenu->isEmpty())
+        m_bringInMenu->addAction(tr("No other versions yet"))->setEnabled(false);
+}
+
+void RepositoryPage::rebuildMoreMenu()
+{
+    m_moreMenu->clear();
+    const core::RepoStatus &status = m_state.status();
+    const QString current = status.detached ? QString() : status.versionName;
+
+    QAction *rename = m_moreMenu->addAction(current.isEmpty() ? tr("Rename this version…")
+                                                              : tr("Rename \"%1\"…").arg(current));
+    rename->setEnabled(!current.isEmpty());
+    connect(rename, &QAction::triggered, this, &RepositoryPage::renameCurrentVersion);
+
+    QMenu *remove = m_moreMenu->addMenu(tr("Delete a version"));
+    remove->setToolTipsVisible(true);
+    for (const core::VersionInfo &version : std::as_const(m_versions)) {
+        if (version.isCurrent)
+            continue;
+        QAction *del = remove->addAction(version.name);
+        del->setEnabled(version.isMergedIntoCurrent);
+        del->setToolTip(version.isMergedIntoCurrent
+                            ? tr("Everything in it is already part of \"%1\", so nothing is lost.").arg(current)
+                            : tr("It has snapshots that aren't in \"%1\" yet. Bring it in first.").arg(current));
+        connect(del, &QAction::triggered, this, [this, name = version.name, current] {
+            const auto answer = QMessageBox::question(this, tr("Delete version?"),
+                tr("Delete \"%1\"? Everything in it is already part of \"%2\".").arg(name, current),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            if (answer == QMessageBox::Yes)
+                whenSucceeded(this, m_backend.deleteVersion(name), [this] {
+                    m_versionsLoadedFor.clear();
+                    onStatusChanged();
+                });
+        });
+    }
+    if (remove->isEmpty())
+        remove->addAction(tr("No other versions"))->setEnabled(false);
+}
+
+void RepositoryPage::bringIn(const QString &name)
+{
+    const QString current = m_state.status().versionName;
+    BringInDialog dialog(m_backend, name, current, this);
+    if (dialog.exec() == QDialog::Accepted)
+        whenSucceeded(this, m_backend.bringInVersion(name), [] {});
 }
 
 void RepositoryPage::switchVersion(const QString &name)
@@ -255,7 +473,7 @@ void RepositoryPage::switchVersion(const QString &name)
     whenSucceeded(this, m_backend.switchVersion(name), [this, name, previous] {
         if (previous.isEmpty())
             return;
-        showUndo(tr("Switched to \"%1\". Your unsaved work from \"%2\" is kept for when you come back.").arg(name, previous),
+        showUndo(tr("You're now working on \"%1\". Your unsaved work from \"%2\" is kept for when you come back.").arg(name, previous),
                  [this, previous] { whenSucceeded(this, m_backend.switchVersion(previous), [] {}); });
     });
 }
@@ -265,7 +483,8 @@ void RepositoryPage::startNewVersion()
     const bool visiting = m_state.status().isVisiting();
     const QString name = VersionNameDialog::ask(this, tr("Start a new version"),
         visiting ? tr("Keep working from this old snapshot as a new version. Nothing in your other versions changes.")
-                 : tr("A new version starts from where you are now and keeps your unsaved work. Your current version stays as it is."),
+                 : tr("A new version starts from where you are now and keeps your unsaved work. \"%1\" stays exactly as it is.")
+                       .arg(m_state.status().versionName),
         QStringLiteral("new-version"), tr("Start version"));
     if (!name.isEmpty())
         whenSucceeded(this, m_backend.createVersion(name), [] {});

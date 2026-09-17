@@ -78,6 +78,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/SettingsDialog.h      ui/dialogs/SettingsDialog.cpp
     ui/dialogs/VersionNameDialog.h   ui/dialogs/VersionNameDialog.cpp
     ui/widgets/AppStatusBar.h        ui/widgets/AppStatusBar.cpp
+    ui/widgets/BigTabBar.h           ui/widgets/BigTabBar.cpp
     ui/views/ChangesView.h           ui/views/ChangesView.cpp
     ui/views/PutAsideView.h          ui/views/PutAsideView.cpp
     ui/views/TimelineView.h          ui/views/TimelineView.cpp
