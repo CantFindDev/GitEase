@@ -36,7 +36,7 @@ jobs:
             qt_arch: linux_gcc_64
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -75,8 +75,22 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           -DGITEASE_WARNINGS_AS_ERRORS=ON
 
+      # On failure, the first error lines are re-emitted as annotations so they are visible
+      # in the run summary (and through the public API) without opening the full log.
       - name: Build
-        run: cmake --build --preset ${{ matrix.preset }}
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! cmake --build --preset ${{ matrix.preset }} 2>&1 | tee build.log; then
+            grep -E "error|FAILED:" build.log | head -n 10 | sed -e 's/%/%25/g' -e 's/^/::error title=Build::/'
+            exit 1
+          fi
 
       - name: Test
-        run: ctest --preset ${{ matrix.preset }}
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! ctest --preset ${{ matrix.preset }} 2>&1 | tee test.log; then
+            grep -E "FAIL|Failed|\*\*\*" test.log | head -n 10 | sed -e 's/%/%25/g' -e 's/^/::error title=Tests::/'
+            exit 1
+          fi

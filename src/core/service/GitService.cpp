@@ -7,17 +7,11 @@
 #include "core/service/OperationQueue.h"
 #include "core/service/RepositoryState.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 
 namespace gitease::core {
 namespace {
-
-QString tr(const char *text)
-{
-    return QCoreApplication::translate("GitService", text);
-}
 
 QStringList outputLines(const QByteArray &output)
 {
