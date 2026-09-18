@@ -17,7 +17,6 @@
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
-#include "ui/widgets/VersionCardsWidget.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -92,17 +91,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_emptyState->setAlignment(Qt::AlignCenter);
     m_emptyState->setWordWrap(true);
     m_emptyState->setForegroundRole(QPalette::PlaceholderText);
-    if (m_mode == Mode::AllVersions) {
-        m_cards = new VersionCardsWidget(m_stack);
-        m_list->hide();
-        m_stack->addWidget(m_cards);
-        connect(m_cards, &VersionCardsWidget::rowSelected, this, [this](int row) { showSnapshot(m_model->index(row)); });
-        connect(m_cards, &VersionCardsWidget::rowMenuRequested, this, &TimelineView::showRowMenu);
-        connect(m_cards, &VersionCardsWidget::switchRequested, this, &TimelineView::switchTo);
-        connect(m_cards, &VersionCardsWidget::bringInRequested, this, &TimelineView::bringIn);
-    } else {
-        m_stack->addWidget(m_list);
-    }
+    m_stack->addWidget(m_list);
     m_stack->addWidget(m_emptyState);
 
     auto *left = new QWidget(this);
@@ -158,22 +147,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 8, 0, 0);
-    if (m_mode == Mode::AllVersions) {
-        // Cards across the top; the selected snapshot's details and preview side by side underneath.
-        auto *bottom = new QSplitter(Qt::Horizontal, this);
-        bottom->addWidget(details);
-        bottom->addWidget(m_preview);
-        bottom->setStretchFactor(0, 2);
-        bottom->setStretchFactor(1, 3);
-        bottom->setChildrenCollapsible(false);
-        auto *splitter = new QSplitter(Qt::Vertical, this);
-        splitter->addWidget(left);
-        splitter->addWidget(bottom);
-        splitter->setStretchFactor(0, 3);
-        splitter->setStretchFactor(1, 2);
-        splitter->setChildrenCollapsible(false);
-        layout->addWidget(splitter);
-    } else {
+    {
         auto *right = new QSplitter(Qt::Vertical, this);
         right->addWidget(details);
         right->addWidget(m_preview);
@@ -269,16 +243,16 @@ void TimelineView::reload()
             self->m_preview->showMessage(tr("Nothing to show yet"));
             return;
         }
-        self->m_stack->setCurrentWidget(self->m_cards ? static_cast<QWidget *>(self->m_cards) : self->m_list);
-        if (self->m_cards) {
+        self->m_stack->setCurrentWidget(self->m_list);
+        if (self->m_mode == Mode::AllVersions) {
+            // The facts about each version ("2 snapshots aren't in main yet") come from here.
             self->m_versions.clear();
-            self->showCards(); // right away with what's known; again once the version details are in
             whenSucceeded(self, self->m_backend.loadVersions([self](const QList<core::VersionInfo> &versions) {
                 if (self)
                     self->m_versions = versions;
             }), [self] {
                 if (self)
-                    self->showCards();
+                    self->showSnapshot(self->m_list->currentIndex());
             });
         }
         // Keep the selection; otherwise start where the project folder is right now.
@@ -303,10 +277,6 @@ void TimelineView::reload()
 
 void TimelineView::selectRow(int row)
 {
-    if (m_cards) {
-        m_cards->selectRow(row);
-        return;
-    }
     const QModelIndex index = m_model->index(row);
     if (m_list->currentIndex() == index)
         showSnapshot(index); // same row number, but the row may show something else now
@@ -315,29 +285,48 @@ void TimelineView::selectRow(int row)
     m_list->scrollTo(index);
 }
 
-void TimelineView::showCards()
+QString TimelineView::versionFacts(int rowIndex) const
 {
-    if (!m_cards)
-        return;
+    // Only "All versions" shows several versions at once, so only there does it help to say how the
+    // version a snapshot belongs to relates to the one being worked on.
+    const core::TimelineRow *row = m_model->rowAt(rowIndex);
+    if (m_mode != Mode::AllVersions || !row || row->isKept)
+        return {};
+    const core::Timeline &timeline = m_model->timeline();
+    if (row->lane < 0 || row->lane >= timeline.lanes.size())
+        return {};
+    const QString version = timeline.lanes.at(row->lane).name;
+    // Against the live status, not the card's own flag: the version list is loaded separately and
+    // can still describe the version the user has just left.
     const core::RepoStatus &status = m_state.status();
-    QList<core::VersionInfo> versions = m_versions;
-    if (versions.isEmpty()) {
-        // Not loaded yet: the versions the timeline knows about.
-        for (const core::TimelineLane &lane : m_model->timeline().lanes) {
-            if (!lane.fromVersion)
-                continue;
-            core::VersionInfo info;
-            info.name = lane.name;
-            info.isCurrent = lane.isCurrent;
-            versions.append(info);
-        }
-    }
-    const QString current = status.detached ? QString() : status.versionName;
-    const int selected = m_showingKept ? m_model->rowForSnapshot(m_kept.id) : m_model->rowForSnapshot(m_snapshot.id);
-    m_cards->setCards(m_model->timeline(), core::buildVersionCards(m_model->timeline(), versions), current,
-                      !status.needsDecisions() && !status.isVisiting());
-    if (selected >= 0)
-        m_cards->selectRow(selected);
+    if (version.isEmpty() || version == status.versionName)
+        return {};
+
+    const QList<core::VersionCard> cards = core::buildVersionCards(timeline, m_versions);
+    const auto card = std::find_if(cards.cbegin(), cards.cend(),
+                                   [&version](const core::VersionCard &one) { return one.name == version; });
+    if (card == cards.cend())
+        return {};
+
+    QStringList facts;
+    facts.append(tr("Part of the version \"%1\".").arg(version));
+    if (!card->exists)
+        facts.append(tr("That version was deleted after its work was brought in."));
+    else if (card->notInCurrent == 1)
+        facts.append(tr("1 of its snapshots isn't in \"%1\" yet.").arg(currentVersionName()));
+    else if (card->notInCurrent > 1)
+        facts.append(tr("%1 of its snapshots aren't in \"%2\" yet.").arg(card->notInCurrent).arg(currentVersionName()));
+    else if (card->mergedIntoCurrent)
+        facts.append(tr("Everything in it is already in \"%1\".").arg(currentVersionName()));
+    if (!card->startedFrom.isEmpty() && !card->startedAtSubject.isEmpty())
+        facts.append(tr("It started from \"%1\" at \"%2\".").arg(card->startedFrom, card->startedAtSubject));
+    return facts.join(QLatin1Char(' '));
+}
+
+QString TimelineView::currentVersionName() const
+{
+    const core::RepoStatus &status = m_state.status();
+    return status.detached || status.versionName.isEmpty() ? tr("the one you're on") : status.versionName;
 }
 
 void TimelineView::switchTo(const QString &version)
@@ -373,13 +362,6 @@ void TimelineView::updateHeading()
         m_heading->setText(tr("%1<br><span style=\"color:gray\">%2, newest at the top. Click one to see what "
                               "changed. Snapshots made in another version say where they came from.</span>")
                                .arg(title, count));
-        return;
-    }
-
-    if (m_cards) {
-        m_heading->setText(tr("<b>All versions</b><br><span style=\"color:gray\">Each card is one version with its own "
-                              "snapshots, newest at the top. Click a snapshot to see what changed; red entries are work "
-                              "that was put aside.</span>"));
         return;
     }
 
@@ -458,6 +440,8 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     const QString rest = m_snapshot.description.section(QLatin1Char('\n'), 1).trimmed();
     if (!rest.isEmpty())
         details += QStringLiteral("\n\n") + rest;
+    if (const QString facts = versionFacts(index.row()); !facts.isEmpty())
+        details += QLatin1Char('\n') + facts;
     m_snapshotDetails->setText(details);
     m_filesLabel->setText(tr("Files changed in this snapshot:"));
     updateRestoreButton();
