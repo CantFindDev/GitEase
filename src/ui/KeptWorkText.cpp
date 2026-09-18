@@ -47,6 +47,8 @@ QString reason(const core::PutAsideEntry &entry)
         return tr("taken before running a Git command");
     if (key == QLatin1StringView("sync"))
         return tr("kept while syncing");
+    if (key == QLatin1StringView("big-files"))
+        return tr("kept while big files were moved to their own storage");
     if (key.startsWith(QLatin1StringView("cancel")))
         return tr("taken before going back");
     return entry.kind == core::PutAsideEntry::Kind::Backup ? tr("taken before a change") : tr("kept by GitEase");

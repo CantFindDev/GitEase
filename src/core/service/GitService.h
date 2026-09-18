@@ -80,6 +80,7 @@ public:
 
     GitOperation *loadLargeFileSetup(std::function<void(const LargeFileSetup &)> onResult) override;
     GitOperation *setLargeFileTypes(const QStringList &patterns, const QStringList &stopTracking = {}) override;
+    GitOperation *storeBigFilesSeparately(const QStringList &add, const QStringList &convert) override;
 
     GitOperation *refreshLocks() override;
     GitOperation *lockFile(const QString &path) override;
@@ -124,6 +125,11 @@ private:
                           const UserFacingError &error);
     void addContinueReplaySteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
                                 bool syncPending);
+
+    // Writes the shared list of big file kinds (.gitattributes) and saves it as its own snapshot.
+    // Does nothing at all when the file already says exactly this.
+    void addLargeFileTypeSteps(ScriptedGitOperation &operation, const QString &root,
+                               const QStringList &add, const QStringList &remove);
 
     // Reserving a file only makes sense in an open project that other people can see.
     std::optional<UserFacingError> blockedBeforeReserving() const;

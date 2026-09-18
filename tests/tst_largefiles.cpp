@@ -1,4 +1,5 @@
 #include "core/errors/ErrorCatalog.h"
+#include "core/lfs/BigFiles.h"
 #include "core/lfs/LargeFileTypes.h"
 #include "core/model/FileLock.h"
 #include "core/parsing/LockParser.h"
@@ -9,8 +10,10 @@
 #include "support/OperationTracker.h"
 #include "support/TempRepo.h"
 
+#include <QDir>
 #include <QProcess>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <memory>
@@ -242,6 +245,85 @@ private slots:
         QVERIFY(lockedByOthers(files, {}).isEmpty());
     }
 
+    // ---- Files the online service refuses for being too big ----
+
+    void readsTheFilesGitHubRefused()
+    {
+        const QString answer = QStringLiteral(
+            "remote: error: GH001: Large files detected. You may want to try Git Large File Storage.\n"
+            "remote: error: Trace: 7f1c\n"
+            "remote: error: See https://gh.io/lfs for more information.\n"
+            "remote: error: File art/cover.psd is 182.00 MB; this exceeds GitHub's file size limit of 100.00 MB\n"
+            "remote: error: File clips/intro.mov is 1.20 GB; this exceeds GitHub's file size limit of 100.00 MB\n"
+            "To https://github.com/someone/project.git\n"
+            "! [remote rejected] main -> main (pre-receive hook declined)\n");
+
+        const QList<OversizeFile> files = BigFiles::refusedFiles(answer);
+        QCOMPARE(files.size(), 2);
+        QCOMPARE(files.at(0).path, QStringLiteral("clips/intro.mov")); // biggest first
+        QCOMPARE(files.at(0).bytes, qint64(1.2 * 1024 * 1024 * 1024));
+        QCOMPARE(files.at(1).path, QStringLiteral("art/cover.psd"));
+        QCOMPARE(files.at(1).bytes, qint64(182) * 1024 * 1024);
+        QVERIFY(BigFiles::isTooBig(answer));
+
+        // A file named only once, however often git repeats the message.
+        QCOMPARE(BigFiles::refusedFiles(answer + answer).size(), 2);
+        // Warnings use the same shape and are read the same way.
+        QCOMPARE(BigFiles::refusedFiles(QStringLiteral(
+                     "remote: warning: File big.tif is 62.00 MB; this is larger than GitHub's recommended "
+                     "maximum file size of 50.00 MB\n")).size(), 1);
+    }
+
+    void tellsTheTooBigRefusalFromEveryOtherOne()
+    {
+        QVERIFY(!BigFiles::isTooBig(QStringLiteral("fatal: Authentication failed for 'https://github.com/x.git/'")));
+        QVERIFY(!BigFiles::isTooBig(QStringLiteral("! [rejected] main -> main (fetch first)")));
+        QVERIFY(BigFiles::refusedFiles(QStringLiteral("fatal: Authentication failed")).isEmpty());
+    }
+
+    void offersTheKindOfFileTheBigOneBelongsTo()
+    {
+        const BigFileFix fix = BigFiles::fixFor({{QStringLiteral("art/cover.psd"), 182 * 1024 * 1024}}, {});
+        const LargeFileType *design = LargeFileTypes::find(QStringLiteral("design"));
+        QVERIFY(design);
+        QCOMPARE(fix.kinds, QStringList({design->name}));
+        QCOMPARE(fix.add, design->patterns);       // nothing is set up yet
+        QCOMPARE(fix.convert, design->patterns);
+        QVERIFY(!fix.isEmpty());
+        QVERIFY(!fix.onlySnapshots());
+
+        // Already set up: only the copies inside the snapshots are left to deal with.
+        const BigFileFix known = BigFiles::fixFor({{QStringLiteral("art/cover.psd"), 182 * 1024 * 1024}},
+                                                  design->patterns);
+        QVERIFY(known.add.isEmpty());
+        QCOMPARE(known.convert, design->patterns);
+        QVERIFY(known.onlySnapshots());
+    }
+
+    void fallsBackToTheFilesEndingWhenNoKindFits()
+    {
+        const BigFileFix fix = BigFiles::fixFor({{QStringLiteral("data/world.sqlite"), 300 * 1024 * 1024},
+                                                 {QStringLiteral("notes/LICENCE"), 200 * 1024 * 1024}}, {});
+        QCOMPARE(fix.add, QStringList({QStringLiteral("*.sqlite"), QStringLiteral("LICENCE")}));
+        QCOMPARE(fix.convert, fix.add);
+        QCOMPARE(fix.kinds.size(), 2);
+        QVERIFY(fix.kinds.constFirst().contains(QStringLiteral(".sqlite")));
+        QVERIFY(BigFiles::fixFor({}, {}).isEmpty());
+    }
+
+    void onlyWarnsAboutFilesThatAreReallyBigAndNotStoredYet()
+    {
+        const QList<OversizeFile> files = {{QStringLiteral("cover.psd"), 80 * 1024 * 1024},
+                                           {QStringLiteral("notes.txt"), 40},
+                                           {QStringLiteral("clip.mov"), 700 * 1024 * 1024}};
+        const QList<OversizeFile> big = BigFiles::tooBigForSnapshot(files, {});
+        QCOMPARE(big.size(), 2);
+        QCOMPARE(big.constFirst().path, QStringLiteral("clip.mov")); // biggest first
+        // A kind that is already stored separately is nobody's problem.
+        QCOMPARE(BigFiles::tooBigForSnapshot(files, {QStringLiteral("*.mov")}).size(), 1);
+        QVERIFY(BigFiles::tooBigForSnapshot(files, {QStringLiteral("*.psd"), QStringLiteral("*.mov")}).isEmpty());
+    }
+
     // ---- Through the service, with a real repository ----
 
     void turnsOnBigFileStorageAndSavesItAsASnapshot()
@@ -295,6 +377,57 @@ private slots:
         QVERIFY2(stored.startsWith("version https://git-lfs.github.com/spec/"), stored.left(60).constData());
         // The file in the folder is still the real thing.
         QCOMPARE(repo.readFile(QStringLiteral("cover.psd")).size(), 5000);
+    }
+
+    void movesBigFilesOutOfTheSnapshotsNobodyHasSeenYet()
+    {
+        if (!m_hasLfs)
+            QSKIP("Git LFS isn't installed on this computer");
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        QTemporaryDir remote;
+        QVERIFY(remote.isValid());
+        const QString online = QDir::cleanPath(remote.filePath(QStringLiteral("online.git")));
+        repo.git({QStringLiteral("init"), QStringLiteral("--bare"), online});
+
+        // One snapshot that is already online, with a big file saved the normal way.
+        repo.writeFile(QStringLiteral("early.psd"), QByteArray(4000, 'e'));
+        repo.commitAll(QStringLiteral("First"));
+        repo.git({QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("origin"), online});
+        repo.git({QStringLiteral("push"), QStringLiteral("-u"), QStringLiteral("origin"), QStringLiteral("main")});
+        const QByteArray published = repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        // ...and one nobody has seen, holding the file the upload would be refused for.
+        repo.writeFile(QStringLiteral("cover.psd"), QByteArray(5000, 'x'));
+        repo.commitAll(QStringLiteral("Added the cover"));
+        open(repo.root());
+
+        // Unsaved work is in the folder too; it must survive the whole thing.
+        repo.writeFile(QStringLiteral("notes.txt"), "still here\n");
+        run(m_service->refreshStatus());
+
+        const LargeFileType *design = LargeFileTypes::find(QStringLiteral("design"));
+        QVERIFY(design);
+        run(m_service->storeBigFilesSeparately(design->patterns, {QStringLiteral("*.psd")}));
+
+        // The snapshot nobody had seen now holds a pointer, and the file itself is untouched on disk.
+        const QByteArray stored = repo.git({QStringLiteral("cat-file"), QStringLiteral("-p"),
+                                            QStringLiteral("HEAD:cover.psd")});
+        QVERIFY2(stored.startsWith("version https://git-lfs.github.com/spec/"), stored.left(60).constData());
+        QCOMPARE(repo.readFile(QStringLiteral("cover.psd")).size(), 5000);
+
+        // What was already online is exactly as it was: same snapshot, file still stored whole.
+        QCOMPARE(repo.git({QStringLiteral("rev-parse"), QStringLiteral("origin/main")}), published);
+        QCOMPARE(repo.git({QStringLiteral("cat-file"), QStringLiteral("-p"),
+                           QStringLiteral("origin/main:early.psd")}).size(), 4000);
+
+        // Nothing is lost: what the project looked like before is kept, and so is the unsaved work.
+        const QString refs = QString::fromUtf8(repo.git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)"),
+                                                         QStringLiteral("refs/gitease/")}));
+        QVERIFY2(refs.contains(QStringLiteral("refs/gitease/before-bigfiles/")), qPrintable(refs));
+        QCOMPARE(repo.readFile(QStringLiteral("notes.txt")), QByteArray("still here\n"));
+        QVERIFY(LargeFileTypes::trackedPatterns(repo.readFile(QStringLiteral(".gitattributes")))
+                    .contains(QStringLiteral("*.psd")));
     }
 
     void refusesToSetUpBigFilesWhileVisitingAnOldSnapshot()

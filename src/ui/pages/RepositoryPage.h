@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/errors/UserFacingError.h"
 #include "core/model/PutAsideEntry.h"
 
 #include <QWidget>
@@ -56,6 +57,8 @@ private:
     void showUndo(const QString &message, std::function<void()> undo);
     void updateSyncButton();
     void onSyncClicked();
+    void startSync();
+    bool offerBigFileStorage(const core::UserFacingError &error);
     void checkOnline();
 
     void switchVersion(const QString &name);

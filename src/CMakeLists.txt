@@ -1,7 +1,8 @@
 # Dependency direction (no cycles): platform <- core <- ui <- GitEase ; settings <- ui
 
 # ---- platform: the only place allowed to contain OS-specific code ----
-add_library(gitease_platform STATIC platform/IPlatform.h platform/Keychain.h)
+add_library(gitease_platform STATIC platform/IPlatform.h platform/Keychain.h
+                                    platform/BundledRuntime.h platform/BundledRuntime.cpp)
 if(WIN32)
     target_sources(gitease_platform PRIVATE platform/platform_win.cpp platform/keychain_win.cpp)
     target_link_libraries(gitease_platform PRIVATE advapi32)
@@ -40,6 +41,7 @@ add_library(gitease_core STATIC
     core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
     core/model/Snapshot.h
     core/model/Timeline.h
+    core/lfs/BigFiles.h                core/lfs/BigFiles.cpp
     core/lfs/LargeFileTypes.h          core/lfs/LargeFileTypes.cpp
     core/history/TimelineLayout.h      core/history/TimelineLayout.cpp
     core/history/VersionCards.h        core/history/VersionCards.cpp
@@ -95,6 +97,7 @@ add_library(gitease_ui STATIC
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
     ui/pages/GitMissingPage.h        ui/pages/GitMissingPage.cpp
+    ui/dialogs/BigFileOfferDialog.h  ui/dialogs/BigFileOfferDialog.cpp
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
     ui/dialogs/CloneDialog.h         ui/dialogs/CloneDialog.cpp
     ui/dialogs/PublishDialog.h       ui/dialogs/PublishDialog.cpp
@@ -144,3 +147,4 @@ set_target_properties(GitEase PROPERTIES
 )
 gitease_enable_warnings(GitEase)
 gitease_deploy_qt_runtime(GitEase)
+gitease_bundle_runtime(GitEase)

@@ -2,13 +2,16 @@
 
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
+#include "core/lfs/BigFiles.h"
 #include "core/model/SyncAdvice.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
 #include "ui/OperationFeedback.h"
+#include "ui/dialogs/BigFileOfferDialog.h"
 #include "ui/dialogs/BringInDialog.h"
+#include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/LargeFilesDialog.h"
 #include "ui/dialogs/PublishDialog.h"
 #include "ui/dialogs/SignInDialog.h"
@@ -621,12 +624,39 @@ void RepositoryPage::onSyncClicked()
         && !SignInDialog::ensureSignedIn(m_session, this, tr("This project is on GitHub. Sign in so GitEase can sync it."))) {
         return;
     }
-    whenSucceeded(this, m_backend.sync(), [this] {
+    startSync();
+}
+
+void RepositoryPage::startSync()
+{
+    onFinished(this, m_backend.sync(), [this] {
         m_lastCheckProblem.clear();
         if (m_state.status().needsDecisions())
             m_tabBar->setCurrentIndex(ChangesTab);
         updateSyncButton();
+    }, [this](const core::UserFacingError &error) {
+        if (offerBigFileStorage(error))
+            return; // the offer was taken: the files are stored separately and the upload ran again
+        if (error.isError())
+            ErrorDialog::showError(error, this);
     });
+}
+
+// The upload was refused because a file is too big to sit inside a snapshot. Offer to store that
+// kind of file alongside the project instead, and upload again, rather than leaving the person with
+// a wall of git output they can do nothing about.
+bool RepositoryPage::offerBigFileStorage(const core::UserFacingError &error)
+{
+    if (!core::BigFiles::isTooBig(error.details))
+        return false;
+    // git names the files it refused in its answer, which the error carries as its details.
+    const core::BigFileFix fix = core::BigFiles::fixFor(core::BigFiles::refusedFiles(error.details), {});
+    if (fix.isEmpty())
+        return false;
+    if (!BigFileOfferDialog::offer(m_backend, BigFileOfferDialog::Moment::AfterRefused, fix, this))
+        return false;
+    startSync();
+    return true;
 }
 
 void RepositoryPage::checkOnline()

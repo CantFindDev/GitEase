@@ -1,5 +1,6 @@
 #include "platform/IPlatform.h"
 
+#include "platform/BundledRuntime.h"
 #include "platform/Keychain.h"
 
 #include <cstdio>
@@ -33,7 +34,11 @@ class MacPlatform final : public IPlatform {
 public:
     QStringList extraGitSearchDirectories() const override
     {
-        return kToolDirectories + QStringList{QStringLiteral("/usr/bin")};
+        QStringList dirs = kToolDirectories + QStringList{QStringLiteral("/usr/bin")};
+        // Last: a Git shipped inside the bundle, if this build has one.
+        if (const QString bundled = BundledRuntime::gitDirectory(); !bundled.isEmpty())
+            dirs << bundled;
+        return dirs;
     }
 
     bool wouldTriggerInstallPrompt(const QString &gitPath) const override
@@ -76,6 +81,7 @@ public:
                 path.append(dir);
         }
         env.insert(QStringLiteral("PATH"), path.join(QLatin1Char(':')));
+        BundledRuntime::addToPath(env); // the git-lfs shipped with GitEase, after anything installed
         process.setProcessEnvironment(env);
     }
 

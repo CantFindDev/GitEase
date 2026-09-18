@@ -1,5 +1,6 @@
 #include "platform/IPlatform.h"
 
+#include "platform/BundledRuntime.h"
 #include "platform/Keychain.h"
 
 #include <QCoreApplication>
@@ -7,6 +8,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QProcess>
+#include <QProcessEnvironment>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -38,6 +40,9 @@ public:
         const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
         if (!localAppData.isEmpty())
             dirs << QDir(localAppData).filePath(QStringLiteral("Programs/Git/cmd"));
+        // Last: the Git that came with GitEase, for a computer that has none of its own.
+        if (const QString bundled = BundledRuntime::gitDirectory(); !bundled.isEmpty())
+            dirs << bundled;
         dirs.removeDuplicates();
         return dirs;
     }
@@ -59,6 +64,12 @@ public:
         process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
             args->flags |= CREATE_NO_WINDOW;
         });
+        // So `git lfs` works on a computer where only git itself is installed.
+        QProcessEnvironment env = process.processEnvironment();
+        if (env.isEmpty())
+            env = QProcessEnvironment::systemEnvironment();
+        BundledRuntime::addToPath(env);
+        process.setProcessEnvironment(env);
     }
 
     int legacyMaxPathLength() const override { return MAX_PATH; }

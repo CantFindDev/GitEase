@@ -44,6 +44,8 @@ private:
     void loadPreview(bool pathChanged);
 
     void save(const QString &message);
+    void saveFiles(const QString &message, const QList<core::FileChange> &files);
+    void offerBigFileStorage(const QList<core::FileChange> &files);
     void putAside();
     void updateDecisionButtons();
     // "Reserve this file so others don't change it" for projects that store big files separately.

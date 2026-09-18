@@ -162,6 +162,11 @@ public:
     virtual GitOperation *setLargeFileTypes(const QStringList &patterns,
                                             const QStringList &stopTracking = {}) = 0;
 
+    // The rescue when the online service refuses a file for being too big: stores `add` separately
+    // from now on and converts every file matching `convert` that already sits inside snapshots
+    // nobody has uploaded yet. Snapshots that are already online are never touched.
+    virtual GitOperation *storeBigFilesSeparately(const QStringList &add, const QStringList &convert) = 0;
+
     // ---- Files reserved so two people can't paint over each other ----
 
     // Asks the online copy who has reserved what. Quiet: a failure only clears the list.

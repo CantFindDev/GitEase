@@ -34,12 +34,19 @@ QStringList GitLocator::candidates() const
 void GitLocator::locate()
 {
     m_pending = candidates();
+    m_bestSoFar = {};
     tryNextCandidate();
 }
 
 void GitLocator::tryNextCandidate()
 {
     if (m_pending.isEmpty()) {
+        // Nothing new enough was found. Report the best that runs at all, so the person is told
+        // their Git is too old rather than that they have none.
+        if (m_bestSoFar.status == GitInstallation::Status::TooOld) {
+            checkLfs(m_bestSoFar);
+            return;
+        }
         emit finished({});
         return;
     }
@@ -58,8 +65,15 @@ void GitLocator::tryNextCandidate()
         GitInstallation installation;
         installation.gitPath = path;
         installation.gitVersion = version;
-        installation.status = version < kMinimumGitVersion ? GitInstallation::Status::TooOld
-                                                           : GitInstallation::Status::Found;
+        if (version < kMinimumGitVersion) {
+            // Keep looking: the Git shipped with GitEase comes last in the list, and it is new
+            // enough. The old one is only used if nothing better turns up.
+            if (m_bestSoFar.gitVersion < version)
+                m_bestSoFar = {GitInstallation::Status::TooOld, path, version, {}};
+            tryNextCandidate();
+            return;
+        }
+        installation.status = GitInstallation::Status::Found;
         checkLfs(installation);
     });
     process->start();

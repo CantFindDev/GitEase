@@ -39,6 +39,7 @@ private:
 
     const platform::IPlatform &m_platform;
     QStringList m_pending;
+    GitInstallation m_bestSoFar; // a git that works but is too old, while a newer one may follow
 };
 
 } // namespace gitease::core

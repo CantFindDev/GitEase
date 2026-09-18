@@ -1,5 +1,7 @@
 #include "platform/IPlatform.h"
 
+#include "platform/BundledRuntime.h"
+
 #include "platform/Keychain.h"
 
 #include <cstdio>
@@ -8,6 +10,7 @@
 #include <QDesktopServices>
 #include <QFileInfo>
 #include <QProcess>
+#include <QProcessEnvironment>
 
 namespace gitease::platform {
 namespace {
@@ -21,7 +24,11 @@ class LinuxPlatform final : public IPlatform {
 public:
     QStringList extraGitSearchDirectories() const override
     {
-        return {QStringLiteral("/usr/bin"), QStringLiteral("/usr/local/bin")};
+        QStringList dirs{QStringLiteral("/usr/bin"), QStringLiteral("/usr/local/bin")};
+        // Last: a Git shipped next to GitEase, if this build has one.
+        if (const QString bundled = BundledRuntime::gitDirectory(); !bundled.isEmpty())
+            dirs << bundled;
+        return dirs;
     }
 
     bool wouldTriggerInstallPrompt(const QString &) const override { return false; }
@@ -36,7 +43,15 @@ public:
                 QUrl(QStringLiteral("https://git-scm.com/download/linux"))};
     }
 
-    void prepareGitProcess(QProcess &) const override {}
+    void prepareGitProcess(QProcess &process) const override
+    {
+        // So `git lfs` works on a computer where only git itself is installed.
+        QProcessEnvironment env = process.processEnvironment();
+        if (env.isEmpty())
+            env = QProcessEnvironment::systemEnvironment();
+        BundledRuntime::addToPath(env);
+        process.setProcessEnvironment(env);
+    }
 
     int legacyMaxPathLength() const override { return 0; }
 

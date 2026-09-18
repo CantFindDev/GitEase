@@ -21,6 +21,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 include(cmake/CompilerWarnings.cmake)
 include(cmake/WindowsDeploy.cmake)
+include(cmake/BundledRuntime.cmake)
 
 add_subdirectory(src)
 

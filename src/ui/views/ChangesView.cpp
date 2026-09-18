@@ -1,6 +1,7 @@
 #include "ui/views/ChangesView.h"
 
 #include "core/fs/PathUtils.h"
+#include "core/lfs/BigFiles.h"
 #include "core/lfs/LargeFileTypes.h"
 #include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
@@ -8,6 +9,7 @@
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
 #include "ui/OperationFeedback.h"
+#include "ui/dialogs/BigFileOfferDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/IdentityDialog.h"
 #include "ui/dialogs/MergeEditorDialog.h"
@@ -445,6 +447,15 @@ void ChangesView::loadPreview(bool pathChanged)
 void ChangesView::save(const QString &message)
 {
     const QList<core::FileChange> files = m_model.checkedFiles();
+    // A file too big to store the normal way is refused by the online service later, when the
+    // person has long forgotten about it. Say so now, while a tick is all it takes to fix. Setting
+    // it up saves its own snapshot and rebuilds the list, which is why the ticks are kept here.
+    offerBigFileStorage(files);
+    saveFiles(message, files);
+}
+
+void ChangesView::saveFiles(const QString &message, const QList<core::FileChange> &files)
+{
     setActionRunning(true);
     m_composer->setSaving(true);
     onFinished(this, m_backend.saveSnapshot(message, files),
@@ -470,6 +481,29 @@ void ChangesView::save(const QString &message)
                 ErrorDialog::showError(error, this);
             }
         });
+}
+
+// Offers to store the big ones among `files` alongside the project, before they go into a snapshot
+// the normal way and the online service refuses them later.
+void ChangesView::offerBigFileStorage(const QList<core::FileChange> &files)
+{
+    if (!m_largeFiles.available || !m_state.isOpen())
+        return; // without Git LFS there is nothing to offer
+
+    QList<core::OversizeFile> sizes;
+    for (const core::FileChange &file : files) {
+        if (file.kind == core::ChangeKind::Deleted)
+            continue;
+        const QFileInfo info(core::PathUtils::absolutePath(m_state.root(), file.path));
+        if (info.isFile())
+            sizes.append(core::OversizeFile{file.path, info.size()});
+    }
+
+    const QList<core::OversizeFile> big = core::BigFiles::tooBigForSnapshot(sizes, m_largeFiles.trackedPatterns);
+    const core::BigFileFix fix = core::BigFiles::fixFor(big, m_largeFiles.trackedPatterns);
+    if (fix.add.isEmpty())
+        return;
+    BigFileOfferDialog::offer(m_backend, BigFileOfferDialog::Moment::BeforeSaving, fix, this);
 }
 
 void ChangesView::askForIdentityThenSave(const QString &message)

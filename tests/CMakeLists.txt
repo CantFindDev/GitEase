@@ -36,3 +36,4 @@ gitease_add_test(tst_online          SOURCES tst_online.cpp          LIBRARIES g
 gitease_add_test(tst_merge           SOURCES tst_merge.cpp           LIBRARIES gitease_core)
 gitease_add_test(tst_console         SOURCES tst_console.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_largefiles      SOURCES tst_largefiles.cpp      LIBRARIES gitease_core)
+gitease_add_test(tst_bundled         SOURCES tst_bundled.cpp         LIBRARIES gitease_core)

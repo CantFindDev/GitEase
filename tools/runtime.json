@@ -1,0 +1,52 @@
+{
+  "_comment": [
+    "The Git and Git LFS builds GitEase ships with, so nobody has to install anything.",
+    "Pinned on purpose: every download is checked against the sha256 published with the release.",
+    "tools/fetch-runtime.ps1 (Windows) and tools/fetch-runtime.sh (macOS, Linux) put them under",
+    "third_party/runtime/<platform>/, which is not in the repository.",
+    "Windows is the platform that is verified by hand; the others are wired up for CI and Phase 6."
+  ],
+  "windows-x64": {
+    "git": {
+      "version": "2.55.0.5",
+      "url": "https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/MinGit-2.55.0.5-64-bit.zip",
+      "sha256": "56d7b226b7693196cfc71fef26568f536c4a021ab6c37ff2db4287bed908e96e",
+      "archive": "zip",
+      "into": "git"
+    },
+    "git-lfs": {
+      "version": "3.8.0",
+      "url": "https://github.com/git-lfs/git-lfs/releases/download/v3.8.0/git-lfs-windows-amd64-v3.8.0.zip",
+      "sha256": "b62e7b8ceddee635f691233d77de8eaa4b213e9209e0173811d8cfa77f7882c1",
+      "archive": "zip",
+      "into": "git-lfs"
+    }
+  },
+  "macos-arm64": {
+    "git-lfs": {
+      "version": "3.8.0",
+      "url": "https://github.com/git-lfs/git-lfs/releases/download/v3.8.0/git-lfs-darwin-arm64-v3.8.0.zip",
+      "sha256": "caff76a7d070d8160c89bc39b6e85d98f24135b6fed038a3b4de2590d25102d8",
+      "archive": "zip",
+      "into": "git-lfs"
+    }
+  },
+  "macos-x64": {
+    "git-lfs": {
+      "version": "3.8.0",
+      "url": "https://github.com/git-lfs/git-lfs/releases/download/v3.8.0/git-lfs-darwin-amd64-v3.8.0.zip",
+      "sha256": "f1c17aeca0b4eaab9ea606226477dbed3b84b56fe0811a9f967d2ea2b2393c53",
+      "archive": "zip",
+      "into": "git-lfs"
+    }
+  },
+  "linux-x64": {
+    "git-lfs": {
+      "version": "3.8.0",
+      "url": "https://github.com/git-lfs/git-lfs/releases/download/v3.8.0/git-lfs-linux-amd64-v3.8.0.tar.gz",
+      "sha256": "e455e00f15d9b95661b8d53498ffb0c3367962cf1ec73c31ab7369516cd6ab8d",
+      "archive": "tar.gz",
+      "into": "git-lfs"
+    }
+  }
+}
