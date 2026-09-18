@@ -90,9 +90,9 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
              "snapshots were saved before that was set up.")
         : tr("GitEase will store these kinds of file alongside the project from now on: %1.").arg(kinds));
     if (refused) {
-        planLines.append(tr("It will move them out of the snapshots you haven't uploaded yet, then upload again. "
-                            "Snapshots that are already online are never touched, and everything as it is now is "
-                            "kept in \"Put aside\" first, so you can always get it back."));
+        planLines.append(tr("It will move those copies out of the snapshots you haven't uploaded yet, then upload "
+                            "again. Snapshots that are already online are never touched, and everything as it is "
+                            "now is kept in \"Put aside\" first, so you can always get it back."));
     } else {
         planLines.append(tr("Your files don't change — you keep working exactly as before. This counts from this "
                             "snapshot on."));
@@ -103,7 +103,7 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
     m_problem->setStyleSheet(QStringLiteral("color: #e0703a;"));
     m_problem->hide();
 
-    m_store->setText(refused ? tr("Store them alongside the project and try again")
+    m_store->setText(refused ? tr("Store this kind of file alongside the project and try again")
                              : tr("Store files like this alongside the project"));
     m_store->setDefault(true);
     connect(m_store, &QPushButton::clicked, this, &BigFileOfferDialog::apply);
@@ -164,8 +164,9 @@ void BigFileOfferDialog::setBusy(bool busy)
     m_store->setEnabled(!busy);
     m_notNow->setEnabled(!busy);
     m_store->setText(busy ? tr("Working…")
-                          : (m_moment == Moment::AfterRefused ? tr("Store them alongside the project and try again")
-                                                              : tr("Store files like this alongside the project")));
+                          : (m_moment == Moment::AfterRefused
+                                 ? tr("Store this kind of file alongside the project and try again")
+                                 : tr("Store files like this alongside the project")));
 }
 
 } // namespace gitease::ui
