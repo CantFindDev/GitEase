@@ -6,32 +6,38 @@ namespace gitease::core {
 
 QString UserFacingError::title() const
 {
-    return literalTitle.isEmpty() ? ErrorCatalog::wording(id, QStringLiteral("title"), params)
-                                  : literalTitle;
+    return ErrorCatalog::wording(id, QStringLiteral("title"), params);
 }
 
 QString UserFacingError::message() const
 {
-    return literalMessage.isEmpty() ? ErrorCatalog::wording(id, QStringLiteral("message"), params)
-                                    : literalMessage;
+    return ErrorCatalog::wording(id, QStringLiteral("message"), params);
 }
 
 QString UserFacingError::suggestion() const
 {
-    return literalSuggestion.isEmpty() ? ErrorCatalog::wording(id, QStringLiteral("suggestion"), params)
-                                       : literalSuggestion;
+    return ErrorCatalog::wording(id, QStringLiteral("suggestion"), params);
 }
 
-UserFacingError literalError(UserFacingError::Kind kind, const QString &title, const QString &message,
-                             const QString &suggestion, const QString &details)
+UserFacingError blocked(const QString &id, const QVariantMap &parameters)
+{
+    return problem(UserFacingError::Kind::NotAllowed, id, parameters);
+}
+
+UserFacingError problem(UserFacingError::Kind kind, const QString &id,
+                        const QVariantMap &parameters, const QString &details)
 {
     UserFacingError error;
     error.kind = kind;
-    error.literalTitle = title;
-    error.literalMessage = message;
-    error.literalSuggestion = suggestion;
+    error.id = id;
+    error.params = parameters;
     error.details = details;
+    // A guard rail stopped something on purpose; anything else means something actually went wrong.
+    const bool onPurpose = kind == UserFacingError::Kind::NotAllowed
+                        || kind == UserFacingError::Kind::IdentityMissing
+                        || kind == UserFacingError::Kind::NeedsNewVersion;
+    error.severity = onPurpose ? UserFacingError::Severity::Blocking
+                               : UserFacingError::Severity::Error;
     return error;
 }
-
 } // namespace gitease::core

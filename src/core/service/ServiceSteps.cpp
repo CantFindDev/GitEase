@@ -1,6 +1,7 @@
 #include "core/service/ServiceSteps.h"
 
 #include "core/errors/GitErrorTranslator.h"
+#include "core/errors/UserFacingError.h"
 #include "core/model/Identity.h"
 #include "core/service/GitOperation.h"
 
@@ -50,16 +51,6 @@ GitCommand literalPathCommand(const QString &root, QStringList arguments, const 
     return command;
 }
 
-UserFacingError notAllowed(const QString &title, const QString &message, const QString &suggestion)
-{
-    UserFacingError error;
-    error.kind = UserFacingError::Kind::NotAllowed;
-    error.severity = UserFacingError::Severity::Blocking; // a guard rail, not a breakage
-    error.literalTitle = title;
-    error.literalMessage = message;
-    error.literalSuggestion = suggestion;
-    return error;
-}
 
 bool anyConflicted(const QList<FileChange> &files)
 {
@@ -82,9 +73,7 @@ void addIdentityCheckSteps(ScriptedGitOperation &operation, const QString &root)
     }
     operation.addAction([identity](ScriptedGitOperation &self) {
         if (!identity->isComplete()) {
-            self.failWith(literalError(UserFacingError::Kind::IdentityMissing, text("Tell GitEase who you are"),
-                                          text("Each snapshot records who made it, but your name and email aren't set yet."),
-                                          text("Enter your name and email, then save the snapshot again."), {}));
+            self.failWith(problem(UserFacingError::Kind::IdentityMissing, QStringLiteral("guard_identityMissing"), {}));
         }
     });
 }
@@ -101,10 +90,7 @@ void addCommitWithMessageFile(ScriptedGitOperation &operation, const QString &ro
         QFile messageFile(messagePath);
         if (!messageDir->isValid() || !messageFile.open(QIODevice::WriteOnly)
             || messageFile.write(message.toUtf8()) < 0) {
-            self.failWith(literalError(UserFacingError::Kind::Unknown, text("Couldn't save the snapshot"),
-                                          text("GitEase couldn't write a temporary file."),
-                                          text("Check that your disk isn't full, then try again."),
-                                          messageFile.errorString()));
+            self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_snapshotMessageNotWritten"), {}, messageFile.errorString()));
             return;
         }
         messageFile.close();
@@ -117,7 +103,7 @@ void addCommitWithMessageFile(ScriptedGitOperation &operation, const QString &ro
             const QString output = QString::fromUtf8(result.standardOutput) + result.standardError;
             if (result.exitCode == 1 && (output.contains(QLatin1StringView("nothing to commit"))
                                          || output.contains(QLatin1StringView("no changes added to commit")))) {
-                step.failWith(notAllowed(text("Nothing new to save"), text("These files are already exactly like that.")));
+                step.failWith(blocked(QStringLiteral("guard_nothingNewToSave")));
                 return;
             }
             step.failWith(commit, result);

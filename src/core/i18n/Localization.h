@@ -64,6 +64,10 @@ signals:
     void changed();
 
 private:
+    // Reads English on the first lookup when nothing has been loaded yet, so a caller that forgot
+    // to call load() still gets sentences instead of key paths.
+    void ensureLoaded() const;
+
     // Reads one file into a layer. A missing or malformed file simply contributes nothing.
     bool addLayer(const QString &relativePath);
 
@@ -79,6 +83,7 @@ private:
     bool m_gitWording = false;
     bool m_showMissingKeys = true;
     QFileSystemWatcher *m_watcher = nullptr;
+    mutable bool m_triedDefaultLoad = false;
     mutable QStringList m_missing;
     mutable QSet<QString> m_missingSeen;
 };

@@ -1,6 +1,7 @@
+#include "core/service/GitService.h"
 // GitService: looking inside a file both sides changed, and saving the file the user combined.
 
-#include "core/service/GitService.h"
+#include "core/errors/UserFacingError.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/merge/MergeDocument.h"
@@ -58,7 +59,7 @@ GitOperation *GitService::loadConflict(const QString &path, std::function<void(c
             paths.append(tempDir->filePath(QStringLiteral("side%1").arg(i)));
             QFile out(paths.last());
             if (!tempDir->isValid() || !out.open(QIODevice::WriteOnly) || out.write(contents[i]) < 0) {
-                self.failWith(notAllowed(text("Couldn't open both versions"), text("GitEase couldn't write a temporary file.")));
+                self.failWith(blocked(QStringLiteral("guard_bothSidesNotOpened")));
                 return;
             }
         }
@@ -89,9 +90,7 @@ GitOperation *GitService::resolveConflictWithContent(const QString &path, const 
         QDir().mkpath(QFileInfo(absolute).absolutePath());
         QFile out(absolute);
         if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(content) != content.size()) {
-            self.failWith(literalError(UserFacingError::Kind::FileInUse, text("A file is in use"),
-                                          text("The combined file couldn't be written."),
-                                          text("Close the program using this file and try again."), out.errorString()));
+            self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_combinedFileNotWritten"), {}, out.errorString()));
         }
     });
     operation->addCommand(literalPathCommand(root, {QStringLiteral("add")}, path));

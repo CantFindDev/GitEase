@@ -1,6 +1,7 @@
+#include "core/service/GitService.h"
 // GitService: the Help tab's Git console.
 
-#include "core/service/GitService.h"
+#include "core/errors/UserFacingError.h"
 
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitOperation.h"
@@ -24,8 +25,7 @@ GitOperation *GitService::runConsoleCommand(const QStringList &arguments, bool l
 {
     const QString description = tr("Running git %1").arg(arguments.value(0));
     if (!m_state->isOpen()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Open a project first"),
-                                                                tr("The console runs commands inside the open project."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForConsole"))));
     }
     auto *operation = newOperation(description);
     const QString root = m_state->root();

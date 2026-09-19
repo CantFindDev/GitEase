@@ -27,7 +27,6 @@ GitCommand pathspecCommand(const QString &root, QStringList arguments, const QSt
 // A single path argument taken literally.
 GitCommand literalPathCommand(const QString &root, QStringList arguments, const QString &path);
 
-UserFacingError notAllowed(const QString &title, const QString &message, const QString &suggestion = {});
 
 bool anyConflicted(const QList<FileChange> &files);
 

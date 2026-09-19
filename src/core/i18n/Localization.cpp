@@ -37,6 +37,7 @@ bool Localization::load(const QString &language, bool gitWording)
 {
     m_layers.clear();
     m_files.clear();
+    m_triedDefaultLoad = true;
     clearMissingKeys();
 
     const QString requested = language.isEmpty() ? QStringLiteral("en") : language;
@@ -82,8 +83,17 @@ bool Localization::addLayer(const QString &relativePath)
     return true;
 }
 
+void Localization::ensureLoaded() const
+{
+    if (!m_layers.isEmpty() || m_triedDefaultLoad)
+        return;
+    m_triedDefaultLoad = true;
+    const_cast<Localization *>(this)->load(QStringLiteral("en"));
+}
+
 QJsonValue Localization::lookup(const QString &key) const
 {
+    ensureLoaded();
     const QStringList parts = key.split(QLatin1Char('.'), Qt::SkipEmptyParts);
     if (parts.isEmpty())
         return {};

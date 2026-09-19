@@ -26,104 +26,129 @@
       "bringingTogether": "Bringing changes together",
       "other": "Other"
     },
-    "err_folderNotTrusted": {
-      "title": "Git doesn't trust this folder yet",
-      "message": "This folder belongs to a different user account on this computer, so Git refuses to work in it for safety.",
-      "suggestion": "Open a folder that belongs to your own account, or ask the owner of the computer for help."
+    "err_alreadyHasRemote": {
+      "title": "This project already has an online copy",
+      "message": "GitEase tried to connect the project to an online copy, but it's already connected to one.",
+      "suggestion": "Use Sync to upload to the existing online copy."
     },
-    "err_historyDamaged": {
-      "title": "The project's history is damaged",
-      "message": "Some of the files Git uses to remember your snapshots are broken or missing. This can happen after a crash, a full disk or a sync tool (like Dropbox or OneDrive) changing the hidden .git folder.",
-      "suggestion": "Don't delete anything. If the project is online, get a fresh copy (Clone) into a new folder and copy your newest files over. Keep projects out of Dropbox/OneDrive folders."
+    "err_backupFolderFailed": {
+      "title": "Couldn't create a safety backup",
+      "message": "GitEase couldn't create a temporary folder.",
+      "suggestion": "Check that your disk isn't full, then try again."
     },
-    "err_diskFull": {
-      "title": "The disk is full",
-      "message": "There isn't enough free space on this drive to finish.",
-      "suggestion": "Free up some space (empty the trash, delete big files you don't need), then try again."
+    "err_bigFileListNotSaved": {
+      "title": "The list of big file types couldn't be saved",
+      "message": "GitEase couldn't write the file that remembers which files are big.",
+      "suggestion": "Check that the project folder isn't read-only, then try again."
     },
-    "err_folderReadOnly": {
-      "title": "This folder can't be changed",
-      "message": "The project is on a drive or in a folder that is read-only.",
-      "suggestion": "Copy the project to a normal folder on your computer (for example Documents) and open it from there."
+    "err_bringBackFailed": {
+      "title": "Kept work couldn't be brought back",
+      "message": "Some files in your folder are in the way of the kept work.",
+      "suggestion": "Save or put aside what you're working on now, then bring it back again."
     },
-    "err_operationUnfinished": {
-      "title": "Something is still unfinished",
-      "message": "An earlier action (bringing changes in or syncing) was not finished, so Git won't start a new one.",
-      "suggestion": "Finish deciding about the changed files, or choose \"Cancel and go back\"."
+    "err_cannotReachServer": {
+      "title": "Can't reach the server",
+      "message": "GitEase couldn't connect to the place where this project is shared.",
+      "suggestion": "Check your internet connection and try again."
     },
-    "err_projectBusy": {
-      "title": "Another program is working on this project",
-      "message": "A different Git program is using this project right now.",
-      "suggestion": "Wait a moment and try again. If it keeps happening, close other Git tools and restart your computer."
+    "err_certificateProblem": {
+      "title": "A security certificate problem",
+      "message": "The connection to the server couldn't be verified as safe. This often happens on company or school networks, or when the computer's date is wrong.",
+      "suggestion": "Check that your computer's date and time are correct. On a company network, ask IT for help."
+    },
+    "err_combinedFileNotWritten": {
+      "title": "A file is in use",
+      "message": "The combined file couldn't be written.",
+      "suggestion": "Close the program using this file and try again."
     },
     "err_configBroken": {
       "title": "A Git settings file is broken",
       "message": "One of Git's settings files contains something Git can't read.",
       "suggestion": "Ask someone who knows Git to fix the file named in the details (usually .gitconfig or .git/config)."
     },
-    "err_hookRefused": {
-      "title": "A project check stopped this",
-      "message": "This project runs its own checks (\"hooks\") before snapshots or uploads, and one of them said no.",
-      "suggestion": "Read the details to see what the check wants, or ask the person who set up the project."
+    "err_connectionBroke": {
+      "title": "The connection broke off",
+      "message": "The connection to the server stopped in the middle, often because of a slow or unstable network or a very large upload.",
+      "suggestion": "Try again. On a slow connection, upload fewer or smaller files at a time."
     },
-    "err_notAProject": {
-      "title": "This folder isn't tracked yet",
-      "message": "GitEase isn't keeping snapshots of this folder.",
-      "suggestion": "Choose a different folder, or start tracking this one."
+    "err_decisionsOpen": {
+      "title": "Some decisions are still open",
+      "message": "There are files changed in two places that still need a decision.",
+      "suggestion": "Decide what to keep for every file marked \"Both changed\" first."
     },
-    "err_ssoRequired": {
-      "title": "Your organization needs extra sign-in",
-      "message": "This project belongs to an organization that requires single sign-on (SSO) before apps may use it.",
-      "suggestion": "Your organization has to grant GitEase access on {host}. Do that, then try again."
+    "err_diskFull": {
+      "title": "The disk is full",
+      "message": "There isn't enough free space on this drive to finish.",
+      "suggestion": "Free up some space (empty the trash, delete big files you don't need), then try again."
     },
-    "err_sshKeyRejected": {
-      "title": "The SSH key wasn't accepted",
-      "message": "This project's online address uses an SSH key, and the server didn't accept the key on this computer.",
-      "suggestion": "Sign in with {host} in GitEase and use the project's https:// address instead, or ask for help setting up an SSH key."
+    "err_fileInUse": {
+      "title": "A file is in use",
+      "message": "Another program has a file from this project open, so it can't be changed.",
+      "suggestion": "Close the program using this file and try again."
     },
-    "err_signInFailed": {
-      "title": "Sign-in didn't work",
-      "message": "The server didn't accept your sign-in for this project.",
-      "suggestion": "Sign in with {host} again (Account → Sign in). If you are signed in, check that your account has access to this project."
+    "err_fileNameNotAllowed": {
+      "title": "A file name isn't allowed on this computer",
+      "message": "The project contains a file whose name this operating system doesn't allow (for example CON, AUX, names ending with a dot, or characters like : * ? on Windows).",
+      "suggestion": "Ask the person who added the file to rename it on their computer and save a snapshot."
     },
-    "err_secretBlocked": {
-      "title": "{host} blocked the upload because it contains a secret",
-      "message": "{host} found something that looks like a password or access key in your snapshots and refused the upload to protect you.",
-      "suggestion": "Remove the secret from the file, save a new snapshot and ask someone who knows Git to help remove it from older snapshots. The details name the file."
+    "err_fileNotRemoved": {
+      "title": "A file couldn't be removed",
+      "message": "\"{file}\" couldn't be removed. It may be open in another program.",
+      "suggestion": "Close the program using this file and try again. A backup of it was saved before anything changed."
     },
-    "err_versionProtected": {
-      "title": "This version is protected online",
-      "message": "The project's owners don't allow uploading directly to this version.",
-      "suggestion": "Start a new version, publish that, and ask the owners to bring it in."
+    "err_fileOpenElsewhere": {
+      "title": "A file is in use",
+      "message": "\"{file}\" is open in another program.",
+      "suggestion": "Close the program using this file and try again."
     },
-    "err_noPermission": {
-      "title": "You don't have permission",
-      "message": "You're signed in, but your account isn't allowed to change this online project.",
-      "suggestion": "Ask the project's owner to add you as a collaborator, or sign in with a different account."
-    },
-    "err_projectNotFound": {
-      "title": "The online project wasn't found",
-      "message": "There's no project at this address, or it's private and your account can't see it.",
-      "suggestion": "Check the address for typos. If the project is private, sign in with an account that has access."
-    },
-    "err_someoneUploadedFirst": {
-      "title": "Someone uploaded first",
-      "message": "The online copy has new snapshots you don't have yet, so yours can't be uploaded on top of an old state. Nothing was overwritten.",
-      "suggestion": "Click Sync: GitEase gets their changes first, puts your snapshots after them and then uploads."
+    "err_fileReservedByOther": {
+      "title": "Someone else reserved a file you changed",
+      "message": "A teammate reserved one of the files you changed, so it can't be uploaded yet. Nothing of yours was lost.",
+      "suggestion": "Ask them to give it back when they're done, then sync again. The details name the file."
     },
     "err_fileTooBig": {
       "title": "A file is too big for {host}",
       "message": "{host} doesn't accept single files above its size limit in normal snapshots.",
       "suggestion": "Turn on large file support (Git LFS) for this kind of file, or keep the file outside the project. The details name the file."
     },
+    "err_folderNotEmpty": {
+      "title": "The folder isn't empty",
+      "message": "GitEase can only download a project into a new, empty folder.",
+      "suggestion": "Pick a different folder, or a new folder name."
+    },
+    "err_folderNotTrusted": {
+      "title": "Git doesn't trust this folder yet",
+      "message": "This folder belongs to a different user account on this computer, so Git refuses to work in it for safety.",
+      "suggestion": "Open a folder that belongs to your own account, or ask the owner of the computer for help."
+    },
+    "err_folderReadOnly": {
+      "title": "This folder can't be changed",
+      "message": "The project is on a drive or in a folder that is read-only.",
+      "suggestion": "Copy the project to a normal folder on your computer (for example Documents) and open it from there."
+    },
+    "err_gitNotRunnable": {
+      "title": "GitEase couldn't run Git",
+      "message": "Git didn't start or stopped unexpectedly.",
+      "suggestion": "Try again. If this keeps happening, reinstall GitEase (it includes Git) and restart your computer."
+    },
+    "err_historyDamaged": {
+      "title": "The project's history is damaged",
+      "message": "Some of the files Git uses to remember your snapshots are broken or missing. This can happen after a crash, a full disk or a sync tool (like Dropbox or OneDrive) changing the hidden .git folder.",
+      "suggestion": "Don't delete anything. If the project is online, get a fresh copy (Clone) into a new folder and copy your newest files over. Keep projects out of Dropbox/OneDrive folders."
+    },
+    "err_hookRefused": {
+      "title": "A project check stopped this",
+      "message": "This project runs its own checks (\"hooks\") before snapshots or uploads, and one of them said no.",
+      "suggestion": "Read the details to see what the check wants, or ask the person who set up the project."
+    },
+    "err_identityMissing": {
+      "title": "Tell GitEase who you are",
+      "message": "Each snapshot records who made it, but your name and email aren't set yet.",
+      "suggestion": "Enter your name and email, then save the snapshot again."
+    },
     "err_lfsMissing": {
       "title": "Large file support is missing",
       "message": "This project stores big files with Git LFS, but Git LFS isn't installed on this computer.",
-      "suggestion": "Install Git LFS from git-lfs.com (or reinstall GitEase, which includes it), then try again."
-    },
-    "err_lfsUnavailableHere": {
-      "title": "This computer can't store big files separately yet",
-      "message": "Storing big files (photos, videos, 3D scenes) separately needs Git LFS, and it isn't installed on this computer.",
       "suggestion": "Install Git LFS from git-lfs.com (or reinstall GitEase, which includes it), then try again."
     },
     "err_lfsQuotaFull": {
@@ -131,75 +156,125 @@
       "message": "The account that owns this project has used up its storage or bandwidth for large files.",
       "suggestion": "Ask the project's owner for more large-file storage on {host}, or remove large files you no longer need."
     },
-    "err_fileReservedByOther": {
-      "title": "Someone else reserved a file you changed",
-      "message": "A teammate reserved one of the files you changed, so it can't be uploaded yet. Nothing of yours was lost.",
-      "suggestion": "Ask them to give it back when they're done, then sync again. The details name the file."
+    "err_lfsUnavailableHere": {
+      "title": "This computer can't store big files separately yet",
+      "message": "Storing big files (photos, videos, 3D scenes) separately needs Git LFS, and it isn't installed on this computer.",
+      "suggestion": "Install Git LFS from git-lfs.com (or reinstall GitEase, which includes it), then try again."
     },
-    "err_certificateProblem": {
-      "title": "A security certificate problem",
-      "message": "The connection to the server couldn't be verified as safe. This often happens on company or school networks, or when the computer's date is wrong.",
-      "suggestion": "Check that your computer's date and time are correct. On a company network, ask IT for help."
+    "err_newFilesInWay": {
+      "title": "New files are in the way",
+      "message": "Some new files in your folder have the same names as files this action would create.",
+      "suggestion": "Save them in a snapshot, put your work aside, or rename them, then try again."
     },
-    "err_proxyBlocking": {
-      "title": "A proxy is blocking the connection",
-      "message": "Your network sends connections through a proxy, and it didn't let GitEase through.",
-      "suggestion": "Try another network, or ask your IT department to allow {host}."
+    "err_noPermission": {
+      "title": "You don't have permission",
+      "message": "You're signed in, but your account isn't allowed to change this online project.",
+      "suggestion": "Ask the project's owner to add you as a collaborator, or sign in with a different account."
     },
-    "err_tooManyRequests": {
-      "title": "Too many requests right now",
-      "message": "The server asked GitEase to slow down.",
-      "suggestion": "Wait a few minutes and try again."
+    "err_noSnapshotsYet": {
+      "title": "There are no snapshots yet",
+      "message": "This needs at least one saved snapshot.",
+      "suggestion": "Save your first snapshot in \"Changed files\"."
     },
-    "err_connectionBroke": {
-      "title": "The connection broke off",
-      "message": "The connection to the server stopped in the middle, often because of a slow or unstable network or a very large upload.",
-      "suggestion": "Try again. On a slow connection, upload fewer or smaller files at a time."
+    "err_notAProject": {
+      "title": "This folder isn't tracked yet",
+      "message": "GitEase isn't keeping snapshots of this folder.",
+      "suggestion": "Choose a different folder, or start tracking this one."
     },
-    "err_serverTimedOut": {
-      "title": "The server took too long to answer",
-      "message": "GitEase waited for the server, but it didn't answer in time.",
-      "suggestion": "Check your internet connection and try again in a moment."
+    "err_nothingToSave": {
+      "title": "Nothing new to save",
+      "message": "The files you picked are exactly the same as in the last snapshot.",
+      "suggestion": "Change something first, or tick the files you changed."
     },
-    "err_cannotReachServer": {
-      "title": "Can't reach the server",
-      "message": "GitEase couldn't connect to the place where this project is shared.",
-      "suggestion": "Check your internet connection and try again."
+    "err_operationUnfinished": {
+      "title": "Something is still unfinished",
+      "message": "An earlier action (bringing changes in or syncing) was not finished, so Git won't start a new one.",
+      "suggestion": "Finish deciding about the changed files, or choose \"Cancel and go back\"."
     },
-    "err_alreadyHasRemote": {
-      "title": "This project already has an online copy",
-      "message": "GitEase tried to connect the project to an online copy, but it's already connected to one.",
-      "suggestion": "Use Sync to upload to the existing online copy."
+    "err_otherVersionCopyNotWritten": {
+      "title": "A file couldn't be written",
+      "message": "The copy of the other version couldn't be saved.",
+      "suggestion": "Close the program using this file and try again."
+    },
+    "err_pathTooLong": {
+      "title": "A file path is too long",
+      "message": "Some files are inside very deeply nested folders, and Windows can't handle paths that long by default.",
+      "suggestion": "Move the project to a shorter folder path (for example closer to your drive's root), or turn on long path support when GitEase offers it."
+    },
+    "err_projectBusy": {
+      "title": "Another program is working on this project",
+      "message": "A different Git program is using this project right now.",
+      "suggestion": "Wait a moment and try again. If it keeps happening, close other Git tools and restart your computer."
+    },
+    "err_projectNotFound": {
+      "title": "The online project wasn't found",
+      "message": "There's no project at this address, or it's private and your account can't see it.",
+      "suggestion": "Check the address for typos. If the project is private, sign in with an account that has access."
     },
     "err_projectNotOnline": {
       "title": "This project isn't online yet",
       "message": "There's no online copy to upload to or download from.",
       "suggestion": "Click \"Publish to {host}\" to put the project online."
     },
-    "err_versionNotOnline": {
-      "title": "This version isn't online yet",
-      "message": "The version you're on hasn't been published, so there's nothing to get for it.",
-      "suggestion": "Click Sync to publish this version."
-    },
-    "err_folderNotEmpty": {
-      "title": "The folder isn't empty",
-      "message": "GitEase can only download a project into a new, empty folder.",
-      "suggestion": "Pick a different folder, or a new folder name."
-    },
-    "err_identityMissing": {
-      "title": "Tell GitEase who you are",
-      "message": "Each snapshot records who made it, but your name and email aren't set yet.",
-      "suggestion": "Enter your name and email, then save the snapshot again."
+    "err_proxyBlocking": {
+      "title": "A proxy is blocking the connection",
+      "message": "Your network sends connections through a proxy, and it didn't let GitEase through.",
+      "suggestion": "Try another network, or ask your IT department to allow {host}."
     },
     "err_sameFileChangedTwice": {
       "title": "Two people changed the same file",
       "message": "Some files were changed in both places, and GitEase needs you to decide what to keep. Nothing is lost.",
       "suggestion": "Go to \"Changed files\" and decide for each file marked \"Both changed\", then click Finish."
     },
-    "err_decisionsOpen": {
-      "title": "Some decisions are still open",
-      "message": "There are files changed in two places that still need a decision.",
-      "suggestion": "Decide what to keep for every file marked \"Both changed\" first."
+    "err_secretBlocked": {
+      "title": "{host} blocked the upload because it contains a secret",
+      "message": "{host} found something that looks like a password or access key in your snapshots and refused the upload to protect you.",
+      "suggestion": "Remove the secret from the file, save a new snapshot and ask someone who knows Git to help remove it from older snapshots. The details name the file."
+    },
+    "err_serverTimedOut": {
+      "title": "The server took too long to answer",
+      "message": "GitEase waited for the server, but it didn't answer in time.",
+      "suggestion": "Check your internet connection and try again in a moment."
+    },
+    "err_signInFailed": {
+      "title": "Sign-in didn't work",
+      "message": "The server didn't accept your sign-in for this project.",
+      "suggestion": "Sign in with {host} again (Account → Sign in). If you are signed in, check that your account has access to this project."
+    },
+    "err_snapshotMessageNotWritten": {
+      "title": "Couldn't save the snapshot",
+      "message": "GitEase couldn't write a temporary file.",
+      "suggestion": "Check that your disk isn't full, then try again."
+    },
+    "err_someoneUploadedFirst": {
+      "title": "Someone uploaded first",
+      "message": "The online copy has new snapshots you don't have yet, so yours can't be uploaded on top of an old state. Nothing was overwritten.",
+      "suggestion": "Click Sync: GitEase gets their changes first, puts your snapshots after them and then uploads."
+    },
+    "err_sshKeyRejected": {
+      "title": "The SSH key wasn't accepted",
+      "message": "This project's online address uses an SSH key, and the server didn't accept the key on this computer.",
+      "suggestion": "Sign in with {host} in GitEase and use the project's https:// address instead, or ask for help setting up an SSH key."
+    },
+    "err_ssoRequired": {
+      "title": "Your organization needs extra sign-in",
+      "message": "This project belongs to an organization that requires single sign-on (SSO) before apps may use it.",
+      "suggestion": "Your organization has to grant GitEase access on {host}. Do that, then try again."
+    },
+    "err_tooManyRequests": {
+      "title": "Too many requests right now",
+      "message": "The server asked GitEase to slow down.",
+      "suggestion": "Wait a few minutes and try again."
+    },
+    "err_unexpectedOutput": {
+      "title": "GitEase didn't understand Git's answer",
+      "message": "Git worked, but replied in a way GitEase doesn't expect. Your files were not changed.",
+      "suggestion": "Make sure Git is up to date, then try again."
+    },
+    "err_unknown": {
+      "title": "Something went wrong",
+      "message": "Git reported a problem GitEase doesn't recognize yet.",
+      "suggestion": "Try again. If it keeps happening, copy the details (they include the exact message) and search for it online or ask for help."
     },
     "err_unrelatedHistories": {
       "title": "These projects have nothing in common",
@@ -211,20 +286,10 @@
       "message": "Some files you changed would be replaced by this action.",
       "suggestion": "Save a snapshot or put your work aside first, then try again."
     },
-    "err_newFilesInWay": {
-      "title": "New files are in the way",
-      "message": "Some new files in your folder have the same names as files this action would create.",
-      "suggestion": "Save them in a snapshot, put your work aside, or rename them, then try again."
-    },
-    "err_bringBackFailed": {
-      "title": "Kept work couldn't be brought back",
-      "message": "Some files in your folder are in the way of the kept work.",
-      "suggestion": "Save or put aside what you're working on now, then bring it back again."
-    },
-    "err_noSnapshotsYet": {
-      "title": "There are no snapshots yet",
-      "message": "This needs at least one saved snapshot.",
-      "suggestion": "Save your first snapshot in \"Changed files\"."
+    "err_versionCheckedOut": {
+      "title": "You can't delete the version you're on",
+      "message": "The version you're working on can't be deleted.",
+      "suggestion": "Switch to a different version first."
     },
     "err_versionNameInvalid": {
       "title": "That version name can't be used",
@@ -241,50 +306,248 @@
       "message": "Deleting it would lose snapshots that aren't part of any other version.",
       "suggestion": "Bring it into another version first; then it can be deleted safely."
     },
-    "err_versionCheckedOut": {
-      "title": "You can't delete the version you're on",
-      "message": "The version you're working on can't be deleted.",
-      "suggestion": "Switch to a different version first."
+    "err_versionNotOnline": {
+      "title": "This version isn't online yet",
+      "message": "The version you're on hasn't been published, so there's nothing to get for it.",
+      "suggestion": "Click Sync to publish this version."
     },
     "err_versionOrSnapshotMissing": {
       "title": "That version or snapshot doesn't exist",
       "message": "GitEase couldn't find what this action refers to. It may have been renamed or deleted in the meantime.",
       "suggestion": "Refresh (switch tabs or reopen the project) and try again."
     },
-    "err_nothingToSave": {
+    "err_versionProtected": {
+      "title": "This version is protected online",
+      "message": "The project's owners don't allow uploading directly to this version.",
+      "suggestion": "Start a new version, publish that, and ask the owners to bring it in."
+    },
+    "guard_alreadyDecided": {
+      "title": "Already decided",
+      "message": "This file doesn't need a decision anymore."
+    },
+    "guard_alreadyOnline": {
+      "title": "This project is already online",
+      "message": "It's connected to {address}.",
+      "suggestion": "Use Sync to upload your snapshots."
+    },
+    "guard_bothSidesNotOpened": {
+      "title": "Couldn't open both versions",
+      "message": "GitEase couldn't write a temporary file."
+    },
+    "guard_bringInItself": {
+      "title": "That's this version",
+      "message": "Choose a different version to bring in."
+    },
+    "guard_combineTempFileFailed": {
+      "title": "Couldn't combine the file",
+      "message": "GitEase couldn't write a temporary file."
+    },
+    "guard_conflictMarkersLeft": {
+      "title": "This file still has both versions marked in it",
+      "message": "Lines starting with <<<<<<< and >>>>>>> show where the two versions differ.",
+      "suggestion": "Edit the file so only the text you want remains, save it, then try again."
+    },
+    "guard_decideBeforeDiscarding": {
+      "title": "Two people changed the same file",
+      "message": "Changes can't be discarded while files are waiting for a decision.",
+      "suggestion": "Decide which version to keep first."
+    },
+    "guard_decideBeforeSaving": {
+      "title": "Two people changed the same file",
+      "message": "Some files were changed on both sides and are waiting for your decision.",
+      "suggestion": "Decide which version to keep first, then finish."
+    },
+    "guard_decisionsStillOpen": {
+      "title": "Some files still need a decision",
+      "message": "Choose what to keep for every file marked \"Both changed\" first."
+    },
+    "guard_decisionsWaiting": {
+      "title": "Some files are waiting for your decision",
+      "message": "Two sides changed the same files. Decide what to keep for each one first.",
+      "suggestion": "Choose \"Finish\" when every file is decided, or \"Cancel and go back\"."
+    },
+    "guard_describeSnapshot": {
+      "title": "Describe your snapshot",
+      "message": "A short description helps you and your team find this snapshot later.",
+      "suggestion": "Write what you changed, for example \"Finished chapter 3\"."
+    },
+    "guard_downloadFolderNotCreated": {
+      "title": "The folder couldn't be created",
+      "message": "GitEase isn't allowed to create a folder there.",
+      "suggestion": "Choose a folder inside your own documents."
+    },
+    "guard_downloadFolderNotEmpty": {
+      "title": "The folder isn't empty",
+      "message": "GitEase can only download a project into a new, empty folder.",
+      "suggestion": "Pick a different folder, or a new folder name."
+    },
+    "guard_filesInTheWay": {
+      "title": "Some files are in the way",
+      "message": "Files with the same names already exist in the project folder.",
+      "suggestion": "Move or rename those files, then try again."
+    },
+    "guard_identityMissing": {
+      "title": "Tell GitEase who you are",
+      "message": "Each snapshot records who made it, but your name and email aren't set yet.",
+      "suggestion": "Enter your name and email, then save the snapshot again."
+    },
+    "guard_keepBothOneSideDeleted": {
+      "title": "Can't keep both here",
+      "message": "One side deleted this file, so there is only one version to keep."
+    },
+    "guard_keepBothTextOnly": {
+      "title": "Can't keep both here",
+      "message": "Both versions can only be combined for text files.",
+      "suggestion": "Keep yours or theirs instead."
+    },
+    "guard_keptBeforeFirstSnapshot": {
+      "title": "This can't be brought back automatically",
+      "message": "It was kept before the project had its first snapshot.",
+      "suggestion": "Look inside it to see the files it holds."
+    },
+    "guard_manyFilesReserved": {
+      "title": "Other people are working on some of these files",
+      "message": "{count} of the files you chose are reserved by other people. Your changes are still here, they just can't go into a snapshot yet.",
+      "suggestion": "Untick the reserved files ({files}) and save the rest, or ask the people holding them to give them back."
+    },
+    "guard_nameAndEmailNeeded": {
+      "title": "Name and email needed",
+      "message": "Both your name and your email are needed."
+    },
+    "guard_needFirstSnapshot": {
+      "title": "Save your first snapshot first",
+      "message": "This needs at least one saved snapshot to work with."
+    },
+    "guard_newVersionNeedsName": {
+      "title": "Choose a name",
+      "message": "The new version needs a name."
+    },
+    "guard_newVersionToSaveHere": {
+      "title": "Start a new version to save here",
+      "message": "You're looking at an old snapshot. Saving here starts a new version, so nothing newer is affected.",
+      "suggestion": "Give the new version a name, then save."
+    },
+    "guard_noBigFileKindsTicked": {
+      "title": "Nothing chosen",
+      "message": "Tick the kinds of file that are usually big in this project."
+    },
+    "guard_noFileToRestore": {
+      "title": "No file chosen",
+      "message": "Choose a file to restore."
+    },
+    "guard_noFilesTicked": {
+      "title": "No files chosen",
+      "message": "Tick at least one changed file to include in the snapshot."
+    },
+    "guard_noFilesToDiscard": {
+      "title": "No files chosen",
+      "message": "Choose the files to discard."
+    },
+    "guard_noVersionToReturnTo": {
+      "title": "Choose a version to go back to",
+      "message": "GitEase doesn't know which version this visit started from.",
+      "suggestion": "Pick a version from the Versions menu."
+    },
+    "guard_notOnlineYet": {
+      "title": "This project isn't online yet",
+      "message": "There's no online copy to sync with.",
+      "suggestion": "Click \"Publish to GitHub\" to put it online."
+    },
+    "guard_nothingNewToSave": {
       "title": "Nothing new to save",
-      "message": "The files you picked are exactly the same as in the last snapshot.",
-      "suggestion": "Change something first, or tick the files you changed."
+      "message": "These files are already exactly like that."
     },
-    "err_fileNameNotAllowed": {
-      "title": "A file name isn't allowed on this computer",
-      "message": "The project contains a file whose name this operating system doesn't allow (for example CON, AUX, names ending with a dot, or characters like : * ? on Windows).",
-      "suggestion": "Ask the person who added the file to rename it on their computer and save a snapshot."
+    "guard_nothingToPutAside": {
+      "title": "Nothing to put aside",
+      "message": "There are no unsaved changes."
     },
-    "err_pathTooLong": {
-      "title": "A file path is too long",
-      "message": "Some files are inside very deeply nested folders, and Windows can't handle paths that long by default.",
-      "suggestion": "Move the project to a shorter folder path (for example closer to your drive's root), or turn on long path support when GitEase offers it."
+    "guard_oneFileReserved": {
+      "title": "{person} is working on \"{file}\"",
+      "message": "They reserved this file so that two people don't paint over each other. Your changes are still here, they just can't go into a snapshot yet.",
+      "suggestion": "Untick it and save the rest, or ask {person} to give it back."
     },
-    "err_fileInUse": {
-      "title": "A file is in use",
-      "message": "Another program has a file from this project open, so it can't be changed.",
-      "suggestion": "Close the program using this file and try again."
+    "guard_onlineBeforeReserving": {
+      "title": "This project isn't online yet",
+      "message": "Reserving a file tells the people you work with to leave it alone, so the project has to be online first.",
+      "suggestion": "Choose \"Publish to GitHub\" first."
     },
-    "err_gitNotRunnable": {
-      "title": "GitEase couldn't run Git",
-      "message": "Git didn't start or stopped unexpectedly.",
-      "suggestion": "Try again. If this keeps happening, reinstall GitEase (it includes Git) and restart your computer."
+    "guard_openProjectForBigFiles": {
+      "title": "Open a project first",
+      "message": "Big files are set up for one project at a time."
     },
-    "err_unexpectedOutput": {
-      "title": "GitEase didn't understand Git's answer",
-      "message": "Git worked, but replied in a way GitEase doesn't expect. Your files were not changed.",
-      "suggestion": "Make sure Git is up to date, then try again."
+    "guard_openProjectForConsole": {
+      "title": "Open a project first",
+      "message": "The console runs commands inside the open project."
     },
-    "err_unknown": {
-      "title": "Something went wrong",
-      "message": "Git reported a problem GitEase doesn't recognize yet.",
-      "suggestion": "Try again. If it keeps happening, copy the details (they include the exact message) and search for it online or ask for help."
+    "guard_openProjectToReserve": {
+      "title": "Open a project first",
+      "message": "Files are reserved inside the project they belong to."
+    },
+    "guard_reservedBySomeoneElse": {
+      "title": "This file is reserved by {person}",
+      "message": "Only the person who reserved a file can give it back.",
+      "suggestion": "Ask {person} to release it when they're done."
+    },
+    "guard_returnBeforeBigFileRescue": {
+      "title": "Return to latest first",
+      "message": "You're looking at an old snapshot, and this changes the snapshots you haven't uploaded yet.",
+      "suggestion": "Choose \"Return to latest\", then try again."
+    },
+    "guard_returnBeforeBigFileSetup": {
+      "title": "Return to latest first",
+      "message": "You're looking at an old snapshot, and this change has to be saved as a new snapshot.",
+      "suggestion": "Choose \"Return to latest\", then set up big files again."
+    },
+    "guard_returnBeforeBringingIn": {
+      "title": "Return to the latest snapshot first",
+      "message": "You're looking at an old snapshot.",
+      "suggestion": "Choose \"Return to latest\" or \"Keep working from here\" first."
+    },
+    "guard_returnBeforePublishing": {
+      "title": "Return to the latest snapshot first",
+      "message": "You're looking at an old snapshot.",
+      "suggestion": "Choose \"Return to latest\" first."
+    },
+    "guard_returnBeforeRestoring": {
+      "title": "Return to the latest snapshot first",
+      "message": "You're looking at an old snapshot. Restoring a file saves a new snapshot, which needs a version.",
+      "suggestion": "Choose \"Return to latest\" or \"Keep working from here\" first."
+    },
+    "guard_returnBeforeSyncing": {
+      "title": "Return to the latest snapshot first",
+      "message": "You're looking at an old snapshot, so there's nothing to sync right now.",
+      "suggestion": "Choose \"Return to latest\" first."
+    },
+    "guard_versionGone": {
+      "title": "That version doesn't exist anymore",
+      "message": "There is no version called \"{name}\"."
+    },
+    "guard_versionHasOwnSnapshots": {
+      "title": "This version has its own snapshots",
+      "message": "\"{name}\" has snapshots that aren't in any other version, so deleting it would lose them.",
+      "suggestion": "Bring it into another version first."
+    },
+    "guard_versionInUse": {
+      "title": "You're using this version",
+      "message": "\"{name}\" is the version you're working in.",
+      "suggestion": "Switch to another version first."
+    },
+    "guard_versionNameRejected": {
+      "title": "That name can't be used",
+      "message": "\"{name}\" isn't a name Git accepts for a version.",
+      "suggestion": "Try a simpler name, for example \"cover-ideas\"."
+    },
+    "guard_versionNameTaken": {
+      "title": "That name is taken",
+      "message": "A version called \"{name}\" already exists.",
+      "suggestion": "Choose a different name."
+    },
+    "guard_versionNeedsName": {
+      "title": "Choose a name",
+      "message": "The version needs a name."
     }
+  },
+  "common": {
+    "someoneElse": "someone else"
   }
 }

@@ -1,7 +1,8 @@
+#include "core/service/GitService.h"
 // GitService: storing big files separately (Git LFS) and the reservations that keep two people
 // from painting over each other's work.
 
-#include "core/service/GitService.h"
+#include "core/errors/UserFacingError.h"
 
 #include "core/errors/ErrorCatalog.h"
 #include "core/errors/GitErrorTranslator.h"
@@ -53,8 +54,7 @@ GitOperation *GitService::loadLargeFileSetup(std::function<void(const LargeFileS
 {
     const QString description = tr("Checking how big files are stored");
     if (!m_state->isOpen()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Open a project first"),
-                                                                tr("Big files are set up for one project at a time."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForBigFiles"))));
     }
 
     auto *operation = newOperation(description);
@@ -77,19 +77,15 @@ GitOperation *GitService::setLargeFileTypes(const QStringList &patterns, const Q
 {
     const QString description = tr("Setting up big file storage");
     if (!m_state->isOpen()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Open a project first"),
-                                                                tr("Big files are set up for one project at a time."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForBigFiles"))));
     }
     if (const std::optional<UserFacingError> blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
     if (m_state->status().isVisiting()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Return to latest first"),
-            tr("You're looking at an old snapshot, and this change has to be saved as a new snapshot."),
-            tr("Choose \"Return to latest\", then set up big files again."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforeBigFileSetup"))));
     }
     if (patterns.isEmpty() && stopTracking.isEmpty()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Nothing chosen"),
-            tr("Tick the kinds of file that are usually big in this project."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noBigFileKindsTicked"))));
     }
 
     auto *operation = newOperation(description);
@@ -127,11 +123,7 @@ void GitService::addLargeFileTypeSteps(ScriptedGitOperation &operation, const QS
 
         QFile file(PathUtils::absolutePath(root, attributesFile()));
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(after) < 0) {
-            self.failWith(literalError(UserFacingError::Kind::Unknown,
-                                          tr("The list of big file types couldn't be saved"),
-                                          tr("GitEase couldn't write the file that remembers which files are big."),
-                                          tr("Check that the project folder isn't read-only, then try again."),
-                                          file.errorString()));
+            self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_bigFileListNotSaved"), {}, file.errorString()));
             return;
         }
         file.close();
@@ -170,21 +162,17 @@ GitOperation *GitService::storeBigFilesSeparately(const QStringList &add, const 
 {
     const QString description = tr("Storing big files separately");
     if (!m_state->isOpen()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Open a project first"),
-                                                                tr("Big files are set up for one project at a time."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForBigFiles"))));
     }
     if (const std::optional<UserFacingError> blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
     if (const std::optional<UserFacingError> blocked = blockedBeforeFirstSnapshot())
         return enqueue(blockedOperation(description, *blocked));
     if (m_state->status().isVisiting()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Return to latest first"),
-            tr("You're looking at an old snapshot, and this changes the snapshots you haven't uploaded yet."),
-            tr("Choose \"Return to latest\", then try again."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforeBigFileRescue"))));
     }
     if (convert.isEmpty()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Nothing chosen"),
-            tr("Tick the kinds of file that are usually big in this project."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noBigFileKindsTicked"))));
     }
 
     auto *operation = newOperation(description);
@@ -331,9 +319,7 @@ GitOperation *GitService::unlockFile(const QString &path)
 
     const FileLock *lock = lockFor(m_state->locks(), path);
     if (lock && !lock->mine) {
-        return enqueue(blockedOperation(description, notAllowed(tr("This file is reserved by %1").arg(lock->owner),
-            tr("Only the person who reserved a file can give it back."),
-            tr("Ask %1 to release it when they're done.").arg(lock->owner))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_reservedBySomeoneElse"), {{QStringLiteral("person"), lock->owner}})));
     }
 
     auto *operation = newOperation(description);
@@ -347,14 +333,10 @@ GitOperation *GitService::unlockFile(const QString &path)
 std::optional<UserFacingError> GitService::blockedBeforeReserving() const
 {
     if (!m_state->isOpen()) {
-        return notAllowed(tr("Open a project first"),
-                          tr("Files are reserved inside the project they belong to."));
+        return blocked(QStringLiteral("guard_openProjectToReserve"));
     }
     if (!m_state->status().hasOnlineCopy()) {
-        return notAllowed(tr("This project isn't online yet"),
-                          tr("Reserving a file tells the people you work with to leave it alone, so the project "
-                             "has to be online first."),
-                          tr("Choose \"Publish to GitHub\" first."));
+        return blocked(QStringLiteral("guard_onlineBeforeReserving"));
     }
     return std::nullopt;
 }

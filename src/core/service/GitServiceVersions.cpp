@@ -1,7 +1,8 @@
+#include "core/service/GitService.h"
 // GitService: versions, visiting old snapshots, bringing one version into another, and deciding
 // about files both sides changed.
 
-#include "core/service/GitService.h"
+#include "core/errors/UserFacingError.h"
 
 #include "core/errors/GitErrorTranslator.h"
 #include "core/fs/PathUtils.h"
@@ -38,16 +39,13 @@ void addNewNameChecks(ScriptedGitOperation &operation, const QString &root, cons
     const GitCommand format{{QStringLiteral("check-ref-format"), QStringLiteral("--branch"), name}, root};
     operation.addCommand(format, [name](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded()) {
-            self.failWith(notAllowed(text("That name can't be used"),
-                                     text("\"%1\" isn't a name Git accepts for a version.").arg(name),
-                                     text("Try a simpler name, for example \"cover-ideas\".")));
+            self.failWith(blocked(QStringLiteral("guard_versionNameRejected"), {{QStringLiteral("name"), name}}));
         }
     });
     const GitCommand exists{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), branchRef(name)}, root};
     operation.addCommand(exists, [name](ScriptedGitOperation &self, const GitResult &result) {
         if (result.succeeded()) {
-            self.failWith(notAllowed(text("That name is taken"), text("A version called \"%1\" already exists.").arg(name),
-                                     text("Choose a different name.")));
+            self.failWith(blocked(QStringLiteral("guard_versionNameTaken"), {{QStringLiteral("name"), name}}));
         }
     });
 }
@@ -151,7 +149,7 @@ GitOperation *GitService::createVersion(const QString &name, const QString &from
     if (const auto blocked = blockedBeforeFirstSnapshot())
         return enqueue(blockedOperation(description, *blocked));
     if (clean.isEmpty())
-        return enqueue(blockedOperation(description, notAllowed(tr("Choose a name"), tr("The new version needs a name."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_newVersionNeedsName"))));
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
@@ -191,7 +189,7 @@ GitOperation *GitService::switchVersion(const QString &name)
     const GitCommand exists{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), branchRef(name)}, root};
     operation->addCommand(exists, [name](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded())
-            self.failWith(notAllowed(text("That version doesn't exist anymore"), text("There is no version called \"%1\".").arg(name)));
+            self.failWith(blocked(QStringLiteral("guard_versionGone"), {{QStringLiteral("name"), name}}));
     });
 
     const QString leaving = currentVersionForKeeping();
@@ -217,7 +215,7 @@ GitOperation *GitService::renameVersion(const QString &name, const QString &newN
     const QString description = tr("Renaming a version");
     const QString clean = VersionNames::fromUserText(newName);
     if (clean.isEmpty())
-        return enqueue(blockedOperation(description, notAllowed(tr("Choose a name"), tr("The version needs a name."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_versionNeedsName"))));
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
@@ -238,8 +236,7 @@ GitOperation *GitService::deleteVersion(const QString &name)
     const QString description = tr("Deleting a version");
     const RepoStatus &status = m_state->status();
     if ((name == status.versionName && !status.detached) || name == status.visitReturnVersion) {
-        return enqueue(blockedOperation(description, notAllowed(tr("You're using this version"),
-            tr("\"%1\" is the version you're working in.").arg(name), tr("Switch to another version first."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_versionInUse"), {{QStringLiteral("name"), name}})));
     }
 
     auto *operation = newOperation(description);
@@ -249,9 +246,7 @@ GitOperation *GitService::deleteVersion(const QString &name)
         if (result.succeeded())
             return;
         if (result.standardError.contains(QLatin1StringView("not fully merged"))) {
-            self.failWith(notAllowed(text("This version has its own snapshots"),
-                                     text("\"%1\" has snapshots that aren't in any other version, so deleting it would lose them.").arg(name),
-                                     text("Bring it into another version first.")));
+            self.failWith(blocked(QStringLiteral("guard_versionHasOwnSnapshots"), {{QStringLiteral("name"), name}}));
             return;
         }
         self.failWith(remove, result);
@@ -305,9 +300,7 @@ GitOperation *GitService::returnToLatest()
 
     const QString target = status.visitReturnVersion;
     if (status.isVisiting() && target.isEmpty()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Choose a version to go back to"),
-            tr("GitEase doesn't know which version this visit started from."),
-            tr("Pick a version from the Versions menu."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noVersionToReturnTo"))));
     }
 
     auto *operation = newOperation(description);
@@ -374,11 +367,10 @@ GitOperation *GitService::bringInVersion(const QString &version)
     if (const auto blocked = blockedBeforeFirstSnapshot())
         return enqueue(blockedOperation(description, *blocked));
     if (status.isVisiting()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Return to the latest snapshot first"),
-            tr("You're looking at an old snapshot."), tr("Choose \"Return to latest\" or \"Keep working from here\" first."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforeBringingIn"))));
     }
     if (version == status.versionName)
-        return enqueue(blockedOperation(description, notAllowed(tr("That's this version"), tr("Choose a different version to bring in."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_bringInItself"))));
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
@@ -453,7 +445,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
 
     operation->addAction([root, path, choice, stages, yoursIsStage3, otherSide](ScriptedGitOperation &self) {
         if (stages->isEmpty() && choice != ConflictChoice::EditedByHand) {
-            self.failWith(notAllowed(text("Already decided"), text("This file doesn't need a decision anymore.")));
+            self.failWith(blocked(QStringLiteral("guard_alreadyDecided")));
             return;
         }
         const QString absolute = PathUtils::absolutePath(root, path);
@@ -482,8 +474,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
         }
         case ConflictChoice::Both: {
             if (!stages->contains(2) || !stages->contains(3)) {
-                self.failWith(notAllowed(text("Can't keep both here"),
-                                         text("One side deleted this file, so there is only one version to keep.")));
+                self.failWith(blocked(QStringLiteral("guard_keepBothOneSideDeleted")));
                 return;
             }
             auto blobs = std::make_shared<QList<QByteArray>>(QList<QByteArray>(3));
@@ -499,9 +490,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
             auto tempDir = std::make_shared<QTemporaryDir>();
             self.addAction([root, absolute, blobs, tempDir, yoursIsStage3](ScriptedGitOperation &op) {
                 if (looksBinary(blobs->at(1)) || looksBinary(blobs->at(2))) {
-                    op.failWith(notAllowed(text("Can't keep both here"),
-                                           text("Both versions can only be combined for text files."),
-                                           text("Keep yours or theirs instead.")));
+                    op.failWith(blocked(QStringLiteral("guard_keepBothTextOnly")));
                     return;
                 }
                 QStringList files;
@@ -510,7 +499,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
                 for (int i = 0; i < 3; ++i) {
                     QFile file(files[i]);
                     if (!tempDir->isValid() || !file.open(QIODevice::WriteOnly) || file.write(blobs->at(i)) < 0) {
-                        op.failWith(notAllowed(text("Couldn't combine the file"), text("GitEase couldn't write a temporary file.")));
+                        op.failWith(blocked(QStringLiteral("guard_combineTempFileFailed")));
                         return;
                     }
                 }
@@ -526,9 +515,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
                     }
                     QFile out(absolute);
                     if (!out.open(QIODevice::WriteOnly) || out.write(result.standardOutput) < 0) {
-                        op2.failWith(literalError(UserFacingError::Kind::FileInUse, text("A file is in use"),
-                                                     text("The combined file couldn't be written."),
-                                                     text("Close the program using this file and try again."), out.errorString()));
+                        op2.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_combinedFileNotWritten"), {}, out.errorString()));
                     }
                 });
             });
@@ -539,8 +526,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
             const int yoursStage = yoursIsStage3 ? 3 : 2;
             const int theirsStage = yoursIsStage3 ? 2 : 3;
             if (!stages->contains(yoursStage) || !stages->contains(theirsStage)) {
-                self.failWith(notAllowed(text("Can't keep both here"),
-                                         text("One side deleted this file, so there is only one version to keep.")));
+                self.failWith(blocked(QStringLiteral("guard_keepBothOneSideDeleted")));
                 return;
             }
             // A free name next to the file: "cover (online copy).psd", "cover (online copy 2).psd", ...
@@ -563,9 +549,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
                 }
                 QFile out(copyAbsolute);
                 if (!out.open(QIODevice::WriteOnly) || out.write(result.standardOutput) != result.standardOutput.size()) {
-                    op.failWith(literalError(UserFacingError::Kind::FileInUse, text("A file couldn't be written"),
-                                                text("The copy of the other version couldn't be saved."),
-                                                text("Close the program using this file and try again."), out.errorString()));
+                    op.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_otherVersionCopyNotWritten"), {}, out.errorString()));
                 }
             });
             self.addCommand(literalPathCommand(root, {QStringLiteral("checkout"), yoursIsStage3 ? QStringLiteral("--theirs") : QStringLiteral("--ours")}, path));
@@ -576,9 +560,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
         case ConflictChoice::EditedByHand: {
             QFile file(absolute);
             if (file.open(QIODevice::ReadOnly) && hasConflictMarkers(file.read(8 * 1024 * 1024))) {
-                self.failWith(notAllowed(text("This file still has both versions marked in it"),
-                                         text("Lines starting with <<<<<<< and >>>>>>> show where the two versions differ."),
-                                         text("Edit the file so only the text you want remains, save it, then try again.")));
+                self.failWith(blocked(QStringLiteral("guard_conflictMarkersLeft")));
                 return;
             }
             markDecided(self);
@@ -595,8 +577,7 @@ GitOperation *GitService::finishDecisions()
     const QString description = tr("Finishing");
     const RepoStatus &status = m_state->status();
     if (status.hasConflicts()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Some files still need a decision"),
-            tr("Choose what to keep for every file marked \"Both changed\" first."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decisionsStillOpen"))));
     }
 
     auto *operation = newOperation(description);

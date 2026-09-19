@@ -1,6 +1,7 @@
+#include "core/service/GitService.h"
 // GitService: putting unsaved work aside, bringing it (or a safety backup) back, and looking inside.
 
-#include "core/service/GitService.h"
+#include "core/errors/UserFacingError.h"
 
 #include "core/errors/GitErrorTranslator.h"
 #include "core/parsing/LogParser.h"
@@ -56,10 +57,7 @@ void GitService::addApplyEntrySteps(ScriptedGitOperation &operation, const QStri
             }
             const QString output = QString::fromUtf8(result.standardOutput) + result.standardError;
             if (output.contains(QLatin1StringView("already exists")) || output.contains(QLatin1StringView("would be overwritten"))) {
-                next.failWith(literalError(UserFacingError::Kind::NotAllowed, text("Some files are in the way"),
-                                              text("Files with the same names already exist in the project folder."),
-                                              text("Move or rename those files, then try again."),
-                                              GitErrorTranslator::formatDetails(apply, result)));
+                next.failWith(problem(UserFacingError::Kind::NotAllowed, QStringLiteral("guard_filesInTheWay"), {}, GitErrorTranslator::formatDetails(apply, result)));
                 return;
             }
             next.failWith(apply, result);
@@ -110,7 +108,7 @@ GitOperation *GitService::putAside(std::function<void(const QString &ref)> onPut
     if (const auto blocked = blockedBeforeFirstSnapshot())
         return enqueue(blockedOperation(description, *blocked));
     if (!m_state->status().hasUnsavedChanges())
-        return enqueue(blockedOperation(description, notAllowed(tr("Nothing to put aside"), tr("There are no unsaved changes."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_nothingToPutAside"))));
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
@@ -130,9 +128,7 @@ GitOperation *GitService::bringBack(const PutAsideEntry &entry)
     if (const auto blocked = blockedBeforeFirstSnapshot())
         return enqueue(blockedOperation(description, *blocked));
     if (!entry.canBringBack()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("This can't be brought back automatically"),
-            tr("It was kept before the project had its first snapshot."),
-            tr("Look inside it to see the files it holds."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_keptBeforeFirstSnapshot"))));
     }
 
     auto *operation = newOperation(description);

@@ -1,10 +1,11 @@
+#include "core/service/GitService.h"
 // GitService: downloading projects, publishing them and syncing with the online copy.
 //
 // Sync never overwrites anyone: it downloads first, then puts your not-yet-uploaded snapshots after the
 // new ones ("replay"; nothing already online is rewritten) and only then uploads. If the upload is
 // rejected because someone uploaded in the meantime, it does all of that once more.
 
-#include "core/service/GitService.h"
+#include "core/errors/UserFacingError.h"
 
 #include "core/errors/GitErrorTranslator.h"
 #include "core/safety/SafetyPoints.h"
@@ -56,17 +57,13 @@ GitOperation *GitService::cloneProject(const QString &url, const QString &folder
     const QString description = tr("Downloading the project");
     const QFileInfo target(folder);
     if (target.exists() && (!target.isDir() || !QDir(folder).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden))) {
-        return enqueue(blockedOperation(description, notAllowed(tr("The folder isn't empty"),
-            tr("GitEase can only download a project into a new, empty folder."),
-            tr("Pick a different folder, or a new folder name."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_downloadFolderNotEmpty"))));
     }
     auto *operation = newOperation(description);
     const QString parent = target.absolutePath();
     operation->addAction([parent](ScriptedGitOperation &self) {
         if (!QDir().mkpath(parent)) {
-            self.failWith(notAllowed(text("The folder couldn't be created"),
-                                     text("GitEase isn't allowed to create a folder there."),
-                                     text("Choose a folder inside your own documents.")));
+            self.failWith(blocked(QStringLiteral("guard_downloadFolderNotCreated")));
         }
     });
     operation->addCommand(progressCommand(parent, {QStringLiteral("clone"), QStringLiteral("--progress"), QStringLiteral("--"),
@@ -85,12 +82,10 @@ GitOperation *GitService::publishProject(const QString &url)
     if (const auto blocked = blockedBeforeFirstSnapshot())
         return enqueue(blockedOperation(description, *blocked));
     if (status.isVisiting()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Return to the latest snapshot first"),
-            tr("You're looking at an old snapshot."), tr("Choose \"Return to latest\" first."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforePublishing"))));
     }
     if (status.hasOnlineCopy()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("This project is already online"),
-            tr("It's connected to %1.").arg(status.remoteUrl), tr("Use Sync to upload your snapshots."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_alreadyOnline"), {{QStringLiteral("address"), status.remoteUrl}})));
     }
 
     auto *operation = newOperation(description);
@@ -129,13 +124,10 @@ GitOperation *GitService::sync()
     if (const auto blocked = blockedBeforeFirstSnapshot())
         return enqueue(blockedOperation(description, *blocked));
     if (status.isVisiting()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Return to the latest snapshot first"),
-            tr("You're looking at an old snapshot, so there's nothing to sync right now."),
-            tr("Choose \"Return to latest\" first."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforeSyncing"))));
     }
     if (!status.hasOnlineCopy()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("This project isn't online yet"),
-            tr("There's no online copy to sync with."), tr("Click \"Publish to GitHub\" to put it online."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_notOnlineYet"))));
     }
 
     auto *operation = newOperation(description);

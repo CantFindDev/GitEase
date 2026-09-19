@@ -47,25 +47,22 @@ struct UserFacingError {
     QVariantMap params; // values for the {placeholders} in this error's sentences
     QString details;    // the command and git's raw answer, shown collapsed; never translated
 
-    // Set instead of `id` while a message still lives in C++ rather than in a wording file.
-    // Temporary: every guard rail is being moved to an id, and these go once the last one has.
-    QString literalTitle;
-    QString literalMessage;
-    QString literalSuggestion;
-
     bool isError() const { return kind != Kind::None; }
 
     // The sentences, resolved when asked for: the active host's override if it has one, then the
-    // chosen language, then English. Empty when neither an id nor a literal was set.
+    // chosen language, then English. Empty when the error carries no id.
     QString title() const;
     QString message() const;
     QString suggestion() const;
 };
 
-// Builds an error whose sentences are still written in C++ rather than in a wording file.
-// Temporary, and goes away with the literal* fields above.
-UserFacingError literalError(UserFacingError::Kind kind, const QString &title, const QString &message,
-                             const QString &suggestion = {}, const QString &details = {});
+// A guard rail: GitEase stopped this on purpose, and nothing is broken. The sentences come from
+// the wording files under errors.<id>, with `parameters` filling their {placeholders}.
+UserFacingError blocked(const QString &id, const QVariantMap &parameters = {});
+
+// Any other problem GitEase reports itself, rather than one read out of git's answer.
+UserFacingError problem(UserFacingError::Kind kind, const QString &id,
+                        const QVariantMap &parameters = {}, const QString &details = {});
 
 } // namespace gitease::core
 

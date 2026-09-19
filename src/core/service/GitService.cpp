@@ -1,9 +1,11 @@
 #include "core/service/GitService.h"
 
 #include "core/errors/GitErrorTranslator.h"
+#include "core/errors/UserFacingError.h"
 #include "core/fs/FileSystemProbe.h"
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
+#include "core/i18n/Localization.h"
 #include "core/model/FileLock.h"
 #include "core/parsing/LogParser.h"
 #include "core/parsing/StatusParser.h"
@@ -119,17 +121,14 @@ std::optional<UserFacingError> GitService::blockedWhileDeciding() const
 {
     if (!m_state->status().needsDecisions())
         return std::nullopt;
-    return notAllowed(tr("Some files are waiting for your decision"),
-                      tr("Two sides changed the same files. Decide what to keep for each one first."),
-                      tr("Choose \"Finish\" when every file is decided, or \"Cancel and go back\"."));
+    return blocked(QStringLiteral("guard_decisionsWaiting"));
 }
 
 std::optional<UserFacingError> GitService::blockedBeforeFirstSnapshot() const
 {
     if (m_state->status().hasFirstSnapshot())
         return std::nullopt;
-    return notAllowed(tr("Save your first snapshot first"),
-                      tr("This needs at least one saved snapshot to work with."));
+    return blocked(QStringLiteral("guard_needFirstSnapshot"));
 }
 
 QString GitService::currentVersionForKeeping() const
@@ -353,42 +352,32 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
     const QString description = tr("Saving a snapshot");
     const RepoStatus &status = m_state->status();
     if (status.isVisiting()) {
-        return enqueue(blockedOperation(description, literalError(UserFacingError::Kind::NeedsNewVersion,
-            tr("Start a new version to save here"),
-            tr("You're looking at an old snapshot. Saving here starts a new version, so nothing newer is affected."),
-            tr("Give the new version a name, then save."), {})));
+        return enqueue(blockedOperation(description, problem(UserFacingError::Kind::NeedsNewVersion, QStringLiteral("guard_newVersionToSaveHere"), {})));
     }
     if (files.isEmpty()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("No files chosen"),
-            tr("Tick at least one changed file to include in the snapshot."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noFilesTicked"))));
     }
     if (message.trimmed().isEmpty()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Describe your snapshot"),
-            tr("A short description helps you and your team find this snapshot later."),
-            tr("Write what you changed, for example \"Finished chapter 3\"."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_describeSnapshot"))));
     }
     if (anyConflicted(files) || status.needsDecisions()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Two people changed the same file"),
-            tr("Some files were changed on both sides and are waiting for your decision."),
-            tr("Decide which version to keep first, then finish."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decideBeforeSaving"))));
     }
     // Somebody reserved one of these files, so a snapshot with it could never be uploaded.
     const QStringList reserved = lockedByOthers(files, m_state->locks());
     if (!reserved.isEmpty()) {
         const FileLock *lock = lockFor(m_state->locks(), reserved.constFirst());
-        const QString owner = lock ? lock->owner : tr("someone else");
-        return enqueue(blockedOperation(description, notAllowed(
-            reserved.size() == 1 ? tr("%1 is working on \"%2\"").arg(owner, reserved.constFirst())
-                                 : tr("Other people are working on some of these files"),
+        const QString owner = lock ? lock->owner : L(QStringLiteral("common.someoneElse"));
+        // One reserved file can name the person and the file; several can only be counted.
+        const UserFacingError stopped =
             reserved.size() == 1
-                ? tr("They reserved this file so that two people don't paint over each other. Your changes are "
-                     "still here, they just can't go into a snapshot yet.")
-                : tr("%1 of the files you chose are reserved by other people. Your changes are still here, "
-                     "they just can't go into a snapshot yet.").arg(reserved.size()),
-            reserved.size() == 1
-                ? tr("Untick it and save the rest, or ask %1 to give it back.").arg(owner)
-                : tr("Untick the reserved files (%1) and save the rest, or ask the people holding them to give "
-                     "them back.").arg(reserved.join(QStringLiteral(", "))))));
+                ? blocked(QStringLiteral("guard_oneFileReserved"),
+                          {{QStringLiteral("person"), owner},
+                           {QStringLiteral("file"), reserved.constFirst()}})
+                : blocked(QStringLiteral("guard_manyFilesReserved"),
+                          {{QStringLiteral("count"), reserved.size()},
+                           {QStringLiteral("files"), reserved.join(QStringLiteral(", "))}});
+        return enqueue(blockedOperation(description, stopped));
     }
 
     auto *operation = newOperation(description);
@@ -423,11 +412,9 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files,
 {
     const QString description = tr("Discarding changes");
     if (files.isEmpty())
-        return enqueue(blockedOperation(description, notAllowed(tr("No files chosen"), tr("Choose the files to discard."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noFilesToDiscard"))));
     if (anyConflicted(files) || m_state->status().needsDecisions()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Two people changed the same file"),
-            tr("Changes can't be discarded while files are waiting for a decision."),
-            tr("Decide which version to keep first."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decideBeforeDiscarding"))));
     }
 
     auto *operation = newOperation(description);
@@ -441,9 +428,7 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files,
         for (const FileChange &file : files) {
             const QString absolute = PathUtils::absolutePath(root, file.path);
             if (QFileInfo::exists(absolute) && m_executable.platform->isFileInUse(absolute)) {
-                self.failWith(literalError(UserFacingError::Kind::FileInUse, tr("A file is in use"),
-                                              tr("\"%1\" is open in another program.").arg(PathUtils::displayPath(file.path)),
-                                              tr("Close the program using this file and try again."), {}));
+                self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_fileOpenElsewhere"), {{QStringLiteral("file"), PathUtils::displayPath(file.path)}}));
                 return;
             }
         }
@@ -486,12 +471,7 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files,
         operation->addAction([root, newPaths](ScriptedGitOperation &self) {
             for (const QString &path : newPaths) {
                 if (!removeNewFile(root, path)) {
-                    self.failWith(literalError(UserFacingError::Kind::FileInUse, tr("A file couldn't be removed"),
-                                                  tr("\"%1\" couldn't be removed. It may be open in another program.")
-                                                      .arg(PathUtils::displayPath(path)),
-                                                  tr("Close the program using this file and try again. "
-                                                     "A backup of it was saved before anything changed."),
-                                                  {}));
+                    self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_fileNotRemoved"), {{QStringLiteral("file"), PathUtils::displayPath(path)}}));
                     return;
                 }
             }
@@ -679,13 +659,11 @@ GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, cons
 {
     const QString description = tr("Restoring a file");
     if (path.isEmpty() || snapshot.id.isEmpty())
-        return enqueue(blockedOperation(description, notAllowed(tr("No file chosen"), tr("Choose a file to restore."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noFileToRestore"))));
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
     if (m_state->status().isVisiting()) {
-        return enqueue(blockedOperation(description, notAllowed(tr("Return to the latest snapshot first"),
-            tr("You're looking at an old snapshot. Restoring a file saves a new snapshot, which needs a version."),
-            tr("Choose \"Return to latest\" or \"Keep working from here\" first."))));
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforeRestoring"))));
     }
 
     auto *operation = newOperation(description);
@@ -724,8 +702,7 @@ GitOperation *GitService::readIdentity(std::function<void(const Identity &)> onR
 GitOperation *GitService::saveIdentity(const Identity &identity, bool forAllProjects)
 {
     if (!identity.isComplete()) {
-        return enqueue(blockedOperation(tr("Saving your name"), notAllowed(tr("Name and email needed"),
-            tr("Both your name and your email are needed."))));
+        return enqueue(blockedOperation(tr("Saving your name"), blocked(QStringLiteral("guard_nameAndEmailNeeded"))));
     }
     auto *operation = newOperation(tr("Saving your name"));
     const bool global = forAllProjects || !m_state->isOpen();
