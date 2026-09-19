@@ -19,6 +19,10 @@ function(gitease_add_test name)
     set_tests_properties(${name} PROPERTIES TIMEOUT 120)
 endfunction()
 
+gitease_add_test(tst_localization    SOURCES tst_localization.cpp    LIBRARIES gitease_core)
+# The wording test reads the real resources/i18n/en.json, so it needs the files beside it too.
+gitease_copy_resources(tst_localization)
+
 gitease_add_test(tst_statusparser    SOURCES tst_statusparser.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_parsers         SOURCES tst_parsers.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_pathutils       SOURCES tst_pathutils.cpp       LIBRARIES gitease_core)

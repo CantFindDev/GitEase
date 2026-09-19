@@ -1,6 +1,7 @@
 #include "ui/pages/WelcomePage.h"
 
 #include "core/fs/PathUtils.h"
+#include "core/i18n/Localization.h"
 #include "ui/widgets/AccountButton.h"
 
 #include <QDir>
@@ -14,34 +15,28 @@ namespace gitease::ui {
 
 WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     : QWidget(parent)
+    , m_title(new QLabel(this))
+    , m_subtitle(new QLabel(this))
+    , m_open(new QPushButton(this))
+    , m_download(new QPushButton(this))
+    , m_accountHint(new QLabel(this))
     , m_recentList(new QListWidget(this))
-    , m_recentTitle(new QLabel(tr("Recent projects"), this))
+    , m_recentTitle(new QLabel(this))
 {
-    auto *title = new QLabel(tr("Welcome to GitEase"), this);
-    QFont titleFont = title->font();
+    QFont titleFont = m_title->font();
     titleFont.setPointSizeF(titleFont.pointSizeF() * 1.8);
     titleFont.setBold(true);
-    title->setFont(titleFont);
+    m_title->setFont(titleFont);
 
-    auto *subtitle = new QLabel(
-        tr("Keep snapshots of your work and share it with your team, without the tech talk."), this);
-    subtitle->setWordWrap(true);
+    m_subtitle->setWordWrap(true);
 
-    auto *openButton = new QPushButton(tr("Open a project folder…"), this);
-    openButton->setDefault(true);
-    openButton->setMinimumHeight(openButton->sizeHint().height() * 3 / 2);
-    openButton->setMinimumWidth(openButton->sizeHint().width() + 4 * openButton->fontMetrics().averageCharWidth());
-    connect(openButton, &QPushButton::clicked, this, &WelcomePage::openFolderRequested);
-
-    auto *downloadButton = new QPushButton(tr("Download a project from GitHub…"), this);
-    downloadButton->setMinimumHeight(openButton->minimumHeight());
-    downloadButton->setToolTip(tr("Get a copy of a project that is online, for example one a teammate shared."));
-    connect(downloadButton, &QPushButton::clicked, this, &WelcomePage::downloadRequested);
+    m_open->setDefault(true);
+    connect(m_open, &QPushButton::clicked, this, &WelcomePage::openFolderRequested);
+    connect(m_download, &QPushButton::clicked, this, &WelcomePage::downloadRequested);
 
     auto *account = new AccountButton(session, this);
-    auto *accountHint = new QLabel(tr("Signing in lets you put projects online and work with your team."), this);
-    accountHint->setWordWrap(true);
-    accountHint->setForegroundRole(QPalette::PlaceholderText);
+    m_accountHint->setWordWrap(true);
+    m_accountHint->setForegroundRole(QPalette::PlaceholderText);
 
     QFont sectionFont = m_recentTitle->font();
     sectionFont.setBold(true);
@@ -54,18 +49,18 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     connect(m_recentList, &QListWidget::itemActivated, this, choose);
 
     auto *column = new QVBoxLayout;
-    column->addWidget(title);
-    column->addWidget(subtitle);
+    column->addWidget(m_title);
+    column->addWidget(m_subtitle);
     column->addSpacing(16);
     auto *startButtons = new QHBoxLayout;
-    startButtons->addWidget(openButton);
-    startButtons->addWidget(downloadButton);
+    startButtons->addWidget(m_open);
+    startButtons->addWidget(m_download);
     startButtons->addStretch();
     column->addLayout(startButtons);
     column->addSpacing(12);
     auto *accountRow = new QHBoxLayout;
     accountRow->addWidget(account);
-    accountRow->addWidget(accountHint, 1);
+    accountRow->addWidget(m_accountHint, 1);
     column->addLayout(accountRow);
     column->addSpacing(24);
     column->addWidget(m_recentTitle);
@@ -78,7 +73,29 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     outer->addStretch(1);
     outer->setContentsMargins(24, 32, 24, 24);
 
+    // Debug builds reload the wording files as they are edited; re-read every string when they do.
+    connect(&core::Localization::instance(), &core::Localization::changed, this,
+            &WelcomePage::applyWording);
+    applyWording();
     setRecentProjects({});
+}
+
+void WelcomePage::applyWording()
+{
+    using core::L;
+    m_title->setText(L(QStringLiteral("welcome.title")));
+    m_subtitle->setText(L(QStringLiteral("welcome.subtitle")));
+    m_open->setText(L(QStringLiteral("welcome.open")));
+    // The host name is a parameter so another platform needs no new sentence (docs/02).
+    m_download->setText(L(QStringLiteral("welcome.download"), {{QStringLiteral("host"), QString(kHostName)}}));
+    m_download->setToolTip(L(QStringLiteral("welcome.downloadHint")));
+    m_accountHint->setText(L(QStringLiteral("welcome.accountHint")));
+    m_recentTitle->setText(L(QStringLiteral("welcome.recent")));
+
+    // The buttons are sized from their own text, so this has to follow it.
+    m_open->setMinimumHeight(m_open->sizeHint().height() * 3 / 2);
+    m_open->setMinimumWidth(m_open->sizeHint().width() + 4 * m_open->fontMetrics().averageCharWidth());
+    m_download->setMinimumHeight(m_open->minimumHeight());
 }
 
 void WelcomePage::setRecentProjects(const QStringList &folders)

@@ -21,6 +21,8 @@ gitease_enable_warnings(gitease_platform)
 
 # ---- core: git service, parsing, models, operation queue (no widget code) ----
 add_library(gitease_core STATIC
+    core/i18n/Localization.h            core/i18n/Localization.cpp
+    core/resources/ResourcePaths.h      core/resources/ResourcePaths.cpp
     core/errors/UserFacingError.h
     core/errors/ErrorCatalog.h         core/errors/ErrorCatalog.cpp
     core/errors/GitErrorTranslator.h   core/errors/GitErrorTranslator.cpp
@@ -77,6 +79,7 @@ add_library(gitease_core STATIC
 )
 target_link_libraries(gitease_core PUBLIC Qt6::Core Qt6::Network gitease_platform)
 gitease_enable_warnings(gitease_core)
+gitease_use_source_resources(gitease_core)
 
 # ---- settings: QSettings wrappers shared by the app and the UI ----
 add_library(gitease_settings STATIC
@@ -148,3 +151,4 @@ set_target_properties(GitEase PROPERTIES
 gitease_enable_warnings(GitEase)
 gitease_deploy_qt_runtime(GitEase)
 gitease_bundle_runtime(GitEase)
+gitease_copy_resources(GitEase)

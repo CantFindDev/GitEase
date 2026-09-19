@@ -1,0 +1,18 @@
+{
+  "_note": "Every sentence GitEase shows, in English. Edit and save; a debug build picks it up straight away. Keys are <screen>.<component>.<element>. Placeholders are named, like {host}, so a translation may reorder them. See docs/09.",
+  "_schemaVersion": 1,
+
+  "app": {
+    "name": "GitEase"
+  },
+
+  "welcome": {
+    "title": "Welcome to GitEase",
+    "subtitle": "Keep snapshots of your work and share it with your team, without the tech talk.",
+    "open": "Open a project folder…",
+    "download": "Download a project from {host}…",
+    "downloadHint": "Get a copy of a project that is online, for example one a teammate shared.",
+    "accountHint": "Signing in lets you put projects online and work with your team.",
+    "recent": "Recent projects"
+  }
+}

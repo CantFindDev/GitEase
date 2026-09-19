@@ -1,6 +1,7 @@
 #include "app/Application.h"
 
 #include "core/github/HttpClient.h"
+#include "core/i18n/Localization.h"
 #include "core/process/GitCredentials.h"
 #include "core/process/GitLocator.h"
 #include "core/service/GitService.h"
@@ -36,6 +37,14 @@ void Application::start(const QString &folderToOpen)
 {
     m_folderToOpen = folderToOpen;
     m_platform->prepareApplication();
+
+    // Wording comes from resources/i18n before any window is built, so nothing is shown untranslated.
+    core::Localization::instance().load(QStringLiteral("en"));
+#ifndef NDEBUG
+    // Debug builds watch the source files: edit a sentence, save, and the window updates itself.
+    core::Localization::instance().setHotReload(true);
+#endif
+
     m_theme->apply(m_settings.themeMode());
 
     // git asks this executable for the GitHub sign-in (see GitCredentials and AskPass).
