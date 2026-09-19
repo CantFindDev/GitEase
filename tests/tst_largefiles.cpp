@@ -95,7 +95,8 @@ private slots:
         // GitService::setLargeFileTypes fails with this entry when git-lfs isn't there.
         const ErrorEntry *entry = ErrorCatalog::find(QStringLiteral("GE-422"));
         QVERIFY(entry);
-        QCOMPARE(entry->topic, QStringLiteral("Large files"));
+        QCOMPARE(entry->id, QStringLiteral("err_lfsUnavailableHere"));
+        QCOMPARE(entry->topic, QStringLiteral("largeFiles")); // the topic id; the shown name is in en.json
     }
 
     // ---- Reading .gitattributes ----
@@ -473,7 +474,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(refused->finished, 30000);
         QCOMPARE(refused->state, GitOperation::State::Failed);
         QCOMPARE(refused->error.kind, UserFacingError::Kind::NotAllowed);
-        QVERIFY2(refused->error.title.contains(QStringLiteral("ada")), qPrintable(refused->error.title));
+        QVERIFY2(refused->error.title().contains(QStringLiteral("ada")), qPrintable(refused->error.title()));
 
         // The rest can still be saved.
         QList<FileChange> rest;
@@ -512,7 +513,7 @@ private slots:
         const auto outcome = track(m_service->unlockFile(QStringLiteral("cover.psd")));
         QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
         QCOMPARE(outcome->state, GitOperation::State::Failed);
-        QVERIFY2(outcome->error.title.contains(QStringLiteral("ada")), qPrintable(outcome->error.title));
+        QVERIFY2(outcome->error.title().contains(QStringLiteral("ada")), qPrintable(outcome->error.title()));
     }
 
     void forgetsReservationsInAProjectThatCantHaveAny()
@@ -542,7 +543,7 @@ private:
         const auto outcome = track(operation);
         [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000); }();
         if (outcome->state != GitOperation::State::Succeeded) {
-            QTest::qFail(qPrintable(outcome->error.title + QStringLiteral(" / ") + outcome->error.details),
+            QTest::qFail(qPrintable(outcome->error.title() + QStringLiteral(" / ") + outcome->error.details),
                          __FILE__, __LINE__);
         }
     }

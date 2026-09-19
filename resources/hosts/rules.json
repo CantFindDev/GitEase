@@ -1,0 +1,1072 @@
+{
+  "_note": "Every error GitEase knows, and the phrases git itself prints that identify it. Host-specific phrases live in hosts/<host>.json. The sentences shown to the user live in i18n/<language>.json under errors.*, found by id. See docs/09.",
+  "schemaVersion": 1,
+  "errors": [
+    {
+      "id": "err_folderNotTrusted",
+      "code": "GE-102",
+      "kind": "UntrustedFolder",
+      "topic": "project",
+      "severity": "error",
+      "order": 10,
+      "phrases": [
+        "dubious ownership",
+        "safe.directory"
+      ],
+      "keywords": [
+        "owner",
+        "ownership",
+        "shared",
+        "drive",
+        "usb"
+      ]
+    },
+    {
+      "id": "err_historyDamaged",
+      "code": "GE-104",
+      "kind": "GitProblem",
+      "topic": "project",
+      "severity": "error",
+      "order": 20,
+      "phrases": [
+        "object file",
+        "loose object",
+        "is corrupt",
+        "bad object",
+        "fatal: bad tree",
+        "broken link from",
+        "missing blob",
+        "missing tree",
+        "index file corrupt",
+        "bad signature 0x",
+        "unable to read tree"
+      ],
+      "keywords": [
+        "corrupt",
+        "broken",
+        "damaged",
+        "dropbox",
+        "onedrive",
+        "crash"
+      ]
+    },
+    {
+      "id": "err_diskFull",
+      "code": "GE-105",
+      "kind": "GitProblem",
+      "topic": "project",
+      "severity": "error",
+      "order": 30,
+      "phrases": [
+        "no space left on device",
+        "not enough space",
+        "disk quota exceeded"
+      ],
+      "keywords": [
+        "space",
+        "full",
+        "storage",
+        "drive"
+      ]
+    },
+    {
+      "id": "err_folderReadOnly",
+      "code": "GE-106",
+      "kind": "GitProblem",
+      "topic": "project",
+      "severity": "error",
+      "order": 40,
+      "phrases": [
+        "read-only file system",
+        "read only file system"
+      ],
+      "keywords": [
+        "readonly",
+        "locked",
+        "drive"
+      ]
+    },
+    {
+      "id": "err_operationUnfinished",
+      "code": "GE-107",
+      "kind": "GitProblem",
+      "topic": "project",
+      "severity": "error",
+      "order": 50,
+      "phrases": [
+        "you have not concluded your merge",
+        "merge_head exists",
+        "rebase-merge directory",
+        "rebase-apply directory",
+        "it seems that there is already a rebase",
+        "you are in the middle of",
+        "cherry-pick is already in progress",
+        "a cherry-pick or revert is already in progress"
+      ],
+      "keywords": [
+        "unfinished",
+        "in",
+        "progress",
+        "merge",
+        "rebase"
+      ]
+    },
+    {
+      "id": "err_projectBusy",
+      "code": "GE-108",
+      "kind": "RepositoryBusy",
+      "topic": "project",
+      "severity": "error",
+      "order": 60,
+      "phrases": [
+        "index.lock",
+        "another git process seems to be running",
+        ".lock': file exists",
+        "unable to create '"
+      ],
+      "keywords": [
+        "lock",
+        "busy",
+        "locked",
+        "another",
+        "program"
+      ]
+    },
+    {
+      "id": "err_configBroken",
+      "code": "GE-109",
+      "kind": "GitProblem",
+      "topic": "project",
+      "severity": "error",
+      "order": 70,
+      "phrases": [
+        "bad config line",
+        "bad config variable",
+        "fatal: bad numeric config value",
+        "invalid config"
+      ],
+      "keywords": [
+        "config",
+        "settings",
+        "gitconfig"
+      ]
+    },
+    {
+      "id": "err_hookRefused",
+      "code": "GE-110",
+      "kind": "GitProblem",
+      "topic": "project",
+      "severity": "error",
+      "order": 80,
+      "phrases": [
+        "hook declined",
+        "pre-commit hook",
+        "hook exited with error",
+        "pre-push hook",
+        "commit-msg hook"
+      ],
+      "keywords": [
+        "hook",
+        "check",
+        "pre-commit"
+      ]
+    },
+    {
+      "id": "err_notAProject",
+      "code": "GE-103",
+      "kind": "NotARepository",
+      "topic": "project",
+      "severity": "error",
+      "order": 90,
+      "phrases": [
+        "not a git repository"
+      ],
+      "keywords": [
+        "tracked",
+        "repository",
+        "folder",
+        "open"
+      ]
+    },
+    {
+      "id": "err_ssoRequired",
+      "code": "GE-419",
+      "kind": "SignInFailed",
+      "topic": "online",
+      "severity": "error",
+      "order": 100,
+      "phrases": [
+        "single sign-on"
+      ],
+      "keywords": [
+        "sso",
+        "saml",
+        "organization",
+        "company"
+      ]
+    },
+    {
+      "id": "err_sshKeyRejected",
+      "code": "GE-407",
+      "kind": "SignInFailed",
+      "topic": "online",
+      "severity": "error",
+      "order": 110,
+      "phrases": [
+        "permission denied (publickey",
+        "host key verification failed",
+        "no matching host key",
+        "load key"
+      ],
+      "keywords": [
+        "ssh",
+        "key",
+        "publickey"
+      ]
+    },
+    {
+      "id": "err_signInFailed",
+      "code": "GE-405",
+      "kind": "SignInFailed",
+      "topic": "online",
+      "severity": "error",
+      "order": 120,
+      "phrases": [
+        "authentication failed",
+        "could not read username",
+        "could not read password",
+        "terminal prompts disabled",
+        "returned error: 401",
+        "invalid username or password"
+      ],
+      "keywords": [
+        "login",
+        "password",
+        "token",
+        "sign",
+        "in",
+        "account",
+        "401"
+      ]
+    },
+    {
+      "id": "err_secretBlocked",
+      "code": "GE-421",
+      "kind": "NoPermission",
+      "topic": "online",
+      "severity": "error",
+      "order": 130,
+      "phrases": [],
+      "keywords": [
+        "secret",
+        "password",
+        "key",
+        "token",
+        "blocked",
+        "rules"
+      ]
+    },
+    {
+      "id": "err_versionProtected",
+      "code": "GE-409",
+      "kind": "NoPermission",
+      "topic": "online",
+      "severity": "error",
+      "order": 140,
+      "phrases": [
+        "protected branch",
+        "branch is protected",
+        "cannot force-push to this protected branch"
+      ],
+      "keywords": [
+        "protected",
+        "branch",
+        "rules",
+        "main"
+      ]
+    },
+    {
+      "id": "err_noPermission",
+      "code": "GE-406",
+      "kind": "NoPermission",
+      "topic": "online",
+      "severity": "error",
+      "order": 150,
+      "phrases": [
+        "returned error: 403",
+        "permission to ",
+        "access denied",
+        "you are not allowed",
+        "the requested url returned error: 403"
+      ],
+      "keywords": [
+        "permission",
+        "forbidden",
+        "access",
+        "collaborator",
+        "403"
+      ]
+    },
+    {
+      "id": "err_projectNotFound",
+      "code": "GE-404",
+      "kind": "RemoteNotFound",
+      "topic": "online",
+      "severity": "error",
+      "order": 160,
+      "phrases": [
+        "returned error: 404",
+        "does not appear to be a git repository",
+        "project not found"
+      ],
+      "keywords": [
+        "not",
+        "found",
+        "missing",
+        "address",
+        "url",
+        "private",
+        "404"
+      ]
+    },
+    {
+      "id": "err_someoneUploadedFirst",
+      "code": "GE-408",
+      "kind": "PushRejected",
+      "topic": "online",
+      "severity": "error",
+      "order": 170,
+      "phrases": [
+        "[rejected]",
+        "non-fast-forward",
+        "fetch first",
+        "updates were rejected",
+        "tip of your current branch is behind",
+        "failed to push some refs",
+        "stale info"
+      ],
+      "keywords": [
+        "rejected",
+        "push",
+        "upload",
+        "behind",
+        "conflict",
+        "someone",
+        "else"
+      ]
+    },
+    {
+      "id": "err_fileTooBig",
+      "code": "GE-411",
+      "kind": "GitProblem",
+      "topic": "largeFiles",
+      "severity": "error",
+      "order": 180,
+      "phrases": [
+        "large files detected",
+        "this exceeds",
+        "file size limit"
+      ],
+      "keywords": [
+        "big",
+        "large",
+        "file",
+        "100mb",
+        "size",
+        "lfs"
+      ]
+    },
+    {
+      "id": "err_lfsMissing",
+      "code": "GE-412",
+      "kind": "GitProblem",
+      "topic": "largeFiles",
+      "severity": "error",
+      "order": 190,
+      "phrases": [
+        "git-lfs' was not found",
+        "git-lfs: command not found",
+        "git: 'lfs' is not a git command",
+        "git-lfs filter-process: git-lfs: command not found"
+      ],
+      "keywords": [
+        "lfs",
+        "large",
+        "files",
+        "install"
+      ]
+    },
+    {
+      "id": "err_lfsUnavailableHere",
+      "code": "GE-422",
+      "kind": "GitProblem",
+      "topic": "largeFiles",
+      "severity": "error",
+      "order": 200,
+      "phrases": [],
+      "keywords": [
+        "lfs",
+        "large",
+        "files",
+        "install",
+        "big",
+        "photos",
+        "video",
+        "setup"
+      ]
+    },
+    {
+      "id": "err_lfsQuotaFull",
+      "code": "GE-413",
+      "kind": "GitProblem",
+      "topic": "largeFiles",
+      "severity": "error",
+      "order": 210,
+      "phrases": [
+        "lfs quota",
+        "bandwidth limit"
+      ],
+      "keywords": [
+        "quota",
+        "storage",
+        "lfs",
+        "budget",
+        "full"
+      ]
+    },
+    {
+      "id": "err_fileReservedByOther",
+      "code": "GE-414",
+      "kind": "GitProblem",
+      "topic": "largeFiles",
+      "severity": "error",
+      "order": 220,
+      "phrases": [
+        "cannot update locked files",
+        "locked by",
+        "lock exists",
+        "already locked"
+      ],
+      "keywords": [
+        "lock",
+        "locked",
+        "reserved",
+        "reserve",
+        "teammate"
+      ]
+    },
+    {
+      "id": "err_certificateProblem",
+      "code": "GE-402",
+      "kind": "NetworkUnavailable",
+      "topic": "online",
+      "severity": "error",
+      "order": 230,
+      "phrases": [
+        "ssl certificate problem",
+        "server certificate verification failed",
+        "unable to get local issuer certificate",
+        "certificate verify failed",
+        "schannel",
+        "ssl_connect",
+        "self signed certificate"
+      ],
+      "keywords": [
+        "ssl",
+        "certificate",
+        "https",
+        "security",
+        "date",
+        "time",
+        "company",
+        "network"
+      ]
+    },
+    {
+      "id": "err_proxyBlocking",
+      "code": "GE-403",
+      "kind": "NetworkUnavailable",
+      "topic": "online",
+      "severity": "error",
+      "order": 240,
+      "phrases": [
+        "proxy",
+        "received http code 407",
+        "407 proxy authentication"
+      ],
+      "keywords": [
+        "proxy",
+        "firewall",
+        "company",
+        "network"
+      ]
+    },
+    {
+      "id": "err_tooManyRequests",
+      "code": "GE-418",
+      "kind": "NetworkUnavailable",
+      "topic": "online",
+      "severity": "error",
+      "order": 250,
+      "phrases": [
+        "rate limit",
+        "too many requests",
+        "returned error: 429",
+        "secondary rate limit"
+      ],
+      "keywords": [
+        "rate",
+        "limit",
+        "slow",
+        "wait",
+        "429"
+      ]
+    },
+    {
+      "id": "err_connectionBroke",
+      "code": "GE-410",
+      "kind": "NetworkUnavailable",
+      "topic": "online",
+      "severity": "error",
+      "order": 260,
+      "phrases": [
+        "the remote end hung up unexpectedly",
+        "rpc failed",
+        "early eof",
+        "unexpected disconnect",
+        "returned error: 500",
+        "returned error: 502",
+        "returned error: 503",
+        "returned error: 504",
+        "http/2 stream",
+        "curl 18",
+        "curl 56",
+        "connection reset",
+        "broken pipe",
+        "operation too slow"
+      ],
+      "keywords": [
+        "hung",
+        "up",
+        "disconnected",
+        "slow",
+        "unstable",
+        "timeout",
+        "server"
+      ]
+    },
+    {
+      "id": "err_serverTimedOut",
+      "code": "GE-401",
+      "kind": "NetworkUnavailable",
+      "topic": "online",
+      "severity": "error",
+      "order": 270,
+      "phrases": [
+        "connection timed out",
+        "timed out",
+        "operation timed out"
+      ],
+      "keywords": [
+        "timeout",
+        "slow",
+        "waiting"
+      ]
+    },
+    {
+      "id": "err_cannotReachServer",
+      "code": "GE-400",
+      "kind": "NetworkUnavailable",
+      "topic": "online",
+      "severity": "error",
+      "order": 280,
+      "phrases": [
+        "could not resolve host",
+        "failed to connect",
+        "network is unreachable",
+        "could not read from remote repository",
+        "couldn't connect to server",
+        "no route to host",
+        "name or service not known",
+        "temporary failure in name resolution",
+        "unable to access"
+      ],
+      "keywords": [
+        "offline",
+        "internet",
+        "wifi",
+        "network",
+        "connection"
+      ]
+    },
+    {
+      "id": "err_alreadyHasRemote",
+      "code": "GE-415",
+      "kind": "GitProblem",
+      "topic": "online",
+      "severity": "error",
+      "order": 290,
+      "phrases": [
+        "remote origin already exists",
+        "remote already exists"
+      ],
+      "keywords": [
+        "remote",
+        "origin",
+        "already",
+        "connected"
+      ]
+    },
+    {
+      "id": "err_projectNotOnline",
+      "code": "GE-416",
+      "kind": "GitProblem",
+      "topic": "online",
+      "severity": "error",
+      "order": 300,
+      "phrases": [
+        "no configured push destination",
+        "no such remote",
+        "does not have a remote",
+        "'origin' does not appear"
+      ],
+      "keywords": [
+        "remote",
+        "publish",
+        "online",
+        "origin"
+      ]
+    },
+    {
+      "id": "err_versionNotOnline",
+      "code": "GE-417",
+      "kind": "GitProblem",
+      "topic": "online",
+      "severity": "error",
+      "order": 310,
+      "phrases": [
+        "has no upstream branch",
+        "no tracking information",
+        "there is no tracking information",
+        "couldn't find remote ref"
+      ],
+      "keywords": [
+        "upstream",
+        "tracking",
+        "published",
+        "version"
+      ]
+    },
+    {
+      "id": "err_folderNotEmpty",
+      "code": "GE-420",
+      "kind": "GitProblem",
+      "topic": "online",
+      "severity": "error",
+      "order": 320,
+      "phrases": [
+        "already exists and is not an empty directory"
+      ],
+      "keywords": [
+        "clone",
+        "download",
+        "folder",
+        "exists"
+      ]
+    },
+    {
+      "id": "err_identityMissing",
+      "code": "GE-300",
+      "kind": "IdentityMissing",
+      "topic": "snapshots",
+      "severity": "blocking",
+      "order": 330,
+      "phrases": [
+        "author identity unknown",
+        "please tell me who you are",
+        "empty ident name",
+        "unable to auto-detect email address",
+        "committer identity unknown"
+      ],
+      "keywords": [
+        "name",
+        "email",
+        "identity",
+        "who",
+        "author"
+      ]
+    },
+    {
+      "id": "err_sameFileChangedTwice",
+      "code": "GE-310",
+      "kind": "Conflicts",
+      "topic": "bringingTogether",
+      "severity": "warning",
+      "order": 340,
+      "phrases": [
+        "automatic merge failed",
+        "conflict (",
+        "could not apply",
+        "resolve all conflicts",
+        "merge conflict",
+        "after resolving the conflicts"
+      ],
+      "keywords": [
+        "conflict",
+        "both",
+        "changed",
+        "merge",
+        "same",
+        "file"
+      ]
+    },
+    {
+      "id": "err_decisionsOpen",
+      "code": "GE-306",
+      "kind": "Conflicts",
+      "topic": "bringingTogether",
+      "severity": "warning",
+      "order": 350,
+      "phrases": [
+        "you need to resolve your current index first",
+        "unmerged files",
+        "needs merge",
+        "is unmerged",
+        "because you have unmerged files"
+      ],
+      "keywords": [
+        "unmerged",
+        "decide",
+        "conflict",
+        "open"
+      ]
+    },
+    {
+      "id": "err_unrelatedHistories",
+      "code": "GE-308",
+      "kind": "NotAllowed",
+      "topic": "bringingTogether",
+      "severity": "blocking",
+      "order": 360,
+      "phrases": [
+        "refusing to merge unrelated histories",
+        "unrelated histories"
+      ],
+      "keywords": [
+        "unrelated",
+        "history",
+        "different",
+        "project"
+      ]
+    },
+    {
+      "id": "err_unsavedChangesInWay",
+      "code": "GE-203",
+      "kind": "NotAllowed",
+      "topic": "files",
+      "severity": "blocking",
+      "order": 370,
+      "phrases": [
+        "would be overwritten by",
+        "your local changes to the following files",
+        "please commit your changes or stash them",
+        "cannot pull with rebase: you have unstaged changes",
+        "you have unstaged changes",
+        "your index contains uncommitted changes"
+      ],
+      "keywords": [
+        "overwritten",
+        "local",
+        "changes",
+        "unsaved",
+        "stash",
+        "put",
+        "aside"
+      ]
+    },
+    {
+      "id": "err_newFilesInWay",
+      "code": "GE-204",
+      "kind": "NotAllowed",
+      "topic": "files",
+      "severity": "blocking",
+      "order": 380,
+      "phrases": [
+        "untracked working tree files would be",
+        "untracked files would be overwritten",
+        "would be removed by"
+      ],
+      "keywords": [
+        "untracked",
+        "new",
+        "files",
+        "overwritten"
+      ]
+    },
+    {
+      "id": "err_bringBackFailed",
+      "code": "GE-313",
+      "kind": "NotAllowed",
+      "topic": "putAside",
+      "severity": "blocking",
+      "order": 390,
+      "phrases": [
+        "could not restore untracked files from stash",
+        "already exists, no checkout",
+        "conflicts in index"
+      ],
+      "keywords": [
+        "stash",
+        "put",
+        "aside",
+        "bring",
+        "back"
+      ]
+    },
+    {
+      "id": "err_noSnapshotsYet",
+      "code": "GE-312",
+      "kind": "NotAllowed",
+      "topic": "snapshots",
+      "severity": "blocking",
+      "order": 400,
+      "phrases": [
+        "does not have any commits yet",
+        "your current branch appears to be broken",
+        "bad default revision 'head'"
+      ],
+      "keywords": [
+        "empty",
+        "first",
+        "snapshot",
+        "no",
+        "commits"
+      ]
+    },
+    {
+      "id": "err_versionNameInvalid",
+      "code": "GE-302",
+      "kind": "NotAllowed",
+      "topic": "versions",
+      "severity": "blocking",
+      "order": 410,
+      "phrases": [
+        "is not a valid branch name",
+        "not a valid ref name",
+        "invalid branch name"
+      ],
+      "keywords": [
+        "version",
+        "name",
+        "branch",
+        "invalid"
+      ]
+    },
+    {
+      "id": "err_versionNameTaken",
+      "code": "GE-303",
+      "kind": "NotAllowed",
+      "topic": "versions",
+      "severity": "blocking",
+      "order": 420,
+      "phrases": [
+        "already exists"
+      ],
+      "keywords": [
+        "version",
+        "name",
+        "exists",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "err_versionNotFullyMerged",
+      "code": "GE-304",
+      "kind": "NotAllowed",
+      "topic": "versions",
+      "severity": "blocking",
+      "order": 430,
+      "phrases": [
+        "is not fully merged"
+      ],
+      "keywords": [
+        "delete",
+        "version",
+        "unmerged",
+        "lose"
+      ]
+    },
+    {
+      "id": "err_versionCheckedOut",
+      "code": "GE-305",
+      "kind": "NotAllowed",
+      "topic": "versions",
+      "severity": "blocking",
+      "order": 440,
+      "phrases": [
+        "cannot delete branch",
+        "checked out at"
+      ],
+      "keywords": [
+        "delete",
+        "current",
+        "version"
+      ]
+    },
+    {
+      "id": "err_versionOrSnapshotMissing",
+      "code": "GE-311",
+      "kind": "NotAllowed",
+      "topic": "versions",
+      "severity": "blocking",
+      "order": 450,
+      "phrases": [
+        "unknown revision",
+        "ambiguous argument",
+        "invalid reference",
+        "not a valid object name",
+        "did not match any file(s) known to git",
+        "bad revision",
+        "no such ref"
+      ],
+      "keywords": [
+        "missing",
+        "version",
+        "snapshot",
+        "not",
+        "found",
+        "reference"
+      ]
+    },
+    {
+      "id": "err_nothingToSave",
+      "code": "GE-301",
+      "kind": "NotAllowed",
+      "topic": "snapshots",
+      "severity": "blocking",
+      "order": 460,
+      "phrases": [
+        "nothing to commit",
+        "no changes added to commit",
+        "nothing added to commit"
+      ],
+      "keywords": [
+        "nothing",
+        "save",
+        "commit",
+        "empty"
+      ]
+    },
+    {
+      "id": "err_fileNameNotAllowed",
+      "code": "GE-205",
+      "kind": "NotAllowed",
+      "topic": "files",
+      "severity": "blocking",
+      "order": 470,
+      "phrases": [
+        "invalid path",
+        "invalid filename",
+        "is not a valid filename",
+        "cannot create directory"
+      ],
+      "keywords": [
+        "file",
+        "name",
+        "invalid",
+        "windows",
+        "characters"
+      ]
+    },
+    {
+      "id": "err_pathTooLong",
+      "code": "GE-201",
+      "kind": "PathTooLong",
+      "topic": "files",
+      "severity": "error",
+      "order": 480,
+      "phrases": [
+        "filename too long",
+        "path too long",
+        "file name too long"
+      ],
+      "keywords": [
+        "long",
+        "path",
+        "windows",
+        "260"
+      ]
+    },
+    {
+      "id": "err_fileInUse",
+      "code": "GE-200",
+      "kind": "FileInUse",
+      "topic": "files",
+      "severity": "error",
+      "order": 490,
+      "phrases": [
+        "used by another process",
+        "device or resource busy",
+        "unable to unlink",
+        "permission denied",
+        "invalid argument",
+        "sharing violation",
+        "deletion of directory",
+        "resource temporarily unavailable"
+      ],
+      "keywords": [
+        "in",
+        "use",
+        "open",
+        "program",
+        "locked",
+        "photoshop"
+      ]
+    },
+    {
+      "id": "err_gitNotRunnable",
+      "code": "GE-100",
+      "kind": "GitNotRunnable",
+      "topic": "project",
+      "severity": "error",
+      "order": 500,
+      "phrases": [],
+      "keywords": [
+        "git",
+        "start",
+        "crash",
+        "install",
+        "antivirus"
+      ]
+    },
+    {
+      "id": "err_unexpectedOutput",
+      "code": "GE-900",
+      "kind": "UnexpectedOutput",
+      "topic": "other",
+      "severity": "error",
+      "order": 510,
+      "phrases": [],
+      "keywords": [
+        "unexpected",
+        "answer",
+        "version",
+        "outdated"
+      ]
+    },
+    {
+      "id": "err_unknown",
+      "code": "GE-999",
+      "kind": "Unknown",
+      "topic": "other",
+      "severity": "error",
+      "order": 520,
+      "phrases": [],
+      "keywords": [
+        "unknown",
+        "other",
+        "unrecognized"
+      ]
+    }
+  ]
+}

@@ -27,6 +27,8 @@ gitease_add_test(tst_statusparser    SOURCES tst_statusparser.cpp    LIBRARIES g
 gitease_add_test(tst_parsers         SOURCES tst_parsers.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_pathutils       SOURCES tst_pathutils.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_errortranslator SOURCES tst_errortranslator.cpp LIBRARIES gitease_core)
+# Reads resources/hosts/*.json and resources/i18n/en.json, so it needs them beside it.
+gitease_copy_resources(tst_errortranslator)
 gitease_add_test(tst_settings        SOURCES tst_settings.cpp        LIBRARIES gitease_settings)
 gitease_add_test(tst_gitservice      SOURCES tst_gitservice.cpp      LIBRARIES gitease_core)
 gitease_add_test(tst_diffparser      SOURCES tst_diffparser.cpp      LIBRARIES gitease_core)

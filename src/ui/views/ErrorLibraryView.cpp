@@ -56,7 +56,7 @@ ErrorLibraryView::ErrorLibraryView(QWidget *parent)
         const core::ErrorEntry *entry = row >= 0 && row < m_codes.size() ? core::ErrorCatalog::find(m_codes[row]) : nullptr;
         if (!entry)
             return;
-        const QString words = entry->phrases.isEmpty() ? entry->title : entry->phrases.first();
+        const QString words = entry->phrases.isEmpty() ? entry->title() : entry->phrases.first();
         QUrl url(QStringLiteral("https://duckduckgo.com/"));
         QUrlQuery query;
         query.addQueryItem(QStringLiteral("q"), QStringLiteral("git \"%1\"").arg(words));
@@ -124,7 +124,7 @@ void ErrorLibraryView::updateResults()
     m_results->clear();
     m_codes.clear();
     for (const core::ErrorEntry *entry : std::as_const(found)) {
-        m_results->addItem(QStringLiteral("%1   %2\n%3").arg(entry->code, entry->title, entry->topic));
+        m_results->addItem(QStringLiteral("%1   %2\n%3").arg(entry->code, entry->title(), entry->topicName()));
         m_codes.append(entry->code);
     }
     m_count->setText(found.isEmpty() ? tr("Nothing found. Try fewer words, or paste the exact message.")
@@ -148,10 +148,10 @@ void ErrorLibraryView::showEntry(int row)
         m_phrases->clear();
         return;
     }
-    m_title->setText(entry->title);
+    m_title->setText(entry->title());
     m_code->setText(tr("Error code %1 · %2").arg(entry->code, entry->topic));
-    m_message->setText(entry->message);
-    m_suggestion->setText(tr("<b>What you can do</b><br>%1").arg(entry->suggestion.toHtmlEscaped()));
+    m_message->setText(entry->message());
+    m_suggestion->setText(tr("<b>What you can do</b><br>%1").arg(entry->suggestion().toHtmlEscaped()));
     if (entry->phrases.isEmpty()) {
         m_phrases->clear();
     } else {

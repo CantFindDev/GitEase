@@ -311,7 +311,7 @@ void MainWindow::refreshStatus(bool userRequested)
     // Automatic refreshes shouldn't interrupt with dialogs; mention problems in the status bar.
     connect(operation, &core::GitOperation::finished, this, [this, operation] {
         if (operation->error().isError())
-            m_statusBar->showMessage(operation->error().title, 8000);
+            m_statusBar->showMessage(operation->error().title(), 8000);
     });
 }
 

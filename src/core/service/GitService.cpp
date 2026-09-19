@@ -353,10 +353,10 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
     const QString description = tr("Saving a snapshot");
     const RepoStatus &status = m_state->status();
     if (status.isVisiting()) {
-        return enqueue(blockedOperation(description, UserFacingError{UserFacingError::Kind::NeedsNewVersion,
+        return enqueue(blockedOperation(description, literalError(UserFacingError::Kind::NeedsNewVersion,
             tr("Start a new version to save here"),
             tr("You're looking at an old snapshot. Saving here starts a new version, so nothing newer is affected."),
-            tr("Give the new version a name, then save."), {}}));
+            tr("Give the new version a name, then save."), {})));
     }
     if (files.isEmpty()) {
         return enqueue(blockedOperation(description, notAllowed(tr("No files chosen"),
@@ -441,9 +441,9 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files,
         for (const FileChange &file : files) {
             const QString absolute = PathUtils::absolutePath(root, file.path);
             if (QFileInfo::exists(absolute) && m_executable.platform->isFileInUse(absolute)) {
-                self.failWith(UserFacingError{UserFacingError::Kind::FileInUse, tr("A file is in use"),
+                self.failWith(literalError(UserFacingError::Kind::FileInUse, tr("A file is in use"),
                                               tr("\"%1\" is open in another program.").arg(PathUtils::displayPath(file.path)),
-                                              tr("Close the program using this file and try again."), {}});
+                                              tr("Close the program using this file and try again."), {}));
                 return;
             }
         }
@@ -486,12 +486,12 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files,
         operation->addAction([root, newPaths](ScriptedGitOperation &self) {
             for (const QString &path : newPaths) {
                 if (!removeNewFile(root, path)) {
-                    self.failWith(UserFacingError{UserFacingError::Kind::FileInUse, tr("A file couldn't be removed"),
+                    self.failWith(literalError(UserFacingError::Kind::FileInUse, tr("A file couldn't be removed"),
                                                   tr("\"%1\" couldn't be removed. It may be open in another program.")
                                                       .arg(PathUtils::displayPath(path)),
                                                   tr("Close the program using this file and try again. "
                                                      "A backup of it was saved before anything changed."),
-                                                  {}});
+                                                  {}));
                     return;
                 }
             }

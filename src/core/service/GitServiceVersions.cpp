@@ -526,9 +526,9 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
                     }
                     QFile out(absolute);
                     if (!out.open(QIODevice::WriteOnly) || out.write(result.standardOutput) < 0) {
-                        op2.failWith(UserFacingError{UserFacingError::Kind::FileInUse, text("A file is in use"),
+                        op2.failWith(literalError(UserFacingError::Kind::FileInUse, text("A file is in use"),
                                                      text("The combined file couldn't be written."),
-                                                     text("Close the program using this file and try again."), out.errorString()});
+                                                     text("Close the program using this file and try again."), out.errorString()));
                     }
                 });
             });
@@ -563,9 +563,9 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
                 }
                 QFile out(copyAbsolute);
                 if (!out.open(QIODevice::WriteOnly) || out.write(result.standardOutput) != result.standardOutput.size()) {
-                    op.failWith(UserFacingError{UserFacingError::Kind::FileInUse, text("A file couldn't be written"),
+                    op.failWith(literalError(UserFacingError::Kind::FileInUse, text("A file couldn't be written"),
                                                 text("The copy of the other version couldn't be saved."),
-                                                text("Close the program using this file and try again."), out.errorString()});
+                                                text("Close the program using this file and try again."), out.errorString()));
                 }
             });
             self.addCommand(literalPathCommand(root, {QStringLiteral("checkout"), yoursIsStage3 ? QStringLiteral("--theirs") : QStringLiteral("--ours")}, path));

@@ -670,7 +670,7 @@ void RepositoryPage::checkOnline()
         m_lastCheckProblem.clear();
         updateSyncButton();
     }, [this](const core::UserFacingError &error) {
-        m_lastCheckProblem = error.title;
+        m_lastCheckProblem = error.title();
         updateSyncButton();
     });
 }

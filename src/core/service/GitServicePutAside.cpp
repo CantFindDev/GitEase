@@ -56,10 +56,10 @@ void GitService::addApplyEntrySteps(ScriptedGitOperation &operation, const QStri
             }
             const QString output = QString::fromUtf8(result.standardOutput) + result.standardError;
             if (output.contains(QLatin1StringView("already exists")) || output.contains(QLatin1StringView("would be overwritten"))) {
-                next.failWith(UserFacingError{UserFacingError::Kind::NotAllowed, text("Some files are in the way"),
+                next.failWith(literalError(UserFacingError::Kind::NotAllowed, text("Some files are in the way"),
                                               text("Files with the same names already exist in the project folder."),
                                               text("Move or rename those files, then try again."),
-                                              GitErrorTranslator::formatDetails(apply, result)});
+                                              GitErrorTranslator::formatDetails(apply, result)));
                 return;
             }
             next.failWith(apply, result);

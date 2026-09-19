@@ -151,11 +151,11 @@ void addCreateSteps(ScriptedGitOperation &operation, const QString &repositoryRo
         }
         state->tempDir = std::make_unique<QTemporaryDir>();
         if (!state->tempDir->isValid()) {
-            op.failWith(UserFacingError{UserFacingError::Kind::Unknown,
+            op.failWith(literalError(UserFacingError::Kind::Unknown,
                                         QCoreApplication::translate("SafetyPoints", "Couldn't create a safety backup"),
                                         QCoreApplication::translate("SafetyPoints", "GitEase couldn't create a temporary folder."),
                                         QCoreApplication::translate("SafetyPoints", "Check that your disk isn't full, then try again."),
-                                        state->tempDir->errorString()});
+                                        state->tempDir->errorString()));
             return;
         }
         state->indexPath = state->tempDir->filePath(QStringLiteral("index"));

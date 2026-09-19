@@ -127,11 +127,11 @@ void GitService::addLargeFileTypeSteps(ScriptedGitOperation &operation, const QS
 
         QFile file(PathUtils::absolutePath(root, attributesFile()));
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(after) < 0) {
-            self.failWith(UserFacingError{UserFacingError::Kind::Unknown,
+            self.failWith(literalError(UserFacingError::Kind::Unknown,
                                           tr("The list of big file types couldn't be saved"),
                                           tr("GitEase couldn't write the file that remembers which files are big."),
                                           tr("Check that the project folder isn't read-only, then try again."),
-                                          file.errorString()});
+                                          file.errorString()));
             return;
         }
         file.close();

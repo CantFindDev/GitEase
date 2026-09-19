@@ -1,5 +1,6 @@
 #include "app/Application.h"
 
+#include "core/errors/ErrorCatalog.h"
 #include "core/github/HttpClient.h"
 #include "core/i18n/Localization.h"
 #include "core/process/GitCredentials.h"
@@ -40,6 +41,8 @@ void Application::start(const QString &folderToOpen)
 
     // Wording comes from resources/i18n before any window is built, so nothing is shown untranslated.
     core::Localization::instance().load(QStringLiteral("en"));
+    // Which git or host output means which problem, and how loud to be about it.
+    core::ErrorCatalog::load();
 #ifndef NDEBUG
     // Debug builds watch the source files: edit a sentence, save, and the window updates itself.
     core::Localization::instance().setHotReload(true);

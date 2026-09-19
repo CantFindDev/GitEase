@@ -105,7 +105,7 @@ void LargeFilesDialog::load()
         updateSummary();
     }, [this](const core::UserFacingError &error) {
         setBusy(false);
-        m_problem->setText(error.title);
+        m_problem->setText(error.title());
         m_problem->show();
         m_save->setEnabled(false);
     });

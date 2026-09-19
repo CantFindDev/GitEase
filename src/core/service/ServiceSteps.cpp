@@ -52,7 +52,13 @@ GitCommand literalPathCommand(const QString &root, QStringList arguments, const 
 
 UserFacingError notAllowed(const QString &title, const QString &message, const QString &suggestion)
 {
-    return {UserFacingError::Kind::NotAllowed, title, message, suggestion, {}};
+    UserFacingError error;
+    error.kind = UserFacingError::Kind::NotAllowed;
+    error.severity = UserFacingError::Severity::Blocking; // a guard rail, not a breakage
+    error.literalTitle = title;
+    error.literalMessage = message;
+    error.literalSuggestion = suggestion;
+    return error;
 }
 
 bool anyConflicted(const QList<FileChange> &files)
@@ -76,9 +82,9 @@ void addIdentityCheckSteps(ScriptedGitOperation &operation, const QString &root)
     }
     operation.addAction([identity](ScriptedGitOperation &self) {
         if (!identity->isComplete()) {
-            self.failWith(UserFacingError{UserFacingError::Kind::IdentityMissing, text("Tell GitEase who you are"),
+            self.failWith(literalError(UserFacingError::Kind::IdentityMissing, text("Tell GitEase who you are"),
                                           text("Each snapshot records who made it, but your name and email aren't set yet."),
-                                          text("Enter your name and email, then save the snapshot again."), {}});
+                                          text("Enter your name and email, then save the snapshot again."), {}));
         }
     });
 }
@@ -95,10 +101,10 @@ void addCommitWithMessageFile(ScriptedGitOperation &operation, const QString &ro
         QFile messageFile(messagePath);
         if (!messageDir->isValid() || !messageFile.open(QIODevice::WriteOnly)
             || messageFile.write(message.toUtf8()) < 0) {
-            self.failWith(UserFacingError{UserFacingError::Kind::Unknown, text("Couldn't save the snapshot"),
+            self.failWith(literalError(UserFacingError::Kind::Unknown, text("Couldn't save the snapshot"),
                                           text("GitEase couldn't write a temporary file."),
                                           text("Check that your disk isn't full, then try again."),
-                                          messageFile.errorString()});
+                                          messageFile.errorString()));
             return;
         }
         messageFile.close();

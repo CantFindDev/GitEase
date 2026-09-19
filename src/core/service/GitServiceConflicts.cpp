@@ -89,9 +89,9 @@ GitOperation *GitService::resolveConflictWithContent(const QString &path, const 
         QDir().mkpath(QFileInfo(absolute).absolutePath());
         QFile out(absolute);
         if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(content) != content.size()) {
-            self.failWith(UserFacingError{UserFacingError::Kind::FileInUse, text("A file is in use"),
+            self.failWith(literalError(UserFacingError::Kind::FileInUse, text("A file is in use"),
                                           text("The combined file couldn't be written."),
-                                          text("Close the program using this file and try again."), out.errorString()});
+                                          text("Close the program using this file and try again."), out.errorString()));
         }
     });
     operation->addCommand(literalPathCommand(root, {QStringLiteral("add")}, path));

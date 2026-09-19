@@ -163,13 +163,13 @@ void GitConsoleView::run()
                 return;
             }
             const core::UserFacingError error = core::GitErrorTranslator::translate(core::GitCommand{*arguments}, *answer);
-            append(tr("%1 — %2 (%3)").arg(error.title, error.suggestion, error.code), kProblemColor);
+            append(tr("%1 — %2 (%3)").arg(error.title(), error.suggestion(), error.code), kProblemColor);
         },
         [this](const core::UserFacingError &error) {
             m_running = nullptr;
             setRunning(false);
             if (error.isError())
-                append(error.title + QLatin1Char(' ') + error.message, kProblemColor);
+                append(error.title() + QLatin1Char(' ') + error.message(), kProblemColor);
             else
                 append(tr("Stopped."), kNoteColor);
         });

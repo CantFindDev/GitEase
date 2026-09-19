@@ -18,22 +18,22 @@ namespace gitease::ui {
 ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
     : QDialog(parent)
 {
-    setWindowTitle(error.title);
+    setWindowTitle(error.title());
 
     auto *icon = new QLabel(this);
     const int iconSize = style()->pixelMetric(QStyle::PM_MessageBoxIconSize, nullptr, this);
     icon->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(iconSize));
     icon->setAlignment(Qt::AlignTop);
 
-    auto *title = new QLabel(error.title, this);
+    auto *title = new QLabel(error.title(), this);
     QFont titleFont = title->font();
     titleFont.setBold(true);
     titleFont.setPointSizeF(titleFont.pointSizeF() * 1.15);
     title->setFont(titleFont);
 
-    auto *message = new QLabel(error.message, this);
+    auto *message = new QLabel(error.message(), this);
     message->setWordWrap(true);
-    auto *suggestion = new QLabel(error.suggestion, this);
+    auto *suggestion = new QLabel(error.suggestion(), this);
     suggestion->setWordWrap(true);
 
     auto *text = new QVBoxLayout;

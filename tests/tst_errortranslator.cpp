@@ -1,5 +1,6 @@
 #include "core/errors/ErrorCatalog.h"
 #include "core/errors/GitErrorTranslator.h"
+#include "core/i18n/Localization.h"
 
 #include <QSet>
 #include <QTest>
@@ -25,6 +26,14 @@ GitResult failure(const char *stderrText)
 class TestErrorTranslator : public QObject {
     Q_OBJECT
 private slots:
+    void initTestCase()
+    {
+        // The sentences live in resources/i18n and the rules in resources/hosts, so both have to
+        // be read before anything here can check what an error actually says.
+        QVERIFY2(Localization::instance().load(QStringLiteral("en")), "resources/i18n/en.json not found");
+        QVERIFY2(ErrorCatalog::load(), "resources/hosts/rules.json not found");
+    }
+
     void classification_data()
     {
         QTest::addColumn<QByteArray>("stderrText");
@@ -105,6 +114,45 @@ private slots:
         QCOMPARE(error.code, code);
     }
 
+    // ---- One error, many hosting services (docs/09) ----
+
+    void aHostsOwnWordingFindsTheSharedError()
+    {
+        // GitHub's own way of saying it...
+        const ErrorEntry *fromGitHub = ErrorCatalog::match(
+            QStringLiteral("remote: error: GH001: Large files detected."));
+        QVERIFY(fromGitHub);
+        QCOMPARE(fromGitHub->id, QStringLiteral("err_fileTooBig"));
+
+        // ...and the wording any service might use reach the same error.
+        const ErrorEntry *generic = ErrorCatalog::match(QStringLiteral("remote: file size limit"));
+        QVERIFY(generic);
+        QCOMPARE(generic->id, QStringLiteral("err_fileTooBig"));
+    }
+
+    void aHostMayWordOneSentenceItsOwnWay()
+    {
+        const ErrorEntry *entry = ErrorCatalog::findById(QStringLiteral("err_fileTooBig"));
+        QVERIFY(entry);
+        // The shared title names whichever service is in use, from {host}.
+        QCOMPARE(entry->title(), QStringLiteral("A file is too big for GitHub"));
+        // The message is one GitHub overrides, because its limit is a fixed number.
+        QVERIFY2(entry->message().contains(QStringLiteral("100 MB")), qPrintable(entry->message()));
+    }
+
+    void dropTheHostAndOnlyItsOwnPhrasesGoAway()
+    {
+        // Standing in for a service GitEase has no file for yet: the shared rules still work, and
+        // only the phrases GitHub alone prints stop matching. This is what makes adding a service
+        // one new file rather than an edit everywhere.
+        QVERIFY(ErrorCatalog::load(QStringLiteral("")));
+        QVERIFY(ErrorCatalog::match(QStringLiteral("remote: file size limit")) != nullptr);
+        QCOMPARE(ErrorCatalog::match(QStringLiteral("remote: error: GH001: something")), nullptr);
+
+        ErrorCatalog::load(); // back to GitHub for the rest of the tests
+        QVERIFY(ErrorCatalog::match(QStringLiteral("remote: error: GH001: something")) != nullptr);
+    }
+
     void catalogIsComplete()
     {
         QSet<QString> codes;
@@ -112,10 +160,16 @@ private slots:
             QVERIFY2(entry.code.startsWith(QLatin1StringView("GE-")), qPrintable(entry.code));
             QVERIFY2(!codes.contains(entry.code), qPrintable(entry.code));
             codes.insert(entry.code);
-            QVERIFY(!entry.title.isEmpty());
-            QVERIFY(!entry.message.isEmpty());
-            QVERIFY(!entry.suggestion.isEmpty());
+            QVERIFY2(!entry.id.isEmpty(), qPrintable(entry.code));
             QVERIFY(!entry.topic.isEmpty());
+            // A key with no sentence behind it comes back as the key path itself, which is not
+            // empty -- so checking for emptiness would pass with no wording file at all.
+            for (const QString &sentence : {entry.title(), entry.message(), entry.suggestion()}) {
+                QVERIFY2(!sentence.isEmpty(), qPrintable(entry.id));
+                QVERIFY2(!sentence.startsWith(QLatin1StringView("errors.")),
+                         qPrintable(QStringLiteral("no wording for %1: %2").arg(entry.id, sentence)));
+            }
+            QVERIFY2(!entry.topicName().startsWith(QLatin1StringView("errors.")), qPrintable(entry.topic));
             for (const QString &phrase : entry.phrases)
                 QVERIFY2(phrase == phrase.toLower(), qPrintable(phrase)); // matching is on lower-cased output
         }
@@ -150,8 +204,8 @@ private slots:
         const GitCommand command{{QStringLiteral("status")}, QStringLiteral("/tmp/p")};
         const UserFacingError error = GitErrorTranslator::translate(command, failure(stderrText.constData()));
         QCOMPARE(error.kind, kind);
-        QVERIFY(!error.title.isEmpty());
-        QVERIFY(!error.suggestion.isEmpty());
+        QVERIFY(!error.title().isEmpty());
+        QVERIFY(!error.suggestion().isEmpty());
     }
 
     void gitThatDidNotStart()
@@ -167,7 +221,7 @@ private slots:
     {
         const GitCommand command{{QStringLiteral("status"), QStringLiteral("--porcelain=v2")}, QStringLiteral("/p")};
         const UserFacingError error = GitErrorTranslator::translate(command, failure("fatal: weird internal thing"));
-        QVERIFY(!error.message.contains(QStringLiteral("fatal")));
+        QVERIFY(!error.message().contains(QStringLiteral("fatal")));
         QVERIFY(error.details.contains(QStringLiteral("git status --porcelain=v2")));
         QVERIFY(error.details.contains(QStringLiteral("fatal: weird internal thing")));
         QVERIFY(error.details.contains(QStringLiteral("exit code: 128")));

@@ -269,7 +269,7 @@ void TimelineView::reload()
         [this](const core::UserFacingError &error) {
             m_loading = false;
             if (error.isError()) {
-                m_emptyState->setText(QStringLiteral("%1\n%2").arg(error.title, error.message));
+                m_emptyState->setText(QStringLiteral("%1\n%2").arg(error.title(), error.message()));
                 m_stack->setCurrentWidget(m_emptyState);
             }
         });
@@ -424,7 +424,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
                 self->m_fileTree->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
         }), {}, [this, request](const core::UserFacingError &error) {
             if (error.isError() && request == m_request)
-                m_preview->showMessage(error.title, error.message);
+                m_preview->showMessage(error.title(), error.message());
         });
         return;
     }
@@ -466,7 +466,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     });
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
-            m_preview->showMessage(error.title, error.message);
+            m_preview->showMessage(error.title(), error.message());
     });
 }
 
@@ -494,7 +494,7 @@ void TimelineView::showFilePreview(const QModelIndex &index)
                                          : m_backend.loadSnapshotDiff(m_snapshot, *file, showResult);
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
-            m_preview->showMessage(error.title, error.message);
+            m_preview->showMessage(error.title(), error.message());
     });
 }
 

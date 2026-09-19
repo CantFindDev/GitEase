@@ -197,7 +197,7 @@ void PutAsideView::showEntry(int row)
             self->m_preview->showMessage(tr("No files in here"));
     }), {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
-            m_preview->showMessage(error.title, error.message);
+            m_preview->showMessage(error.title(), error.message());
     });
 }
 
@@ -214,7 +214,7 @@ void PutAsideView::showFilePreview(const QModelIndex &index)
             self->m_preview->showDiff(diff);
     }), {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
-            m_preview->showMessage(error.title, error.message);
+            m_preview->showMessage(error.title(), error.message());
     });
 }
 

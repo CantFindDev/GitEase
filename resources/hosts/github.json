@@ -1,0 +1,85 @@
+{
+  "_note": "Only what GitHub itself says. Each rule points at an error id defined in rules.json. 'wording' overrides a sentence where GitHub genuinely differs from the shared one.",
+  "schemaVersion": 1,
+  "host": "github",
+  "displayName": "GitHub",
+  "rules": [
+    {
+      "id": "err_ssoRequired",
+      "order": 95,
+      "phrases": [
+        "saml sso",
+        "sso enforcement"
+      ]
+    },
+    {
+      "id": "err_signInFailed",
+      "order": 115,
+      "phrases": [
+        "bad credentials",
+        "support for password authentication was removed"
+      ]
+    },
+    {
+      "id": "err_secretBlocked",
+      "order": 125,
+      "phrases": [
+        "gh013",
+        "push protection",
+        "secret scanning",
+        "repository rule violations"
+      ]
+    },
+    {
+      "id": "err_versionProtected",
+      "order": 135,
+      "phrases": [
+        "gh006"
+      ]
+    },
+    {
+      "id": "err_noPermission",
+      "order": 145,
+      "phrases": [
+        "write access to repository not granted"
+      ]
+    },
+    {
+      "id": "err_projectNotFound",
+      "order": 155,
+      "phrases": [
+        "repository not found"
+      ]
+    },
+    {
+      "id": "err_fileTooBig",
+      "order": 175,
+      "phrases": [
+        "gh001",
+        "exceeds github's file size limit"
+      ]
+    },
+    {
+      "id": "err_lfsQuotaFull",
+      "order": 205,
+      "phrases": [
+        "over its data quota",
+        "exceeded its lfs budget"
+      ]
+    }
+  ],
+  "wording": {
+    "err_fileTooBig": {
+      "message": "GitHub doesn't accept single files larger than 100 MB in normal snapshots."
+    },
+    "err_ssoRequired": {
+      "suggestion": "Open github.com, go to Settings → Applications → Authorized OAuth Apps → GitEase, and grant access to the organization. Then try again."
+    },
+    "err_lfsQuotaFull": {
+      "suggestion": "Ask the project's owner to buy more storage on GitHub, or remove large files you no longer need."
+    },
+    "err_proxyBlocking": {
+      "suggestion": "Try another network, or ask your IT department to allow github.com."
+    }
+  }
+}

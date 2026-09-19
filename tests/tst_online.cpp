@@ -412,7 +412,7 @@ private:
     {
         const auto outcome = track(operation);
         QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000);
-        QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.title + QLatin1Char('\n') + outcome->error.details));
+        QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.title() + QLatin1Char('\n') + outcome->error.details));
     }
 
     QTemporaryDir m_configDir;

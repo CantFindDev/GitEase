@@ -23,7 +23,7 @@ gitease_enable_warnings(gitease_platform)
 add_library(gitease_core STATIC
     core/i18n/Localization.h            core/i18n/Localization.cpp
     core/resources/ResourcePaths.h      core/resources/ResourcePaths.cpp
-    core/errors/UserFacingError.h
+    core/errors/UserFacingError.h    core/errors/UserFacingError.cpp
     core/errors/ErrorCatalog.h         core/errors/ErrorCatalog.cpp
     core/errors/GitErrorTranslator.h   core/errors/GitErrorTranslator.cpp
     core/fs/PathUtils.h                core/fs/PathUtils.cpp
