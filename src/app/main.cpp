@@ -2,6 +2,8 @@
 #include "app/AskPass.h"
 #include "app/version.h"
 
+#include "core/i18n/Localization.h"
+
 #include <QApplication>
 #include <QCommandLineParser>
 
@@ -19,7 +21,10 @@ int main(int argc, char *argv[])
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addPositionalArgument(QStringLiteral("folder"), QStringLiteral("Project folder to open."));
+    // The one sentence shown before any window exists; Localization reads English on
+    // its own for this, since no language has been chosen yet.
+    parser.addPositionalArgument(QStringLiteral("folder"),
+                                 gitease::core::L(QStringLiteral("app.folderArgument")));
     parser.process(qtApp);
 
     gitease::app::Application app;

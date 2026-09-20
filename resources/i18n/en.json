@@ -772,6 +772,9 @@
     "broughtInVersion": "Brought in {version}",
     "restoredFile": "Restored \"{file}\" to how it was in \"{snapshot}\""
   },
+  "app": {
+    "folderArgument": "Project folder to open."
+  },
   "errors": {
     "_note": "One entry per error id. Which git or host output maps to which id is in hosts/*.json, never here, so adding a language never touches a phrase.",
     "_topics": {
