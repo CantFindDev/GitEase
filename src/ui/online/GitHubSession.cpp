@@ -1,4 +1,5 @@
 #include "ui/online/GitHubSession.h"
+#include "core/i18n/Localization.h"
 
 #include "app/settings/AppSettings.h"
 #include "core/process/GitCredentials.h"
@@ -83,13 +84,12 @@ void GitHubSession::completeSignIn(const QString &token, std::function<void(cons
                                                                        const core::GitHubError &error) {
         if (error.isError() || !user.isValid()) {
             done(error.kind == core::GitHubError::Kind::Offline
-                     ? tr("GitEase couldn't reach GitHub. Check your internet connection and try again.")
-                     : tr("GitHub didn't accept the sign-in. Please try again."));
+                     ? core::L(QStringLiteral("session.giteaseCouldntReachGithubCheckInternet"))
+                     : core::L(QStringLiteral("session.githubDidntAcceptSignPleaseTry")));
             return;
         }
         if (!m_platform.storeSecret(keychainService(), user.login, token.toUtf8())) {
-            done(tr("GitEase couldn't save the sign-in in your computer's password storage (keychain). "
-                    "Make sure it is unlocked and try again."));
+            done(core::L(QStringLiteral("session.giteaseCouldntSaveSignComputersPassword")));
             return;
         }
         if (isSignedIn() && m_user.login != user.login)

@@ -1,4 +1,5 @@
 #include "ui/views/GitConsoleView.h"
+#include "core/i18n/Localization.h"
 
 #include "core/console/CommandSafety.h"
 #include "core/errors/GitErrorTranslator.h"
@@ -36,14 +37,11 @@ GitConsoleView::GitConsoleView(core::IGitBackend &backend, QWidget *parent)
     , m_backend(backend)
     , m_output(new QPlainTextEdit(this))
     , m_input(new QLineEdit(this))
-    , m_run(new QPushButton(tr("Run"), this))
-    , m_stop(new QPushButton(tr("Stop"), this))
+    , m_run(new QPushButton(core::L(QStringLiteral("consoleView.run")), this))
+    , m_stop(new QPushButton(core::L(QStringLiteral("consoleView.stop")), this))
     , m_hint(new QLabel(this))
 {
-    auto *warning = new QLabel(tr("<b>For people who already know Git.</b> Everything you type runs in this project, exactly "
-                                  "as written. Before any command that changes something, GitEase keeps a safety backup of your "
-                                  "files (see the \"Put aside\" tab) and remembers where your version pointed. Commands that can "
-                                  "throw work away ask you to type the command's name first."), this);
+    auto *warning = new QLabel(core::L(QStringLiteral("consoleView.bPeopleWhoAlreadyKnowGit")), this);
     warning->setWordWrap(true);
     warning->setStyleSheet(QStringLiteral("QLabel { background: rgba(208,138,16,0.18); border: 1px solid rgba(208,138,16,0.6);"
                                           " border-radius: 6px; padding: 8px; }"));
@@ -52,10 +50,10 @@ GitConsoleView::GitConsoleView(core::IGitBackend &backend, QWidget *parent)
     m_output->setFont(mono);
     m_output->setReadOnly(true);
     m_output->setLineWrapMode(QPlainTextEdit::NoWrap);
-    m_output->setPlaceholderText(tr("Answers from Git appear here."));
+    m_output->setPlaceholderText(core::L(QStringLiteral("consoleView.answersGitAppearHere")));
 
     m_input->setFont(mono);
-    m_input->setPlaceholderText(tr("log --oneline -5"));
+    m_input->setPlaceholderText(core::L(QStringLiteral("consoleView.logOneline")));
     m_input->setClearButtonEnabled(true);
     m_input->installEventFilter(this);
     connect(m_input, &QLineEdit::returnPressed, this, &GitConsoleView::run);
@@ -65,12 +63,12 @@ GitConsoleView::GitConsoleView(core::IGitBackend &backend, QWidget *parent)
         if (m_running)
             m_running->cancel();
     });
-    auto *clear = new QPushButton(tr("Clear"), this);
+    auto *clear = new QPushButton(core::L(QStringLiteral("consoleView.clear")), this);
     connect(clear, &QPushButton::clicked, m_output, &QPlainTextEdit::clear);
 
     m_hint->setWordWrap(true);
     m_hint->setForegroundRole(QPalette::PlaceholderText);
-    m_hint->setText(tr("Tip: the up and down arrow keys bring back what you typed before. The leading \"git\" is optional."));
+    m_hint->setText(core::L(QStringLiteral("consoleView.tipUpDownArrowKeysBring")));
 
     auto *inputRow = new QHBoxLayout;
     auto *prompt = new QLabel(QStringLiteral("git"), this);
@@ -112,7 +110,7 @@ void GitConsoleView::run()
     const std::optional<QStringList> arguments = core::CommandSafety::splitCommandLine(line, &problem);
     if (!arguments || arguments->isEmpty()) {
         append(QStringLiteral("$ git ") + line, kCommandColor);
-        append(arguments ? tr("Type a git command, for example: status") : problem, kProblemColor);
+        append(arguments ? core::L(QStringLiteral("consoleView.typeGitCommandExampleStatus")) : problem, kProblemColor);
         return;
     }
     const core::CommandSafety::Assessment assessment = core::CommandSafety::assess(*arguments);
@@ -123,13 +121,12 @@ void GitConsoleView::run()
     }
     if (assessment.risk == core::CommandSafety::Risk::Dangerous) {
         bool confirmed = false;
-        const QString typed = QInputDialog::getText(this, tr("This command can lose work"),
-            tr("%1\n\nGitEase keeps a safety backup of your files first, but snapshots and uploads can't always be brought back.\n\n"
-               "To run it, type \"%2\" below.").arg(assessment.explanation, assessment.confirmWord),
+        const QString typed = QInputDialog::getText(this, core::L(QStringLiteral("consoleView.commandLoseWork")),
+            core::L(QStringLiteral("consoleView.explanationGiteaseKeepsSafetyBackupFiles"), {{QStringLiteral("explanation"), assessment.explanation}, {QStringLiteral("word"), assessment.confirmWord}}),
             QLineEdit::Normal, QString(), &confirmed);
         if (!confirmed || typed.trimmed().compare(assessment.confirmWord, Qt::CaseInsensitive) != 0) {
             append(QStringLiteral("$ git ") + line, kCommandColor);
-            append(tr("Not run."), kNoteColor);
+            append(core::L(QStringLiteral("consoleView.notRun")), kNoteColor);
             return;
         }
     }
@@ -145,7 +142,7 @@ void GitConsoleView::run()
     m_running = m_backend.runConsoleCommand(*arguments, lookOnly, [answer](const core::GitResult &result) { *answer = result; },
                                             [this](const QString &ref) {
                                                 if (!ref.isEmpty())
-                                                    append(tr("(safety backup kept: see the \"Put aside\" tab)"), kNoteColor);
+                                                    append(core::L(QStringLiteral("consoleView.safetyBackupKeptSeePutAside")), kNoteColor);
                                             });
     setRunning(true);
     onFinished(this, m_running,
@@ -159,11 +156,11 @@ void GitConsoleView::run()
                 append(answer->standardError.trimmed(), answer->succeeded() ? QColor() : kProblemColor);
             if (answer->succeeded()) {
                 if (out.trimmed().isEmpty() && answer->standardError.trimmed().isEmpty())
-                    append(tr("Done."), kNoteColor);
+                    append(core::L(QStringLiteral("consoleView.done")), kNoteColor);
                 return;
             }
             const core::UserFacingError error = core::GitErrorTranslator::translate(core::GitCommand{*arguments}, *answer);
-            append(tr("%1 — %2 (%3)").arg(error.title(), error.suggestion(), error.code), kProblemColor);
+            append(core::L(QStringLiteral("consoleView.titleSuggestionCode"), {{QStringLiteral("title"), error.title()}, {QStringLiteral("suggestion"), error.suggestion()}, {QStringLiteral("code"), error.code}}), kProblemColor);
         },
         [this](const core::UserFacingError &error) {
             m_running = nullptr;
@@ -171,7 +168,7 @@ void GitConsoleView::run()
             if (error.isError())
                 append(error.title() + QLatin1Char(' ') + error.message(), kProblemColor);
             else
-                append(tr("Stopped."), kNoteColor);
+                append(core::L(QStringLiteral("consoleView.stopped")), kNoteColor);
         });
 }
 

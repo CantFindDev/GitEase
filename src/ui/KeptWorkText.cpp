@@ -1,57 +1,47 @@
 #include "ui/KeptWorkText.h"
-
-#include <QCoreApplication>
+#include "core/i18n/Localization.h"
 
 namespace gitease::ui::KeptWorkText {
-namespace {
-
-QString tr(const char *text)
-{
-    return QCoreApplication::translate("KeptWork", text);
-}
-
-} // namespace
-
 QString title(const core::PutAsideEntry &entry)
 {
     if (entry.kind == core::PutAsideEntry::Kind::Backup)
-        return tr("Safety backup");
+        return core::L(QStringLiteral("keptWork.safetyBackup"));
     if (entry.reason == QLatin1StringView("visit-edits"))
-        return tr("Edits made while visiting an old snapshot");
+        return core::L(QStringLiteral("keptWork.editsMadeWhileVisitingOldSnapshot"));
     if (entry.reason == QLatin1StringView("manual"))
-        return entry.versionName.isEmpty() ? tr("Changes you put aside")
-                                           : tr("Changes you put aside in \"%1\"").arg(entry.versionName);
-    return entry.versionName.isEmpty() ? tr("Unsaved work") : tr("Unsaved work from \"%1\"").arg(entry.versionName);
+        return entry.versionName.isEmpty() ? core::L(QStringLiteral("keptWork.changesPutAside"))
+                                           : core::L(QStringLiteral("keptWork.changesPutAsideVersion"), {{QStringLiteral("version"), entry.versionName}});
+    return entry.versionName.isEmpty() ? core::L(QStringLiteral("keptWork.unsavedWork")) : core::L(QStringLiteral("keptWork.unsavedWorkVersion"), {{QStringLiteral("version"), entry.versionName}});
 }
 
 QString reason(const core::PutAsideEntry &entry)
 {
     const QString &key = entry.reason;
     if (key == QLatin1StringView("switch"))
-        return tr("kept when you switched versions");
+        return core::L(QStringLiteral("keptWork.keptWhenSwitchedVersions"));
     if (key == QLatin1StringView("visit"))
-        return tr("kept when you visited an old snapshot");
+        return core::L(QStringLiteral("keptWork.keptWhenVisitedOldSnapshot"));
     if (key == QLatin1StringView("visit-edits"))
-        return tr("kept when you returned to the latest snapshot");
+        return core::L(QStringLiteral("keptWork.keptWhenReturnedLatestSnapshot"));
     if (key == QLatin1StringView("bring-in"))
-        return tr("kept while bringing in another version");
+        return core::L(QStringLiteral("keptWork.keptWhileBringingAnotherVersion"));
     if (key == QLatin1StringView("bring-back"))
-        return tr("kept while bringing other work back");
+        return core::L(QStringLiteral("keptWork.keptWhileBringingOtherWorkBack"));
     if (key == QLatin1StringView("manual"))
-        return tr("put aside by you");
+        return core::L(QStringLiteral("keptWork.putAsideBy"));
     if (key == QLatin1StringView("discard"))
-        return tr("taken before discarding changes");
+        return core::L(QStringLiteral("keptWork.takenBeforeDiscardingChanges"));
     if (key == QLatin1StringView("restore"))
-        return tr("taken before restoring a file");
+        return core::L(QStringLiteral("keptWork.takenBeforeRestoringFile"));
     if (key == QLatin1StringView("console"))
-        return tr("taken before running a Git command");
+        return core::L(QStringLiteral("keptWork.takenBeforeRunningGitCommand"));
     if (key == QLatin1StringView("sync"))
-        return tr("kept while syncing");
+        return core::L(QStringLiteral("keptWork.keptWhileSyncing"));
     if (key == QLatin1StringView("big-files"))
-        return tr("kept while big files were moved to their own storage");
+        return core::L(QStringLiteral("keptWork.keptWhileBigFilesMovedOwn"));
     if (key.startsWith(QLatin1StringView("cancel")))
-        return tr("taken before going back");
-    return entry.kind == core::PutAsideEntry::Kind::Backup ? tr("taken before a change") : tr("kept by GitEase");
+        return core::L(QStringLiteral("keptWork.takenBeforeGoingBack"));
+    return entry.kind == core::PutAsideEntry::Kind::Backup ? core::L(QStringLiteral("keptWork.takenBeforeChange")) : core::L(QStringLiteral("keptWork.keptByGitease"));
 }
 
 } // namespace gitease::ui::KeptWorkText

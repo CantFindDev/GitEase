@@ -1,4 +1,5 @@
 #include "ui/dialogs/CloneDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "app/settings/AppSettings.h"
 #include "core/fs/PathUtils.h"
@@ -58,21 +59,20 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app
     , m_target(new QLabel(this))
     , m_progress(new QProgressBar(this))
     , m_progressText(new QLabel(this))
-    , m_download(new QPushButton(tr("Download"), this))
-    , m_cancel(new QPushButton(tr("Cancel"), this))
+    , m_download(new QPushButton(core::L(QStringLiteral("download.download")), this))
+    , m_cancel(new QPushButton(core::L(QStringLiteral("download.cancel")), this))
 {
-    setWindowTitle(tr("Download a project"));
+    setWindowTitle(core::L(QStringLiteral("download.downloadProject")));
 
-    auto *intro = new QLabel(tr("Get a copy of a project that is online, for example one a teammate shared with you. "
-                                "It's saved in a folder on this computer and opened right away."), this);
+    auto *intro = new QLabel(core::L(QStringLiteral("download.getCopyProjectOnlineExampleOne")), this);
     intro->setWordWrap(true);
 
     // ---- Source 1: the signed-in account's projects ----
     auto *signedOut = new QWidget(m_accountPages);
     auto *signedOutLayout = new QVBoxLayout(signedOut);
-    auto *signInText = new QLabel(tr("Sign in with GitHub to see your projects and the ones shared with you."), signedOut);
+    auto *signInText = new QLabel(core::L(QStringLiteral("download.signGithubSeeProjectsOnesShared")), signedOut);
     signInText->setWordWrap(true);
-    auto *signIn = new QPushButton(tr("Sign in with GitHub"), signedOut);
+    auto *signIn = new QPushButton(core::L(QStringLiteral("download.signGithub")), signedOut);
     connect(signIn, &QPushButton::clicked, this, [this] {
         if (SignInDialog::ensureSignedIn(m_session, this))
             loadRepositories();
@@ -96,7 +96,7 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app
     // ---- Source 2: an address ----
     auto *byAddress = new QWidget(this);
     auto *addressLayout = new QVBoxLayout(byAddress);
-    auto *addressText = new QLabel(tr("Paste the project's address. On GitHub, it's the green \"Code\" button → HTTPS."), byAddress);
+    auto *addressText = new QLabel(core::L(QStringLiteral("download.pasteProjectsAddressGithubItsGreen")), byAddress);
     addressText->setWordWrap(true);
     m_url->setPlaceholderText(QStringLiteral("https://github.com/someone/project.git"));
     m_url->setClearButtonEnabled(true);
@@ -105,14 +105,14 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app
     addressLayout->addWidget(m_url);
     addressLayout->addStretch();
 
-    m_sources->addTab(m_accountPages, tr("My GitHub projects"));
-    m_sources->addTab(byAddress, tr("From an address"));
+    m_sources->addTab(m_accountPages, core::L(QStringLiteral("download.myGithubProjects")));
+    m_sources->addTab(byAddress, core::L(QStringLiteral("download.address")));
     connect(m_sources, &QTabWidget::currentChanged, this, &CloneDialog::updateTarget);
 
     // ---- Where to keep it ----
-    auto *browse = new QPushButton(tr("Choose…"), this);
+    auto *browse = new QPushButton(core::L(QStringLiteral("download.chooseMore")), this);
     connect(browse, &QPushButton::clicked, this, [this] {
-        const QString folder = QFileDialog::getExistingDirectory(this, tr("Where should downloaded projects go?"), m_parentFolder->text());
+        const QString folder = QFileDialog::getExistingDirectory(this, core::L(QStringLiteral("download.whereShouldDownloadedProjectsGoQuestion")), m_parentFolder->text());
         if (!folder.isEmpty())
             m_parentFolder->setText(folder);
     });
@@ -122,8 +122,8 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app
     parentRow->addWidget(m_parentFolder, 1);
     parentRow->addWidget(browse);
     auto *form = new QFormLayout;
-    form->addRow(tr("Save in:"), parentRow);
-    form->addRow(tr("Folder name:"), m_folderName);
+    form->addRow(core::L(QStringLiteral("download.save")), parentRow);
+    form->addRow(core::L(QStringLiteral("download.folderName")), m_folderName);
     m_target->setWordWrap(true);
     m_target->setForegroundRole(QPalette::PlaceholderText);
 
@@ -180,10 +180,10 @@ void CloneDialog::loadRepositories()
         return;
     const std::optional<QString> token = m_session.token();
     if (!token) {
-        m_repositoriesStatus->setText(tr("Couldn't read your sign-in. Try signing out and in again."));
+        m_repositoriesStatus->setText(core::L(QStringLiteral("download.couldntReadSignTrySigningOut")));
         return;
     }
-    m_repositoriesStatus->setText(tr("Loading your projects…"));
+    m_repositoriesStatus->setText(core::L(QStringLiteral("download.loadingProjectsMore")));
     QPointer<CloneDialog> self(this);
     core::GitHubApi(m_session.http(), *token).listRepositories(this, [self](const QList<core::GitHubRepository> &repositories,
                                                                             const core::GitHubError &error) {
@@ -191,15 +191,15 @@ void CloneDialog::loadRepositories()
             return;
         if (error.isError()) {
             self->m_repositoriesStatus->setText(error.kind == core::GitHubError::Kind::Offline
-                                                    ? tr("GitEase couldn't reach GitHub. Check your internet connection.")
-                                                    : tr("GitHub didn't send your projects (%1).").arg(error.message));
+                                                    ? core::L(QStringLiteral("download.giteaseCouldntReachGithubCheckInternet"))
+                                                    : core::L(QStringLiteral("download.githubDidntSendProjectsMessage"), {{QStringLiteral("message"), error.message}}));
             return;
         }
-        self->m_repositoriesStatus->setText(repositories.isEmpty() ? tr("You don't have any projects on GitHub yet.")
-                                                                   : tr("Pick a project:"));
+        self->m_repositoriesStatus->setText(repositories.isEmpty() ? core::L(QStringLiteral("download.dontHaveAnyProjectsGithubYet"))
+                                                                   : core::L(QStringLiteral("download.pickProject")));
         for (const core::GitHubRepository &repository : repositories) {
             QString text = repository.fullName;
-            text += repository.isPrivate ? tr("   🔒 private") : tr("   public");
+            text += repository.isPrivate ? core::L(QStringLiteral("download.private")) : core::L(QStringLiteral("download.public"));
             if (!repository.description.isEmpty())
                 text += QLatin1Char('\n') + repository.description;
             auto *item = new QListWidgetItem(text, self->m_repositories);
@@ -237,8 +237,8 @@ void CloneDialog::updateTarget()
     const QString target = targetFolder();
     const bool exists = !target.isEmpty() && QDir(target).exists() && !QDir(target).isEmpty();
     m_target->setText(target.isEmpty() ? QString()
-                      : exists ? tr("⚠ \"%1\" already exists and isn't empty. Choose another folder name.").arg(core::PathUtils::displayPath(target))
-                               : tr("It will be saved in \"%1\".").arg(core::PathUtils::displayPath(target)));
+                      : exists ? core::L(QStringLiteral("download.fileAlreadyExistsIsntEmptyChoose"), {{QStringLiteral("file"), core::PathUtils::displayPath(target)}})
+                               : core::L(QStringLiteral("download.savedFile"), {{QStringLiteral("file"), core::PathUtils::displayPath(target)}}));
     m_download->setEnabled(!m_running && !chosenUrl().isEmpty() && !target.isEmpty() && !exists);
 }
 
@@ -252,10 +252,10 @@ void CloneDialog::download()
     const bool existedBefore = QDir(target).exists();
     m_running = m_backend.cloneProject(url, target);
     setBusy(true);
-    m_progressText->setText(tr("Starting the download…"));
+    m_progressText->setText(core::L(QStringLiteral("download.startingDownloadMore")));
     connect(m_running, &core::GitOperation::progress, this, [this](int percent, const QString &phase) {
         m_progress->setValue(percent);
-        m_progressText->setText(phase.isEmpty() ? tr("Downloading…") : tr("Downloading… (%1)").arg(phase));
+        m_progressText->setText(phase.isEmpty() ? core::L(QStringLiteral("download.downloadingMore")) : core::L(QStringLiteral("download.downloadingPhase"), {{QStringLiteral("phase"), phase}}));
     });
     onFinished(this, m_running,
         [this, target] {
@@ -282,7 +282,7 @@ void CloneDialog::setBusy(bool busy)
     m_progress->setVisible(busy);
     m_progressText->setVisible(busy);
     m_progress->setValue(0);
-    m_cancel->setText(busy ? tr("Stop download") : tr("Cancel"));
+    m_cancel->setText(busy ? core::L(QStringLiteral("download.stopDownload")) : core::L(QStringLiteral("download.cancel")));
     updateTarget();
 }
 

@@ -1,0 +1,16 @@
+{
+  "_note": "Turkce. Ceviri tamamlanmadi; eksik anahtarlar en.json'dan gelir.",
+  "welcome": {
+    "title": "GitEase'e hos geldiniz",
+    "subtitle": "Calismanizin anlik goruntulerini saklayin ve ekibinizle paylasin.",
+    "open": "Bir proje klasoru ac…",
+    "recent": "Son projeler"
+  },
+  "tabs": {},
+  "errors": {
+    "guard_noFilesTicked": {
+      "title": "Hicbir dosya secilmedi",
+      "message": "Anlik goruntuye eklemek icin en az bir degisen dosya isaretleyin."
+    }
+  }
+}

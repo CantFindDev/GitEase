@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "core/i18n/Localization.h"
 
 #include "app/settings/AppSettings.h"
 #include "app/settings/RecentReposStore.h"
@@ -70,33 +71,33 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
 
 void MainWindow::createMenus()
 {
-    QMenu *fileMenu = menuBar()->addMenu(tr("&File"));
+    QMenu *fileMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.fileMenu")));
 
-    m_openAction = fileMenu->addAction(tr("&Open Project Folder…"), QKeySequence::Open, this,
+    m_openAction = fileMenu->addAction(core::L(QStringLiteral("menu.openProjectFolderMoreMenu")), QKeySequence::Open, this,
                                        &MainWindow::chooseFolder);
-    m_downloadAction = fileMenu->addAction(tr("&Download a Project…"), this, &MainWindow::downloadProject);
-    m_recentMenu = fileMenu->addMenu(tr("Open &Recent"));
+    m_downloadAction = fileMenu->addAction(core::L(QStringLiteral("menu.downloadProjectMoreMenu")), this, &MainWindow::downloadProject);
+    m_recentMenu = fileMenu->addMenu(core::L(QStringLiteral("menu.openRecentMenu")));
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::updateRecentMenu);
-    m_closeAction = fileMenu->addAction(tr("&Close Project"), QKeySequence::Close, this,
+    m_closeAction = fileMenu->addAction(core::L(QStringLiteral("menu.closeProjectMenu")), QKeySequence::Close, this,
                                         &MainWindow::closeProject);
     fileMenu->addSeparator();
 
     // On macOS, these roles move the actions into the application menu automatically.
-    QAction *settingsAction = fileMenu->addAction(tr("&Settings…"), QKeySequence::Preferences, this,
+    QAction *settingsAction = fileMenu->addAction(core::L(QStringLiteral("menu.settingsMoreMenu")), QKeySequence::Preferences, this,
                                                   &MainWindow::showSettings);
     settingsAction->setMenuRole(QAction::PreferencesRole);
     fileMenu->addSeparator();
-    QAction *quitAction = fileMenu->addAction(tr("&Quit"), QKeySequence::Quit, qApp, &QApplication::quit);
+    QAction *quitAction = fileMenu->addAction(core::L(QStringLiteral("menu.quitMenu")), QKeySequence::Quit, qApp, &QApplication::quit);
     quitAction->setMenuRole(QAction::QuitRole);
 
-    QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
-    m_refreshAction = viewMenu->addAction(tr("&Refresh"), QKeySequence::Refresh, this,
+    QMenu *viewMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.viewMenu")));
+    m_refreshAction = viewMenu->addAction(core::L(QStringLiteral("menu.refreshMenu")), QKeySequence::Refresh, this,
                                           [this] { refreshStatus(true); });
 
-    QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));
-    QAction *aboutAction = helpMenu->addAction(tr("&About GitEase"), this, &MainWindow::showAbout);
+    QMenu *helpMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.helpMenu")));
+    QAction *aboutAction = helpMenu->addAction(core::L(QStringLiteral("menu.aboutGiteaseMenu")), this, &MainWindow::showAbout);
     aboutAction->setMenuRole(QAction::AboutRole);
-    QAction *aboutQtAction = helpMenu->addAction(tr("About &Qt"), qApp, &QApplication::aboutQt);
+    QAction *aboutQtAction = helpMenu->addAction(core::L(QStringLiteral("menu.aboutQtMenu")), qApp, &QApplication::aboutQt);
     aboutQtAction->setMenuRole(QAction::AboutQtRole);
 
     updateActions();
@@ -122,7 +123,7 @@ void MainWindow::updateRecentMenu()
         connect(action, &QAction::triggered, this, [this, folder] { inspectAndOpen(folder); });
     }
     if (recent.isEmpty())
-        m_recentMenu->addAction(tr("No recent projects"))->setEnabled(false);
+        m_recentMenu->addAction(core::L(QStringLiteral("menu.noRecentProjects")))->setEnabled(false);
 }
 
 void MainWindow::showSearchingForGit()
@@ -182,7 +183,7 @@ void MainWindow::chooseFolder()
     const QString start = m_backend->state()->isOpen()
         ? QFileInfo(m_backend->state()->root()).absolutePath()
         : QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString folder = QFileDialog::getExistingDirectory(this, tr("Choose a project folder"), start);
+    const QString folder = QFileDialog::getExistingDirectory(this, core::L(QStringLiteral("menu.chooseProjectFolder")), start);
     if (!folder.isEmpty())
         inspectAndOpen(folder);
 }
@@ -219,11 +220,10 @@ void MainWindow::handleInspection(const core::FolderInspection &inspection)
         break;
 
     case Kind::InsideRepository: {
-        QMessageBox box(QMessageBox::Question, tr("This folder is part of a bigger project"),
-                        tr("\"%1\" is inside the project \"%2\". GitEase works with whole projects.")
-                            .arg(shownFolder, core::PathUtils::displayPath(inspection.repositoryRoot)),
+        QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("menu.folderPartBiggerProject")),
+                        core::L(QStringLiteral("menu.folderInsideProjectFileGiteaseWorks"), {{QStringLiteral("folder"), shownFolder}, {QStringLiteral("file"), core::PathUtils::displayPath(inspection.repositoryRoot)}}),
                         QMessageBox::Cancel, this);
-        QPushButton *open = box.addButton(tr("Open the whole project"), QMessageBox::AcceptRole);
+        QPushButton *open = box.addButton(core::L(QStringLiteral("menu.openWholeProject")), QMessageBox::AcceptRole);
         box.setDefaultButton(open);
         box.exec();
         if (box.clickedButton() == open)
@@ -236,17 +236,15 @@ void MainWindow::handleInspection(const core::FolderInspection &inspection)
         break;
 
     case Kind::Unsupported:
-        QMessageBox::information(this, tr("GitEase can't open this folder"),
-                                 tr("\"%1\" holds Git's internal data rather than your files. "
-                                    "Choose the project folder itself.").arg(shownFolder));
+        QMessageBox::information(this, core::L(QStringLiteral("menu.giteaseCantOpenFolder")),
+                                 core::L(QStringLiteral("menu.folderHoldsGitsInternalDataRather"), {{QStringLiteral("folder"), shownFolder}}));
         break;
 
     case Kind::Missing:
         m_recentRepos.remove(inspection.folder);
         m_welcomePage->setRecentProjects(m_recentRepos.existingEntries());
-        QMessageBox::information(this, tr("Folder not found"),
-                                 tr("\"%1\" doesn't exist anymore. It may have been moved, renamed or "
-                                    "deleted.").arg(shownFolder));
+        QMessageBox::information(this, core::L(QStringLiteral("menu.folderNotFound")),
+                                 core::L(QStringLiteral("menu.folderDoesntExistAnymoreMayHave"), {{QStringLiteral("folder"), shownFolder}}));
         break;
     }
 }
@@ -256,17 +254,15 @@ void MainWindow::offerToStartTracking(const QString &folder)
     const QFileInfo info(folder);
     const QFileInfo home(QStandardPaths::writableLocation(QStandardPaths::HomeLocation));
     if (info.isRoot() || info == home) {
-        QMessageBox::information(this, tr("This folder is too big to track"),
-                                 tr("Choose a folder for one specific project inside it instead, for "
-                                    "example one book, game or design."));
+        QMessageBox::information(this, core::L(QStringLiteral("menu.folderTooBigTrack")),
+                                 core::L(QStringLiteral("menu.chooseFolderOneSpecificProjectInside")));
         return;
     }
 
-    QMessageBox box(QMessageBox::Question, tr("Start tracking this folder?"),
-                    tr("GitEase isn't keeping snapshots of \"%1\" yet.\n\nStart tracking it? Your files "
-                       "stay exactly as they are.").arg(core::PathUtils::displayPath(folder)),
+    QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("menu.startTrackingFolderQuestion")),
+                    core::L(QStringLiteral("menu.giteaseIsntKeepingSnapshotsFileYet"), {{QStringLiteral("file"), core::PathUtils::displayPath(folder)}}),
                     QMessageBox::Cancel, this);
-    QPushButton *track = box.addButton(tr("Start tracking"), QMessageBox::AcceptRole);
+    QPushButton *track = box.addButton(core::L(QStringLiteral("menu.startTracking")), QMessageBox::AcceptRole);
     box.setDefaultButton(track);
     box.exec();
     if (box.clickedButton() != track)
@@ -281,7 +277,7 @@ void MainWindow::openRepository(const QString &root)
         const QString openedRoot = m_backend->state()->root();
         m_recentRepos.add(openedRoot);
         m_welcomePage->setRecentProjects(m_recentRepos.existingEntries());
-        setWindowTitle(tr("%1 — GitEase").arg(QFileInfo(openedRoot).fileName()));
+        setWindowTitle(core::L(QStringLiteral("menu.fileGitease"), {{QStringLiteral("file"), QFileInfo(openedRoot).fileName()}}));
         m_pages->setCurrentWidget(m_repositoryPage);
         updateActions();
     });
@@ -328,12 +324,8 @@ void MainWindow::showSettings()
 void MainWindow::showAbout()
 {
     QMessageBox::about(
-        this, tr("About GitEase"),
-        tr("<h3>GitEase %1</h3>"
-           "<p>Keep snapshots of your work and share it with your team.</p>"
-           "<p>Built with Qt %2, used under the GNU Lesser General Public License v3. "
-           "Qt is a trademark of The Qt Company. See \"About Qt\" for details.</p>")
-            .arg(QApplication::applicationVersion(), QString::fromLatin1(qVersion())));
+        this, core::L(QStringLiteral("menu.aboutGitease")),
+        core::L(QStringLiteral("menu.hGiteaseVersionHPKeep"), {{QStringLiteral("version"), QApplication::applicationVersion()}, {QStringLiteral("version2"), QString::fromLatin1(qVersion())}}));
 }
 
 } // namespace gitease::ui

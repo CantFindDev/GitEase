@@ -1,4 +1,5 @@
 #include "ui/views/ErrorLibraryView.h"
+#include "core/i18n/Localization.h"
 
 #include "core/errors/ErrorCatalog.h"
 
@@ -26,9 +27,9 @@ ErrorLibraryView::ErrorLibraryView(QWidget *parent)
     , m_message(new QLabel(this))
     , m_suggestion(new QLabel(this))
     , m_phrases(new QLabel(this))
-    , m_searchOnline(new QPushButton(tr("Search the web for this"), this))
+    , m_searchOnline(new QPushButton(core::L(QStringLiteral("errorLibrary.searchWeb")), this))
 {
-    m_query->setPlaceholderText(tr("Type an error code like GE-408, a few words like \"internet\", or paste the message you got"));
+    m_query->setPlaceholderText(core::L(QStringLiteral("errorLibrary.typeErrorCodeLikeGeFew")));
     m_query->setClearButtonEnabled(true);
     QFont queryFont = m_query->font();
     queryFont.setPointSizeF(queryFont.pointSizeF() * 1.1);
@@ -50,7 +51,7 @@ ErrorLibraryView::ErrorLibraryView(QWidget *parent)
     }
     m_suggestion->setTextFormat(Qt::RichText);
     m_phrases->setTextFormat(Qt::RichText);
-    m_searchOnline->setToolTip(tr("Opens your web browser with a search for this problem."));
+    m_searchOnline->setToolTip(core::L(QStringLiteral("errorLibrary.opensWebBrowserSearchProblem")));
     connect(m_searchOnline, &QPushButton::clicked, this, [this] {
         const int row = m_results->currentRow();
         const core::ErrorEntry *entry = row >= 0 && row < m_codes.size() ? core::ErrorCatalog::find(m_codes[row]) : nullptr;
@@ -127,9 +128,9 @@ void ErrorLibraryView::updateResults()
         m_results->addItem(QStringLiteral("%1   %2\n%3").arg(entry->code, entry->title(), entry->topicName()));
         m_codes.append(entry->code);
     }
-    m_count->setText(found.isEmpty() ? tr("Nothing found. Try fewer words, or paste the exact message.")
-                     : found.size() == 1 ? tr("1 problem")
-                                         : tr("%1 problems").arg(found.size()));
+    m_count->setText(found.isEmpty() ? core::L(QStringLiteral("errorLibrary.nothingFoundTryFewerWordsPaste"))
+                     : found.size() == 1 ? core::L(QStringLiteral("errorLibrary.problem"))
+                                         : core::L(QStringLiteral("errorLibrary.countProblems"), {{QStringLiteral("count"), found.size()}}));
     if (!found.isEmpty())
         m_results->setCurrentRow(0);
     else
@@ -149,17 +150,16 @@ void ErrorLibraryView::showEntry(int row)
         return;
     }
     m_title->setText(entry->title());
-    m_code->setText(tr("Error code %1 · %2").arg(entry->code, entry->topic));
+    m_code->setText(core::L(QStringLiteral("errorLibrary.errorCodeCodeTopic"), {{QStringLiteral("code"), entry->code}, {QStringLiteral("topic"), entry->topic}}));
     m_message->setText(entry->message());
-    m_suggestion->setText(tr("<b>What you can do</b><br>%1").arg(entry->suggestion().toHtmlEscaped()));
+    m_suggestion->setText(core::L(QStringLiteral("errorLibrary.bWhatDoBBrSuggestion"), {{QStringLiteral("suggestion"), entry->suggestion().toHtmlEscaped()}}));
     if (entry->phrases.isEmpty()) {
         m_phrases->clear();
     } else {
         QStringList items;
         for (const QString &phrase : entry->phrases)
             items.append(QStringLiteral("<code>%1</code>").arg(phrase.toHtmlEscaped()));
-        m_phrases->setText(tr("<b>Git's own words for this problem</b><br>You may see one of these in the details: %1")
-                               .arg(items.join(QStringLiteral(", "))));
+        m_phrases->setText(core::L(QStringLiteral("errorLibrary.bGitsOwnWordsProblemB"), {{QStringLiteral("words"), items.join(QStringLiteral(", "))}}));
     }
 }
 

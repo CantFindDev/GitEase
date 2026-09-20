@@ -1,4 +1,5 @@
 #include "ui/views/PutAsideView.h"
+#include "core/i18n/Localization.h"
 
 #include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
@@ -46,13 +47,12 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, QWidget *parent)
     , m_files(new core::FileTreeModel(/*checkable=*/false, this))
     , m_stack(new QStackedWidget(this))
     , m_list(new QListWidget(this))
-    , m_emptyState(new QLabel(tr("Nothing is put aside.\n\nWhenever GitEase keeps your work safe (for example when you "
-                                 "switch versions or discard changes), it shows up here so you can bring it back."),
+    , m_emptyState(new QLabel(core::L(QStringLiteral("putAside.nothingPutAsideWheneverGiteaseKeeps")),
                               this))
     , m_title(new QLabel(this))
     , m_details(new QLabel(this))
-    , m_bringBack(new QPushButton(tr("Bring back"), this))
-    , m_forget(new QPushButton(tr("Forget…"), this))
+    , m_bringBack(new QPushButton(core::L(QStringLiteral("putAside.bringBack")), this))
+    , m_forget(new QPushButton(core::L(QStringLiteral("putAside.forgetMore")), this))
     , m_fileTree(new QTreeView(this))
     , m_preview(new DiffView(this))
 {
@@ -71,7 +71,7 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, QWidget *parent)
     m_details->setWordWrap(true);
     m_details->setForegroundRole(QPalette::PlaceholderText);
 
-    m_bringBack->setToolTip(tr("Put these files back into your project folder. Anything unsaved right now is kept safe first."));
+    m_bringBack->setToolTip(core::L(QStringLiteral("putAside.putTheseFilesBackIntoProject")));
     connect(m_bringBack, &QPushButton::clicked, this, [this] {
         whenSucceeded(this, m_backend.bringBack(m_current), [] {});
     });
@@ -134,10 +134,10 @@ void PutAsideView::selectEntry(const QString &ref)
 
 void PutAsideView::confirmAndForget(QWidget *parent, core::IGitBackend &backend, const core::PutAsideEntry &entry)
 {
-    QMessageBox box(QMessageBox::Warning, tr("Forget this?"),
-                    tr("Forget \"%1\"? Its files can't be brought back afterwards.").arg(KeptWorkText::title(entry)),
+    QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("putAside.forgetQuestion")),
+                    core::L(QStringLiteral("putAside.forgetTitleFilesCantBroughtBack"), {{QStringLiteral("title"), KeptWorkText::title(entry)}}),
                     QMessageBox::Cancel, parent);
-    QPushButton *forget = box.addButton(tr("Forget"), QMessageBox::DestructiveRole);
+    QPushButton *forget = box.addButton(core::L(QStringLiteral("putAside.forget")), QMessageBox::DestructiveRole);
     box.setDefaultButton(QMessageBox::Cancel);
     box.exec();
     if (box.clickedButton() == forget)
@@ -194,7 +194,7 @@ void PutAsideView::showEntry(int row)
         if (first.isValid())
             self->m_fileTree->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
         else
-            self->m_preview->showMessage(tr("No files in here"));
+            self->m_preview->showMessage(core::L(QStringLiteral("putAside.noFilesHere")));
     }), {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
             m_preview->showMessage(error.title(), error.message());

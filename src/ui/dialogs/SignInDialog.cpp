@@ -1,4 +1,5 @@
 #include "ui/dialogs/SignInDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "core/github/DeviceFlow.h"
 #include "core/github/GitHub.h"
@@ -50,30 +51,27 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     , m_waiting(new QLabel(this))
     , m_problem(new QLabel(this))
     , m_done(new QLabel(this))
-    , m_openGitHub(new QPushButton(tr("2.  Open GitHub"), this))
+    , m_openGitHub(new QPushButton(core::L(QStringLiteral("signIn.openGithub")), this))
 {
-    setWindowTitle(tr("Sign in with GitHub"));
+    setWindowTitle(core::L(QStringLiteral("signIn.signGithub")));
 
     // ---- 1. Why and how ----
     auto *intro = new QWidget(m_pages);
     auto *introLayout = new QVBoxLayout(intro);
-    introLayout->addWidget(heading(tr("Sign in with GitHub"), intro));
+    introLayout->addWidget(heading(core::L(QStringLiteral("signIn.signGithub")), intro));
     m_reason->setWordWrap(true);
     m_reason->hide();
     introLayout->addWidget(m_reason);
     introLayout->addWidget(paragraph(
-        tr("GitHub is where your projects are kept online, so you can share them with your team and never lose them.\n\n"
-           "You'll sign in on GitHub's own website. GitEase never sees your password; GitHub gives it a key that is "
-           "stored safely in your computer's password storage."), intro));
+        core::L(QStringLiteral("signIn.githubWhereProjectsKeptOnlineShare")), intro));
     introLayout->addSpacing(12);
-    auto *startButton = new QPushButton(tr("Sign in with GitHub"), intro);
+    auto *startButton = new QPushButton(core::L(QStringLiteral("signIn.signGithub")), intro);
     startButton->setDefault(true);
     startButton->setMinimumHeight(startButton->sizeHint().height() * 3 / 2);
     connect(startButton, &QPushButton::clicked, this, &SignInDialog::start);
     introLayout->addWidget(startButton);
     introLayout->addSpacing(12);
-    auto *signUp = new QLabel(tr("No GitHub account yet? <a href=\"%1\">Create one for free</a>, then come back and sign in.")
-                                  .arg(QString::fromLatin1(core::GitHub::kSignUpUrl)), intro);
+    auto *signUp = new QLabel(core::L(QStringLiteral("signIn.noGithubAccountYetHrefAddress"), {{QStringLiteral("address"), QString::fromLatin1(core::GitHub::kSignUpUrl)}}), intro);
     signUp->setOpenExternalLinks(true);
     signUp->setWordWrap(true);
     introLayout->addWidget(signUp);
@@ -82,15 +80,15 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     // ---- 2. The code ----
     auto *codePage = new QWidget(m_pages);
     auto *codeLayout = new QVBoxLayout(codePage);
-    codeLayout->addWidget(heading(tr("Enter this code on GitHub"), codePage));
-    codeLayout->addWidget(paragraph(tr("1.  Copy the code (GitEase already copied it for you)."), codePage));
+    codeLayout->addWidget(heading(core::L(QStringLiteral("signIn.enterCodeGithub")), codePage));
+    codeLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.copyCodeGiteaseAlreadyCopied")), codePage));
     QFont codeFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     codeFont.setPointSizeF(codeFont.pointSizeF() * 2.6);
     codeFont.setBold(true);
     m_code->setFont(codeFont);
     m_code->setAlignment(Qt::AlignCenter);
     m_code->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    auto *copy = new QPushButton(tr("Copy code"), codePage);
+    auto *copy = new QPushButton(core::L(QStringLiteral("signIn.copyCode")), codePage);
     connect(copy, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(m_code->text()); });
     auto *codeRow = new QHBoxLayout;
     codeRow->addStretch();
@@ -100,7 +98,7 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     codeRow->addStretch();
     codeLayout->addLayout(codeRow);
     codeLayout->addSpacing(8);
-    codeLayout->addWidget(paragraph(tr("2.  Open GitHub in your browser, paste the code and click \"Authorize GitEase\"."), codePage));
+    codeLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.openGithubBrowserPasteCodeClick")), codePage));
     m_openGitHub->setDefault(true);
     m_openGitHub->setMinimumHeight(m_openGitHub->sizeHint().height() * 3 / 2);
     connect(m_openGitHub, &QPushButton::clicked, this, [this] { QDesktopServices::openUrl(m_verificationUrl); });
@@ -114,10 +112,10 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     // ---- 3a. Problem ----
     auto *problemPage = new QWidget(m_pages);
     auto *problemLayout = new QVBoxLayout(problemPage);
-    problemLayout->addWidget(heading(tr("Sign-in didn't finish"), problemPage));
+    problemLayout->addWidget(heading(core::L(QStringLiteral("signIn.signDidntFinish")), problemPage));
     m_problem->setWordWrap(true);
     problemLayout->addWidget(m_problem);
-    auto *retry = new QPushButton(tr("Try again"), problemPage);
+    auto *retry = new QPushButton(core::L(QStringLiteral("signIn.tryAgain")), problemPage);
     connect(retry, &QPushButton::clicked, this, &SignInDialog::start);
     problemLayout->addWidget(retry, 0, Qt::AlignLeft);
     problemLayout->addStretch();
@@ -125,10 +123,10 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     // ---- 3b. Done ----
     auto *donePage = new QWidget(m_pages);
     auto *doneLayout = new QVBoxLayout(donePage);
-    doneLayout->addWidget(heading(tr("You're signed in"), donePage));
+    doneLayout->addWidget(heading(core::L(QStringLiteral("signIn.youreSigned")), donePage));
     m_done->setWordWrap(true);
     doneLayout->addWidget(m_done);
-    auto *close = new QPushButton(tr("Continue"), donePage);
+    auto *close = new QPushButton(core::L(QStringLiteral("signIn.continue")), donePage);
     close->setDefault(true);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
     doneLayout->addWidget(close, 0, Qt::AlignLeft);
@@ -151,28 +149,27 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     connect(m_flow, &core::DeviceFlow::failed, this, [this](core::DeviceFlow::Failure failure, const QString &) {
         switch (failure) {
         case core::DeviceFlow::Failure::Offline:
-            showProblem(tr("GitEase couldn't reach GitHub. Check your internet connection and try again."));
+            showProblem(core::L(QStringLiteral("signIn.giteaseCouldntReachGithubCheckInternet")));
             break;
         case core::DeviceFlow::Failure::Denied:
-            showProblem(tr("The sign-in was cancelled on GitHub. If that was a mistake, just try again."));
+            showProblem(core::L(QStringLiteral("signIn.signCancelledGithubMistakeJustTry")));
             break;
         case core::DeviceFlow::Failure::Expired:
-            showProblem(tr("The code expired before it was entered. Try again to get a new code."));
+            showProblem(core::L(QStringLiteral("signIn.codeExpiredBeforeEnteredTryAgain")));
             break;
         case core::DeviceFlow::Failure::Other:
-            showProblem(tr("GitHub didn't allow the sign-in right now. Please try again in a moment."));
+            showProblem(core::L(QStringLiteral("signIn.githubDidntAllowSignRightNow")));
             break;
         }
     });
     connect(m_flow, &core::DeviceFlow::succeeded, this, [this](const QString &token) {
-        m_waiting->setText(tr("Approved! Finishing…"));
+        m_waiting->setText(core::L(QStringLiteral("signIn.approvedFinishingMore")));
         m_session.completeSignIn(token, [this](const QString &problem) {
             if (!problem.isEmpty()) {
                 showProblem(problem);
                 return;
             }
-            m_done->setText(tr("Signed in to GitHub as %1. GitEase can now put your projects online and get your "
-                               "team's changes.").arg(m_session.user().login));
+            m_done->setText(core::L(QStringLiteral("signIn.signedGithubAccountGiteaseNowPut"), {{QStringLiteral("account"), m_session.user().login}}));
             m_pages->setCurrentIndex(3);
         });
     });
@@ -198,7 +195,7 @@ void SignInDialog::setReason(const QString &reason)
 void SignInDialog::start()
 {
     m_code->setText(QStringLiteral("…"));
-    m_waiting->setText(tr("Asking GitHub for a code…"));
+    m_waiting->setText(core::L(QStringLiteral("signIn.askingGithubCodeMore")));
     m_openGitHub->setEnabled(false);
     m_pages->setCurrentIndex(1);
     m_flow->start();
@@ -210,7 +207,7 @@ void SignInDialog::showCode(const QString &code, const QUrl &url)
     m_verificationUrl = url;
     m_openGitHub->setEnabled(true);
     QApplication::clipboard()->setText(code);
-    m_waiting->setText(tr("Waiting for you to approve on GitHub… This window continues by itself."));
+    m_waiting->setText(core::L(QStringLiteral("signIn.waitingApproveGithubWindowContinuesBy")));
 }
 
 void SignInDialog::showProblem(const QString &text)

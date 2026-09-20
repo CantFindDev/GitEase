@@ -1,4 +1,5 @@
 #include "ui/dialogs/BringInDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
@@ -17,17 +18,16 @@ namespace gitease::ui {
 BringInDialog::BringInDialog(core::IGitBackend &backend, const QString &version, const QString &currentVersion,
                              QWidget *parent)
     : QDialog(parent)
-    , m_summary(new QLabel(tr("Looking at what would come in…"), this))
+    , m_summary(new QLabel(core::L(QStringLiteral("bringIn.lookingWhatComeMore")), this))
     , m_snapshots(new QListWidget(this))
     , m_buttons(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this))
 {
-    setWindowTitle(tr("Bring in \"%1\"").arg(version));
-    auto *intro = new QLabel(tr("Bring the changes from \"%1\" into \"%2\"? Your unsaved work is kept safe while this happens.")
-                                 .arg(version, currentVersion),
+    setWindowTitle(core::L(QStringLiteral("bringIn.bringVersion"), {{QStringLiteral("version"), version}}));
+    auto *intro = new QLabel(core::L(QStringLiteral("bringIn.bringChangesVersionIntoVersionUnsaved"), {{QStringLiteral("version"), version}, {QStringLiteral("version2"), currentVersion}}),
                              this);
     intro->setWordWrap(true);
     m_summary->setWordWrap(true);
-    m_buttons->button(QDialogButtonBox::Ok)->setText(tr("Bring in"));
+    m_buttons->button(QDialogButtonBox::Ok)->setText(core::L(QStringLiteral("bringIn.bring")));
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
 
     auto *layout = new QVBoxLayout(this);
@@ -45,17 +45,16 @@ BringInDialog::BringInDialog(core::IGitBackend &backend, const QString &version,
         if (!self)
             return;
         if (preview.alreadyIncluded) {
-            self->m_summary->setText(tr("Everything from \"%1\" is already in your version.").arg(version));
+            self->m_summary->setText(core::L(QStringLiteral("bringIn.everythingVersionAlreadyVersion"), {{QStringLiteral("version"), version}}));
             self->m_snapshots->hide();
             return;
         }
-        const QString snapshots = preview.snapshots.size() == 1 ? tr("1 snapshot") : tr("%1 snapshots").arg(preview.snapshots.size());
-        const QString files = preview.files.size() == 1 ? tr("1 file") : tr("%1 files").arg(preview.files.size());
-        QString summary = tr("%1 changing %2 will come in.").arg(snapshots, files);
+        const QString snapshots = preview.snapshots.size() == 1 ? core::L(QStringLiteral("bringIn.snapshot")) : core::L(QStringLiteral("bringIn.countSnapshots"), {{QStringLiteral("count"), preview.snapshots.size()}});
+        const QString files = preview.files.size() == 1 ? core::L(QStringLiteral("bringIn.file")) : core::L(QStringLiteral("bringIn.countFiles"), {{QStringLiteral("count"), preview.files.size()}});
+        QString summary = core::L(QStringLiteral("bringIn.snapshotChangingFilesCome"), {{QStringLiteral("snapshot"), snapshots}, {QStringLiteral("files"), files}});
         summary += QLatin1Char(' ');
-        summary += preview.fastForward ? tr("Your version simply moves ahead; no extra snapshot is needed.")
-                                       : tr("GitEase saves one \"Brought in\" snapshot. If both versions changed the same "
-                                            "file, you'll choose what to keep.");
+        summary += preview.fastForward ? core::L(QStringLiteral("bringIn.versionSimplyMovesAheadNoExtra"))
+                                       : core::L(QStringLiteral("bringIn.giteaseSavesOneBroughtSnapshotBoth"));
         self->m_summary->setText(summary);
         const QDateTime now = QDateTime::currentDateTime();
         for (const core::Snapshot &snapshot : preview.snapshots) {

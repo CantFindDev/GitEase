@@ -1,4 +1,5 @@
 #include "ui/dialogs/IdentityDialog.h"
+#include "core/i18n/Localization.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -14,24 +15,23 @@ IdentityDialog::IdentityDialog(const core::Identity &current, QWidget *parent)
     : QDialog(parent)
     , m_name(new QLineEdit(current.name, this))
     , m_email(new QLineEdit(current.email, this))
-    , m_allProjects(new QCheckBox(tr("Use this for all my projects"), this))
+    , m_allProjects(new QCheckBox(core::L(QStringLiteral("identity.useAllMyProjects")), this))
     , m_buttons(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this))
 {
-    setWindowTitle(tr("Who is saving snapshots?"));
+    setWindowTitle(core::L(QStringLiteral("identity.whoSavingSnapshotsQuestion")));
 
-    auto *intro = new QLabel(tr("Each snapshot records who made it, so your team can see who changed what. "
-                                "This stays on your computer until you share the project."),
+    auto *intro = new QLabel(core::L(QStringLiteral("identity.eachSnapshotRecordsWhoMadeTeam")),
                              this);
     intro->setWordWrap(true);
 
-    m_name->setPlaceholderText(tr("e.g. Ada Lovelace"));
-    m_email->setPlaceholderText(tr("e.g. ada@example.com"));
+    m_name->setPlaceholderText(core::L(QStringLiteral("identity.eGAdaLovelace")));
+    m_email->setPlaceholderText(core::L(QStringLiteral("identity.eGAdaExampleCom")));
     m_allProjects->setChecked(true);
-    m_buttons->button(QDialogButtonBox::Ok)->setText(tr("Save"));
+    m_buttons->button(QDialogButtonBox::Ok)->setText(core::L(QStringLiteral("identity.save")));
 
     auto *form = new QFormLayout;
-    form->addRow(tr("Your name:"), m_name);
-    form->addRow(tr("Your email:"), m_email);
+    form->addRow(core::L(QStringLiteral("identity.name")), m_name);
+    form->addRow(core::L(QStringLiteral("identity.email")), m_email);
 
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(intro);

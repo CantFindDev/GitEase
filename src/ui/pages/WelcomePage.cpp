@@ -82,15 +82,14 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
 
 void WelcomePage::applyWording()
 {
-    using core::L;
-    m_title->setText(L(QStringLiteral("welcome.title")));
-    m_subtitle->setText(L(QStringLiteral("welcome.subtitle")));
-    m_open->setText(L(QStringLiteral("welcome.open")));
+    m_title->setText(core::L(QStringLiteral("welcome.title")));
+    m_subtitle->setText(core::L(QStringLiteral("welcome.subtitle")));
+    m_open->setText(core::L(QStringLiteral("welcome.open")));
     // The host name is a parameter so another platform needs no new sentence (docs/02).
-    m_download->setText(L(QStringLiteral("welcome.download"), {{QStringLiteral("host"), QString(kHostName)}}));
-    m_download->setToolTip(L(QStringLiteral("welcome.downloadHint")));
-    m_accountHint->setText(L(QStringLiteral("welcome.accountHint")));
-    m_recentTitle->setText(L(QStringLiteral("welcome.recent")));
+    m_download->setText(core::L(QStringLiteral("welcome.download"), {{QStringLiteral("host"), QString(kHostName)}}));
+    m_download->setToolTip(core::L(QStringLiteral("welcome.downloadHint")));
+    m_accountHint->setText(core::L(QStringLiteral("welcome.accountHint")));
+    m_recentTitle->setText(core::L(QStringLiteral("welcome.recent")));
 
     // The buttons are sized from their own text, so this has to follow it.
     m_open->setMinimumHeight(m_open->sizeHint().height() * 3 / 2);

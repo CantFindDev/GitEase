@@ -1,4 +1,5 @@
 #include "ui/widgets/TimelineDelegate.h"
+#include "core/i18n/Localization.h"
 
 #include "core/history/TimelineLayout.h"
 #include "ui/KeptWorkText.h"
@@ -54,9 +55,9 @@ QColor TimelineDelegate::laneColor(int colorIndex)
 QString TimelineDelegate::dayHeading(const QDate &date, const QDate &today)
 {
     if (date == today)
-        return tr("Today");
+        return core::L(QStringLiteral("historyRow.today"));
     if (date == today.addDays(-1))
-        return tr("Yesterday");
+        return core::L(QStringLiteral("historyRow.yesterday"));
     const QLocale locale;
     return date.year() == today.year() ? locale.toString(date, QStringLiteral("dddd, d MMMM"))
                                        : locale.toString(date, QStringLiteral("d MMMM yyyy"));
@@ -67,14 +68,14 @@ QString TimelineDelegate::friendlyTime(const QDateTime &when, const QDateTime &n
     const QLocale locale;
     const qint64 seconds = when.secsTo(now);
     if (seconds >= 0 && seconds < 60)
-        return tr("just now");
+        return core::L(QStringLiteral("historyRow.justNow"));
     if (seconds >= 0 && seconds < 3600)
-        return tr("%1 min ago").arg(seconds / 60);
+        return core::L(QStringLiteral("historyRow.countMinAgo"), {{QStringLiteral("count"), seconds / 60}});
     if (seconds >= 0 && when.date() == now.date())
-        return tr("%1 h ago").arg(seconds / 3600);
+        return core::L(QStringLiteral("historyRow.countHAgo"), {{QStringLiteral("count"), seconds / 3600}});
     const QString time = locale.toString(when.time(), QLocale::ShortFormat);
     if (when.date() == now.date().addDays(-1))
-        return tr("yesterday %1").arg(time);
+        return core::L(QStringLiteral("historyRow.yesterdayWhen"), {{QStringLiteral("when"), time}});
     if (when.date().year() == now.date().year())
         return QStringLiteral("%1 %2").arg(locale.toString(when.date(), QStringLiteral("d MMM")), time);
     return locale.toString(when.date(), QStringLiteral("d MMM yyyy"));
@@ -181,11 +182,11 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     QList<Pill> pills;
     const bool visiting = std::none_of(timeline.lanes.cbegin(), timeline.lanes.cend(), [](const core::TimelineLane &l) { return l.isCurrent; });
     if (visiting && timeline.headRow == index.row())
-        pills.append({tr("You are here"), option.palette.color(QPalette::Highlight)});
+        pills.append({core::L(QStringLiteral("historyRow.here")), option.palette.color(QPalette::Highlight)});
     if (!row->isKept) {
         for (int laneIndex : model->tipLanesAt(index.row())) {
             const core::TimelineLane &lane = timeline.lanes[laneIndex];
-            pills.append({lane.isCurrent ? tr("%1 · you are here").arg(lane.name) : tr("%1 · latest").arg(lane.name),
+            pills.append({lane.isCurrent ? core::L(QStringLiteral("historyRow.nameHere"), {{QStringLiteral("name"), lane.name}}) : core::L(QStringLiteral("historyRow.nameLatest"), {{QStringLiteral("name"), lane.name}}),
                           laneColor(lane.colorIndex)});
         }
     }
@@ -228,9 +229,9 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         markLeft += metrics.horizontalAdvance(mark) + 16;
     };
     if (!row->cameFrom.isEmpty())
-        addMark(tr("● from \"%1\"").arg(row->cameFrom), laneColor(row->cameFromColor));
+        addMark(core::L(QStringLiteral("historyRow.version"), {{QStringLiteral("version"), row->cameFrom}}), laneColor(row->cameFromColor));
     if (row->notUploaded)
-        addMark(tr("⬆ not uploaded"), laneColor(1));
+        addMark(core::L(QStringLiteral("historyRow.notUploaded")), laneColor(1));
     painter->restore();
 }
 

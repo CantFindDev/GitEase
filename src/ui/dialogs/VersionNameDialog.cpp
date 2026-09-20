@@ -1,4 +1,5 @@
 #include "ui/dialogs/VersionNameDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "core/model/VersionNames.h"
 
@@ -54,7 +55,7 @@ void VersionNameDialog::updatePreview()
     const QString typed = m_name->text().trimmed();
     const QString clean = core::VersionNames::fromUserText(typed);
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!clean.isEmpty());
-    m_preview->setText(clean.isEmpty() || clean == typed ? QString() : tr("It will be called \"%1\".").arg(clean));
+    m_preview->setText(clean.isEmpty() || clean == typed ? QString() : core::L(QStringLiteral("versionName.calledName"), {{QStringLiteral("name"), clean}}));
 }
 
 } // namespace gitease::ui

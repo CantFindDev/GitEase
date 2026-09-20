@@ -1,4 +1,5 @@
 #include "ui/widgets/FileTreeDelegate.h"
+#include "core/i18n/Localization.h"
 
 #include "core/model/FileTreeModel.h"
 
@@ -57,15 +58,15 @@ QString FileTreeDelegate::badgeText(core::ChangeKind kind)
 {
     switch (kind) {
     case core::ChangeKind::New:
-        return tr("New");
+        return core::L(QStringLiteral("fileTree.new"));
     case core::ChangeKind::Modified:
-        return tr("Edited");
+        return core::L(QStringLiteral("fileTree.edited"));
     case core::ChangeKind::Deleted:
-        return tr("Deleted");
+        return core::L(QStringLiteral("fileTree.deleted"));
     case core::ChangeKind::Renamed:
-        return tr("Renamed");
+        return core::L(QStringLiteral("fileTree.renamed"));
     case core::ChangeKind::Conflicted:
-        return tr("Both changed");
+        return core::L(QStringLiteral("fileTree.bothChanged"));
     }
     return {};
 }
@@ -74,15 +75,15 @@ QString FileTreeDelegate::longDescription(core::ChangeKind kind)
 {
     switch (kind) {
     case core::ChangeKind::New:
-        return tr("A new file.");
+        return core::L(QStringLiteral("fileTree.newFile"));
     case core::ChangeKind::Modified:
-        return tr("This file was edited.");
+        return core::L(QStringLiteral("fileTree.fileEdited"));
     case core::ChangeKind::Deleted:
-        return tr("This file was deleted.");
+        return core::L(QStringLiteral("fileTree.fileDeleted"));
     case core::ChangeKind::Renamed:
-        return tr("This file was renamed or moved.");
+        return core::L(QStringLiteral("fileTree.fileRenamedMoved"));
     case core::ChangeKind::Conflicted:
-        return tr("Two people changed the same file.");
+        return core::L(QStringLiteral("fileTree.twoPeopleChangedSameFile"));
     }
     return {};
 }
@@ -138,8 +139,8 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         const QString owner = index.data(core::FileTreeModel::LockOwnerRole).toString();
         if (!owner.isEmpty()) {
             const bool mine = index.data(core::FileTreeModel::LockIsMineRole).toBool();
-            const QString mark = mine ? tr("🔒 reserved by you")
-                                      : tr("🔒 reserved by %1").arg(owner);
+            const QString mark = mine ? core::L(QStringLiteral("fileTree.reservedBy"))
+                                      : core::L(QStringLiteral("fileTree.reservedByPerson"), {{QStringLiteral("person"), owner}});
             const int markWidth = std::min(opt.fontMetrics.horizontalAdvance(mark) + kPadding,
                                            textRect.width() / 2);
             painter->setPen(opt.palette.color(opt.state.testFlag(QStyle::State_Selected)
@@ -175,8 +176,8 @@ bool FileTreeDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, con
     if (!lockOwner.isEmpty()) {
         tip += QLatin1Char('\n');
         tip += index.data(core::FileTreeModel::LockIsMineRole).toBool()
-            ? tr("You reserved this file, so nobody else can change it until you give it back.")
-            : tr("%1 reserved this file, so your changes to it can't be saved yet.").arg(lockOwner);
+            ? core::L(QStringLiteral("fileTree.reservedFileNobodyElseChangeUntil"))
+            : core::L(QStringLiteral("fileTree.personReservedFileChangesCantSaved"), {{QStringLiteral("person"), lockOwner}});
     }
     QToolTip::showText(event->globalPos(), tip, view);
     return true;

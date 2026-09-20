@@ -1,4 +1,5 @@
 #include "ui/dialogs/LargeFilesDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
@@ -20,16 +21,13 @@ LargeFilesDialog::LargeFilesDialog(core::IGitBackend &backend, QWidget *parent)
     , m_intro(new QLabel(this))
     , m_problem(new QLabel(this))
     , m_summary(new QLabel(this))
-    , m_save(new QPushButton(tr("Save this setup"), this))
-    , m_close(new QPushButton(tr("Close"), this))
+    , m_save(new QPushButton(core::L(QStringLiteral("bigFilesDialog.saveSetup")), this))
+    , m_close(new QPushButton(core::L(QStringLiteral("bigFilesDialog.close")), this))
 {
-    setWindowTitle(tr("Big files"));
+    setWindowTitle(core::L(QStringLiteral("bigFilesDialog.bigFiles")));
 
     m_intro->setWordWrap(true);
-    m_intro->setText(tr("Photos, videos and 3D scenes are huge, and a project slows down badly if every "
-                        "version of them is kept in the history. Tick the kinds of file that are big in "
-                        "this project and GitEase will store them alongside it instead.\n"
-                        "You keep working exactly as before — the files in your folder don't change."));
+    m_intro->setText(core::L(QStringLiteral("bigFilesDialog.photosVideosDScenesHugeProject")));
 
     auto *types = new QVBoxLayout;
     for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
@@ -96,9 +94,7 @@ void LargeFilesDialog::load()
     }), [this] {
         setBusy(false);
         if (!m_available) {
-            m_problem->setText(tr("Git LFS isn't installed on this computer, and it's what does the storing. "
-                                  "Install it from git-lfs.com (or reinstall GitEase, which includes it), then "
-                                  "open this window again."));
+            m_problem->setText(core::L(QStringLiteral("bigFilesDialog.gitLfsIsntInstalledComputerIts")));
             m_problem->show();
             m_save->setEnabled(false);
         }
@@ -130,14 +126,14 @@ void LargeFilesDialog::updateSummary()
 
     QStringList lines;
     if (!turningOn.isEmpty())
-        lines.append(tr("From now on, these are stored alongside the project: %1.").arg(turningOn.join(tr(", "))));
+        lines.append(core::L(QStringLiteral("bigFilesDialog.nowTheseStoredAlongsideProjectKinds"), {{QStringLiteral("kinds"), turningOn.join(core::L(QStringLiteral("bigFilesDialog.text")))}}));
     if (!turningOff.isEmpty())
-        lines.append(tr("These go back to being stored the normal way: %1.").arg(turningOff.join(tr(", "))));
+        lines.append(core::L(QStringLiteral("bigFilesDialog.theseGoBackBeingStoredNormal"), {{QStringLiteral("kinds"), turningOff.join(core::L(QStringLiteral("bigFilesDialog.text")))}}));
     if (lines.isEmpty()) {
-        lines.append(m_tracked.isEmpty() ? tr("Nothing is stored separately yet.")
-                                         : tr("Already set up. Tick or untick something to change it."));
+        lines.append(m_tracked.isEmpty() ? core::L(QStringLiteral("bigFilesDialog.nothingStoredSeparatelyYet"))
+                                         : core::L(QStringLiteral("bigFilesDialog.alreadySetUpTickUntickSomething")));
     } else {
-        lines.append(tr("Files you already saved stay where they are; this counts from your next snapshot on."));
+        lines.append(core::L(QStringLiteral("bigFilesDialog.filesAlreadySavedStayWhereCounts")));
     }
     m_summary->setText(lines.join(QLatin1Char('\n')));
     m_save->setEnabled(!m_busy && m_available && (!turningOn.isEmpty() || !turningOff.isEmpty()));

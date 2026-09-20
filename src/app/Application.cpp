@@ -40,7 +40,9 @@ void Application::start(const QString &folderToOpen)
     m_platform->prepareApplication();
 
     // Wording comes from resources/i18n before any window is built, so nothing is shown untranslated.
-    core::Localization::instance().load(QStringLiteral("en"));
+    // GITEASE_LANGUAGE lets a language be tried without a Settings control yet (Phase 8).
+    const QString language = qEnvironmentVariable("GITEASE_LANGUAGE", QStringLiteral("en"));
+    core::Localization::instance().load(language);
     // Which git or host output means which problem, and how loud to be about it.
     core::ErrorCatalog::load();
 #ifndef NDEBUG

@@ -1,4 +1,5 @@
 #include "ui/widgets/AccountButton.h"
+#include "core/i18n/Localization.h"
 
 #include "ui/dialogs/SignInDialog.h"
 #include "ui/online/GitHubSession.h"
@@ -33,24 +34,24 @@ void AccountButton::refresh()
         setMenu(nullptr);
         setPopupMode(QToolButton::DelayedPopup);
         setIcon({});
-        setText(tr("Sign in with GitHub"));
-        setToolTip(tr("Sign in to put projects online and work together with your team."));
+        setText(core::L(QStringLiteral("account.signGithub")));
+        setToolTip(core::L(QStringLiteral("account.signPutProjectsOnlineWorkTogether")));
         return;
     }
     const auto &user = m_session.user();
     setText(user.name.isEmpty() ? user.login : user.name);
     setIcon(QIcon(m_session.avatar()));
-    setToolTip(tr("Signed in to GitHub as %1").arg(user.login));
+    setToolTip(core::L(QStringLiteral("account.signedGithubAccount"), {{QStringLiteral("account"), user.login}}));
 
     auto *menu = new QMenu(this);
-    menu->addAction(tr("Signed in as %1").arg(user.login))->setEnabled(false);
-    menu->addAction(tr("Open my GitHub page"), this, [login = user.login] {
+    menu->addAction(core::L(QStringLiteral("account.signedAccount"), {{QStringLiteral("account"), user.login}}))->setEnabled(false);
+    menu->addAction(core::L(QStringLiteral("account.openMyGithubPage")), this, [login = user.login] {
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/%1").arg(login)));
     });
     menu->addSeparator();
-    menu->addAction(tr("Sign out"), this, [this] {
-        const auto answer = QMessageBox::question(window(), tr("Sign out?"),
-            tr("GitEase won't be able to sync your projects until you sign in again. Your files stay as they are."),
+    menu->addAction(core::L(QStringLiteral("account.signOut")), this, [this] {
+        const auto answer = QMessageBox::question(window(), core::L(QStringLiteral("account.signOutQuestion")),
+            core::L(QStringLiteral("account.giteaseWontAbleSyncProjectsUntil")),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer == QMessageBox::Yes)
             m_session.signOut();

@@ -1,4 +1,5 @@
 #include "ui/widgets/ImageCompareView.h"
+#include "core/i18n/Localization.h"
 
 #include <QLocale>
 #include <QPainter>
@@ -60,7 +61,7 @@ void ImageCompareView::paintEvent(QPaintEvent *)
 
     const bool both = m_before.exists && m_after.exists;
     if (!both) {
-        paintSide(painter, area, m_after.exists ? tr("New picture") : tr("Deleted picture"),
+        paintSide(painter, area, m_after.exists ? core::L(QStringLiteral("imageCompare.newPicture")) : core::L(QStringLiteral("imageCompare.deletedPicture")),
                   m_after.exists ? m_after : m_before);
         return;
     }
@@ -85,13 +86,13 @@ void ImageCompareView::paintSide(QPainter &painter, const QRect &area, const QSt
     const QRect imageArea = area.adjusted(0, metrics.height() + 6, 0, 0);
     if (m_decoding) {
         painter.setPen(palette().color(QPalette::PlaceholderText));
-        painter.drawText(imageArea, Qt::AlignCenter, tr("Loading picture…"));
+        painter.drawText(imageArea, Qt::AlignCenter, core::L(QStringLiteral("imageCompare.loadingPictureMore")));
         return;
     }
     if (side.image.isNull()) {
         painter.setPen(palette().color(QPalette::PlaceholderText));
         painter.drawText(imageArea, Qt::AlignCenter | Qt::TextWordWrap,
-                         tr("GitEase can't show a preview of this picture."));
+                         core::L(QStringLiteral("imageCompare.giteaseCantShowPreviewPicture")));
         return;
     }
 

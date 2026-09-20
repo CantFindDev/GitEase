@@ -1,4 +1,5 @@
 #include "ui/views/ChangesView.h"
+#include "core/i18n/Localization.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/lfs/BigFiles.h"
@@ -67,17 +68,17 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_collisionWarning(new QLabel(this))
     , m_renameBanner(new QWidget(this))
     , m_renameText(new QLabel(m_renameBanner))
-    , m_selectAll(new QCheckBox(tr("Changed files"), this))
+    , m_selectAll(new QCheckBox(core::L(QStringLiteral("changes.changedFiles")), this))
     , m_files(new QTreeView(this))
-    , m_emptyState(new QLabel(tr("Nothing has changed since your last snapshot."), this))
+    , m_emptyState(new QLabel(core::L(QStringLiteral("changes.nothingHasChangedSinceLastSnapshot")), this))
     , m_composer(new SnapshotComposer(this))
     , m_decisionButtons(new QWidget(this))
     , m_decisionText(new QLabel(m_decisionButtons))
     , m_keepMine(new QPushButton(m_decisionButtons))
     , m_keepTheirs(new QPushButton(m_decisionButtons))
-    , m_keepBoth(new QPushButton(tr("Keep all lines from both"), m_decisionButtons))
-    , m_combine(new QPushButton(tr("Combine line by line…"), m_decisionButtons))
-    , m_keepBothFiles(new QPushButton(tr("Keep both as separate files"), m_decisionButtons))
+    , m_keepBoth(new QPushButton(core::L(QStringLiteral("changes.keepAllLinesBoth")), m_decisionButtons))
+    , m_combine(new QPushButton(core::L(QStringLiteral("changes.combineLineByLineMore")), m_decisionButtons))
+    , m_keepBothFiles(new QPushButton(core::L(QStringLiteral("changes.keepBothSeparateFiles")), m_decisionButtons))
     , m_reserveBar(new QWidget(this))
     , m_reserveText(new QLabel(m_reserveBar))
     , m_reserveButton(new QPushButton(m_reserveBar))
@@ -93,7 +94,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_renameBanner->setAttribute(Qt::WA_StyledBackground);
     m_renameBanner->setStyleSheet(QStringLiteral("#renameBanner { %1 }").arg(kWarningStyle));
     m_renameText->setWordWrap(true);
-    auto *includeRenames = new QPushButton(tr("Include the new names"), m_renameBanner);
+    auto *includeRenames = new QPushButton(core::L(QStringLiteral("changes.includeNewNames")), m_renameBanner);
     connect(includeRenames, &QPushButton::clicked, this, &ChangesView::includeCaseRenames);
     auto *bannerLayout = new QHBoxLayout(m_renameBanner);
     bannerLayout->setContentsMargins(8, 8, 8, 8);
@@ -102,7 +103,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_renameBanner->hide();
 
     // ---- Left: changed files + composer ----
-    m_selectAll->setToolTip(tr("Tick or untick all files"));
+    m_selectAll->setToolTip(core::L(QStringLiteral("changes.tickUntickAllFiles")));
     QFont selectAllFont = m_selectAll->font();
     selectAllFont.setBold(true);
     m_selectAll->setFont(selectAllFont);
@@ -134,17 +135,17 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
 
     // ---- Decisions for a file both sides changed ----
     m_decisionText->setWordWrap(true);
-    m_keepBoth->setToolTip(tr("Text files only: every changed line from both versions is kept, yours first"));
-    m_combine->setToolTip(tr("Text files: pick exactly which lines to keep from each side, and see the result"));
-    m_keepBothFiles->setToolTip(tr("Nothing is lost: your version keeps the name, the other one is saved next to it as a copy"));
+    m_keepBoth->setToolTip(core::L(QStringLiteral("changes.textFilesOnlyEveryChangedLine")));
+    m_combine->setToolTip(core::L(QStringLiteral("changes.textFilesPickExactlyLinesKeep")));
+    m_keepBothFiles->setToolTip(core::L(QStringLiteral("changes.nothingLostVersionKeepsNameOther")));
     QFont combineFont = m_combine->font();
     combineFont.setBold(true);
     m_combine->setFont(combineFont);
     connect(m_combine, &QPushButton::clicked, this, &ChangesView::openMergeEditor);
     connect(m_keepBothFiles, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::BothFiles); });
-    auto *openInEditor = new QPushButton(tr("Open in editor"), m_decisionButtons);
-    auto *editedByHand = new QPushButton(tr("I fixed it by hand"), m_decisionButtons);
-    editedByHand->setToolTip(tr("Use this after editing the file yourself so it contains what you want"));
+    auto *openInEditor = new QPushButton(core::L(QStringLiteral("changes.openEditor")), m_decisionButtons);
+    auto *editedByHand = new QPushButton(core::L(QStringLiteral("changes.iFixedByHand")), m_decisionButtons);
+    editedByHand->setToolTip(core::L(QStringLiteral("changes.useAfterEditingFileYourselfContains")));
     connect(m_keepMine, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Mine); });
     connect(m_keepTheirs, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Theirs); });
     connect(m_keepBoth, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Both); });
@@ -159,7 +160,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
         decisionRow->addWidget(button);
     decisionRow->addStretch();
     auto *moreRow = new QHBoxLayout;
-    auto *more = new QLabel(tr("More ways:"), m_decisionButtons);
+    auto *more = new QLabel(core::L(QStringLiteral("changes.moreWays")), m_decisionButtons);
     more->setForegroundRole(QPalette::PlaceholderText);
     moreRow->addWidget(more);
     for (QPushButton *button : {m_keepBothFiles, m_keepBoth, openInEditor, editedByHand})
@@ -229,7 +230,7 @@ void ChangesView::onOpened()
     m_largeFiles = {};
     m_setupHead.clear(); // onStatusChanged() reads the new project's setup
     ++m_previewRequest;
-    m_preview->showMessage(tr("Select a file to see what changed"));
+    m_preview->showMessage(core::L(QStringLiteral("changes.selectFileSeeWhatChanged")));
     onStatusChanged();
 }
 
@@ -244,7 +245,7 @@ void ChangesView::onStatusChanged()
     const bool hasFiles = !m_model.files().isEmpty();
     m_files->setVisible(hasFiles);
     m_emptyState->setVisible(loaded && !hasFiles);
-    m_emptyState->setText(loaded ? tr("Nothing has changed since your last snapshot.") : tr("Looking for changes…"));
+    m_emptyState->setText(loaded ? core::L(QStringLiteral("changes.nothingHasChangedSinceLastSnapshot")) : core::L(QStringLiteral("changes.lookingChangesMore")));
     // While deciding about clashing files, finishing happens from the bar at the top instead.
     m_composer->setVisible(hasFiles && !m_state.status().needsDecisions());
     updateWarnings();
@@ -267,9 +268,7 @@ void ChangesView::updateWarnings()
         for (const QStringList &group : collisions)
             examples.append(group.join(QStringLiteral(" / ")));
         m_collisionWarning->setText(
-            tr("Some file names differ only in capital letters: %1. Windows and most Macs treat these as the "
-               "same file, which can confuse teammates. Keep just one spelling.")
-                .arg(examples.join(QStringLiteral(", "))));
+            core::L(QStringLiteral("changes.someFileNamesDifferOnlyCapital"), {{QStringLiteral("examples"), examples.join(QStringLiteral(", "))}}));
         m_collisionWarning->show();
     }
 
@@ -282,10 +281,8 @@ void ChangesView::updateWarnings()
             examples.append(QStringLiteral("\"%1\" → \"%2\"").arg(core::PathUtils::displayPath(mismatch.trackedPath),
                                                                  core::PathUtils::displayPath(mismatch.diskPath)));
         if (mismatches.size() > 3)
-            examples.append(tr("and %1 more").arg(mismatches.size() - 3));
-        m_renameText->setText(tr("You changed only capital letters in some file names (%1). GitEase can include "
-                                 "these new names in your next snapshot.")
-                                  .arg(examples.join(QStringLiteral(", "))));
+            examples.append(core::L(QStringLiteral("changes.countMore"), {{QStringLiteral("count"), mismatches.size() - 3}}));
+        m_renameText->setText(core::L(QStringLiteral("changes.changedOnlyCapitalLettersSomeFile"), {{QStringLiteral("examples"), examples.join(QStringLiteral(", "))}}));
         m_renameBanner->show();
     }
 }
@@ -295,7 +292,7 @@ void ChangesView::updateCounts()
     const int total = int(m_model.files().size());
     const int chosen = m_model.checkedCount();
     m_composer->setFileCounts(chosen, total);
-    m_selectAll->setText(total == 0 ? tr("Changed files") : tr("Changed files (%1)").arg(total));
+    m_selectAll->setText(total == 0 ? core::L(QStringLiteral("changes.changedFiles")) : core::L(QStringLiteral("changes.changedFilesCount"), {{QStringLiteral("count"), total}}));
     m_selectAll->setEnabled(total > 0 && m_runningActions == 0);
     m_selectAll->setCheckState(chosen == 0 ? Qt::Unchecked : chosen == total ? Qt::Checked : Qt::PartiallyChecked);
 }
@@ -329,7 +326,7 @@ void ChangesView::onListRebuilt()
     }
     m_currentPath.clear();
     ++m_previewRequest;
-    m_preview->showMessage(tr("Select a file to see what changed"));
+    m_preview->showMessage(core::L(QStringLiteral("changes.selectFileSeeWhatChanged")));
 }
 
 void ChangesView::onCurrentChanged(const QModelIndex &current)
@@ -341,7 +338,7 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
         ++m_previewRequest;
         const int count = current.data(core::FileTreeModel::FileCountRole).toInt();
         m_preview->showMessage(core::PathUtils::displayPath(current.data(core::FileTreeModel::PathRole).toString()),
-                               count == 1 ? tr("1 changed file") : tr("%1 changed files").arg(count));
+                               count == 1 ? core::L(QStringLiteral("changes.changedFile")) : core::L(QStringLiteral("changes.countChangedFiles"), {{QStringLiteral("count"), count}}));
         return;
     }
     const QString path = current.data(core::FileTreeModel::PathRole).toString();
@@ -378,20 +375,17 @@ void ChangesView::updateReserveBar()
 
     const QString name = core::PathUtils::displayPath(m_currentPath);
     if (!lock) {
-        m_reserveText->setText(tr("Nobody has reserved \"%1\". Reserve it while you work on it and your "
-                                  "teammates will be told to leave it alone.").arg(name));
-        m_reserveButton->setText(tr("Reserve this file"));
+        m_reserveText->setText(core::L(QStringLiteral("changes.nobodyHasReservedNameReserveWhile"), {{QStringLiteral("name"), name}}));
+        m_reserveButton->setText(core::L(QStringLiteral("changes.reserveFile")));
         m_reserveButton->setEnabled(m_runningActions == 0);
         m_reserveButton->show();
     } else if (lock->mine) {
-        m_reserveText->setText(tr("You reserved \"%1\". Give it back when you're done so others can work on it.")
-                                   .arg(name));
-        m_reserveButton->setText(tr("Give it back"));
+        m_reserveText->setText(core::L(QStringLiteral("changes.reservedNameGiveBackWhenYoure"), {{QStringLiteral("name"), name}}));
+        m_reserveButton->setText(core::L(QStringLiteral("changes.giveBack")));
         m_reserveButton->setEnabled(m_runningActions == 0);
         m_reserveButton->show();
     } else {
-        m_reserveText->setText(tr("%1 is working on \"%2\" right now. You can still edit it, but it can't go "
-                                  "into a snapshot until they give it back.").arg(lock->owner, name));
+        m_reserveText->setText(core::L(QStringLiteral("changes.personWorkingNameRightNowStill"), {{QStringLiteral("person"), lock->owner}, {QStringLiteral("name"), name}}));
         m_reserveButton->hide();
     }
 }
@@ -471,9 +465,9 @@ void ChangesView::saveFiles(const QString &message, const QList<core::FileChange
                 askForIdentityThenSave(message);
             } else if (error.kind == core::UserFacingError::Kind::NeedsNewVersion) {
                 // Saving while visiting an old snapshot: start a version there first, then save.
-                const QString name = VersionNameDialog::ask(this, tr("Start a new version"),
-                    tr("You're looking at an old snapshot. Saving here starts a new version, so nothing newer is affected."),
-                    QStringLiteral("new-version"), tr("Start version and save"));
+                const QString name = VersionNameDialog::ask(this, core::L(QStringLiteral("changes.startNewVersion")),
+                    core::L(QStringLiteral("changes.youreLookingOldSnapshotSavingHere")),
+                    QStringLiteral("new-version"), core::L(QStringLiteral("changes.startVersionSave")));
                 if (!name.isEmpty())
                     whenSucceeded(this, m_backend.createVersion(name), [this, message] { save(message); });
             }
@@ -524,11 +518,11 @@ void ChangesView::confirmAndDiscard(const QList<core::FileChange> &files)
     if (files.isEmpty())
         return;
     const QString what = files.size() == 1 ? QStringLiteral("\"%1\"").arg(core::PathUtils::displayPath(files.first().path))
-                                           : tr("%1 files").arg(files.size());
-    QMessageBox box(QMessageBox::Warning, tr("Discard changes?"),
-                    tr("Put %1 back the way it was in the last snapshot?").arg(what), QMessageBox::Cancel, this);
-    box.setInformativeText(tr("GitEase keeps a safety backup of your current version first, so this can be undone."));
-    QPushButton *discard = box.addButton(tr("Discard changes"), QMessageBox::DestructiveRole);
+                                           : core::L(QStringLiteral("changes.countFiles"), {{QStringLiteral("count"), files.size()}});
+    QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("changes.discardChangesQuestion")),
+                    core::L(QStringLiteral("changes.putFilesBackWayLastSnapshotQuestion"), {{QStringLiteral("files"), what}}), QMessageBox::Cancel, this);
+    box.setInformativeText(core::L(QStringLiteral("changes.giteaseKeepsSafetyBackupCurrentVersion")));
+    QPushButton *discard = box.addButton(core::L(QStringLiteral("changes.discardChanges")), QMessageBox::DestructiveRole);
     box.setDefaultButton(QMessageBox::Cancel);
     box.exec();
     if (box.clickedButton() != discard)
@@ -536,8 +530,8 @@ void ChangesView::confirmAndDiscard(const QList<core::FileChange> &files)
 
     setActionRunning(true);
     auto backupRef = std::make_shared<QString>();
-    const QString undoText = files.size() == 1 ? tr("Discarded changes to \"%1\".").arg(core::PathUtils::displayPath(files.first().path))
-                                               : tr("Discarded changes to %1 files.").arg(files.size());
+    const QString undoText = files.size() == 1 ? core::L(QStringLiteral("changes.discardedChangesFile"), {{QStringLiteral("file"), core::PathUtils::displayPath(files.first().path)}})
+                                               : core::L(QStringLiteral("changes.discardedChangesCountFiles"), {{QStringLiteral("count"), files.size()}});
     onFinished(this, m_backend.discardChanges(files, [backupRef](const QString &ref) { *backupRef = ref; }),
                [this, backupRef, undoText] {
                    setActionRunning(false);
@@ -555,7 +549,7 @@ void ChangesView::putAside()
     setActionRunning(true);
     auto ref = std::make_shared<QString>();
     const int count = int(m_model.files().size());
-    const QString undoText = count == 1 ? tr("Put 1 changed file aside.") : tr("Put %1 changed files aside.").arg(count);
+    const QString undoText = count == 1 ? core::L(QStringLiteral("changes.putChangedFileAside")) : core::L(QStringLiteral("changes.putCountChangedFilesAside"), {{QStringLiteral("count"), count}});
     onFinished(this, m_backend.putAside([ref](const QString &created) { *ref = created; }),
                [this, ref, undoText] {
                    setActionRunning(false);
@@ -593,23 +587,19 @@ void ChangesView::updateDecisionButtons()
         return;
 
     if (!status.pendingBringBack.isEmpty()) {
-        m_decisionText->setText(tr("Your put-aside work and your saved files both changed \"%1\". Which do you want to keep?")
-                                    .arg(core::PathUtils::displayPath(m_currentPath)));
-        m_keepMine->setText(tr("Keep saved version"));
-        m_keepTheirs->setText(tr("Keep put-aside work"));
+        m_decisionText->setText(core::L(QStringLiteral("changes.putAsideWorkSavedFilesBothQuestion"), {{QStringLiteral("file"), core::PathUtils::displayPath(m_currentPath)}}));
+        m_keepMine->setText(core::L(QStringLiteral("changes.keepSavedVersion")));
+        m_keepTheirs->setText(core::L(QStringLiteral("changes.keepPutAsideWork")));
     } else if (!status.syncVersion.isEmpty()) {
-        m_decisionText->setText(tr("You and someone else both changed \"%1\" since you last synced. Which do you want to keep? "
-                                   "Keeping one replaces the other person's changes in this file.")
-                                    .arg(core::PathUtils::displayPath(m_currentPath)));
-        m_keepMine->setText(tr("Keep yours"));
-        m_keepTheirs->setText(tr("Keep the online one"));
+        m_decisionText->setText(core::L(QStringLiteral("changes.someoneElseBothChangedFileSince"), {{QStringLiteral("file"), core::PathUtils::displayPath(m_currentPath)}}));
+        m_keepMine->setText(core::L(QStringLiteral("changes.keepYours")));
+        m_keepTheirs->setText(core::L(QStringLiteral("changes.keepOnlineOne")));
     } else {
-        const QString other = status.bringInVersion.isEmpty() ? tr("the other version")
+        const QString other = status.bringInVersion.isEmpty() ? core::L(QStringLiteral("changes.otherVersion"))
                                                               : QStringLiteral("\"%1\"").arg(status.bringInVersion);
-        m_decisionText->setText(tr("You and %1 both changed \"%2\". Which do you want to keep?")
-                                    .arg(other, core::PathUtils::displayPath(m_currentPath)));
-        m_keepMine->setText(tr("Keep yours"));
-        m_keepTheirs->setText(status.bringInVersion.isEmpty() ? tr("Keep theirs") : tr("Keep %1").arg(other));
+        m_decisionText->setText(core::L(QStringLiteral("changes.sideBothChangedFileDoWantQuestion"), {{QStringLiteral("side"), other}, {QStringLiteral("file"), core::PathUtils::displayPath(m_currentPath)}}));
+        m_keepMine->setText(core::L(QStringLiteral("changes.keepYours")));
+        m_keepTheirs->setText(status.bringInVersion.isEmpty() ? core::L(QStringLiteral("changes.keepTheirs")) : core::L(QStringLiteral("changes.keepSide"), {{QStringLiteral("side"), other}}));
     }
 }
 
@@ -628,17 +618,17 @@ void ChangesView::decide(core::ConflictChoice choice)
 
 QString ChangesView::yoursLabel() const
 {
-    return m_state.status().pendingBringBack.isEmpty() ? tr("Yours") : tr("Saved version");
+    return m_state.status().pendingBringBack.isEmpty() ? core::L(QStringLiteral("changes.yours")) : core::L(QStringLiteral("changes.savedVersion"));
 }
 
 QString ChangesView::theirsLabel() const
 {
     const core::RepoStatus &status = m_state.status();
     if (!status.pendingBringBack.isEmpty())
-        return tr("Put-aside work");
+        return core::L(QStringLiteral("changes.putAsideWork"));
     if (!status.syncVersion.isEmpty())
-        return tr("Online version");
-    return status.bringInVersion.isEmpty() ? tr("Theirs") : QStringLiteral("\"%1\"").arg(status.bringInVersion);
+        return core::L(QStringLiteral("changes.onlineVersion"));
+    return status.bringInVersion.isEmpty() ? core::L(QStringLiteral("changes.theirs")) : QStringLiteral("\"%1\"").arg(status.bringInVersion);
 }
 
 void ChangesView::openMergeEditor()
@@ -647,9 +637,8 @@ void ChangesView::openMergeEditor()
         return;
     MergeEditorDialog dialog(m_backend, m_currentPath, yoursLabel(), theirsLabel(), this);
     connect(&dialog, &MergeEditorDialog::notText, this, [this] {
-        QMessageBox::information(this, tr("This file can't be combined line by line"),
-                                 tr("Only text files can be combined line by line. For pictures, documents and other files, "
-                                    "keep one version, or choose \"Keep both as separate files\" so nothing is lost."));
+        QMessageBox::information(this, core::L(QStringLiteral("changes.fileCantCombinedLineByLine")),
+                                 core::L(QStringLiteral("changes.onlyTextFilesCombinedLineBy")));
     });
     dialog.exec();
 }
@@ -675,14 +664,14 @@ void ChangesView::showContextMenu(const QPoint &position)
     });
 
     QMenu menu(this);
-    QAction *discard = menu.addAction(files.size() == 1 ? tr("Discard changes…")
-                                                        : tr("Discard changes to %1 files…").arg(files.size()));
+    QAction *discard = menu.addAction(files.size() == 1 ? core::L(QStringLiteral("changes.discardChangesMore"))
+                                                        : core::L(QStringLiteral("changes.discardChangesCountFilesMore"), {{QStringLiteral("count"), files.size()}}));
     discard->setEnabled(m_runningActions == 0 && !anyConflicted);
 
     const QModelIndex clicked = m_files->indexAt(position);
     const QString clickedPath = clicked.isValid() ? clicked.data(core::FileTreeModel::PathRole).toString() : QString();
     const QString absolute = core::PathUtils::absolutePath(m_state.root(), clickedPath);
-    QAction *reveal = menu.addAction(tr("Show in folder"));
+    QAction *reveal = menu.addAction(core::L(QStringLiteral("changes.showFolder")));
     reveal->setEnabled(clicked.isValid() && QFileInfo::exists(absolute));
 
     QAction *chosen = menu.exec(m_files->viewport()->mapToGlobal(position));

@@ -1,4 +1,5 @@
 #include "ui/dialogs/MergeEditorDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/model/BringIn.h"
@@ -48,9 +49,8 @@ public:
         : QDialog(parent)
         , m_choice(choice)
     {
-        setWindowTitle(tr("Which lines come first?"));
-        auto *intro = new QLabel(tr("You kept lines from both versions in this part. In the file, one group has to come "
-                                    "before the other. Look at both results below and pick the one that reads right."), this);
+        setWindowTitle(core::L(QStringLiteral("mergeEditor.linesComeFirstQuestion")));
+        auto *intro = new QLabel(core::L(QStringLiteral("mergeEditor.keptLinesBothVersionsPartFile")), this);
         intro->setWordWrap(true);
 
         const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
@@ -63,14 +63,14 @@ public:
             text->setMaximumHeight(150);
             return text;
         };
-        m_yoursFirst = new QRadioButton(tr("%1 first, then %2").arg(yoursLabel, theirsLabel), this);
-        auto *theirsFirst = new QRadioButton(tr("%1 first, then %2").arg(theirsLabel, yoursLabel), this);
+        m_yoursFirst = new QRadioButton(core::L(QStringLiteral("mergeEditor.yoursFirstTheirs"), {{QStringLiteral("yours"), yoursLabel}, {QStringLiteral("theirs"), theirsLabel}}), this);
+        auto *theirsFirst = new QRadioButton(core::L(QStringLiteral("mergeEditor.theirsFirstYours"), {{QStringLiteral("theirs"), theirsLabel}, {QStringLiteral("yours"), yoursLabel}}), this);
         (m_choice.theirsFirst ? theirsFirst : m_yoursFirst)->setChecked(true);
         auto *group = new QButtonGroup(this);
         group->addButton(m_yoursFirst);
         group->addButton(theirsFirst);
 
-        m_skipDuplicates = new QCheckBox(tr("If a line reads exactly the same in both versions, keep it only once"), this);
+        m_skipDuplicates = new QCheckBox(core::L(QStringLiteral("mergeEditor.lineReadsExactlySameBothVersions")), this);
         m_skipDuplicates->setChecked(m_choice.skipDuplicates);
 
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, this);
@@ -129,32 +129,29 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     , m_yoursLabel(yoursLabel)
     , m_theirsLabel(theirsLabel)
     , m_pages(new QStackedWidget(this))
-    , m_loading(new QLabel(tr("Opening both versions…"), this))
+    , m_loading(new QLabel(core::L(QStringLiteral("mergeEditor.openingBothVersionsMore")), this))
     , m_partTitle(new QLabel(this))
     , m_before(new QLabel(this))
     , m_yours(new QListWidget(this))
     , m_theirs(new QListWidget(this))
-    , m_keepNothing(new QCheckBox(tr("Keep none of these lines (remove this part)"), this))
+    , m_keepNothing(new QCheckBox(core::L(QStringLiteral("mergeEditor.keepNoneTheseLinesRemovePart")), this))
     , m_order(new QLabel(this))
-    , m_changeOrder(new QPushButton(tr("Change order…"), this))
-    , m_previous(new QPushButton(tr("◀  Previous part"), this))
-    , m_next(new QPushButton(tr("Next part  ▶"), this))
+    , m_changeOrder(new QPushButton(core::L(QStringLiteral("mergeEditor.changeOrderMore")), this))
+    , m_previous(new QPushButton(core::L(QStringLiteral("mergeEditor.previousPart")), this))
+    , m_next(new QPushButton(core::L(QStringLiteral("mergeEditor.nextPart")), this))
     , m_result(new QPlainTextEdit(this))
-    , m_editByHand(new QCheckBox(tr("Let me edit the result by hand"), this))
-    , m_save(new QPushButton(tr("Save combined file"), this))
+    , m_editByHand(new QCheckBox(core::L(QStringLiteral("mergeEditor.letMeEditResultByHand")), this))
+    , m_save(new QPushButton(core::L(QStringLiteral("mergeEditor.saveCombinedFile")), this))
 {
-    setWindowTitle(tr("Combine \"%1\"").arg(core::PathUtils::displayPath(path)));
+    setWindowTitle(core::L(QStringLiteral("mergeEditor.combineFile"), {{QStringLiteral("file"), core::PathUtils::displayPath(path)}}));
     const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
 
-    auto *heading = new QLabel(tr("Combine \"%1\" line by line").arg(core::PathUtils::displayPath(path)), this);
+    auto *heading = new QLabel(core::L(QStringLiteral("mergeEditor.combineFileLineByLine"), {{QStringLiteral("file"), core::PathUtils::displayPath(path)}}), this);
     QFont headingFont = heading->font();
     headingFont.setBold(true);
     headingFont.setPointSizeF(headingFont.pointSizeF() * 1.3);
     heading->setFont(headingFont);
-    auto *explanation = new QLabel(tr("%1 and %2 changed the same lines in some parts of this file. For each part, tick the "
-                                      "lines you want to keep, from either side or from both. Everything else is already "
-                                      "combined for you. The bottom box shows exactly what the file will look like.")
-                                       .arg(yoursLabel, theirsLabel), this);
+    auto *explanation = new QLabel(core::L(QStringLiteral("mergeEditor.yoursTheirsChangedSameLinesSome"), {{QStringLiteral("yours"), yoursLabel}, {QStringLiteral("theirs"), theirsLabel}}), this);
     explanation->setWordWrap(true);
 
     // ---- The current part: yours | theirs ----
@@ -166,10 +163,10 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     m_before->setTextInteractionFlags(Qt::TextSelectableByMouse);
     connect(m_previous, &QPushButton::clicked, this, [this] { showPart(m_part - 1); });
     connect(m_next, &QPushButton::clicked, this, [this] { showPart(m_part + 1); });
-    auto *useAllYours = new QPushButton(tr("Use all of %1").arg(yoursLabel), this);
-    auto *useAllTheirs = new QPushButton(tr("Use all of %1").arg(theirsLabel), this);
-    useAllYours->setToolTip(tr("Tick every line from this side in every part"));
-    useAllTheirs->setToolTip(tr("Tick every line from this side in every part"));
+    auto *useAllYours = new QPushButton(core::L(QStringLiteral("mergeEditor.useAllYours"), {{QStringLiteral("yours"), yoursLabel}}), this);
+    auto *useAllTheirs = new QPushButton(core::L(QStringLiteral("mergeEditor.useAllTheirs"), {{QStringLiteral("theirs"), theirsLabel}}), this);
+    useAllYours->setToolTip(core::L(QStringLiteral("mergeEditor.tickEveryLineSideEveryPart")));
+    useAllTheirs->setToolTip(core::L(QStringLiteral("mergeEditor.tickEveryLineSideEveryPart")));
     connect(useAllYours, &QPushButton::clicked, this, [this] { setWholeSide(true); });
     connect(useAllTheirs, &QPushButton::clicked, this, [this] { setWholeSide(false); });
 
@@ -199,8 +196,8 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
         auto *column = new QWidget(this);
         auto *layout = new QVBoxLayout(column);
         layout->setContentsMargins(0, 0, 0, 0);
-        auto *tickAll = new QPushButton(tr("Tick all"), column);
-        auto *untickAll = new QPushButton(tr("Untick all"), column);
+        auto *tickAll = new QPushButton(core::L(QStringLiteral("mergeEditor.tickAll")), column);
+        auto *untickAll = new QPushButton(core::L(QStringLiteral("mergeEditor.untickAll")), column);
         connect(tickAll, &QPushButton::clicked, this, [list] {
             for (int i = 0; i < list->count(); ++i) {
                 if (list->item(i)->flags().testFlag(Qt::ItemIsUserCheckable))
@@ -256,14 +253,14 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     auto *resultLayout = new QVBoxLayout(resultBox);
     resultLayout->setContentsMargins(0, 0, 0, 0);
     auto *resultHeader = new QHBoxLayout;
-    auto *resultTitle = new QLabel(tr("<b>Result</b> — the file as it will be saved"), resultBox);
+    auto *resultTitle = new QLabel(core::L(QStringLiteral("mergeEditor.bResultBFileSaved")), resultBox);
     resultHeader->addWidget(resultTitle);
     resultHeader->addStretch();
     resultHeader->addWidget(m_editByHand);
     m_result->setFont(mono);
     m_result->setReadOnly(true);
     m_result->setLineWrapMode(QPlainTextEdit::NoWrap);
-    m_editByHand->setToolTip(tr("Type in the result directly. The ticks above are then no longer used."));
+    m_editByHand->setToolTip(core::L(QStringLiteral("mergeEditor.typeResultDirectlyTicksAboveNo")));
     connect(m_editByHand, &QCheckBox::toggled, this, [this](bool byHand) {
         m_result->setReadOnly(!byHand);
         m_yours->setEnabled(!byHand);
@@ -288,7 +285,7 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     m_pages->addWidget(m_loading);
     m_pages->addWidget(editor);
 
-    auto *cancel = new QPushButton(tr("Cancel"), this);
+    auto *cancel = new QPushButton(core::L(QStringLiteral("mergeEditor.cancel")), this);
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     m_save->setDefault(true);
     connect(m_save, &QPushButton::clicked, this, &MergeEditorDialog::save);
@@ -329,7 +326,7 @@ void MergeEditorDialog::load()
             self->m_orderAsked = QList<bool>(self->m_document.chunks.size(), false);
             self->m_pages->setCurrentIndex(1);
             if (self->m_conflicts.isEmpty()) {
-                self->m_partTitle->setText(tr("Git combined everything already; just save."));
+                self->m_partTitle->setText(core::L(QStringLiteral("mergeEditor.gitCombinedEverythingAlreadyJustSave")));
                 self->m_yours->setEnabled(false);
                 self->m_theirs->setEnabled(false);
                 self->refreshResult();
@@ -356,13 +353,13 @@ void MergeEditorDialog::showPart(int partNumber)
     const core::ChunkChoice &choice = m_choices[chunkIndex];
 
     m_filling = true;
-    fillSide(m_yours, chunk.yours, choice.yours, tr("(%1 removed these lines)").arg(m_yoursLabel));
-    fillSide(m_theirs, chunk.theirs, choice.theirs, tr("(%1 removed these lines)").arg(m_theirsLabel));
+    fillSide(m_yours, chunk.yours, choice.yours, core::L(QStringLiteral("mergeEditor.yoursRemovedTheseLines"), {{QStringLiteral("yours"), m_yoursLabel}}));
+    fillSide(m_theirs, chunk.theirs, choice.theirs, core::L(QStringLiteral("mergeEditor.theirsRemovedTheseLines"), {{QStringLiteral("theirs"), m_theirsLabel}}));
     m_keepNothing->setChecked(choice.keepNothing);
     m_filling = false;
 
-    const QString before = chunk.base.isEmpty() ? tr("(nothing: both added new lines here)") : chunk.base.join(QStringLiteral("  ⏎  "));
-    m_before->setText(tr("Before either change, this part read: %1").arg(before));
+    const QString before = chunk.base.isEmpty() ? core::L(QStringLiteral("mergeEditor.nothingBothAddedNewLinesHere")) : chunk.base.join(QStringLiteral("  ⏎  "));
+    m_before->setText(core::L(QStringLiteral("mergeEditor.beforeEitherChangePartReadBefore"), {{QStringLiteral("before"), before}}));
     m_previous->setEnabled(m_part > 0);
     m_next->setEnabled(m_part + 1 < m_conflicts.size());
     refreshResult();
@@ -414,11 +411,10 @@ void MergeEditorDialog::refreshResult()
     for (int chunkIndex : std::as_const(m_conflicts))
         decided += m_choices[chunkIndex].isDecided() ? 1 : 0;
     if (!m_conflicts.isEmpty()) {
-        m_partTitle->setText(tr("Part %1 of %2   ·   %3 of %2 decided")
-                                 .arg(m_part + 1).arg(m_conflicts.size()).arg(decided));
+        m_partTitle->setText(core::L(QStringLiteral("mergeEditor.partPartCountDecidedCountDecided"), {{QStringLiteral("part"), m_part + 1}, {QStringLiteral("count"), m_conflicts.size()}, {QStringLiteral("decided"), decided}}));
         const core::ChunkChoice &choice = m_choices[m_conflicts[m_part]];
         const bool both = choice.anyYours() && choice.anyTheirs();
-        m_order->setText(both ? tr("Order: %1 first").arg(choice.theirsFirst ? m_theirsLabel : m_yoursLabel) : QString());
+        m_order->setText(both ? core::L(QStringLiteral("mergeEditor.orderTheirsFirst"), {{QStringLiteral("theirs"), choice.theirsFirst ? m_theirsLabel : m_yoursLabel}}) : QString());
         m_order->setVisible(both);
         m_changeOrder->setVisible(both);
     }
@@ -437,7 +433,7 @@ void MergeEditorDialog::refreshResult()
         if (chunk.kind == core::MergeChunk::Kind::Settled) {
             lines += chunk.lines;
         } else if (!m_choices[i].isDecided()) {
-            lines.append(tr("⚠ ─── part %1 not decided yet: tick lines above ───").arg(m_conflicts.indexOf(i) + 1));
+            lines.append(core::L(QStringLiteral("mergeEditor.partPartNotDecidedYetTick"), {{QStringLiteral("part"), m_conflicts.indexOf(i) + 1}}));
         } else {
             lines += core::MergeDocument::combine(chunk, m_choices[i]);
         }
@@ -479,13 +475,13 @@ void MergeEditorDialog::updateButtons()
     }
     if (m_editByHand->isChecked()) {
         m_save->setEnabled(!m_result->toPlainText().contains(QStringLiteral("⚠ ─── part ")));
-        m_save->setToolTip(m_save->isEnabled() ? QString() : tr("Remove the \"not decided yet\" lines first."));
+        m_save->setToolTip(m_save->isEnabled() ? QString() : core::L(QStringLiteral("mergeEditor.removeNotDecidedYetLinesFirst")));
         return;
     }
     const bool allDecided = std::all_of(m_conflicts.cbegin(), m_conflicts.cend(),
                                         [this](int chunkIndex) { return m_choices[chunkIndex].isDecided(); });
     m_save->setEnabled(allDecided);
-    m_save->setToolTip(allDecided ? QString() : tr("Decide every part first: tick lines, or choose \"Keep none of these lines\"."));
+    m_save->setToolTip(allDecided ? QString() : core::L(QStringLiteral("mergeEditor.decideEveryPartFirstTickLines")));
 }
 
 void MergeEditorDialog::save()

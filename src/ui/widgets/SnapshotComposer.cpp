@@ -1,4 +1,5 @@
 #include "ui/widgets/SnapshotComposer.h"
+#include "core/i18n/Localization.h"
 
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -13,21 +14,20 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     : QWidget(parent)
     , m_counts(new QLabel(this))
     , m_message(new QPlainTextEdit(this))
-    , m_save(new QPushButton(tr("Save snapshot"), this))
-    , m_putAside(new QPushButton(tr("Put aside"), this))
+    , m_save(new QPushButton(core::L(QStringLiteral("composer.saveSnapshot")), this))
+    , m_putAside(new QPushButton(core::L(QStringLiteral("composer.putAside")), this))
 {
-    m_message->setPlaceholderText(tr("Describe what you changed (required)"));
+    m_message->setPlaceholderText(core::L(QStringLiteral("composer.describeWhatChangedRequired")));
     m_message->setTabChangesFocus(true);
     m_message->setMaximumHeight(m_message->fontMetrics().lineSpacing() * 5);
     m_message->installEventFilter(this);
 
     m_save->setDefault(true);
     // Ctrl+Enter on Windows/Linux, Cmd+Return on macOS (Qt maps Ctrl to Cmd there).
-    m_save->setToolTip(tr("Save the ticked files as a snapshot (%1)")
-                           .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)));
+    m_save->setToolTip(core::L(QStringLiteral("composer.saveTickedFilesSnapshotShortcut"), {{QStringLiteral("shortcut"), QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)}}));
 
     connect(m_message, &QPlainTextEdit::textChanged, this, &SnapshotComposer::updateButton);
-    m_putAside->setToolTip(tr("Move all changes out of the way for now. You can bring them back any time from the Put aside tab."));
+    m_putAside->setToolTip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")));
     connect(m_putAside, &QPushButton::clicked, this, &SnapshotComposer::putAsideRequested);
     connect(m_save, &QPushButton::clicked, this, [this] {
         if (m_save->isEnabled())
@@ -53,16 +53,16 @@ void SnapshotComposer::setFileCounts(int chosen, int total)
     if (total == 0)
         m_counts->clear();
     else if (chosen == total)
-        m_counts->setText(total == 1 ? tr("The file will be saved") : tr("All %1 files will be saved").arg(total));
+        m_counts->setText(total == 1 ? core::L(QStringLiteral("composer.fileSaved")) : core::L(QStringLiteral("composer.allCountFilesSaved"), {{QStringLiteral("count"), total}}));
     else
-        m_counts->setText(tr("%1 of %2 files will be saved").arg(chosen).arg(total));
+        m_counts->setText(core::L(QStringLiteral("composer.countCountFilesSaved"), {{QStringLiteral("count"), chosen}, {QStringLiteral("count2"), total}}));
     updateButton();
 }
 
 void SnapshotComposer::setSaving(bool saving)
 {
     m_saving = saving;
-    m_save->setText(saving ? tr("Saving…") : tr("Save snapshot"));
+    m_save->setText(saving ? core::L(QStringLiteral("composer.savingMore")) : core::L(QStringLiteral("composer.saveSnapshot")));
     updateButton();
 }
 

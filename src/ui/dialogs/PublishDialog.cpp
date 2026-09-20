@@ -1,4 +1,5 @@
 #include "ui/dialogs/PublishDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "core/github/GitHub.h"
 #include "core/service/GitOperation.h"
@@ -30,23 +31,22 @@ PublishDialog::PublishDialog(core::IGitBackend &backend, GitHubSession &session,
     , m_session(session)
     , m_name(new QLineEdit(this))
     , m_description(new QLineEdit(this))
-    , m_private(new QRadioButton(tr("Private — only you and people you invite can see it (recommended)"), this))
-    , m_public(new QRadioButton(tr("Public — anyone on the internet can see it"), this))
+    , m_private(new QRadioButton(core::L(QStringLiteral("publish.privateOnlyPeopleInviteSeeRecommended")), this))
+    , m_public(new QRadioButton(core::L(QStringLiteral("publish.publicAnyoneInternetSee")), this))
     , m_account(new QLabel(this))
     , m_problem(new QLabel(this))
     , m_progress(new QProgressBar(this))
     , m_progressText(new QLabel(this))
-    , m_publish(new QPushButton(tr("Publish"), this))
-    , m_cancel(new QPushButton(tr("Cancel"), this))
+    , m_publish(new QPushButton(core::L(QStringLiteral("publish.publish")), this))
+    , m_cancel(new QPushButton(core::L(QStringLiteral("publish.cancel")), this))
 {
-    setWindowTitle(tr("Publish to GitHub"));
+    setWindowTitle(core::L(QStringLiteral("publish.publishGithub")));
 
-    auto *intro = new QLabel(tr("Put this project online so it's backed up and your team can work on it too. "
-                                "Your snapshots are uploaded; unsaved changes stay on this computer."), this);
+    auto *intro = new QLabel(core::L(QStringLiteral("publish.putProjectOnlineItsBackedUp")), this);
     intro->setWordWrap(true);
 
     m_name->setText(repositoryNameFromFolder(QFileInfo(backend.state()->root()).fileName()));
-    m_description->setPlaceholderText(tr("Optional, e.g. \"Illustrations for the spring book\""));
+    m_description->setPlaceholderText(core::L(QStringLiteral("publish.optionalEGIllustrationsSpringBook")));
     m_private->setChecked(true);
     auto *visibility = new QButtonGroup(this);
     visibility->addButton(m_private);
@@ -56,9 +56,9 @@ PublishDialog::PublishDialog(core::IGitBackend &backend, GitHubSession &session,
     visibilityBox->addWidget(m_public);
 
     auto *form = new QFormLayout;
-    form->addRow(tr("Name on GitHub:"), m_name);
-    form->addRow(tr("Description:"), m_description);
-    form->addRow(tr("Who can see it:"), visibilityBox);
+    form->addRow(core::L(QStringLiteral("publish.nameGithub")), m_name);
+    form->addRow(core::L(QStringLiteral("publish.description")), m_description);
+    form->addRow(core::L(QStringLiteral("publish.whoSee")), visibilityBox);
 
     m_account->setForegroundRole(QPalette::PlaceholderText);
     m_account->setWordWrap(true);
@@ -95,8 +95,8 @@ PublishDialog::PublishDialog(core::IGitBackend &backend, GitHubSession &session,
 
     const auto showAccount = [this] {
         m_account->setText(m_session.isSignedIn()
-                               ? tr("It will be created on your GitHub account \"%1\".").arg(m_session.user().login)
-                               : tr("You'll be asked to sign in with GitHub first."));
+                               ? core::L(QStringLiteral("publish.createdGithubAccountAccount"), {{QStringLiteral("account"), m_session.user().login}})
+                               : core::L(QStringLiteral("publish.youllAskedSignGithubFirst")));
     };
     connect(&m_session, &GitHubSession::changed, this, showAccount);
     showAccount();
@@ -116,17 +116,17 @@ QString PublishDialog::repositoryNameFromFolder(const QString &folderName)
 
 void PublishDialog::publish()
 {
-    if (!SignInDialog::ensureSignedIn(m_session, this, tr("Publishing needs a GitHub account.")))
+    if (!SignInDialog::ensureSignedIn(m_session, this, core::L(QStringLiteral("publish.publishingNeedsGithubAccount"))))
         return;
     const std::optional<QString> token = m_session.token();
     if (!token) {
-        m_problem->setText(tr("GitEase couldn't read your sign-in. Sign out and in again, then try once more."));
+        m_problem->setText(core::L(QStringLiteral("publish.giteaseCouldntReadSignSignOut")));
         m_problem->show();
         return;
     }
     const QString name = repositoryNameFromFolder(m_name->text().trimmed());
     m_name->setText(name);
-    setBusy(true, tr("Creating \"%1\" on GitHub…").arg(name));
+    setBusy(true, core::L(QStringLiteral("publish.creatingNameGithubMore"), {{QStringLiteral("name"), name}}));
 
     QPointer<PublishDialog> self(this);
     core::GitHubApi(m_session.http(), *token).createRepository(name, m_description->text().trimmed(), m_private->isChecked(), this,
@@ -138,26 +138,26 @@ void PublishDialog::publish()
             self->setBusy(false);
             switch (error.kind) {
             case core::GitHubError::Kind::NameTaken:
-                self->m_problem->setText(tr("You already have a project called \"%1\" on GitHub. Choose another name.").arg(name));
+                self->m_problem->setText(core::L(QStringLiteral("publish.alreadyHaveProjectCalledNameGithub"), {{QStringLiteral("name"), name}}));
                 break;
             case core::GitHubError::Kind::Offline:
-                self->m_problem->setText(tr("GitEase couldn't reach GitHub. Check your internet connection and try again."));
+                self->m_problem->setText(core::L(QStringLiteral("publish.giteaseCouldntReachGithubCheckInternet")));
                 break;
             case core::GitHubError::Kind::SignedOut:
                 self->m_session.signOut();
-                self->m_problem->setText(tr("Your GitHub sign-in has expired. Click Publish to sign in again."));
+                self->m_problem->setText(core::L(QStringLiteral("publish.githubSignHasExpiredClickPublish")));
                 break;
             case core::GitHubError::Kind::NoPermission:
-                self->m_problem->setText(tr("GitHub didn't allow creating the project (%1).").arg(error.message));
+                self->m_problem->setText(core::L(QStringLiteral("publish.githubDidntAllowCreatingProjectMessage"), {{QStringLiteral("message"), error.message}}));
                 break;
             default:
-                self->m_problem->setText(tr("GitHub couldn't create the project (%1).").arg(error.message));
+                self->m_problem->setText(core::L(QStringLiteral("publish.githubCouldntCreateProjectMessage"), {{QStringLiteral("message"), error.message}}));
                 break;
             }
             self->m_problem->show();
             return;
         }
-        self->m_progressText->setText(tr("Uploading your snapshots…"));
+        self->m_progressText->setText(core::L(QStringLiteral("publish.uploadingSnapshotsMore")));
         core::GitOperation *upload = self->m_backend.publishProject(repository.cloneUrl);
         connect(upload, &core::GitOperation::progress, self, [self](int percent, const QString &) {
             if (self)

@@ -1,4 +1,5 @@
 #include "ui/pages/GitMissingPage.h"
+#include "core/i18n/Localization.h"
 
 #include <QDesktopServices>
 #include <QHBoxLayout>
@@ -12,8 +13,8 @@ GitMissingPage::GitMissingPage(QWidget *parent)
     : QWidget(parent)
     , m_title(new QLabel(this))
     , m_body(new QLabel(this))
-    , m_downloadButton(new QPushButton(tr("Download Git"), this))
-    , m_checkAgainButton(new QPushButton(tr("Check again"), this))
+    , m_downloadButton(new QPushButton(core::L(QStringLiteral("gitMissing.downloadGit")), this))
+    , m_checkAgainButton(new QPushButton(core::L(QStringLiteral("gitMissing.checkAgain")), this))
 {
     QFont titleFont = m_title->font();
     titleFont.setPointSizeF(titleFont.pointSizeF() * 1.5);
@@ -52,24 +53,22 @@ GitMissingPage::GitMissingPage(QWidget *parent)
 
 void GitMissingPage::showSearching()
 {
-    m_title->setText(tr("Getting ready…"));
-    m_body->setText(tr("GitEase is looking for Git on this computer."));
+    m_title->setText(core::L(QStringLiteral("gitMissing.gettingReadyMore")));
+    m_body->setText(core::L(QStringLiteral("gitMissing.giteaseLookingGitComputer")));
     m_downloadButton->hide();
     m_checkAgainButton->hide();
 }
 
 void GitMissingPage::showMissing(const platform::GitInstallHelp &help)
 {
-    showHelp(help.title, tr("GitEase uses a free tool called Git to keep snapshots of your work. "
-                            "It isn't installed on this computer yet."), help);
+    showHelp(help.title, core::L(QStringLiteral("gitMissing.giteaseUsesFreeToolCalledGit")), help);
 }
 
 void GitMissingPage::showTooOld(const platform::GitInstallHelp &help, const QString &foundVersion,
                                 const QString &requiredVersion)
 {
-    showHelp(tr("Git needs an update"),
-             tr("This computer has Git %1, but GitEase needs Git %2 or newer. "
-                "Installing the latest version fixes this.").arg(foundVersion, requiredVersion),
+    showHelp(core::L(QStringLiteral("gitMissing.gitNeedsUpdate")),
+             core::L(QStringLiteral("gitMissing.computerHasGitVersionButGitease"), {{QStringLiteral("version"), foundVersion}, {QStringLiteral("version2"), requiredVersion}}),
              help);
 }
 

@@ -1,4 +1,5 @@
 #include "ui/dialogs/ErrorDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "ui/views/ErrorLibraryView.h"
 
@@ -41,7 +42,7 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
     text->addWidget(message);
     text->addWidget(suggestion);
     if (!error.code.isEmpty()) {
-        auto *code = new QLabel(tr("Error code: %1").arg(error.code), this);
+        auto *code = new QLabel(core::L(QStringLiteral("errorDialog.errorCodeCode"), {{QStringLiteral("code"), error.code}}), this);
         code->setTextInteractionFlags(Qt::TextSelectableByMouse);
         code->setForegroundRole(QPalette::PlaceholderText);
         text->addWidget(code);
@@ -58,12 +59,12 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
     details->setVisible(false);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, this);
-    auto *toggleDetails = buttons->addButton(tr("Show details"), QDialogButtonBox::ActionRole);
-    auto *copyDetails = buttons->addButton(tr("Copy details"), QDialogButtonBox::ActionRole);
+    auto *toggleDetails = buttons->addButton(core::L(QStringLiteral("errorDialog.showDetails")), QDialogButtonBox::ActionRole);
+    auto *copyDetails = buttons->addButton(core::L(QStringLiteral("errorDialog.copyDetails")), QDialogButtonBox::ActionRole);
     toggleDetails->setVisible(!error.details.isEmpty());
     copyDetails->setVisible(false);
     if (!error.code.isEmpty()) {
-        auto *explain = buttons->addButton(tr("What does this mean?"), QDialogButtonBox::HelpRole);
+        auto *explain = buttons->addButton(core::L(QStringLiteral("errorDialog.whatDoesMeanQuestion")), QDialogButtonBox::HelpRole);
         connect(explain, &QPushButton::clicked, this, [this, code = error.code] { showErrorLibrary(code, this); });
     }
 
@@ -71,7 +72,7 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
         const bool expand = !details->isVisible();
         details->setVisible(expand);
         copyDetails->setVisible(expand);
-        toggleDetails->setText(expand ? tr("Hide details") : tr("Show details"));
+        toggleDetails->setText(expand ? core::L(QStringLiteral("errorDialog.hideDetails")) : core::L(QStringLiteral("errorDialog.showDetails")));
         adjustSize();
     });
     connect(copyDetails, &QPushButton::clicked, this,
@@ -88,7 +89,7 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
 void ErrorDialog::showErrorLibrary(const QString &query, QWidget *parent)
 {
     QDialog dialog(parent);
-    dialog.setWindowTitle(tr("Error explanations"));
+    dialog.setWindowTitle(core::L(QStringLiteral("errorDialog.errorExplanations")));
     auto *library = new ErrorLibraryView(&dialog);
     library->search(query);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);

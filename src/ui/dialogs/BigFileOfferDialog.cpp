@@ -1,4 +1,5 @@
 #include "ui/dialogs/BigFileOfferDialog.h"
+#include "core/i18n/Localization.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/service/GitOperation.h"
@@ -28,8 +29,7 @@ QString fileLines(const QList<core::OversizeFile> &files)
     QStringList lines;
     for (const core::OversizeFile &file : files) {
         if (lines.size() == kNamedFiles) {
-            lines.append(BigFileOfferDialog::tr("…and %n more", nullptr,
-                                                int(files.size() - kNamedFiles)));
+            lines.append(core::Ln(QStringLiteral("bigFileOffer.countMore"), int(files.size() - kNamedFiles)));
             break;
         }
         const QString name = core::PathUtils::displayPath(file.path);
@@ -53,7 +53,7 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
 {
     const bool refused = m_moment == Moment::AfterRefused;
     const int count = int(m_fix.files.size());
-    setWindowTitle(refused ? tr("Too big to upload") : tr("That's a big file"));
+    setWindowTitle(refused ? core::L(QStringLiteral("bigFileOffer.tooBigUpload")) : core::L(QStringLiteral("bigFileOffer.thatsBigFile")));
 
     auto *heading = new QLabel(this);
     QFont headingFont = heading->font();
@@ -63,18 +63,16 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
     heading->setWordWrap(true);
     const bool one = count == 1;
     if (refused)
-        heading->setText(one ? tr("GitHub won't take this file the normal way")
-                             : tr("GitHub won't take these files the normal way"));
+        heading->setText(one ? core::L(QStringLiteral("bigFileOffer.githubWontTakeFileNormalWay"))
+                             : core::L(QStringLiteral("bigFileOffer.githubWontTakeTheseFilesNormal")));
     else
-        heading->setText(one ? tr("This file is large") : tr("These files are large"));
+        heading->setText(one ? core::L(QStringLiteral("bigFileOffer.fileLarge")) : core::L(QStringLiteral("bigFileOffer.theseFilesLarge")));
 
     auto *explanation = new QLabel(this);
     explanation->setWordWrap(true);
     explanation->setText(refused
-        ? tr("A single file can't be bigger than 100 MB inside a snapshot. Nothing is lost — "
-             "everything is still in your folder and in your snapshots here.")
-        : tr("Big files make a project slow and heavy, because every snapshot would keep another whole "
-             "copy. GitEase can store files like this alongside the project instead."));
+        ? core::L(QStringLiteral("bigFileOffer.singleFileCantBiggerThanMb"))
+        : core::L(QStringLiteral("bigFileOffer.bigFilesMakeProjectSlowHeavy")));
 
     auto *list = new QLabel(fileLines(m_fix.files), this);
     list->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -84,18 +82,14 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
     auto *plan = new QLabel(this);
     plan->setWordWrap(true);
     QStringList planLines;
-    const QString kinds = m_fix.kinds.join(tr(", "));
+    const QString kinds = m_fix.kinds.join(core::L(QStringLiteral("bigFileOffer.text")));
     planLines.append(m_fix.onlySnapshots()
-        ? tr("This kind of file is already stored alongside the project, but the copies inside your "
-             "snapshots were saved before that was set up.")
-        : tr("GitEase will store these kinds of file alongside the project from now on: %1.").arg(kinds));
+        ? core::L(QStringLiteral("bigFileOffer.kindFileAlreadyStoredAlongsideProject"))
+        : core::L(QStringLiteral("bigFileOffer.giteaseStoreTheseKindsFileAlongside"), {{QStringLiteral("kinds"), kinds}}));
     if (refused) {
-        planLines.append(tr("It will move those copies out of the snapshots you haven't uploaded yet, then upload "
-                            "again. Snapshots that are already online are never touched, and everything as it is "
-                            "now is kept in \"Put aside\" first, so you can always get it back."));
+        planLines.append(core::L(QStringLiteral("bigFileOffer.moveThoseCopiesOutSnapshotsHavent")));
     } else {
-        planLines.append(tr("Your files don't change — you keep working exactly as before. This counts from this "
-                            "snapshot on."));
+        planLines.append(core::L(QStringLiteral("bigFileOffer.filesDontChangeKeepWorkingExactly")));
     }
     plan->setText(planLines.join(QLatin1Char('\n')));
 
@@ -103,13 +97,13 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
     m_problem->setStyleSheet(QStringLiteral("color: #e0703a;"));
     m_problem->hide();
 
-    m_store->setText(refused ? tr("Store this kind of file alongside the project and try again")
-                             : tr("Store files like this alongside the project"));
+    m_store->setText(refused ? core::L(QStringLiteral("bigFileOffer.storeKindFileAlongsideProjectTry"))
+                             : core::L(QStringLiteral("bigFileOffer.storeFilesLikeAlongsideProject")));
     m_store->setDefault(true);
     connect(m_store, &QPushButton::clicked, this, &BigFileOfferDialog::apply);
 
-    m_notNow->setText(refused ? tr("Not now")
-                              : (one ? tr("Save it the normal way") : tr("Save them the normal way")));
+    m_notNow->setText(refused ? core::L(QStringLiteral("bigFileOffer.notNow"))
+                              : (one ? core::L(QStringLiteral("bigFileOffer.saveNormalWay2")) : core::L(QStringLiteral("bigFileOffer.saveNormalWay"))));
     connect(m_notNow, &QPushButton::clicked, this, &QDialog::reject);
 
     m_store->setMinimumHeight(m_store->sizeHint().height() * 4 / 3);
@@ -163,10 +157,10 @@ void BigFileOfferDialog::setBusy(bool busy)
 {
     m_store->setEnabled(!busy);
     m_notNow->setEnabled(!busy);
-    m_store->setText(busy ? tr("Working…")
+    m_store->setText(busy ? core::L(QStringLiteral("bigFileOffer.workingMore"))
                           : (m_moment == Moment::AfterRefused
-                                 ? tr("Store this kind of file alongside the project and try again")
-                                 : tr("Store files like this alongside the project")));
+                                 ? core::L(QStringLiteral("bigFileOffer.storeKindFileAlongsideProjectTry"))
+                                 : core::L(QStringLiteral("bigFileOffer.storeFilesLikeAlongsideProject"))));
 }
 
 } // namespace gitease::ui

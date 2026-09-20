@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Calls whose first string literal is a wording key. problem()'s Kind is not a literal, so the
 # key is still the first string in every one of them.
-CALLS = {"L": 0, "Ln": 0, "blocked": 0, "problem": 0}
+CALLS = {"L": 0, "Ln": 0, "core::L": 0, "core::Ln": 0, "blocked": 0, "problem": 0}
 
 
 def skip_string(s, i):
@@ -96,7 +96,7 @@ def keys_used():
                     break
                 i = at + len(name) + 1
                 before = text[at - 1] if at else " "
-                if before.isalnum() or before in "_:.>":
+                if before.isalnum() or before in "_.>" or (before == ":" and "::" not in name):
                     continue                      # part of a longer identifier
                 depth, j = 1, i
                 while j < len(text) and depth:
@@ -170,7 +170,10 @@ def main():
                 if k.startswith(("err_", "guard_")) and "." not in k}
     wanted |= {"errors._topics.%s" % t for t in topics}
 
-    missing = sorted(wanted - have)
+    # A plural key is written as <key>.one / <key>.other, so the parent counts as present.
+    have_or_plural = set(have) | {k.rsplit(".", 1)[0] for k in have
+                                  if k.rsplit(".", 1)[-1] in ("one", "other")}
+    missing = sorted(wanted - have_or_plural)
     wanted |= optional & have   # a suggestion that exists is used; one that does not is fine
     # A plural key is written as one.other / one.one, so treat its parent as used.
     used_paths = set()

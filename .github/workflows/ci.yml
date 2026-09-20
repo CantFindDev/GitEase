@@ -68,6 +68,12 @@ jobs:
           key: ${{ matrix.preset }}
           variant: sccache
 
+      # Cheap and platform-independent, so it runs before anything is compiled.
+      - name: Check the wording files against the code
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tools/check-wording.py
+
       - name: Configure
         run: >
           cmake --preset ${{ matrix.preset }}

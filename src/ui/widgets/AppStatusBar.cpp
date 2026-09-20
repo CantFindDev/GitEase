@@ -1,4 +1,5 @@
 #include "ui/widgets/AppStatusBar.h"
+#include "core/i18n/Localization.h"
 
 #include <QLabel>
 #include <QProgressBar>
@@ -13,7 +14,7 @@ AppStatusBar::AppStatusBar(QWidget *parent)
     , m_activityLabel(new QLabel(this))
     , m_activityBar(new QProgressBar(this))
 {
-    m_versionLabel->setToolTip(tr("The version of the project you're working on (a \"branch\" in Git)."));
+    m_versionLabel->setToolTip(core::L(QStringLiteral("statusBar.versionProjectYoureWorkingBranchGit")));
     m_activityBar->setRange(0, 0); // indeterminate
     m_activityBar->setMaximumWidth(120);
     m_activityBar->setMaximumHeight(fontMetrics().height());
@@ -32,20 +33,18 @@ AppStatusBar::AppStatusBar(QWidget *parent)
 void AppStatusBar::showRepositoryStatus(const core::RepoStatus &status)
 {
     if (status.detached)
-        m_versionLabel->setText(tr("Viewing an old snapshot"));
+        m_versionLabel->setText(core::L(QStringLiteral("statusBar.viewingOldSnapshot")));
     else
-        m_versionLabel->setText(tr("Version: %1").arg(status.versionName));
+        m_versionLabel->setText(core::L(QStringLiteral("statusBar.versionVersion"), {{QStringLiteral("version"), status.versionName}}));
 
     if (!status.hasFirstSnapshot())
-        m_syncLabel->setText(tr("No snapshots saved yet"));
+        m_syncLabel->setText(core::L(QStringLiteral("statusBar.noSnapshotsSavedYet")));
     else if (!status.hasUpstream())
-        m_syncLabel->setText(tr("Not shared online yet"));
+        m_syncLabel->setText(core::L(QStringLiteral("statusBar.notSharedOnlineYet")));
     else if (status.aheadCount == 0 && status.behindCount == 0)
-        m_syncLabel->setText(tr("Up to date since the last sync"));
+        m_syncLabel->setText(core::L(QStringLiteral("statusBar.upDateSinceLastSync")));
     else
-        m_syncLabel->setText(tr("%1 new from others · %2 of yours to upload")
-                                 .arg(status.behindCount)
-                                 .arg(status.aheadCount));
+        m_syncLabel->setText(core::L(QStringLiteral("statusBar.countNewOthersCountYoursUpload"), {{QStringLiteral("count"), status.behindCount}, {QStringLiteral("count2"), status.aheadCount}}));
     m_versionLabel->setVisible(true);
     m_syncLabel->setVisible(true);
 }
@@ -64,12 +63,12 @@ void AppStatusBar::showLocks(const QList<core::FileLock> &locks)
     }
     // Written out rather than left to %n: the plural forms only arrive with a translation.
     if (locks.size() == 1)
-        m_lockLabel->setText(mine == 1 ? tr("1 file reserved by you") : tr("1 file reserved by someone else"));
+        m_lockLabel->setText(mine == 1 ? core::L(QStringLiteral("statusBar.fileReservedBy")) : core::L(QStringLiteral("statusBar.fileReservedBySomeoneElse")));
     else if (mine == 0)
-        m_lockLabel->setText(tr("%1 files reserved by other people").arg(locks.size()));
+        m_lockLabel->setText(core::L(QStringLiteral("statusBar.countFilesReservedByOtherPeople"), {{QStringLiteral("count"), locks.size()}}));
     else
-        m_lockLabel->setText(tr("%1 files reserved, %2 by you").arg(locks.size()).arg(mine));
-    m_lockLabel->setToolTip(tr("Somebody working on a reserved file is asking the others to leave it alone."));
+        m_lockLabel->setText(core::L(QStringLiteral("statusBar.countFilesReservedCountBy"), {{QStringLiteral("count"), locks.size()}, {QStringLiteral("count2"), mine}}));
+    m_lockLabel->setToolTip(core::L(QStringLiteral("statusBar.somebodyWorkingReservedFileAskingOthers")));
 }
 
 void AppStatusBar::clearRepository()
