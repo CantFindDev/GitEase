@@ -1,6 +1,7 @@
 #include "core/lfs/LargeFileTypes.h"
 
-#include <QCoreApplication>
+#include "core/i18n/Localization.h"
+
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -9,46 +10,34 @@
 namespace gitease::core {
 namespace {
 
+// The name and examples shown for a kind are not here: they live in the wording files under
+// bigFiles.presets.<id>, found by this id, so they can be reworded without touching this table.
 struct RawType {
     const char *id;
-    const char *name;
-    const char *examples;
     std::initializer_list<const char *> patterns;
 };
 
 // Kept deliberately short: every pattern here is a kind of file that is normally big and that Git
 // would otherwise store again in full on every change.
 const RawType kTypes[] = {
-    {"design", QT_TRANSLATE_NOOP("LargeFileTypes", "Design and painting files"),
-     QT_TRANSLATE_NOOP("LargeFileTypes", "Photoshop, Illustrator, Affinity, Clip Studio, Krita, Procreate, InDesign"),
+    {"design",
      {"*.psd", "*.psb", "*.ai", "*.afdesign", "*.afphoto", "*.afpub", "*.indd", "*.clip", "*.kra", "*.xcf",
       "*.pdn", "*.procreate", "*.sketch", "*.xd"}},
-    {"images", QT_TRANSLATE_NOOP("LargeFileTypes", "Big picture files"),
-     QT_TRANSLATE_NOOP("LargeFileTypes", "Scans, camera photos and textures (TIFF, RAW, EXR)"),
+    {"images",
      {"*.tif", "*.tiff", "*.exr", "*.hdr", "*.tga", "*.dds", "*.raw", "*.cr2", "*.cr3", "*.nef", "*.arw",
       "*.dng", "*.orf", "*.rw2"}},
-    {"models", QT_TRANSLATE_NOOP("LargeFileTypes", "3D models and scenes"),
-     QT_TRANSLATE_NOOP("LargeFileTypes", "Blender, Maya, 3ds Max, Cinema 4D, ZBrush, FBX, OBJ"),
+    {"models",
      {"*.blend", "*.blend1", "*.fbx", "*.obj", "*.3ds", "*.max", "*.ma", "*.mb", "*.c4d", "*.ztl", "*.zpr",
       "*.stl", "*.glb", "*.dae", "*.abc", "*.usd", "*.usda", "*.usdc", "*.usdz"}},
-    {"audio", QT_TRANSLATE_NOOP("LargeFileTypes", "Sound and music"),
-     QT_TRANSLATE_NOOP("LargeFileTypes", "Recordings and exports (WAV, MP3, FLAC, AIFF)"),
+    {"audio",
      {"*.wav", "*.aif", "*.aiff", "*.flac", "*.mp3", "*.ogg", "*.m4a", "*.aac", "*.wma"}},
-    {"video", QT_TRANSLATE_NOOP("LargeFileTypes", "Video"),
-     QT_TRANSLATE_NOOP("LargeFileTypes", "Footage and edits (MP4, MOV, Premiere, After Effects)"),
+    {"video",
      {"*.mp4", "*.mov", "*.avi", "*.mkv", "*.webm", "*.wmv", "*.mpg", "*.mpeg", "*.m4v", "*.prproj", "*.aep"}},
-    {"unity", QT_TRANSLATE_NOOP("LargeFileTypes", "Unity game files"),
-     QT_TRANSLATE_NOOP("LargeFileTypes", "Packages, terrain, lighting and other Unity data"),
+    {"unity",
      {"*.unitypackage", "*.unity3d", "*.cubemap", "*.bundle", "*.assetbundle", "*.lighting"}},
-    {"archives", QT_TRANSLATE_NOOP("LargeFileTypes", "Zipped and packed files"),
-     QT_TRANSLATE_NOOP("LargeFileTypes", "Archives and installers (ZIP, 7z, RAR)"),
+    {"archives",
      {"*.zip", "*.7z", "*.rar", "*.tar", "*.gz", "*.bz2", "*.iso", "*.exe", "*.dmg"}},
 };
-
-QString translated(const char *text)
-{
-    return QCoreApplication::translate("LargeFileTypes", text);
-}
 
 // One .gitattributes line, split the way git reads it: a pattern, then attributes.
 struct AttributeLine {
@@ -116,8 +105,8 @@ const QList<LargeFileType> &LargeFileTypes::all()
         for (const RawType &raw : kTypes) {
             LargeFileType type;
             type.id = QString::fromLatin1(raw.id);
-            type.name = translated(raw.name);
-            type.examples = translated(raw.examples);
+            type.name = L(QStringLiteral("bigFiles.presets.%1.name").arg(type.id));
+            type.examples = L(QStringLiteral("bigFiles.presets.%1.examples").arg(type.id));
             for (const char *pattern : raw.patterns)
                 type.patterns.append(QString::fromLatin1(pattern));
             list.append(type);
@@ -163,7 +152,7 @@ QString LargeFileTypes::summarize(const QStringList &tracked)
         if (stateOf(type, tracked) != TrackingState::Off)
             names.append(type.name);
     }
-    return names.join(QCoreApplication::translate("LargeFileTypes", ", "));
+    return names.join(L(QStringLiteral("common.listSeparator")));
 }
 
 QByteArray LargeFileTypes::updated(const QByteArray &attributes, const QStringList &add, const QStringList &remove)
@@ -197,8 +186,10 @@ QByteArray LargeFileTypes::updated(const QByteArray &attributes, const QStringLi
 
     if (!added.isEmpty()) {
         if (kept.isEmpty()) {
-            kept.append(QCoreApplication::translate(
-                "LargeFileTypes", "# Big files in this project are stored with Git LFS. GitEase keeps this list."));
+            // Deliberately not translated: this line goes into .gitattributes, which is committed
+            // and shared, so it must read the same for everyone whatever language they use.
+            kept.append(QStringLiteral(
+                "# Big files in this project are stored with Git LFS. GitEase keeps this list."));
         } else if (alreadyTracked.isEmpty() && !kept.constLast().trimmed().isEmpty()) {
             kept.append(QString()); // keep someone else's lines visibly separate
         }

@@ -1,4 +1,5 @@
 #include "core/service/DiffLoader.h"
+#include "core/i18n/Localization.h"
 
 #include "core/errors/GitErrorTranslator.h"
 #include "core/fs/PathUtils.h"
@@ -202,8 +203,8 @@ void addConflictSteps(ScriptedGitOperation &operation, const QString &root, bool
     const QString path = diff->file.path;
     const bool image = isPreviewableImagePath(path);
     const qint64 maxBytes = image ? kMaxImageBytes : kMaxTextBytes;
-    diff->beforeLabel = QCoreApplication::translate("DiffLoader", "Yours");
-    diff->afterLabel = QCoreApplication::translate("DiffLoader", "Theirs");
+    diff->beforeLabel = L(QStringLiteral("conflict.yours"));
+    diff->afterLabel = L(QStringLiteral("conflict.theirs"));
     addSideSteps(operation, root, yours, path, Side::Before, maxBytes, diff);
     addSideSteps(operation, root, theirs, path, Side::After, maxBytes, diff);
 

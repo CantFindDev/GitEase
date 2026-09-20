@@ -1,4 +1,5 @@
 #include "core/service/GitService.h"
+#include "core/i18n/Localization.h"
 // GitService: versions, visiting old snapshots, bringing one version into another, and deciding
 // about files both sides changed.
 
@@ -77,7 +78,7 @@ bool hasConflictMarkers(const QByteArray &content)
 
 GitOperation *GitService::loadVersions(std::function<void(const QList<VersionInfo> &)> onResult)
 {
-    auto *operation = newOperation(tr("Loading versions"));
+    auto *operation = newOperation(L(QStringLiteral("operation.loadingVersions")));
     const QString root = m_state->root();
     const QString current = currentVersionForKeeping();
     auto versions = std::make_shared<QList<VersionInfo>>();
@@ -142,7 +143,7 @@ GitOperation *GitService::loadVersions(std::function<void(const QList<VersionInf
 
 GitOperation *GitService::createVersion(const QString &name, const QString &fromSnapshotId)
 {
-    const QString description = tr("Starting a new version");
+    const QString description = L(QStringLiteral("operation.startingVersion"));
     const QString clean = VersionNames::fromUserText(name);
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
@@ -172,7 +173,7 @@ GitOperation *GitService::createVersion(const QString &name, const QString &from
 
 GitOperation *GitService::switchVersion(const QString &name)
 {
-    const QString description = tr("Switching version");
+    const QString description = L(QStringLiteral("operation.switchingVersion"));
     const RepoStatus &status = m_state->status();
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
@@ -212,7 +213,7 @@ GitOperation *GitService::switchVersion(const QString &name)
 
 GitOperation *GitService::renameVersion(const QString &name, const QString &newName)
 {
-    const QString description = tr("Renaming a version");
+    const QString description = L(QStringLiteral("operation.renamingVersion"));
     const QString clean = VersionNames::fromUserText(newName);
     if (clean.isEmpty())
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_versionNeedsName"))));
@@ -233,7 +234,7 @@ GitOperation *GitService::renameVersion(const QString &name, const QString &newN
 
 GitOperation *GitService::deleteVersion(const QString &name)
 {
-    const QString description = tr("Deleting a version");
+    const QString description = L(QStringLiteral("operation.deletingVersion"));
     const RepoStatus &status = m_state->status();
     if ((name == status.versionName && !status.detached) || name == status.visitReturnVersion) {
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_versionInUse"), {{QStringLiteral("name"), name}})));
@@ -259,7 +260,7 @@ GitOperation *GitService::deleteVersion(const QString &name)
 
 GitOperation *GitService::visitSnapshot(const Snapshot &snapshot)
 {
-    const QString description = tr("Opening an old snapshot");
+    const QString description = L(QStringLiteral("operation.visitingSnapshot"));
     const RepoStatus &status = m_state->status();
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
@@ -293,7 +294,7 @@ GitOperation *GitService::visitSnapshot(const Snapshot &snapshot)
 
 GitOperation *GitService::returnToLatest()
 {
-    const QString description = tr("Returning to the latest snapshot");
+    const QString description = L(QStringLiteral("operation.returningToLatest"));
     const RepoStatus &status = m_state->status();
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
@@ -323,7 +324,7 @@ GitOperation *GitService::returnToLatest()
 
 GitOperation *GitService::previewBringIn(const QString &version, std::function<void(const BringInPreview &)> onResult)
 {
-    auto *operation = newOperation(tr("Looking at what would come in"));
+    auto *operation = newOperation(L(QStringLiteral("operation.previewingBringIn")));
     const QString root = m_state->root();
     auto preview = std::make_shared<BringInPreview>();
     preview->version = version;
@@ -360,7 +361,7 @@ GitOperation *GitService::previewBringIn(const QString &version, std::function<v
 
 GitOperation *GitService::bringInVersion(const QString &version)
 {
-    const QString description = tr("Bringing in \"%1\"").arg(version);
+    const QString description = L(QStringLiteral("operation.bringingIn"), {{QStringLiteral("version"), version}});
     const RepoStatus &status = m_state->status();
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
@@ -388,7 +389,7 @@ GitOperation *GitService::bringInVersion(const QString &version)
     addSetConfigSteps(*operation, root, QStringLiteral("bringinversion"), version);
 
     GitCommand merge = writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--ff"), QStringLiteral("--no-edit"),
-                                           QStringLiteral("-m"), tr("Brought in %1").arg(version), ref});
+                                           QStringLiteral("-m"), L(QStringLiteral("snapshotMessage.broughtInVersion"), {{QStringLiteral("version"), version}}), ref});
     merge.extraEnvironment.insert(QStringLiteral("GIT_MERGE_AUTOEDIT"), QStringLiteral("no"));
     operation->addCommand(merge, [this, root, current, merge](ScriptedGitOperation &self, const GitResult &result) {
         if (result.succeeded())
@@ -422,17 +423,17 @@ GitOperation *GitService::bringInVersion(const QString &version)
 
 GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice choice)
 {
-    auto *operation = newOperation(tr("Keeping your choice"));
+    auto *operation = newOperation(L(QStringLiteral("operation.keepingChoice")));
     const QString root = m_state->root();
     auto stages = std::make_shared<QSet<int>>();
     // While syncing, git replays your snapshots onto the online ones, so git's "ours" (stage 2) is the
     // online side and "theirs" (stage 3) is yours.
     const bool yoursIsStage3 = m_state->status().replaying;
     const RepoStatus &status = m_state->status();
-    const QString otherSide = !status.syncVersion.isEmpty()      ? tr("online copy")
-                            : !status.pendingBringBack.isEmpty() ? tr("put-aside work")
-                            : !status.bringInVersion.isEmpty()   ? tr("from %1").arg(status.bringInVersion)
-                                                                 : tr("other version");
+    const QString otherSide = !status.syncVersion.isEmpty()      ? L(QStringLiteral("conflict.side.onlineCopy"))
+                            : !status.pendingBringBack.isEmpty() ? L(QStringLiteral("conflict.side.putAside"))
+                            : !status.bringInVersion.isEmpty()   ? L(QStringLiteral("conflict.side.fromVersion"), {{QStringLiteral("version"), status.bringInVersion}})
+                                                                 : L(QStringLiteral("conflict.side.otherVersion"));
 
     GitCommand list = literalPathCommand(root, {QStringLiteral("ls-files"), QStringLiteral("-u"), QStringLiteral("-z")}, path);
     list.readOnly = true;
@@ -574,7 +575,7 @@ GitOperation *GitService::resolveConflict(const QString &path, ConflictChoice ch
 
 GitOperation *GitService::finishDecisions()
 {
-    const QString description = tr("Finishing");
+    const QString description = L(QStringLiteral("operation.finishing"));
     const RepoStatus &status = m_state->status();
     if (status.hasConflicts()) {
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decisionsStillOpen"))));
@@ -587,12 +588,12 @@ GitOperation *GitService::finishDecisions()
         addContinueReplaySteps(*operation, root, status.versionName, syncPending);
     } else if (status.merging && syncPending) {
         addIdentityCheckSteps(*operation, root);
-        addCommitAllSteps(*operation, root, tr("Brought in online changes"));
+        addCommitAllSteps(*operation, root, L(QStringLiteral("snapshotMessage.broughtInOnline")));
         addPushSteps(*operation, root, status.syncVersion, true);
     } else if (status.merging) {
         addIdentityCheckSteps(*operation, root);
         addCommitAllSteps(*operation, root,
-                          status.bringInVersion.isEmpty() ? tr("Brought in changes") : tr("Brought in %1").arg(status.bringInVersion));
+                          status.bringInVersion.isEmpty() ? L(QStringLiteral("console.risk.broughtChanges")) : L(QStringLiteral("snapshotMessage.broughtInVersion"), {{QStringLiteral("version"), status.bringInVersion}}));
         addUnsetConfigSteps(*operation, root, QStringLiteral("bringinversion"));
         addAutoBringBackSteps(*operation, root, status.versionName, true);
     } else if (!status.pendingBringBack.isEmpty()) {
@@ -609,7 +610,7 @@ GitOperation *GitService::finishDecisions()
 GitOperation *GitService::cancelDecisions()
 {
     const RepoStatus &status = m_state->status();
-    auto *operation = newOperation(tr("Going back"));
+    auto *operation = newOperation(L(QStringLiteral("console.risk.goingBack")));
     const QString root = m_state->root();
     if (status.replaying || (status.merging && !status.syncVersion.isEmpty())) {
         // Everything goes back to exactly how it was before syncing; the downloaded snapshots stay

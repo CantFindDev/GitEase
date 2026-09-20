@@ -1,8 +1,9 @@
 #include "core/lfs/BigFiles.h"
 
+#include "core/i18n/Localization.h"
+
 #include "core/lfs/LargeFileTypes.h"
 
-#include <QCoreApplication>
 #include <QFileInfo>
 #include <QRegularExpression>
 
@@ -41,11 +42,6 @@ bool tracks(const QStringList &tracked, const QString &pattern)
     return std::any_of(tracked.cbegin(), tracked.cend(), [&pattern](const QString &known) {
         return known.compare(pattern, Qt::CaseInsensitive) == 0;
     });
-}
-
-QString translated(const char *text)
-{
-    return QCoreApplication::translate("BigFiles", text);
 }
 
 } // namespace
@@ -128,10 +124,11 @@ BigFileFix BigFiles::fixFor(const QList<OversizeFile> &files, const QStringList 
             const QString suffix = QFileInfo(file.path).suffix().toLower();
             if (suffix.isEmpty()) {
                 patterns = {QFileInfo(file.path).fileName()};
-                kind = translated("Files called \"%1\"").arg(patterns.constFirst());
+                kind = L(QStringLiteral("bigFiles.kindByName"),
+                         {{QStringLiteral("file"), patterns.constFirst()}});
             } else {
                 patterns = {QStringLiteral("*.") + suffix};
-                kind = translated("Files ending in .%1").arg(suffix);
+                kind = L(QStringLiteral("bigFiles.kindBySuffix"), {{QStringLiteral("suffix"), suffix}});
             }
         }
 

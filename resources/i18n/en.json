@@ -1,8 +1,9 @@
 {
   "_note": "Every sentence GitEase shows, in English. Edit and save; a debug build picks it up straight away. Keys are <screen>.<component>.<element>. Placeholders are named, like {host}, so a translation may reorder them. See docs/09.",
   "_schemaVersion": 1,
-  "app": {
-    "name": "GitEase"
+  "common": {
+    "someoneElse": "someone else",
+    "listSeparator": ", "
   },
   "welcome": {
     "title": "Welcome to GitEase",
@@ -12,6 +13,119 @@
     "downloadHint": "Get a copy of a project that is online, for example one a teammate shared.",
     "accountHint": "Signing in lets you put projects online and work with your team.",
     "recent": "Recent projects"
+  },
+  "operation": {
+    "bringingBack": "Bringing work back",
+    "bringingIn": "Bringing in \"{version}\"",
+    "checkingBigFileSetup": "Checking how big files are stored",
+    "checkingFolder": "Checking the folder",
+    "checkingOnline": "Checking for new changes",
+    "checkingReservations": "Checking which files are reserved",
+    "deletingVersion": "Deleting a version",
+    "discardingChanges": "Discarding changes",
+    "downloadingProject": "Downloading the project",
+    "finishing": "Finishing",
+    "forgettingKeptWork": "Removing kept work",
+    "givingFileBack": "Giving \"{file}\" back",
+    "keepingChoice": "Keeping your choice",
+    "loadingSnapshot": "Loading the snapshot",
+    "loadingTimeline": "Loading the timeline",
+    "loadingVersions": "Loading versions",
+    "lookingForChanges": "Looking for changes",
+    "lookingInsideKeptWork": "Looking inside kept work",
+    "openingBothVersions": "Opening both versions",
+    "openingProject": "Opening the project",
+    "preparingPreview": "Preparing the preview",
+    "previewingBringIn": "Looking at what would come in",
+    "publishingProject": "Putting the project online",
+    "puttingAside": "Putting changes aside",
+    "readingIdentity": "Reading your name",
+    "recordingRenames": "Recording renamed files",
+    "renamingVersion": "Renaming a version",
+    "reservingFile": "Reserving \"{file}\"",
+    "restoringFile": "Restoring a file",
+    "returningToLatest": "Returning to the latest snapshot",
+    "runningGit": "Running git {command}",
+    "savingCombinedFile": "Saving the combined file",
+    "savingIdentity": "Saving your name",
+    "savingSnapshot": "Saving a snapshot",
+    "settingUpBigFiles": "Setting up big file storage",
+    "startingToTrack": "Starting to track the folder",
+    "startingVersion": "Starting a new version",
+    "storingBigFiles": "Storing big files separately",
+    "switchingVersion": "Switching version",
+    "syncing": "Syncing",
+    "visitingSnapshot": "Opening an old snapshot"
+  },
+  "snapshotMessage": {
+    "bigFileSetup": "Set up how big files are stored",
+    "bigFileSetupFor": "Store big files separately: {kinds}",
+    "broughtInOnline": "Brought in online changes",
+    "broughtInVersion": "Brought in {version}",
+    "restoredFile": "Restored \"{file}\" to how it was in \"{snapshot}\""
+  },
+  "changes": {
+    "renamedFrom": "{file}\nRenamed from {original}"
+  },
+  "conflict": {
+    "side": {
+      "fromVersion": "from {version}",
+      "onlineCopy": "online copy",
+      "otherVersion": "other version",
+      "putAside": "put-aside work"
+    },
+    "theirs": "Theirs",
+    "yours": "Yours"
+  },
+  "timeline": {
+    "earlierVersion": "Earlier version"
+  },
+  "console": {
+    "quoteNotClosed": "A quote isn't closed. Add the missing {quote}.",
+    "risk": {
+      "broughtChanges": "Brought in changes",
+      "cancelsUnfinishedRebase": "This cancels an unfinished rebase.",
+      "changesGitSetting": "This changes a Git setting.",
+      "changesHowLargeFiles": "This changes how large files are stored.",
+      "changesUnsavedWork": "This changes your unsaved work.",
+      "changesWhereProjectShared": "This changes where the project is shared online.",
+      "commandOpensOwnWindow": "This command opens its own window or waits for typing, which doesn't work here.",
+      "createsRenamesDeletesVersion": "This creates, renames or deletes a version.",
+      "createsTag": "This creates a tag.",
+      "deletesFilesFolder": "This deletes files from your folder.",
+      "deletesMovesTag": "This deletes or moves a tag.",
+      "deletesVersionEvenIf": "This deletes a version even if its snapshots aren't anywhere else.",
+      "discardNamedFiles": "This throws away unsaved changes in the files you name.",
+      "disconnectsProjectOnlineCopy": "This disconnects the project from its online copy.",
+      "forgetsGitsRecordEarlier": "This forgets Git's record of earlier states, which is how lost work is found again.",
+      "globalOptionsLikeC": "Global options like -C and -c aren't supported here. The console always works in this project.",
+      "goingBack": "Going back",
+      "interactiveOptionsNeedTerminal": "Interactive options need a terminal. Use GitEase's own buttons, or a terminal, for this.",
+      "mayChangeProject": "This may change the project.",
+      "movesVersionUnStages": "This moves the version or un-stages changes. Snapshots may seem to disappear (they can be found again).",
+      "openingSettingsFileEditor": "Opening the settings file in an editor doesn't work here.",
+      "overwriteDeleteWhatOthers": "This can overwrite or delete what others uploaded. GitEase's Sync never does this.",
+      "overwriteExistingVersion": "This can overwrite an existing version.",
+      "permanentlyDeletesNewFiles": "This permanently deletes new files that were never saved in a snapshot.",
+      "permanentlyRemovesUnreachableSnapshots": "This permanently removes unreachable snapshots right away.",
+      "putsUnsavedChangesAside": "This puts your unsaved changes aside.",
+      "replacesLastSnapshotIf": "This replaces the last snapshot. If it was already uploaded, your team's copies no longer match.",
+      "resetHard": "This throws away unsaved changes and can move the version back, hiding newer snapshots.",
+      "rewritesSnapshotsUploadedSnapshots": "This rewrites snapshots. Uploaded snapshots rewritten this way no longer match your team's copies.",
+      "savesSnapshot": "This saves a snapshot.",
+      "stopsTrackingFilesBut": "This stops tracking files but leaves them on disk.",
+      "switchesAnotherVersion": "This switches to another version.",
+      "switchesVersionsChangesFiles": "This switches versions or changes files.",
+      "switchesVersionsThrowsAway": "This switches versions and throws away unsaved changes.",
+      "throwAwayUnsavedChanges": "This can throw away unsaved changes in your files.",
+      "throwsAwayWorkWas": "This throws away work that was put aside with git stash.",
+      "tidiesUpGitsStorage": "This tidies up Git's storage.",
+      "unStagesChangesFiles": "This un-stages changes; your files stay as they are.",
+      "uploadsOnlineCopy": "This uploads to the online copy.",
+      "worksOnGitsInternals": "This works on Git's internals and can make snapshots or versions disappear.",
+      "writesComparisonIntoFile": "This writes the comparison into a file."
+    },
+    "typeACommand": "Type a git command, for example: status"
   },
   "errors": {
     "_note": "One entry per error id. Which git or host output maps to which id is in hosts/*.json, never here, so adding a language never touches a phrase.",
@@ -547,7 +661,38 @@
       "message": "The version needs a name."
     }
   },
-  "common": {
-    "someoneElse": "someone else"
+  "bigFiles": {
+    "kindByName": "Files called \"{file}\"",
+    "kindBySuffix": "Files ending in .{suffix}",
+    "presets": {
+      "design": {
+        "name": "Design and painting files",
+        "examples": "Photoshop, Illustrator, Affinity, Clip Studio, Krita, Procreate, InDesign"
+      },
+      "images": {
+        "name": "Big picture files",
+        "examples": "Scans, camera photos and textures (TIFF, RAW, EXR)"
+      },
+      "models": {
+        "name": "3D models and scenes",
+        "examples": "Blender, Maya, 3ds Max, Cinema 4D, ZBrush, FBX, OBJ"
+      },
+      "audio": {
+        "name": "Sound and music",
+        "examples": "Recordings and exports (WAV, MP3, FLAC, AIFF)"
+      },
+      "video": {
+        "name": "Video",
+        "examples": "Footage and edits (MP4, MOV, Premiere, After Effects)"
+      },
+      "unity": {
+        "name": "Unity game files",
+        "examples": "Packages, terrain, lighting and other Unity data"
+      },
+      "archives": {
+        "name": "Zipped and packed files",
+        "examples": "Archives and installers (ZIP, 7z, RAR)"
+      }
+    }
   }
 }

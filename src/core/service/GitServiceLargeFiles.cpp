@@ -1,4 +1,5 @@
 #include "core/service/GitService.h"
+#include "core/i18n/Localization.h"
 // GitService: storing big files separately (Git LFS) and the reservations that keep two people
 // from painting over each other's work.
 
@@ -52,7 +53,7 @@ UserFacingError lfsMissing()
 
 GitOperation *GitService::loadLargeFileSetup(std::function<void(const LargeFileSetup &)> onResult)
 {
-    const QString description = tr("Checking how big files are stored");
+    const QString description = L(QStringLiteral("operation.checkingBigFileSetup"));
     if (!m_state->isOpen()) {
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForBigFiles"))));
     }
@@ -75,7 +76,7 @@ GitOperation *GitService::loadLargeFileSetup(std::function<void(const LargeFileS
 
 GitOperation *GitService::setLargeFileTypes(const QStringList &patterns, const QStringList &stopTracking)
 {
-    const QString description = tr("Setting up big file storage");
+    const QString description = L(QStringLiteral("operation.settingUpBigFiles"));
     if (!m_state->isOpen()) {
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForBigFiles"))));
     }
@@ -145,8 +146,8 @@ void GitService::addLargeFileTypeSteps(ScriptedGitOperation &operation, const QS
             return; // already set up this way; nothing is saved and nothing is lost
         const QString summary = LargeFileTypes::summarize(LargeFileTypes::trackedPatterns(readAttributes(root)));
         const QString message = summary.isEmpty()
-            ? tr("Set up how big files are stored")
-            : tr("Store big files separately: %1").arg(summary);
+            ? L(QStringLiteral("snapshotMessage.bigFileSetup"))
+            : L(QStringLiteral("snapshotMessage.bigFileSetupFor"), {{QStringLiteral("kinds"), summary}});
         addCommitSteps(self, root, message, {attributesFile()});
     });
 }
@@ -160,7 +161,7 @@ void GitService::addLargeFileTypeSteps(ScriptedGitOperation &operation, const QS
 // alone, so nothing anybody else has is rewritten and no forced upload is ever needed.
 GitOperation *GitService::storeBigFilesSeparately(const QStringList &add, const QStringList &convert)
 {
-    const QString description = tr("Storing big files separately");
+    const QString description = L(QStringLiteral("operation.storingBigFiles"));
     if (!m_state->isOpen()) {
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForBigFiles"))));
     }
@@ -289,7 +290,7 @@ void GitService::addLockSteps(ScriptedGitOperation &operation, const QString &ro
 
 GitOperation *GitService::refreshLocks()
 {
-    auto *operation = newOperation(tr("Checking which files are reserved"));
+    auto *operation = newOperation(L(QStringLiteral("operation.checkingReservations")));
     if (!m_state->isOpen()) {
         operation->addAction([](ScriptedGitOperation &self) { self.finishEarly(); });
         return enqueue(operation);
@@ -300,7 +301,7 @@ GitOperation *GitService::refreshLocks()
 
 GitOperation *GitService::lockFile(const QString &path)
 {
-    const QString description = tr("Reserving \"%1\"").arg(path);
+    const QString description = L(QStringLiteral("operation.reservingFile"), {{QStringLiteral("file"), path}});
     if (const std::optional<UserFacingError> blocked = blockedBeforeReserving())
         return enqueue(blockedOperation(description, *blocked));
 
@@ -313,7 +314,7 @@ GitOperation *GitService::lockFile(const QString &path)
 
 GitOperation *GitService::unlockFile(const QString &path)
 {
-    const QString description = tr("Giving \"%1\" back").arg(path);
+    const QString description = L(QStringLiteral("operation.givingFileBack"), {{QStringLiteral("file"), path}});
     if (const std::optional<UserFacingError> blocked = blockedBeforeReserving())
         return enqueue(blockedOperation(description, *blocked));
 

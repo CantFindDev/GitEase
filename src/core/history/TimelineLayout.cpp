@@ -1,4 +1,5 @@
 #include "core/history/TimelineLayout.h"
+#include "core/i18n/Localization.h"
 
 #include <QCoreApplication>
 #include <QHash>
@@ -125,7 +126,7 @@ public:
             QString name = nameFromMerge.value(m_timeline.rows[row].snapshot.id);
             const bool known = !name.isEmpty();
             if (!known)
-                name = QCoreApplication::translate("Timeline", "Earlier version");
+                name = L(QStringLiteral("timeline.earlierVersion"));
             claim(row, name, false);
             m_timeline.lanes.last().nameKnown = known;
         }

@@ -1,4 +1,5 @@
 #include "core/service/GitService.h"
+#include "core/i18n/Localization.h"
 // GitService: putting unsaved work aside, bringing it (or a safety backup) back, and looking inside.
 
 #include "core/errors/UserFacingError.h"
@@ -102,7 +103,7 @@ void GitService::addAutoBringBackSteps(ScriptedGitOperation &operation, const QS
 
 GitOperation *GitService::putAside(std::function<void(const QString &ref)> onPutAside)
 {
-    const QString description = tr("Putting changes aside");
+    const QString description = L(QStringLiteral("operation.puttingAside"));
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
     if (const auto blocked = blockedBeforeFirstSnapshot())
@@ -122,7 +123,7 @@ GitOperation *GitService::putAside(std::function<void(const QString &ref)> onPut
 
 GitOperation *GitService::bringBack(const PutAsideEntry &entry)
 {
-    const QString description = tr("Bringing work back");
+    const QString description = L(QStringLiteral("operation.bringingBack"));
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
     if (const auto blocked = blockedBeforeFirstSnapshot())
@@ -142,7 +143,7 @@ GitOperation *GitService::bringBack(const PutAsideEntry &entry)
 
 GitOperation *GitService::forgetPutAside(const PutAsideEntry &entry)
 {
-    auto *operation = newOperation(tr("Removing kept work"));
+    auto *operation = newOperation(L(QStringLiteral("operation.forgettingKeptWork")));
     operation->addCommand(writeCommand(m_state->root(), {QStringLiteral("update-ref"), QStringLiteral("-d"), entry.ref, entry.id}));
     addStatusSteps(*operation);
     return enqueue(operation);
@@ -151,7 +152,7 @@ GitOperation *GitService::forgetPutAside(const PutAsideEntry &entry)
 GitOperation *GitService::loadPutAsideFiles(const PutAsideEntry &entry,
                                             std::function<void(const QList<FileChange> &)> onResult)
 {
-    auto *operation = newOperation(tr("Looking inside kept work"));
+    auto *operation = newOperation(L(QStringLiteral("operation.lookingInsideKeptWork")));
     const QString root = m_state->root();
     auto files = std::make_shared<QList<FileChange>>();
 
@@ -209,7 +210,7 @@ GitOperation *GitService::loadPutAsideDiff(const PutAsideEntry &entry, const Fil
                                            std::function<void(const FileDiff &)> onResult)
 {
     replacePendingDiff(nullptr);
-    auto *operation = newOperation(tr("Preparing the preview"));
+    auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
     const bool inNewFilesCommit = entry.kind == PutAsideEntry::Kind::PutAside && file.indexCode == '?';
     const DiffLoader::Revisions revisions{entry.baseId, inNewFilesCommit ? entry.id + QStringLiteral("^3") : entry.id};
     DiffLoader::addSteps(*operation, m_state->root(), file, revisions, std::move(onResult));

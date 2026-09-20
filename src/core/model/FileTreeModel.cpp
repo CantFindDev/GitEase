@@ -1,4 +1,5 @@
 #include "core/model/FileTreeModel.h"
+#include "core/i18n/Localization.h"
 
 #include "core/fs/PathUtils.h"
 
@@ -274,8 +275,7 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
         return PathUtils::displayPath(node->name);
     case Qt::ToolTipRole:
         if (file && file->kind == ChangeKind::Renamed)
-            return QCoreApplication::translate("FileTreeModel", "%1\nRenamed from %2")
-                .arg(PathUtils::displayPath(file->path), PathUtils::displayPath(file->originalPath));
+            return L(QStringLiteral("changes.renamedFrom"), {{QStringLiteral("file"), PathUtils::displayPath(file->path)}, {QStringLiteral("original"), PathUtils::displayPath(file->originalPath)}});
         return PathUtils::displayPath(node->path);
     case Qt::CheckStateRole:
         if (!m_checkable)

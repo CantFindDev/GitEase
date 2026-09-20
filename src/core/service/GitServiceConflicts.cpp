@@ -1,4 +1,5 @@
 #include "core/service/GitService.h"
+#include "core/i18n/Localization.h"
 // GitService: looking inside a file both sides changed, and saving the file the user combined.
 
 #include "core/errors/UserFacingError.h"
@@ -26,7 +27,7 @@ using namespace ServiceSteps;
 
 GitOperation *GitService::loadConflict(const QString &path, std::function<void(const ConflictFile &)> onResult)
 {
-    auto *operation = newOperation(tr("Opening both versions"));
+    auto *operation = newOperation(L(QStringLiteral("operation.openingBothVersions")));
     const QString root = m_state->root();
     // While syncing, git's "ours" (stage 2) is the online side; see resolveConflict().
     const bool yoursIsStage3 = m_state->status().replaying;
@@ -83,7 +84,7 @@ GitOperation *GitService::loadConflict(const QString &path, std::function<void(c
 
 GitOperation *GitService::resolveConflictWithContent(const QString &path, const QByteArray &content)
 {
-    auto *operation = newOperation(tr("Saving the combined file"));
+    auto *operation = newOperation(L(QStringLiteral("operation.savingCombinedFile")));
     const QString root = m_state->root();
     const QString absolute = PathUtils::absolutePath(root, path);
     operation->addAction([absolute, content](ScriptedGitOperation &self) {

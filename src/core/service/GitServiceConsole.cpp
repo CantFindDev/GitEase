@@ -1,4 +1,5 @@
 #include "core/service/GitService.h"
+#include "core/i18n/Localization.h"
 // GitService: the Help tab's Git console.
 
 #include "core/errors/UserFacingError.h"
@@ -23,7 +24,7 @@ GitOperation *GitService::runConsoleCommand(const QStringList &arguments, bool l
                                             std::function<void(const GitResult &)> onResult,
                                             std::function<void(const QString &)> onBackup)
 {
-    const QString description = tr("Running git %1").arg(arguments.value(0));
+    const QString description = L(QStringLiteral("operation.runningGit"), {{QStringLiteral("command"), arguments.value(0)}});
     if (!m_state->isOpen()) {
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForConsole"))));
     }

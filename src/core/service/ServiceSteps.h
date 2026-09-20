@@ -15,7 +15,6 @@ class ScriptedGitOperation;
 
 namespace ServiceSteps {
 
-QString text(const char *source); // translated in the "GitService" context
 QString firstLine(const QByteArray &output);
 
 // A command that changes the repository.

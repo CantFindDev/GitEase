@@ -1,4 +1,5 @@
 #include "core/console/CommandSafety.h"
+#include "core/i18n/Localization.h"
 
 #include <QCoreApplication>
 #include <QSet>
@@ -7,11 +8,6 @@
 
 namespace gitease::core::CommandSafety {
 namespace {
-
-QString text(const char *source)
-{
-    return QCoreApplication::translate("CommandSafety", source);
-}
 
 bool hasAny(const QStringList &arguments, std::initializer_list<const char *> flags)
 {
@@ -91,7 +87,7 @@ std::optional<QStringList> splitCommandLine(const QString &line, QString *error)
     }
     if (!quote.isNull()) {
         if (error)
-            *error = text("A quote isn't closed. Add the missing %1.").arg(quote);
+            *error = L(QStringLiteral("console.quoteNotClosed"), {{QStringLiteral("quote"), quote}});
         return std::nullopt;
     }
     if (inArgument)
@@ -108,11 +104,11 @@ Assessment assess(const QStringList &arguments)
     while (commandIndex < arguments.size() && arguments[commandIndex].startsWith(QLatin1Char('-'))) {
         const QString &option = arguments[commandIndex];
         if (option == QLatin1StringView("-C") || option == QLatin1StringView("-c"))
-            return blocked(text("Global options like -C and -c aren't supported here. The console always works in this project."));
+            return blocked(L(QStringLiteral("console.risk.globalOptionsLikeC")));
         ++commandIndex;
     }
     if (commandIndex >= arguments.size())
-        return blocked(text("Type a git command, for example: status"));
+        return blocked(L(QStringLiteral("console.typeACommand")));
     const QString command = arguments[commandIndex];
     const QStringList rest = arguments.mid(commandIndex + 1);
     const QString sub = rest.isEmpty() ? QString() : rest.first();
@@ -124,14 +120,14 @@ Assessment assess(const QStringList &arguments)
         QStringLiteral("shell"), QStringLiteral("web--browse"), QStringLiteral("imap-send"), QStringLiteral("p4"),
         QStringLiteral("svn"), QStringLiteral("cvsserver")};
     if (separatePrograms.contains(command))
-        return blocked(text("This command opens its own window or waits for typing, which doesn't work here."));
+        return blocked(L(QStringLiteral("console.risk.commandOpensOwnWindow")));
     if (hasAny(rest, {"-i", "--interactive", "-p", "--patch", "--edit", "-e"}) && command != QLatin1StringView("log")
         && command != QLatin1StringView("show") && command != QLatin1StringView("diff") && command != QLatin1StringView("grep")
         && command != QLatin1StringView("config") && command != QLatin1StringView("stash") && command != QLatin1StringView("blame")) {
-        return blocked(text("Interactive options need a terminal. Use GitEase's own buttons, or a terminal, for this."));
+        return blocked(L(QStringLiteral("console.risk.interactiveOptionsNeedTerminal")));
     }
     if (command == QLatin1StringView("config") && hasAny(rest, {"-e", "--edit"}))
-        return blocked(text("Opening the settings file in an editor doesn't work here."));
+        return blocked(L(QStringLiteral("console.risk.openingSettingsFileEditor")));
 
     static const QSet<QString> lookOnly{
         QStringLiteral("status"), QStringLiteral("log"), QStringLiteral("show"), QStringLiteral("ls-files"),
@@ -146,102 +142,100 @@ Assessment assess(const QStringList &arguments)
     if (lookOnly.contains(command))
         return readOnly();
     if (command == QLatin1StringView("diff"))
-        return hasAny(rest, {"--output*"}) ? changes(text("This writes the comparison into a file.")) : readOnly();
+        return hasAny(rest, {"--output*"}) ? changes(L(QStringLiteral("console.risk.writesComparisonIntoFile"))) : readOnly();
     if (command == QLatin1StringView("config")) {
         const bool reading = rest.isEmpty() || hasAny(rest, {"--get", "--get-all", "--get-regexp", "--list", "-l", "--show-origin",
                                                              "--show-scope", "--get-urlmatch", "--name-only"})
                              || (rest.size() == 1 && !rest.first().startsWith(QLatin1Char('-')));
-        return reading ? readOnly() : changes(text("This changes a Git setting."));
+        return reading ? readOnly() : changes(L(QStringLiteral("console.risk.changesGitSetting")));
     }
     if (command == QLatin1StringView("reflog"))
         return sub == QLatin1StringView("expire") || sub == QLatin1StringView("delete")
-                   ? dangerous(command, text("This forgets Git's record of earlier states, which is how lost work is found again."))
+                   ? dangerous(command, L(QStringLiteral("console.risk.forgetsGitsRecordEarlier")))
                    : readOnly();
     if (command == QLatin1StringView("stash")) {
         if (rest.isEmpty() || sub == QLatin1StringView("list") || sub == QLatin1StringView("show"))
-            return rest.isEmpty() ? changes(text("This puts your unsaved changes aside.")) : readOnly();
+            return rest.isEmpty() ? changes(L(QStringLiteral("console.risk.putsUnsavedChangesAside"))) : readOnly();
         if (sub == QLatin1StringView("drop") || sub == QLatin1StringView("clear"))
-            return dangerous(command, text("This throws away work that was put aside with git stash."));
-        return changes(text("This changes your unsaved work."));
+            return dangerous(command, L(QStringLiteral("console.risk.throwsAwayWorkWas")));
+        return changes(L(QStringLiteral("console.risk.changesUnsavedWork")));
     }
     if (command == QLatin1StringView("branch")) {
         if (hasAny(rest, {"-D"}) || (hasAny(rest, {"-d", "--delete"}) && hasAny(rest, {"-f", "--force"})))
-            return dangerous(command, text("This deletes a version even if its snapshots aren't anywhere else."));
+            return dangerous(command, L(QStringLiteral("console.risk.deletesVersionEvenIf")));
         if (hasAny(rest, {"-f", "--force"}) || hasAny(rest, {"-M", "-C"}))
-            return dangerous(command, text("This can overwrite an existing version."));
+            return dangerous(command, L(QStringLiteral("console.risk.overwriteExistingVersion")));
         const bool listing = rest.isEmpty() || hasAny(rest, {"-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--list", "-l",
                                                               "--contains", "--merged", "--no-merged", "--show-current", "--points-at"});
-        return listing ? readOnly() : changes(text("This creates, renames or deletes a version."));
+        return listing ? readOnly() : changes(L(QStringLiteral("console.risk.createsRenamesDeletesVersion")));
     }
     if (command == QLatin1StringView("tag")) {
         if (hasAny(rest, {"-d", "--delete", "-f", "--force"}))
-            return dangerous(command, text("This deletes or moves a tag."));
+            return dangerous(command, L(QStringLiteral("console.risk.deletesMovesTag")));
         return rest.isEmpty() || hasAny(rest, {"-l", "--list", "-n", "--contains", "--points-at"}) ? readOnly()
-                                                                                                  : changes(text("This creates a tag."));
+                                                                                                  : changes(L(QStringLiteral("console.risk.createsTag")));
     }
     if (command == QLatin1StringView("remote")) {
         if (rest.isEmpty() || sub == QLatin1StringView("-v") || sub == QLatin1StringView("show") || sub == QLatin1StringView("get-url"))
             return readOnly();
         if (sub == QLatin1StringView("remove") || sub == QLatin1StringView("rm"))
-            return dangerous(command, text("This disconnects the project from its online copy."));
-        return changes(text("This changes where the project is shared online."));
+            return dangerous(command, L(QStringLiteral("console.risk.disconnectsProjectOnlineCopy")));
+        return changes(L(QStringLiteral("console.risk.changesWhereProjectShared")));
     }
     if (command == QLatin1StringView("lfs")) {
         if (sub == QLatin1StringView("ls-files") || sub == QLatin1StringView("locks") || sub == QLatin1StringView("status")
             || sub == QLatin1StringView("env") || sub == QLatin1StringView("version") || sub.isEmpty())
             return readOnly();
-        return changes(text("This changes how large files are stored."));
+        return changes(L(QStringLiteral("console.risk.changesHowLargeFiles")));
     }
     if (command == QLatin1StringView("push")) {
         if (hasAny(rest, {"-f", "--force*", "--mirror", "--delete", "-d", "--prune"}) || hasShortFlag(rest, QLatin1Char('f'))
             || std::any_of(rest.cbegin(), rest.cend(), [](const QString &argument) {
                    return argument.startsWith(QLatin1Char('+')) || argument.startsWith(QLatin1Char(':'));
                })) {
-            return dangerous(command, text("This can overwrite or delete what others uploaded. GitEase's Sync never does this."));
+            return dangerous(command, L(QStringLiteral("console.risk.overwriteDeleteWhatOthers")));
         }
-        return changes(text("This uploads to the online copy."));
+        return changes(L(QStringLiteral("console.risk.uploadsOnlineCopy")));
     }
     if (command == QLatin1StringView("reset")) {
         if (hasAny(rest, {"--hard", "--merge", "--keep"}))
-            return dangerous(command, text("This throws away unsaved changes and can move the version back, hiding newer snapshots."));
-        return changes(text("This moves the version or un-stages changes. Snapshots may seem to disappear (they can be found again)."));
+            return dangerous(command, L(QStringLiteral("console.risk.resetHard")));
+        return changes(L(QStringLiteral("console.risk.movesVersionUnStages")));
     }
     if (command == QLatin1StringView("clean"))
-        return dangerous(command, text("This permanently deletes new files that were never saved in a snapshot."));
+        return dangerous(command, L(QStringLiteral("console.risk.permanentlyDeletesNewFiles")));
     if (command == QLatin1StringView("checkout")) {
         if (hasAny(rest, {"-f", "--force", "--", "."}) || hasShortFlag(rest, QLatin1Char('f')))
-            return dangerous(command, text("This can throw away unsaved changes in your files."));
-        return changes(text("This switches versions or changes files."));
+            return dangerous(command, L(QStringLiteral("console.risk.throwAwayUnsavedChanges")));
+        return changes(L(QStringLiteral("console.risk.switchesVersionsChangesFiles")));
     }
     if (command == QLatin1StringView("restore")) {
         if (hasAny(rest, {"--staged", "-S"}) && !hasAny(rest, {"--worktree", "-W"}))
-            return changes(text("This un-stages changes; your files stay as they are."));
-        return dangerous(command, text("This throws away unsaved changes in the files you name."));
+            return changes(L(QStringLiteral("console.risk.unStagesChangesFiles")));
+        return dangerous(command, L(QStringLiteral("console.risk.discardNamedFiles")));
     }
     if (command == QLatin1StringView("switch"))
         return hasAny(rest, {"-f", "--force", "--discard-changes"}) || hasShortFlag(rest, QLatin1Char('f'))
-                   ? dangerous(command, text("This switches versions and throws away unsaved changes."))
-                   : changes(text("This switches to another version."));
+                   ? dangerous(command, L(QStringLiteral("console.risk.switchesVersionsThrowsAway")))
+                   : changes(L(QStringLiteral("console.risk.switchesAnotherVersion")));
     if (command == QLatin1StringView("rm"))
-        return hasAny(rest, {"--cached"}) ? changes(text("This stops tracking files but leaves them on disk."))
-                                          : dangerous(command, text("This deletes files from your folder."));
+        return hasAny(rest, {"--cached"}) ? changes(L(QStringLiteral("console.risk.stopsTrackingFilesBut")))
+                                          : dangerous(command, L(QStringLiteral("console.risk.deletesFilesFolder")));
     if (command == QLatin1StringView("commit"))
-        return hasAny(rest, {"--amend"}) ? dangerous(command, text("This replaces the last snapshot. If it was already uploaded, "
-                                                                   "your team's copies no longer match."))
-                                         : changes(text("This saves a snapshot."));
+        return hasAny(rest, {"--amend"}) ? dangerous(command, L(QStringLiteral("console.risk.replacesLastSnapshotIf")))
+                                         : changes(L(QStringLiteral("console.risk.savesSnapshot")));
     if (command == QLatin1StringView("rebase"))
-        return sub == QLatin1StringView("--abort") ? changes(text("This cancels an unfinished rebase."))
-                                                  : dangerous(command, text("This rewrites snapshots. Uploaded snapshots rewritten this way "
-                                                                            "no longer match your team's copies."));
+        return sub == QLatin1StringView("--abort") ? changes(L(QStringLiteral("console.risk.cancelsUnfinishedRebase")))
+                                                  : dangerous(command, L(QStringLiteral("console.risk.rewritesSnapshotsUploadedSnapshots")));
     static const QSet<QString> rewriting{QStringLiteral("filter-branch"), QStringLiteral("filter-repo"), QStringLiteral("replace"),
                                          QStringLiteral("prune"), QStringLiteral("update-ref"), QStringLiteral("symbolic-ref"),
                                          QStringLiteral("read-tree"), QStringLiteral("worktree")};
     if (rewriting.contains(command))
-        return dangerous(command, text("This works on Git's internals and can make snapshots or versions disappear."));
+        return dangerous(command, L(QStringLiteral("console.risk.worksOnGitsInternals")));
     if (command == QLatin1StringView("gc"))
-        return hasAny(rest, {"--prune=now", "--prune=all", "--aggressive"}) ? dangerous(command, text("This permanently removes unreachable snapshots right away."))
-                                                                           : changes(text("This tidies up Git's storage."));
-    return changes(text("This may change the project."));
+        return hasAny(rest, {"--prune=now", "--prune=all", "--aggressive"}) ? dangerous(command, L(QStringLiteral("console.risk.permanentlyRemovesUnreachableSnapshots")))
+                                                                           : changes(L(QStringLiteral("console.risk.tidiesUpGitsStorage")));
+    return changes(L(QStringLiteral("console.risk.mayChangeProject")));
 }
 
 } // namespace gitease::core::CommandSafety

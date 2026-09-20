@@ -142,7 +142,7 @@ QString GitService::currentVersionForKeeping() const
 GitOperation *GitService::inspectFolder(const QString &folder,
                                         std::function<void(const FolderInspection &)> onResult)
 {
-    auto *operation = newOperation(tr("Checking the folder"));
+    auto *operation = newOperation(L(QStringLiteral("operation.checkingFolder")));
     const QString absolute = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
 
     if (!QFileInfo(absolute).isDir()) {
@@ -177,7 +177,7 @@ GitOperation *GitService::inspectFolder(const QString &folder,
 
 GitOperation *GitService::createRepository(const QString &folder)
 {
-    auto *operation = newOperation(tr("Starting to track the folder"));
+    auto *operation = newOperation(L(QStringLiteral("operation.startingToTrack")));
     operation->addCommand(writeCommand(folder, {QStringLiteral("init")}));
     return enqueue(operation);
 }
@@ -185,7 +185,7 @@ GitOperation *GitService::createRepository(const QString &folder)
 GitOperation *GitService::openRepository(const QString &root)
 {
     const QString cleanRoot = QDir::cleanPath(root);
-    auto *operation = newOperation(tr("Opening the project"));
+    auto *operation = newOperation(L(QStringLiteral("operation.openingProject")));
     operation->addAction([this, cleanRoot](ScriptedGitOperation &) {
         m_state->open(cleanRoot, FileSystemProbe::isCaseSensitive(cleanRoot));
     });
@@ -204,7 +204,7 @@ GitOperation *GitService::refreshStatus()
     if (m_pendingRefresh && m_pendingRefresh->state() == GitOperation::State::Pending)
         return m_pendingRefresh;
 
-    auto *operation = newOperation(tr("Looking for changes"));
+    auto *operation = newOperation(L(QStringLiteral("operation.lookingForChanges")));
     addStatusSteps(*operation);
     m_pendingRefresh = operation;
     return enqueue(operation);
@@ -334,7 +334,7 @@ void GitService::replacePendingDiff(GitOperation *operation)
 GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult)
 {
     replacePendingDiff(nullptr);
-    auto *operation = newOperation(tr("Preparing the preview"));
+    auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
     const QString root = m_state->root();
     const bool hasSnapshot = m_state->status().hasFirstSnapshot();
     operation->addAction([this, root](ScriptedGitOperation &self) {
@@ -349,7 +349,7 @@ GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(co
 
 GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileChange> &files)
 {
-    const QString description = tr("Saving a snapshot");
+    const QString description = L(QStringLiteral("operation.savingSnapshot"));
     const RepoStatus &status = m_state->status();
     if (status.isVisiting()) {
         return enqueue(blockedOperation(description, problem(UserFacingError::Kind::NeedsNewVersion, QStringLiteral("guard_newVersionToSaveHere"), {})));
@@ -410,7 +410,7 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
 GitOperation *GitService::discardChanges(const QList<FileChange> &files,
                                          std::function<void(const QString &backupRef)> onBackup)
 {
-    const QString description = tr("Discarding changes");
+    const QString description = L(QStringLiteral("operation.discardingChanges"));
     if (files.isEmpty())
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noFilesToDiscard"))));
     if (anyConflicted(files) || m_state->status().needsDecisions()) {
@@ -484,7 +484,7 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files,
 
 GitOperation *GitService::includeCaseRenames(const QList<CaseMismatch> &renames)
 {
-    auto *operation = newOperation(tr("Recording renamed files"));
+    auto *operation = newOperation(L(QStringLiteral("operation.recordingRenames")));
     const QString root = m_state->root();
     QStringList oldPaths;
     QStringList newPaths;
@@ -506,7 +506,7 @@ GitOperation *GitService::includeCaseRenames(const QList<CaseMismatch> &renames)
 
 GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(const Timeline &)> onResult)
 {
-    auto *operation = newOperation(tr("Loading the timeline"));
+    auto *operation = newOperation(L(QStringLiteral("operation.loadingTimeline")));
     const QString root = m_state->root();
     if (!m_state->status().hasFirstSnapshot()) {
         operation->addAction([onResult](ScriptedGitOperation &) { onResult({}); });
@@ -621,7 +621,7 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
 GitOperation *GitService::loadSnapshotFiles(const Snapshot &snapshot,
                                             std::function<void(const QList<FileChange> &)> onResult)
 {
-    auto *operation = newOperation(tr("Loading the snapshot"));
+    auto *operation = newOperation(L(QStringLiteral("operation.loadingSnapshot")));
     QStringList args{QStringLiteral("diff-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QStringLiteral("-M"),
                      QStringLiteral("--name-status"), QStringLiteral("--no-commit-id")};
     if (snapshot.parents.isEmpty())
@@ -648,7 +648,7 @@ GitOperation *GitService::loadSnapshotDiff(const Snapshot &snapshot, const FileC
                                            std::function<void(const FileDiff &)> onResult)
 {
     replacePendingDiff(nullptr);
-    auto *operation = newOperation(tr("Preparing the preview"));
+    auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
     const DiffLoader::Revisions revisions{snapshot.parents.isEmpty() ? QString() : snapshot.parents.first(), snapshot.id};
     DiffLoader::addSteps(*operation, m_state->root(), file, revisions, std::move(onResult));
     m_pendingDiff = operation;
@@ -657,7 +657,7 @@ GitOperation *GitService::loadSnapshotDiff(const Snapshot &snapshot, const FileC
 
 GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path)
 {
-    const QString description = tr("Restoring a file");
+    const QString description = L(QStringLiteral("operation.restoringFile"));
     if (path.isEmpty() || snapshot.id.isEmpty())
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noFileToRestore"))));
     if (const auto blocked = blockedWhileDeciding())
@@ -675,7 +675,7 @@ GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, cons
                                                  QStringLiteral("--staged"), QStringLiteral("--worktree")},
                                           {path}));
     addCommitSteps(*operation, root,
-                   tr("Restored \"%1\" to how it was in \"%2\"").arg(path, snapshot.subject), {path});
+                   L(QStringLiteral("snapshotMessage.restoredFile"), {{QStringLiteral("file"), path}, {QStringLiteral("snapshot"), snapshot.subject}}), {path});
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -684,7 +684,7 @@ GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, cons
 
 GitOperation *GitService::readIdentity(std::function<void(const Identity &)> onResult)
 {
-    auto *operation = newOperation(tr("Reading your name"));
+    auto *operation = newOperation(L(QStringLiteral("operation.readingIdentity")));
     const QString folder = m_state->isOpen() ? m_state->root() : QDir::homePath();
     auto identity = std::make_shared<Identity>();
     for (const char *key : {"user.name", "user.email"}) {
@@ -702,9 +702,9 @@ GitOperation *GitService::readIdentity(std::function<void(const Identity &)> onR
 GitOperation *GitService::saveIdentity(const Identity &identity, bool forAllProjects)
 {
     if (!identity.isComplete()) {
-        return enqueue(blockedOperation(tr("Saving your name"), blocked(QStringLiteral("guard_nameAndEmailNeeded"))));
+        return enqueue(blockedOperation(L(QStringLiteral("operation.savingIdentity")), blocked(QStringLiteral("guard_nameAndEmailNeeded"))));
     }
-    auto *operation = newOperation(tr("Saving your name"));
+    auto *operation = newOperation(L(QStringLiteral("operation.savingIdentity")));
     const bool global = forAllProjects || !m_state->isOpen();
     const QString folder = m_state->isOpen() ? m_state->root() : QDir::homePath();
     const QList<std::pair<QString, QString>> values{{QStringLiteral("user.name"), identity.name.trimmed()},

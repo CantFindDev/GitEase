@@ -1,4 +1,5 @@
 #include "core/service/GitService.h"
+#include "core/i18n/Localization.h"
 // GitService: downloading projects, publishing them and syncing with the online copy.
 //
 // Sync never overwrites anyone: it downloads first, then puts your not-yet-uploaded snapshots after the
@@ -54,7 +55,7 @@ GitCommand unmergedFilesCommand(const QString &root)
 
 GitOperation *GitService::cloneProject(const QString &url, const QString &folder)
 {
-    const QString description = tr("Downloading the project");
+    const QString description = L(QStringLiteral("operation.downloadingProject"));
     const QFileInfo target(folder);
     if (target.exists() && (!target.isDir() || !QDir(folder).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden))) {
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_downloadFolderNotEmpty"))));
@@ -75,7 +76,7 @@ GitOperation *GitService::cloneProject(const QString &url, const QString &folder
 
 GitOperation *GitService::publishProject(const QString &url)
 {
-    const QString description = tr("Putting the project online");
+    const QString description = L(QStringLiteral("operation.publishingProject"));
     const RepoStatus &status = m_state->status();
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
@@ -102,7 +103,7 @@ GitOperation *GitService::publishProject(const QString &url)
 
 GitOperation *GitService::checkOnline()
 {
-    auto *operation = newOperation(tr("Checking for new changes"));
+    auto *operation = newOperation(L(QStringLiteral("operation.checkingOnline")));
     operation->addAction([this](ScriptedGitOperation &self) {
         if (!m_state->isOpen() || !m_state->status().hasOnlineCopy() || m_state->status().needsDecisions()) {
             self.finishEarly();
@@ -117,7 +118,7 @@ GitOperation *GitService::checkOnline()
 
 GitOperation *GitService::sync()
 {
-    const QString description = tr("Syncing");
+    const QString description = L(QStringLiteral("operation.syncing"));
     const RepoStatus &status = m_state->status();
     if (const auto blocked = blockedWhileDeciding())
         return enqueue(blockedOperation(description, *blocked));
@@ -227,7 +228,7 @@ void GitService::addIntegrateSteps(ScriptedGitOperation &operation, const QStrin
         } else {
             // Unpublished snapshots that themselves brought versions together can't be replayed safely.
             integrate = writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--no-edit"), QStringLiteral("-m"),
-                                            tr("Brought in online changes"), remoteRef(version)});
+                                            L(QStringLiteral("snapshotMessage.broughtInOnline")), remoteRef(version)});
             integrate.extraEnvironment.insert(QStringLiteral("GIT_MERGE_AUTOEDIT"), QStringLiteral("no"));
         }
         const bool replay = *merges == 0;

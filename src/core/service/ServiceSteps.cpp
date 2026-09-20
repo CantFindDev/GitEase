@@ -14,11 +14,6 @@
 
 namespace gitease::core::ServiceSteps {
 
-QString text(const char *source)
-{
-    return QCoreApplication::translate("GitService", source);
-}
-
 QString firstLine(const QByteArray &output)
 {
     return QString::fromUtf8(output).section(QLatin1Char('\n'), 0, 0).trimmed();
@@ -50,7 +45,6 @@ GitCommand literalPathCommand(const QString &root, QStringList arguments, const 
     command.extraEnvironment.insert(QStringLiteral("GIT_LITERAL_PATHSPECS"), QStringLiteral("1"));
     return command;
 }
-
 
 bool anyConflicted(const QList<FileChange> &files)
 {
