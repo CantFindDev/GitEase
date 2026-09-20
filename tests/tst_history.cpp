@@ -162,6 +162,47 @@ private slots:
             QCOMPARE(row.notUploaded, row.snapshot.subject == QLatin1StringView("Not uploaded yet"));
     }
 
+    void aTitleAndDescriptionComeBackApart()
+    {
+        // The composer joins them with a blank line, which is how Git tells a subject from a body.
+        // That is what lets History and a graph card show the title on its own.
+        m_repo->writeFile(QStringLiteral("story.txt"), "two\n");
+        refresh();
+        const RepoStatus status = m_service->state()->status();
+        const QString title = QStringLiteral("Rewrote the opening");
+        const QString body = QStringLiteral("It dragged.\nThe second line stays in the body.");
+        const auto saved = track(m_service->saveSnapshot(title + QStringLiteral("\n\n") + body, status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
+
+        const Timeline timeline = loadTimeline(false);
+        const Snapshot *snapshot = findSnapshot(timeline, title);
+        QVERIFY2(snapshot, "the title on its own should be the subject");
+        QCOMPARE(snapshot->subject, title);
+        // The description keeps the whole thing, so nothing the person wrote is lost.
+        QVERIFY(snapshot->description.startsWith(title));
+        QVERIFY2(snapshot->description.contains(body), qPrintable(snapshot->description));
+        // The detail panel shows everything after the first line; that has to be the body alone.
+        QCOMPARE(snapshot->description.section(QLatin1Char('\n'), 1).trimmed(), body);
+    }
+
+    void aTitleOnItsOwnHasNoBody()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "three\n");
+        refresh();
+        const RepoStatus status = m_service->state()->status();
+        const auto saved = track(m_service->saveSnapshot(QStringLiteral("Just a title"), status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
+
+        // The timeline has to outlive the pointer: findSnapshot points into its rows.
+        const Timeline timeline = loadTimeline(false);
+        const Snapshot *snapshot = findSnapshot(timeline, QStringLiteral("Just a title"));
+        QVERIFY(snapshot);
+        QCOMPARE(snapshot->subject, QStringLiteral("Just a title"));
+        QVERIFY(snapshot->description.section(QLatin1Char('\n'), 1).trimmed().isEmpty());
+    }
+
     void snapshotFiles()
     {
         const Timeline timeline = loadTimeline(true);

@@ -3,12 +3,17 @@
 #include <QWidget>
 
 class QLabel;
+class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 
 namespace gitease::ui {
 
-// The message box and "Save snapshot" button under the changed files.
+// What you write about a snapshot, and the "Save snapshot" button, under the changed files.
+//
+// A title and a description are two separate fields on purpose (docs/03): the title is the one
+// line that appears in History and on a card in the graph, and the description is the room to
+// explain. They go to Git as its own subject and body, separated by a blank line.
 class SnapshotComposer final : public QWidget {
     Q_OBJECT
 public:
@@ -16,8 +21,16 @@ public:
 
     void setFileCounts(int chosen, int total);
     void setSaving(bool saving);
+
+    // Empties both fields, after a snapshot was saved.
     void clearMessage();
+
+    // The whole description as Git stores it: the title, then a blank line and the rest when
+    // there is one. Empty when no title has been written.
     QString message() const;
+
+    QString title() const;
+    QString description() const;
 
 signals:
     void saveRequested(const QString &message);
@@ -30,7 +43,8 @@ private:
     void updateButton();
 
     QLabel *m_counts;
-    QPlainTextEdit *m_message;
+    QLineEdit *m_title;
+    QPlainTextEdit *m_description;
     QPushButton *m_save;
     QPushButton *m_putAside;
     int m_chosen = 0;

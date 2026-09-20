@@ -222,13 +222,14 @@
   "composer": {
     "allCountFilesSaved": "All {count} files will be saved",
     "countCountFilesSaved": "{count} of {count2} files will be saved",
-    "describeWhatChangedRequired": "Describe what you changed (required)",
+    "descriptionPlaceholder": "More about it, if it helps (optional)",
     "fileSaved": "The file will be saved",
     "moveAllChangesOutWayNow": "Move all changes out of the way for now. You can bring them back any time from the Put aside tab.",
     "putAside": "Put aside",
     "saveSnapshot": "Save snapshot",
     "saveTickedFilesSnapshotShortcut": "Save the ticked files as a snapshot ({shortcut})",
-    "savingMore": "Saving…"
+    "savingMore": "Saving…",
+    "titlePlaceholder": "What changed? (required)"
   },
   "fileTree": {
     "bothChanged": "Both changed",
