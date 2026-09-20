@@ -1,5 +1,7 @@
 #include "ui/ThemeController.h"
 
+#include "ui/theme/Theme.h"
+
 #include <QApplication>
 #include <QPalette>
 #include <QStyle>
@@ -76,6 +78,11 @@ void ThemeController::apply(app::ThemeMode mode)
     // Some Linux desktops ignore the override; then paint the requested scheme ourselves.
     if (requested != Qt::ColorScheme::Unknown && QGuiApplication::styleHints()->colorScheme() != requested)
         useFusionFallback(requested == Qt::ColorScheme::Dark);
+
+    // The colours GitEase draws with follow whichever scheme actually ended up in use, so they
+    // match even when "Same as my computer" is what decided it.
+    const bool dark = QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Light;
+    Theme::instance().load(dark ? QStringLiteral("dark") : QStringLiteral("light"));
 }
 
 void ThemeController::useNativeStyle()

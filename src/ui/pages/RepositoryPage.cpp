@@ -1,5 +1,6 @@
 #include "ui/pages/RepositoryPage.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
@@ -120,8 +121,11 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *versionBar = new QWidget(this);
     versionBar->setObjectName(QStringLiteral("versionBar"));
     versionBar->setAttribute(Qt::WA_StyledBackground);
-    versionBar->setStyleSheet(QStringLiteral("#versionBar { background: rgba(128,128,128,0.10); "
-                                             "border: 1px solid rgba(128,128,128,0.35); border-radius: 8px; }"));
+    versionBar->setStyleSheet(QStringLiteral("#versionBar { %1 }")
+        .arg(Theme::instance().tintedBoxCss(QStringLiteral("color.surface.raisedTint"),
+                                            QStringLiteral("alpha.panelFill"),
+                                            QStringLiteral("alpha.panelBorder"),
+                                            QStringLiteral("lg"))));
 
     auto *workingOn = new QLabel(core::L(QStringLiteral("project.youreWorking")), versionBar);
     QFont workingOnFont = workingOn->font();

@@ -1,5 +1,6 @@
 #include "ui/dialogs/LargeFilesDialog.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
@@ -54,7 +55,8 @@ LargeFilesDialog::LargeFilesDialog(core::IGitBackend &backend, QWidget *parent)
 
     m_summary->setWordWrap(true);
     m_problem->setWordWrap(true);
-    m_problem->setStyleSheet(QStringLiteral("color: #e0703a;"));
+    m_problem->setStyleSheet(QStringLiteral("color: %1;")
+                                 .arg(themeColor(QStringLiteral("color.problem")).name()));
     m_problem->hide();
 
     m_save->setDefault(true);

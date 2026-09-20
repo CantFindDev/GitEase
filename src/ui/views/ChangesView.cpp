@@ -1,5 +1,6 @@
 #include "ui/views/ChangesView.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/lfs/BigFiles.h"
@@ -41,8 +42,12 @@ namespace gitease::ui {
 namespace {
 
 // Translucent amber reads well on both light and dark backgrounds.
-const QString kWarningStyle = QStringLiteral(
-    "background: rgba(208,138,16,0.18); border: 1px solid rgba(208,138,16,0.6); border-radius: 6px;");
+QString warningStyle()
+{
+    return Theme::instance().tintedBoxCss(QStringLiteral("color.notice.warning"),
+                                          QStringLiteral("alpha.noticeFill"),
+                                          QStringLiteral("alpha.noticeBorder"));
+}
 
 QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &parent = {})
 {
@@ -86,13 +91,13 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_undo(std::move(undo))
 {
     // ---- Warnings ----
-    m_collisionWarning->setStyleSheet(QStringLiteral("QLabel { %1 padding: 8px; }").arg(kWarningStyle));
+    m_collisionWarning->setStyleSheet(QStringLiteral("QLabel { %1 padding: 8px; }").arg(warningStyle()));
     m_collisionWarning->setWordWrap(true);
     m_collisionWarning->hide();
 
     m_renameBanner->setObjectName(QStringLiteral("renameBanner"));
     m_renameBanner->setAttribute(Qt::WA_StyledBackground);
-    m_renameBanner->setStyleSheet(QStringLiteral("#renameBanner { %1 }").arg(kWarningStyle));
+    m_renameBanner->setStyleSheet(QStringLiteral("#renameBanner { %1 }").arg(warningStyle()));
     m_renameText->setWordWrap(true);
     auto *includeRenames = new QPushButton(core::L(QStringLiteral("changes.includeNewNames")), m_renameBanner);
     connect(includeRenames, &QPushButton::clicked, this, &ChangesView::includeCaseRenames);
@@ -183,9 +188,10 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     // Neutral rather than amber: this is information, not a warning.
     m_reserveBar->setObjectName(QStringLiteral("reserveBar"));
     m_reserveBar->setAttribute(Qt::WA_StyledBackground);
-    m_reserveBar->setStyleSheet(QStringLiteral(
-        "#reserveBar { background: rgba(125,125,125,0.14); border: 1px solid rgba(125,125,125,0.35); "
-        "border-radius: 6px; }"));
+    m_reserveBar->setStyleSheet(QStringLiteral("#reserveBar { %1 }")
+        .arg(Theme::instance().tintedBoxCss(QStringLiteral("color.surface.reservedTint"),
+                                            QStringLiteral("alpha.neutralFill"),
+                                            QStringLiteral("alpha.neutralBorder"))));
     m_reserveText->setWordWrap(true);
     auto *reserveLayout = new QHBoxLayout(m_reserveBar);
     reserveLayout->setContentsMargins(10, 8, 10, 8);

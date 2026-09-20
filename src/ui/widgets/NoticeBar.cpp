@@ -1,4 +1,5 @@
 #include "ui/widgets/NoticeBar.h"
+#include "ui/theme/Theme.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -11,15 +12,19 @@ namespace {
 QString toneStyle(NoticeBar::Tone tone)
 {
     // Translucent colors read well on both light and dark backgrounds.
+    const Theme &theme = Theme::instance();
     switch (tone) {
     case NoticeBar::Tone::Info:
-        return QStringLiteral("background: rgba(61,122,214,0.18); border: 1px solid rgba(61,122,214,0.6); border-radius: 6px;");
+        return theme.tintedBoxCss(QStringLiteral("color.notice.info"),
+                                  QStringLiteral("alpha.noticeFill"), QStringLiteral("alpha.noticeBorder"));
     case NoticeBar::Tone::Warning:
-        return QStringLiteral("background: rgba(208,138,16,0.18); border: 1px solid rgba(208,138,16,0.6); border-radius: 6px;");
+        return theme.tintedBoxCss(QStringLiteral("color.notice.warning"),
+                                  QStringLiteral("alpha.noticeFill"), QStringLiteral("alpha.noticeBorder"));
     case NoticeBar::Tone::Neutral:
         break;
     }
-    return QStringLiteral("background: rgba(128,128,128,0.16); border: 1px solid rgba(128,128,128,0.45); border-radius: 6px;");
+    return theme.tintedBoxCss(QStringLiteral("color.notice.neutral"),
+                              QStringLiteral("alpha.neutralFill"), QStringLiteral("alpha.neutralBorder"));
 }
 
 } // namespace

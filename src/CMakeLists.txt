@@ -96,6 +96,7 @@ add_library(gitease_ui STATIC
     ui/KeptWorkText.h                ui/KeptWorkText.cpp
     ui/OperationFeedback.h           ui/OperationFeedback.cpp
     ui/ThemeController.h             ui/ThemeController.cpp
+    ui/theme/Theme.h                 ui/theme/Theme.cpp
     ui/online/GitHubSession.h        ui/online/GitHubSession.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp

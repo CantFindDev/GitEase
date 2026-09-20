@@ -1,5 +1,6 @@
 #include "ui/views/GitConsoleView.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/console/CommandSafety.h"
 #include "core/errors/GitErrorTranslator.h"
@@ -27,7 +28,11 @@ namespace gitease::ui {
 namespace {
 
 const QColor kCommandColor(0x3d, 0x7a, 0xd6);
-const QColor kProblemColor(0xd1, 0x4b, 0x4b);
+// Asked for each time rather than held in a constant, so a hot reload takes effect.
+QColor problemColor()
+{
+    return themeColor(QStringLiteral("color.state.deleted"));
+}
 const QColor kNoteColor(0xc9, 0xa2, 0x27);
 
 } // namespace
@@ -43,8 +48,11 @@ GitConsoleView::GitConsoleView(core::IGitBackend &backend, QWidget *parent)
 {
     auto *warning = new QLabel(core::L(QStringLiteral("consoleView.bPeopleWhoAlreadyKnowGit")), this);
     warning->setWordWrap(true);
-    warning->setStyleSheet(QStringLiteral("QLabel { background: rgba(208,138,16,0.18); border: 1px solid rgba(208,138,16,0.6);"
-                                          " border-radius: 6px; padding: 8px; }"));
+    warning->setStyleSheet(QStringLiteral("QLabel { %1 padding: %2px; }")
+        .arg(Theme::instance().tintedBoxCss(QStringLiteral("color.notice.warning"),
+                                            QStringLiteral("alpha.noticeFill"),
+                                            QStringLiteral("alpha.noticeBorder")))
+        .arg(themeSpace(QStringLiteral("sm"))));
 
     const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     m_output->setFont(mono);
@@ -110,13 +118,13 @@ void GitConsoleView::run()
     const std::optional<QStringList> arguments = core::CommandSafety::splitCommandLine(line, &problem);
     if (!arguments || arguments->isEmpty()) {
         append(QStringLiteral("$ git ") + line, kCommandColor);
-        append(arguments ? core::L(QStringLiteral("consoleView.typeGitCommandExampleStatus")) : problem, kProblemColor);
+        append(arguments ? core::L(QStringLiteral("consoleView.typeGitCommandExampleStatus")) : problem, problemColor());
         return;
     }
     const core::CommandSafety::Assessment assessment = core::CommandSafety::assess(*arguments);
     if (assessment.risk == core::CommandSafety::Risk::Blocked) {
         append(QStringLiteral("$ git ") + line, kCommandColor);
-        append(assessment.explanation, kProblemColor);
+        append(assessment.explanation, problemColor());
         return;
     }
     if (assessment.risk == core::CommandSafety::Risk::Dangerous) {
@@ -153,20 +161,20 @@ void GitConsoleView::run()
             if (!out.trimmed().isEmpty())
                 append(out.trimmed());
             if (!answer->standardError.trimmed().isEmpty())
-                append(answer->standardError.trimmed(), answer->succeeded() ? QColor() : kProblemColor);
+                append(answer->standardError.trimmed(), answer->succeeded() ? QColor() : problemColor());
             if (answer->succeeded()) {
                 if (out.trimmed().isEmpty() && answer->standardError.trimmed().isEmpty())
                     append(core::L(QStringLiteral("consoleView.done")), kNoteColor);
                 return;
             }
             const core::UserFacingError error = core::GitErrorTranslator::translate(core::GitCommand{*arguments}, *answer);
-            append(core::L(QStringLiteral("consoleView.titleSuggestionCode"), {{QStringLiteral("title"), error.title()}, {QStringLiteral("suggestion"), error.suggestion()}, {QStringLiteral("code"), error.code}}), kProblemColor);
+            append(core::L(QStringLiteral("consoleView.titleSuggestionCode"), {{QStringLiteral("title"), error.title()}, {QStringLiteral("suggestion"), error.suggestion()}, {QStringLiteral("code"), error.code}}), problemColor());
         },
         [this](const core::UserFacingError &error) {
             m_running = nullptr;
             setRunning(false);
             if (error.isError())
-                append(error.title() + QLatin1Char(' ') + error.message(), kProblemColor);
+                append(error.title() + QLatin1Char(' ') + error.message(), problemColor());
             else
                 append(core::L(QStringLiteral("consoleView.stopped")), kNoteColor);
         });

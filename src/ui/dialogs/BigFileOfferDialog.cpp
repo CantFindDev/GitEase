@@ -1,5 +1,6 @@
 #include "ui/dialogs/BigFileOfferDialog.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/service/GitOperation.h"
@@ -94,7 +95,8 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
     plan->setText(planLines.join(QLatin1Char('\n')));
 
     m_problem->setWordWrap(true);
-    m_problem->setStyleSheet(QStringLiteral("color: #e0703a;"));
+    m_problem->setStyleSheet(QStringLiteral("color: %1;")
+                                 .arg(themeColor(QStringLiteral("color.problem")).name()));
     m_problem->hide();
 
     m_store->setText(refused ? core::L(QStringLiteral("bigFileOffer.storeKindFileAlongsideProjectTry"))

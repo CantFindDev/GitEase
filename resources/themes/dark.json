@@ -1,0 +1,57 @@
+{
+  "_note": "Every colour and size GitEase draws with. Edit and save; a debug build picks it up straight away. Tokens are read as dotted paths, e.g. color.state.modified. See docs/09.",
+  "_schemaVersion": 1,
+  "name": "Dark",
+
+  "color": {
+    "bg": { "base": "#2b2b2b", "panel": "#1e1e1e", "raised": "#353535" },
+    "text": { "primary": "#e6e6e6", "muted": "#808080" },
+    "accent": { "base": "#3d7ad6", "hover": "#5a92e0" },
+
+    "state": {
+      "added": "#2e9e5b",
+      "modified": "#d08a10",
+      "deleted": "#d14b4b",
+      "renamed": "#3d7ad6",
+      "conflict": "#9b59d0",
+      "other": "#808080"
+    },
+
+    "keptWork": "#d14b4b",
+    "problem": "#e0703a",
+    "attention": "#e07b39",
+    "onAttention": "#ffffff",
+
+    "notice": {
+      "info": "#3d7ad6",
+      "warning": "#d08a10",
+      "neutral": "#808080"
+    },
+
+    "surface": {
+      "raisedTint": "#808080",
+      "reservedTint": "#7d7d7d"
+    },
+
+    "checker": { "light": "#f2f2f2", "dark": "#cccccc" },
+
+    "_versionNote": "One colour per version lane, kept apart so two versions on screen never look alike. 0 is always main/master; the last one is grey, for a version that no longer exists. Red is missing on purpose: it means kept work.",
+    "version": [
+      "#3d7ad6", "#e07b39", "#2e9e5b", "#9b59d0",
+      "#d1497b", "#1fa3a3", "#c9a227", "#8a8f98"
+    ]
+  },
+
+  "alpha": {
+    "noticeFill": 0.18,
+    "noticeBorder": 0.6,
+    "neutralFill": 0.16,
+    "neutralBorder": 0.45,
+    "panelFill": 0.10,
+    "panelBorder": 0.35
+  },
+
+  "space": { "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24 },
+  "radius": { "sm": 4, "md": 6, "lg": 8 },
+  "motion": { "fast": 120, "normal": 180, "slow": 220 }
+}

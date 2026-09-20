@@ -1,5 +1,6 @@
 #include "ui/widgets/FileTreeDelegate.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/model/FileTreeModel.h"
 
@@ -30,17 +31,17 @@ QColor badgeColor(core::ChangeKind kind)
 {
     switch (kind) {
     case core::ChangeKind::New:
-        return QColor(0x2e, 0x9e, 0x5b);
+        return themeColor(QStringLiteral("color.state.added"));
     case core::ChangeKind::Modified:
-        return QColor(0xd0, 0x8a, 0x10);
+        return themeColor(QStringLiteral("color.state.modified"));
     case core::ChangeKind::Deleted:
-        return QColor(0xd1, 0x4b, 0x4b);
+        return themeColor(QStringLiteral("color.state.deleted"));
     case core::ChangeKind::Renamed:
-        return QColor(0x3d, 0x7a, 0xd6);
+        return themeColor(QStringLiteral("color.state.renamed"));
     case core::ChangeKind::Conflicted:
-        return QColor(0x9b, 0x59, 0xd0);
+        return themeColor(QStringLiteral("color.state.conflict"));
     }
-    return QColor(Qt::gray);
+    return themeColor(QStringLiteral("color.state.other"));
 }
 
 int badgeWidth(const QFontMetrics &metrics)

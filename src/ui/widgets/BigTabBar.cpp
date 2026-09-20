@@ -1,4 +1,5 @@
 #include "ui/widgets/BigTabBar.h"
+#include "ui/theme/Theme.h"
 
 #include <QButtonGroup>
 #include <QHBoxLayout>
@@ -134,11 +135,12 @@ void BigTab::paintEvent(QPaintEvent *)
         const int badgeWidth = hintMetrics.horizontalAdvance(m_badge) + 14;
         const QRectF badge(right - badgeWidth, titleTop + (titleMetrics.height() - hintMetrics.height() - 2) / 2.0,
                            badgeWidth, hintMetrics.height() + 2);
-        const QColor badgeColor = m_attention ? QColor(0xe0, 0x7b, 0x39) : mixed(base, ink, 0.35);
+        const QColor badgeColor = m_attention ? themeColor(QStringLiteral("color.attention"))
+                                              : mixed(base, ink, 0.35);
         painter.setPen(Qt::NoPen);
         painter.setBrush(badgeColor);
         painter.drawRoundedRect(badge, badge.height() / 2, badge.height() / 2);
-        painter.setPen(m_attention ? QColor(Qt::white) : ink);
+        painter.setPen(m_attention ? themeColor(QStringLiteral("color.onAttention")) : ink);
         painter.setFont(hintFont());
         painter.drawText(badge, Qt::AlignCenter, m_badge);
         titleRight = int(badge.left()) - 8;

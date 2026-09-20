@@ -1,5 +1,6 @@
 #include "ui/widgets/ImageCompareView.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include <QLocale>
 #include <QPainter>
@@ -16,10 +17,10 @@ void drawCheckerboard(QPainter &painter, const QRect &rect)
     const int cell = 8;
     painter.save();
     painter.setClipRect(rect);
-    painter.fillRect(rect, QColor(0xcc, 0xcc, 0xcc));
+    painter.fillRect(rect, themeColor(QStringLiteral("color.checker.dark")));
     for (int y = rect.top(); y < rect.bottom(); y += cell) {
         for (int x = rect.left() + ((y - rect.top()) / cell % 2) * cell; x < rect.right(); x += 2 * cell)
-            painter.fillRect(x, y, cell, cell, QColor(0xf2, 0xf2, 0xf2));
+            painter.fillRect(x, y, cell, cell, themeColor(QStringLiteral("color.checker.light")));
     }
     painter.restore();
 }

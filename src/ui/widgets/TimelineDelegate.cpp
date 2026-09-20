@@ -1,5 +1,6 @@
 #include "ui/widgets/TimelineDelegate.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/history/TimelineLayout.h"
 #include "ui/KeptWorkText.h"
@@ -43,13 +44,9 @@ void drawArrowHead(QPainter &painter, const QPointF &tip, qreal direction, const
 
 QColor TimelineDelegate::laneColor(int colorIndex)
 {
-    // Distinct in both light and dark themes: 0 = main (blue), the last one = gray for versions that are
-    // gone. No red: red always means kept work.
-    static const QColor colors[core::kTimelineColorCount] = {
-        QColor(0x3d, 0x7a, 0xd6), QColor(0xe0, 0x7b, 0x39), QColor(0x2e, 0x9e, 0x5b), QColor(0x9b, 0x59, 0xd0),
-        QColor(0xd1, 0x49, 0x7b), QColor(0x1f, 0xa3, 0xa3), QColor(0xc9, 0xa2, 0x27), QColor(0x8a, 0x8f, 0x98),
-    };
-    return colors[qBound(0, colorIndex, core::kTimelineColorCount - 1)];
+    // The colours themselves are in the theme (color.version), which explains why they are chosen
+    // the way they are. Asked for each time rather than cached, so a hot reload takes effect.
+    return Theme::instance().versionColor(qBound(0, colorIndex, core::kTimelineColorCount - 1));
 }
 
 QString TimelineDelegate::dayHeading(const QDate &date, const QDate &today)

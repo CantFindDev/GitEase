@@ -1,5 +1,6 @@
 #include "ui/dialogs/PublishDialog.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/github/GitHub.h"
 #include "core/service/GitOperation.h"
@@ -63,7 +64,8 @@ PublishDialog::PublishDialog(core::IGitBackend &backend, GitHubSession &session,
     m_account->setForegroundRole(QPalette::PlaceholderText);
     m_account->setWordWrap(true);
     m_problem->setWordWrap(true);
-    m_problem->setStyleSheet(QStringLiteral("color: #e0703a;"));
+    m_problem->setStyleSheet(QStringLiteral("color: %1;")
+                                 .arg(themeColor(QStringLiteral("color.problem")).name()));
     m_problem->hide();
     m_progress->setRange(0, 100);
     m_progress->hide();

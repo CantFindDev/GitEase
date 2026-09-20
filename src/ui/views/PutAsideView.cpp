@@ -1,5 +1,6 @@
 #include "ui/views/PutAsideView.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
@@ -154,7 +155,9 @@ void PutAsideView::rebuildList()
         auto *item = new QListWidgetItem(QStringLiteral("● %1\n%2 · %3").arg(KeptWorkText::title(entry), KeptWorkText::reason(entry),
                                                                             TimelineDelegate::friendlyTime(entry.when, now)),
                                          m_list);
-        item->setForeground(entry.kind == core::PutAsideEntry::Kind::PutAside ? QColor(0xd1, 0x4b, 0x4b) : m_list->palette().color(QPalette::Text));
+        item->setForeground(entry.kind == core::PutAsideEntry::Kind::PutAside
+                                ? themeColor(QStringLiteral("color.keptWork"))
+                                : m_list->palette().color(QPalette::Text));
     }
     m_stack->setCurrentIndex(m_entries.isEmpty() ? 1 : 0);
     if (m_entries.isEmpty()) {

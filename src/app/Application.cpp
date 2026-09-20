@@ -9,6 +9,7 @@
 #include "platform/IPlatform.h"
 #include "ui/MainWindow.h"
 #include "ui/ThemeController.h"
+#include "ui/theme/Theme.h"
 #include "ui/online/GitHubSession.h"
 
 #include <QCoreApplication>
@@ -51,6 +52,10 @@ void Application::start(const QString &folderToOpen)
 #endif
 
     m_theme->apply(m_settings.themeMode());
+#ifndef NDEBUG
+    // Debug builds watch the theme file: edit a colour, save, and the window repaints.
+    ui::Theme::instance().setHotReload(true);
+#endif
 
     // git asks this executable for the GitHub sign-in (see GitCredentials and AskPass).
     core::GitCredentials::setAskPassProgram(QCoreApplication::applicationFilePath());
