@@ -15,6 +15,9 @@ jobs:
   build-and-test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # Windows is the job that has to be green (docs/11). macOS and Linux run from Phase 1 so their
+    # problems pile up somewhere visible, but they do not fail the run until Phase 10.
+    continue-on-error: ${{ matrix.blocking != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +27,7 @@ jobs:
             preset: windows-msvc-release
             qt_host: windows
             qt_arch: win64_msvc2022_64
+            blocking: true
           - name: macOS (Apple Clang)
             os: macos-latest
             preset: macos-release
@@ -51,6 +55,7 @@ jobs:
           host: ${{ matrix.qt_host }}
           target: desktop
           arch: ${{ matrix.qt_arch }}
+          modules: qtmultimedia
           cache: true
 
       - name: Install CMake and Ninja
@@ -94,6 +99,8 @@ jobs:
 
       - name: Test
         shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen # CI runners have no display
         run: |
           set -o pipefail
           if ! ctest --preset ${{ matrix.preset }} 2>&1 | tee test.log; then
