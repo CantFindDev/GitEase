@@ -15,10 +15,6 @@
 namespace gitease::platform {
 namespace {
 
-QString tr(const char *text)
-{
-    return QCoreApplication::translate("LinuxPlatform", text);
-}
 
 class LinuxPlatform final : public IPlatform {
 public:
@@ -35,12 +31,7 @@ public:
 
     GitInstallHelp gitInstallHelp() const override
     {
-        return {tr("GitEase needs Git"),
-                {tr("Open your Software Center (or a terminal)."),
-                 tr("Install the \"git\" and \"git-lfs\" packages. On Ubuntu or Debian: "
-                    "sudo apt install git git-lfs"),
-                 tr("Come back here and click \"Check again\".")},
-                QUrl(QStringLiteral("https://git-scm.com/download/linux"))};
+        return {QStringLiteral("linux"), QUrl(QStringLiteral("https://git-scm.com/download/linux"))};
     }
 
     void prepareGitProcess(QProcess &process) const override

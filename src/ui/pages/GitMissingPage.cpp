@@ -61,7 +61,8 @@ void GitMissingPage::showSearching()
 
 void GitMissingPage::showMissing(const platform::GitInstallHelp &help)
 {
-    showHelp(help.title, core::L(QStringLiteral("gitMissing.giteaseUsesFreeToolCalledGit")), help);
+    showHelp(core::L(QStringLiteral("gitMissing.%1.title").arg(help.id)),
+             core::L(QStringLiteral("gitMissing.giteaseUsesFreeToolCalledGit")), help);
 }
 
 void GitMissingPage::showTooOld(const platform::GitInstallHelp &help, const QString &foundVersion,
@@ -76,7 +77,10 @@ void GitMissingPage::showHelp(const QString &title, const QString &intro, const 
 {
     m_title->setText(title);
     QString html = QStringLiteral("<p>%1</p><ol>").arg(intro.toHtmlEscaped());
-    for (const QString &step : help.steps)
+    // The steps are one block of wording, a line each, so a translator sees them together.
+    const QStringList steps = core::L(QStringLiteral("gitMissing.%1.steps").arg(help.id))
+                                  .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &step : steps)
         html += QStringLiteral("<li>%1</li>").arg(step.toHtmlEscaped());
     html += QStringLiteral("</ol>");
     m_body->setText(html);

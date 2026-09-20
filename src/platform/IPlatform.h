@@ -12,9 +12,11 @@ class QProcess;
 
 namespace gitease::platform {
 
+// How to install Git on this computer. The sentences are not here: `id` says which set of steps
+// applies ("windows", "mac", "linux") and the UI reads them from the wording files, because
+// platform sits below core and cannot look a sentence up.
 struct GitInstallHelp {
-    QString title;
-    QStringList steps;
+    QString id;
     QUrl downloadUrl;
 };
 

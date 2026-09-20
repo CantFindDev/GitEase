@@ -52,7 +52,19 @@
     "gettingReadyMore": "Getting ready…",
     "gitNeedsUpdate": "Git needs an update",
     "giteaseLookingGitComputer": "GitEase is looking for Git on this computer.",
-    "giteaseUsesFreeToolCalledGit": "GitEase uses a free tool called Git to keep snapshots of your work. It isn't installed on this computer yet."
+    "giteaseUsesFreeToolCalledGit": "GitEase uses a free tool called Git to keep snapshots of your work. It isn't installed on this computer yet.",
+    "linux": {
+      "title": "GitEase needs Git",
+      "steps": "Open your Software Center (or a terminal).\nInstall the \"git\" and \"git-lfs\" packages. On Ubuntu or Debian: sudo apt install git git-lfs\nCome back here and click \"Check again\"."
+    },
+    "mac": {
+      "title": "GitEase needs Git",
+      "steps": "Open the Terminal app (in Applications > Utilities).\nType:  xcode-select --install  and press Return.\nClick \"Install\" in the window that appears and wait for it to finish.\nCome back here and click \"Check again\"."
+    },
+    "windows": {
+      "title": "GitEase needs Git for Windows",
+      "steps": "Download \"Git for Windows\" from the button below.\nRun the installer and keep all the default options.\nCome back here and click \"Check again\"."
+    }
   },
   "project": {
     "allVersions": "All versions",

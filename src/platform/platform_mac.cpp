@@ -14,10 +14,6 @@
 namespace gitease::platform {
 namespace {
 
-QString tr(const char *text)
-{
-    return QCoreApplication::translate("MacPlatform", text);
-}
 
 const QStringList kToolDirectories = {
     QStringLiteral("/opt/homebrew/bin"), // Homebrew on Apple Silicon
@@ -60,12 +56,7 @@ public:
 
     GitInstallHelp gitInstallHelp() const override
     {
-        return {tr("GitEase needs Git"),
-                {tr("Open the Terminal app (in Applications > Utilities)."),
-                 tr("Type:  xcode-select --install  and press Return."),
-                 tr("Click \"Install\" in the window that appears and wait for it to finish."),
-                 tr("Come back here and click \"Check again\".")},
-                QUrl(QStringLiteral("https://git-scm.com/download/mac"))};
+        return {QStringLiteral("mac"), QUrl(QStringLiteral("https://git-scm.com/download/mac"))};
     }
 
     void prepareGitProcess(QProcess &process) const override

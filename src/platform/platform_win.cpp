@@ -21,10 +21,6 @@
 namespace gitease::platform {
 namespace {
 
-QString tr(const char *text)
-{
-    return QCoreApplication::translate("WindowsPlatform", text);
-}
 
 class WindowsPlatform final : public IPlatform {
 public:
@@ -51,11 +47,7 @@ public:
 
     GitInstallHelp gitInstallHelp() const override
     {
-        return {tr("GitEase needs Git for Windows"),
-                {tr("Download \"Git for Windows\" from the button below."),
-                 tr("Run the installer and keep all the default options."),
-                 tr("Come back here and click \"Check again\".")},
-                QUrl(QStringLiteral("https://git-scm.com/download/win"))};
+        return {QStringLiteral("windows"), QUrl(QStringLiteral("https://git-scm.com/download/win"))};
     }
 
     void prepareGitProcess(QProcess &process) const override
