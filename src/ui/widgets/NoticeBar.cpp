@@ -41,7 +41,8 @@ NoticeBar::NoticeBar(Tone tone, QWidget *parent)
     m_text->setTextFormat(Qt::PlainText);
 
     auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(10, 8, 10, 8);
+    layout->setContentsMargins(themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")),
+                               themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")));
     layout->addWidget(m_text, 1);
     layout->addLayout(m_buttons);
 }

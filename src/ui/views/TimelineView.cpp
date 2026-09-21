@@ -19,6 +19,7 @@
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
+#include "ui/theme/Theme.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -117,15 +118,15 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     leftLayout->addWidget(m_stack, 1);
 
     // ---- Right: the selected snapshot, what you can do with it, its files and a preview ----
-    QFont titleFont = m_snapshotTitle->font();
+    QFont titleFont = themeFont(QStringLiteral("title"));
     titleFont.setBold(true);
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.2);
     m_snapshotTitle->setFont(titleFont);
     m_snapshotTitle->setWordWrap(true);
     m_snapshotDetails->setWordWrap(true);
     m_snapshotDetails->setForegroundRole(QPalette::PlaceholderText);
     m_snapshotDetails->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_actionsLayout->setContentsMargins(0, 4, 0, 4);
+    m_actionsLayout->setContentsMargins(0, themeSpace(QStringLiteral("xs")), 0,
+                                        themeSpace(QStringLiteral("xs")));
 
     QFont filesFont = m_filesLabel->font();
     filesFont.setBold(true);
@@ -161,7 +162,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     detailsLayout->addLayout(restoreRow);
 
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 8, 0, 0);
+    layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     {
         auto *right = new QSplitter(Qt::Vertical, this);
         right->addWidget(details);

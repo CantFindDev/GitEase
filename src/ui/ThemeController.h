@@ -21,6 +21,10 @@ private:
     void useNativeStyle();
     void useFusionFallback(bool dark);
 
+    // Registers the fonts shipped in resources/fonts/ so the theme can name them, and remembers how
+    // big the operating system's own UI font is, which is what makes "make text bigger" work.
+    void installFonts();
+
     QString m_nativeStyleName;
     app::ThemeMode m_mode = app::ThemeMode::System;
     bool m_usingFallback = false;

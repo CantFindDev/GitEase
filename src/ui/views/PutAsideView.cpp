@@ -64,9 +64,8 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, QWidget *parent)
     m_emptyState->setWordWrap(true);
     m_emptyState->setForegroundRole(QPalette::PlaceholderText);
 
-    QFont titleFont = m_title->font();
+    QFont titleFont = themeFont(QStringLiteral("lg"));
     titleFont.setBold(true);
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.1);
     m_title->setFont(titleFont);
     m_title->setWordWrap(true);
     m_details->setWordWrap(true);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QFont>
 #include <QJsonObject>
 #include <QObject>
 #include <QStringList>
@@ -37,6 +38,19 @@ public:
 
     int space(const QString &token) const;
     int radius(const QString &token) const;
+
+    // The font for a size token ("sm", "md", "lg", "title", "hero", "display"), in the theme's own
+    // family. monoFont is the same scale in the fixed-width family, for anything that has to line
+    // up in columns: git output, diffs, a device code.
+    QFont font(const QString &sizeToken) const;
+    QFont monoFont(const QString &sizeToken) const;
+
+    // How much bigger the operating system's UI font is than the size the type scale was drawn
+    // against, so "make text bigger" still enlarges everything. Application measures it before the
+    // bundled font is put in place; 1.0 until then.
+    void setSystemFontScale(double scale);
+    double systemFontScale() const { return m_systemFontScale; }
+
     int number(const QString &token, int fallback = 0) const;
     double alpha(const QString &token, double fallback = 1.0) const;
 
@@ -55,6 +69,9 @@ public:
     QStringList missingTokens() const;
     void clearMissingTokens();
 
+    // Why the last load() refused a file, naming the offending token, or empty when it was fine.
+    QString lastError() const { return m_lastError; }
+
     // Watches the file and reloads it when it changes, emitting changed(). Debug builds turn this
     // on so editing a colour shows up without a restart.
     void setHotReload(bool enabled);
@@ -71,9 +88,14 @@ private:
     // The raw value at a dotted token path, or an undefined value.
     QJsonValue lookup(const QString &token) const;
 
+    // The families for "type.family" or "type.mono", longest-standing first.
+    QStringList families(const QString &token) const;
+
     QJsonObject m_tokens;
     QString m_name;
     QString m_file;
+    QString m_lastError;
+    double m_systemFontScale = 1.0;
     QFileSystemWatcher *m_watcher = nullptr;
     mutable bool m_triedDefaultLoad = false;
     mutable QStringList m_missing;
@@ -84,5 +106,13 @@ QColor themeColor(const QString &token);
 
 // Shorthand for Theme::instance().space(...).
 int themeSpace(const QString &token);
+
+// Shorthand for Theme::instance().radius(...).
+int themeRadius(const QString &token);
+
+// Shorthand for Theme::instance().font(...) and ::monoFont(...), which is how widgets ask for a
+// size instead of multiplying the application font by a number of their own.
+QFont themeFont(const QString &sizeToken);
+QFont themeMonoFont(const QString &sizeToken);
 
 } // namespace gitease::ui

@@ -2,6 +2,7 @@
 #include "core/i18n/Localization.h"
 
 #include "core/errors/ErrorCatalog.h"
+#include "ui/theme/Theme.h"
 
 #include <QDesktopServices>
 #include <QHBoxLayout>
@@ -31,17 +32,14 @@ ErrorLibraryView::ErrorLibraryView(QWidget *parent)
 {
     m_query->setPlaceholderText(core::L(QStringLiteral("errorLibrary.typeErrorCodeLikeGeFew")));
     m_query->setClearButtonEnabled(true);
-    QFont queryFont = m_query->font();
-    queryFont.setPointSizeF(queryFont.pointSizeF() * 1.1);
-    m_query->setFont(queryFont);
+    m_query->setFont(themeFont(QStringLiteral("lg")));
     connect(m_query, &QLineEdit::textChanged, this, &ErrorLibraryView::updateResults);
 
     m_count->setForegroundRole(QPalette::PlaceholderText);
     connect(m_results, &QListWidget::currentRowChanged, this, &ErrorLibraryView::showEntry);
 
-    QFont titleFont = m_title->font();
+    QFont titleFont = themeFont(QStringLiteral("title"));
     titleFont.setBold(true);
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.3);
     m_title->setFont(titleFont);
     m_code->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_code->setForegroundRole(QPalette::PlaceholderText);

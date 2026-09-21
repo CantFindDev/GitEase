@@ -1,8 +1,11 @@
 #include "ui/ThemeController.h"
 
+#include "core/resources/ResourcePaths.h"
 #include "ui/theme/Theme.h"
 
 #include <QApplication>
+#include <QDir>
+#include <QFontDatabase>
 #include <QPalette>
 #include <QStyle>
 #include <QStyleFactory>
@@ -65,6 +68,31 @@ ThemeController::ThemeController(const QString &preferredStyle, QObject *parent)
     if (!preferredStyle.isEmpty() && QStyleFactory::keys().contains(preferredStyle, Qt::CaseInsensitive))
         QApplication::setStyle(preferredStyle);
     m_nativeStyleName = QApplication::style()->name();
+    installFonts();
+
+    // Editing the type scale in a debug build has to move the whole window, not only the labels
+    // that ask for a token themselves.
+    connect(&Theme::instance(), &Theme::changed, this, [] {
+        QApplication::setFont(Theme::instance().font(QStringLiteral("md")));
+    });
+}
+
+void ThemeController::installFonts()
+{
+    // Measured before anything is changed: this is the size the person's system asks for, and the
+    // type scale is drawn against 9 points, so a bigger system font enlarges the whole scale.
+    const double systemSize = QApplication::font().pointSizeF();
+    const double base = Theme::instance().number(QStringLiteral("type.baseSystemSize"), 9);
+    if (systemSize > 0.0 && base > 0.0)
+        Theme::instance().setSystemFontScale(systemSize / base);
+
+    const QString folder = core::ResourcePaths::file(QStringLiteral("fonts"));
+    if (folder.isEmpty())
+        return; // no bundled fonts in this build: the theme's later families are used instead
+    const QDir dir(folder);
+    const QStringList files = dir.entryList({QStringLiteral("*.ttf"), QStringLiteral("*.otf")}, QDir::Files);
+    for (const QString &name : files)
+        QFontDatabase::addApplicationFont(dir.filePath(name));
 }
 
 void ThemeController::apply(app::ThemeMode mode)
@@ -83,6 +111,10 @@ void ThemeController::apply(app::ThemeMode mode)
     // match even when "Same as my computer" is what decided it.
     const bool dark = QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Light;
     Theme::instance().load(dark ? QStringLiteral("dark") : QStringLiteral("light"));
+
+    // The whole window reads in the theme's own family and body size; every other size on screen is
+    // a token above or below this one.
+    QApplication::setFont(Theme::instance().font(QStringLiteral("md")));
 }
 
 void ThemeController::useNativeStyle()

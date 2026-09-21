@@ -7,11 +7,11 @@
 #include "core/service/IGitBackend.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/ErrorDialog.h"
+#include "ui/theme/Theme.h"
 
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QDialogButtonBox>
-#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -53,7 +53,7 @@ public:
         auto *intro = new QLabel(core::L(QStringLiteral("mergeEditor.keptLinesBothVersionsPartFile")), this);
         intro->setWordWrap(true);
 
-        const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        const QFont mono = themeMonoFont(QStringLiteral("md"));
         const auto preview = [&](bool theirsFirst) {
             core::ChunkChoice variant = m_choice;
             variant.theirsFirst = theirsFirst;
@@ -144,12 +144,11 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     , m_save(new QPushButton(core::L(QStringLiteral("mergeEditor.saveCombinedFile")), this))
 {
     setWindowTitle(core::L(QStringLiteral("mergeEditor.combineFile"), {{QStringLiteral("file"), core::PathUtils::displayPath(path)}}));
-    const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const QFont mono = themeMonoFont(QStringLiteral("md"));
 
     auto *heading = new QLabel(core::L(QStringLiteral("mergeEditor.combineFileLineByLine"), {{QStringLiteral("file"), core::PathUtils::displayPath(path)}}), this);
-    QFont headingFont = heading->font();
+    QFont headingFont = themeFont(QStringLiteral("title"));
     headingFont.setBold(true);
-    headingFont.setPointSizeF(headingFont.pointSizeF() * 1.3);
     heading->setFont(headingFont);
     auto *explanation = new QLabel(core::L(QStringLiteral("mergeEditor.yoursTheirsChangedSameLinesSome"), {{QStringLiteral("yours"), yoursLabel}, {QStringLiteral("theirs"), theirsLabel}}), this);
     explanation->setWordWrap(true);

@@ -2,6 +2,7 @@
 
 #include "core/resources/ResourcePaths.h"
 
+#include <QApplication>
 #include <QFile>
 #include <QFileSystemWatcher>
 #include <QJsonArray>
@@ -14,6 +15,74 @@ namespace {
 // a mistake on screen, not like a choice someone made.
 const QColor kMissingColor = QColor(0xff, 0x00, 0xff);
 
+// The value at a dotted path inside an object, or an undefined value. Shared by the token lookup
+// and by the schema check, which reads the same paths out of a file before it is accepted.
+QJsonValue valueAt(const QJsonObject &root, const QString &token)
+{
+    QJsonValue value = root;
+    const QStringList parts = token.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    for (const QString &part : parts) {
+        if (!value.isObject())
+            return {};
+        const QJsonObject object = value.toObject();
+        const auto it = object.constFind(part);
+        if (it == object.constEnd())
+            return {};
+        value = *it;
+    }
+    return value;
+}
+
+// Whether a value is the kind of thing _schema.json says belongs at that token.
+bool matchesKind(const QJsonValue &value, const QString &kind)
+{
+    const auto isColor = [](const QJsonValue &v) {
+        return v.isString() && QColor::isValidColorName(v.toString());
+    };
+    if (kind == QLatin1String("color"))
+        return isColor(value);
+    if (kind == QLatin1String("number"))
+        return value.isDouble();
+    if (kind == QLatin1String("string"))
+        return value.isString();
+    if (kind == QLatin1String("colorArray") || kind == QLatin1String("stringArray")) {
+        if (!value.isArray())
+            return false;
+        const QJsonArray array = value.toArray();
+        if (array.isEmpty())
+            return false;
+        for (const QJsonValue &entry : array) {
+            if (kind == QLatin1String("colorArray") ? !isColor(entry) : !entry.isString())
+                return false;
+        }
+        return true;
+    }
+    return true; // a kind the schema invented and the code doesn't know is not the file's fault
+}
+
+// Checks a theme against resources/themes/_schema.json. Returns the complaint about the first
+// token that is missing or holds the wrong kind of value, or an empty string when the file is
+// good. A missing or broken schema checks nothing, because it must never stop GitEase starting.
+QString schemaComplaint(const QJsonObject &theme)
+{
+    const QString path = core::ResourcePaths::file(QStringLiteral("themes/_schema.json"));
+    if (path.isEmpty())
+        return {};
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const QJsonObject schema = QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonObject tokens = schema.value(QStringLiteral("tokens")).toObject();
+    for (auto it = tokens.constBegin(); it != tokens.constEnd(); ++it) {
+        const QJsonValue value = valueAt(theme, it.key());
+        if (value.isUndefined() || value.isNull())
+            return QStringLiteral("%1 is missing").arg(it.key());
+        if (!matchesKind(value, it.value().toString()))
+            return QStringLiteral("%1 should be a %2").arg(it.key(), it.value().toString());
+    }
+    return {};
+}
+
 } // namespace
 
 Theme &Theme::instance()
@@ -25,18 +94,35 @@ Theme &Theme::instance()
 bool Theme::load(const QString &name)
 {
     m_triedDefaultLoad = true;
-    const QString path = core::ResourcePaths::file(QStringLiteral("themes/%1.json").arg(name));
-    if (path.isEmpty())
+    const QString relative = QStringLiteral("themes/%1.json").arg(name);
+    const QString path = core::ResourcePaths::file(relative);
+    if (path.isEmpty()) {
+        m_lastError = QStringLiteral("%1 is not there").arg(relative);
         return false;
+    }
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly)) {
+        m_lastError = QStringLiteral("%1 can't be read").arg(relative);
         return false;
+    }
 
     QJsonParseError error{};
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject())
-        return false; // a broken theme leaves the last good one in place
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        // A broken theme leaves the last good one in place.
+        m_lastError = QStringLiteral("%1: %2").arg(relative, error.errorString());
+        return false;
+    }
 
+    // The schema is what turns a typo into a sentence naming the token, instead of one magenta
+    // panel somewhere that nobody notices until a screenshot.
+    const QString complaint = schemaComplaint(document.object());
+    if (!complaint.isEmpty()) {
+        m_lastError = QStringLiteral("%1: %2").arg(relative, complaint);
+        return false;
+    }
+
+    m_lastError.clear();
     m_tokens = document.object();
     m_name = name;
     m_file = path;
@@ -62,18 +148,7 @@ void Theme::ensureLoaded() const
 QJsonValue Theme::lookup(const QString &token) const
 {
     ensureLoaded();
-    const QStringList parts = token.split(QLatin1Char('.'), Qt::SkipEmptyParts);
-    QJsonValue value = m_tokens;
-    for (const QString &part : parts) {
-        if (!value.isObject())
-            return {};
-        const QJsonObject object = value.toObject();
-        const auto it = object.constFind(part);
-        if (it == object.constEnd())
-            return {};
-        value = *it;
-    }
-    return value;
+    return valueAt(m_tokens, token);
 }
 
 QColor Theme::color(const QString &token) const
@@ -124,7 +199,48 @@ int Theme::space(const QString &token) const
 
 int Theme::radius(const QString &token) const
 {
-    return number(QStringLiteral("radius.") + token, 6);
+    return number(QStringLiteral("radius.") + token, 8);
+}
+
+QStringList Theme::families(const QString &token) const
+{
+    QStringList names;
+    const QJsonArray array = lookup(token).toArray();
+    for (const QJsonValue &entry : array) {
+        if (entry.isString())
+            names.append(entry.toString());
+    }
+    if (names.isEmpty() && !m_missing.contains(token))
+        m_missing.append(token);
+    return names;
+}
+
+void Theme::setSystemFontScale(double scale)
+{
+    m_systemFontScale = scale > 0.0 ? scale : 1.0;
+}
+
+QFont Theme::font(const QString &sizeToken) const
+{
+    QFont result = QApplication::font();
+    const QStringList names = families(QStringLiteral("type.family"));
+    if (!names.isEmpty())
+        result.setFamilies(names);
+    const QString token = QStringLiteral("type.size.") + sizeToken;
+    const int size = number(token, 0);
+    if (size > 0)
+        result.setPointSizeF(size * m_systemFontScale);
+    return result;
+}
+
+QFont Theme::monoFont(const QString &sizeToken) const
+{
+    QFont result = font(sizeToken);
+    const QStringList names = families(QStringLiteral("type.mono"));
+    if (!names.isEmpty())
+        result.setFamilies(names);
+    result.setStyleHint(QFont::Monospace);
+    return result;
 }
 
 QString Theme::tintedBoxCss(const QString &colorToken, const QString &fillAlphaToken,
@@ -197,6 +313,21 @@ QColor themeColor(const QString &token)
 int themeSpace(const QString &token)
 {
     return Theme::instance().space(token);
+}
+
+int themeRadius(const QString &token)
+{
+    return Theme::instance().radius(token);
+}
+
+QFont themeFont(const QString &sizeToken)
+{
+    return Theme::instance().font(sizeToken);
+}
+
+QFont themeMonoFont(const QString &sizeToken)
+{
+    return Theme::instance().monoFont(sizeToken);
 }
 
 } // namespace gitease::ui

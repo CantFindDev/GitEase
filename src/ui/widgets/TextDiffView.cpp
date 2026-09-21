@@ -1,6 +1,6 @@
 #include "ui/widgets/TextDiffView.h"
+#include "ui/theme/Theme.h"
 
-#include <QFontDatabase>
 #include <QTextBlock>
 
 namespace gitease::ui {
@@ -17,7 +17,7 @@ TextDiffView::TextDiffView(QWidget *parent)
     : QPlainTextEdit(parent)
 {
     setReadOnly(true);
-    setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    setFont(themeMonoFont(QStringLiteral("md")));
     setLineWrapMode(QPlainTextEdit::WidgetWidth); // writers work with long paragraphs
     setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
 }

@@ -102,7 +102,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     auto *includeRenames = new QPushButton(core::L(QStringLiteral("changes.includeNewNames")), m_renameBanner);
     connect(includeRenames, &QPushButton::clicked, this, &ChangesView::includeCaseRenames);
     auto *bannerLayout = new QHBoxLayout(m_renameBanner);
-    bannerLayout->setContentsMargins(8, 8, 8, 8);
+    const int bannerPad = themeSpace(QStringLiteral("sm"));
+    bannerLayout->setContentsMargins(bannerPad, bannerPad, bannerPad, bannerPad);
     bannerLayout->addWidget(m_renameText, 1);
     bannerLayout->addWidget(includeRenames, 0, Qt::AlignVCenter);
     m_renameBanner->hide();
@@ -159,7 +160,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
         QDesktopServices::openUrl(QUrl::fromLocalFile(core::PathUtils::absolutePath(m_state.root(), m_currentPath)));
     });
     auto *decisionLayout = new QVBoxLayout(m_decisionButtons);
-    decisionLayout->setContentsMargins(0, 0, 0, 6);
+    decisionLayout->setContentsMargins(0, 0, 0, themeSpace(QStringLiteral("sm")));
     auto *decisionRow = new QHBoxLayout;
     for (QPushButton *button : {m_keepMine, m_keepTheirs, m_combine})
         decisionRow->addWidget(button);
@@ -194,7 +195,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
                                             QStringLiteral("alpha.neutralBorder"))));
     m_reserveText->setWordWrap(true);
     auto *reserveLayout = new QHBoxLayout(m_reserveBar);
-    reserveLayout->setContentsMargins(10, 8, 10, 8);
+    reserveLayout->setContentsMargins(themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")),
+                                      themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")));
     reserveLayout->addWidget(m_reserveText, 1);
     reserveLayout->addWidget(m_reserveButton);
     connect(m_reserveButton, &QPushButton::clicked, this, &ChangesView::reserveOrGiveBack);

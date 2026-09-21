@@ -10,7 +10,6 @@
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/ErrorDialog.h"
 
-#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -54,7 +53,7 @@ GitConsoleView::GitConsoleView(core::IGitBackend &backend, QWidget *parent)
                                             QStringLiteral("alpha.noticeBorder")))
         .arg(themeSpace(QStringLiteral("sm"))));
 
-    const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const QFont mono = themeMonoFont(QStringLiteral("md"));
     m_output->setFont(mono);
     m_output->setReadOnly(true);
     m_output->setLineWrapMode(QPlainTextEdit::NoWrap);

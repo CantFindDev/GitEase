@@ -25,6 +25,9 @@ private slots:
     void findsNestedTokens();
     void appliesAlphaToAColour();
     void spaceAndRadiusHaveFallbacks();
+    void fontsComeFromTheTypeScale();
+    void systemFontScaleEnlargesEverySize();
+    void schemaRefusesAThemeMissingAToken();
     void versionColoursWrapRound();
     void missingTokenIsLoudAndReported();
     void brokenFileKeepsTheLastGoodTheme();
@@ -92,7 +95,65 @@ void TestTheme::spaceAndRadiusHaveFallbacks()
     QCOMPARE(theme().space(QStringLiteral("md")), 12);
     // A size the file forgot still draws something sensible rather than collapsing to zero.
     QCOMPARE(theme().space(QStringLiteral("nothere")), 8);
-    QCOMPARE(theme().radius(QStringLiteral("nothere")), 6);
+    QCOMPARE(theme().radius(QStringLiteral("nothere")), 8);
+}
+
+void TestTheme::fontsComeFromTheTypeScale()
+{
+    writeTheme(QStringLiteral("dark"),
+               "{\"type\":{\"family\":[\"Inter\",\"Segoe UI\"],\"mono\":[\"JetBrains Mono\"],"
+               "\"size\":{\"md\":10,\"hero\":17}}}");
+    QVERIFY(theme().load(QStringLiteral("dark")));
+
+    const QFont body = theme().font(QStringLiteral("md"));
+    QCOMPARE(body.families().first(), QStringLiteral("Inter"));
+    QCOMPARE(body.pointSizeF(), 10.0);
+    QCOMPARE(theme().font(QStringLiteral("hero")).pointSizeF(), 17.0);
+
+    // Anything that has to line up in columns asks for the same scale in the fixed-width family.
+    const QFont mono = theme().monoFont(QStringLiteral("md"));
+    QCOMPARE(mono.families().first(), QStringLiteral("JetBrains Mono"));
+    QCOMPARE(mono.pointSizeF(), 10.0);
+
+    // A size the file forgot is reported rather than drawn at zero points.
+    theme().clearMissingTokens();
+    theme().font(QStringLiteral("nothere"));
+    QCOMPARE(theme().missingTokens(), QStringList{QStringLiteral("type.size.nothere")});
+}
+
+void TestTheme::systemFontScaleEnlargesEverySize()
+{
+    writeTheme(QStringLiteral("dark"), "{\"type\":{\"size\":{\"md\":10}}}");
+    QVERIFY(theme().load(QStringLiteral("dark")));
+    // Someone who asked their computer for bigger text gets the whole scale bigger, not one label.
+    theme().setSystemFontScale(1.5);
+    QCOMPARE(theme().font(QStringLiteral("md")).pointSizeF(), 15.0);
+    theme().setSystemFontScale(0.0); // nonsense is ignored rather than collapsing the window
+    QCOMPARE(theme().systemFontScale(), 1.0);
+}
+
+void TestTheme::schemaRefusesAThemeMissingAToken()
+{
+    QFile schema(m_dir.filePath(QStringLiteral("themes/_schema.json")));
+    QVERIFY(schema.open(QIODevice::WriteOnly));
+    schema.write("{\"tokens\":{\"color.text.primary\":\"color\",\"space.md\":\"number\"}}");
+    schema.close();
+
+    writeTheme(QStringLiteral("dark"),
+               "{\"color\":{\"text\":{\"primary\":\"#e6e6e6\"}},\"space\":{\"md\":12}}");
+    QVERIFY(theme().load(QStringLiteral("dark")));
+
+    // A typo names itself instead of painting one panel magenta somewhere nobody looks.
+    writeTheme(QStringLiteral("light"), "{\"color\":{\"text\":{\"primary\":\"#111111\"}}}");
+    QVERIFY(!theme().load(QStringLiteral("light")));
+    QVERIFY2(theme().lastError().contains(QStringLiteral("space.md")), qPrintable(theme().lastError()));
+    QCOMPARE(theme().name(), QStringLiteral("dark"));
+
+    // The right token, the wrong kind of value, is just as much of a mistake.
+    writeTheme(QStringLiteral("light"),
+               "{\"color\":{\"text\":{\"primary\":\"#111111\"}},\"space\":{\"md\":\"twelve\"}}");
+    QVERIFY(!theme().load(QStringLiteral("light")));
+    QVERIFY2(theme().lastError().contains(QStringLiteral("space.md")), qPrintable(theme().lastError()));
 }
 
 void TestTheme::versionColoursWrapRound()
@@ -165,6 +226,12 @@ void TestTheme::shippedThemesCarryEveryTokenTheWidgetsAsk()
                                      QStringLiteral("alpha.neutralFill"), QStringLiteral("alpha.neutralBorder"),
                                      QStringLiteral("alpha.panelFill"), QStringLiteral("alpha.panelBorder")}) {
             shipped.alpha(token);
+        }
+        for (const QString &size : {QStringLiteral("sm"), QStringLiteral("md"), QStringLiteral("lg"),
+                                   QStringLiteral("title"), QStringLiteral("hero"),
+                                   QStringLiteral("display")}) {
+            QVERIFY2(shipped.font(size).pointSizeF() > 0.0, qPrintable(size));
+            QVERIFY2(!shipped.monoFont(size).families().isEmpty(), qPrintable(size));
         }
         QVERIFY2(shipped.missingTokens().isEmpty(),
                  qPrintable(shipped.missingTokens().join(QStringLiteral(", "))));

@@ -37,7 +37,8 @@ LargeFilesDialog::LargeFilesDialog(core::IGitBackend &backend, QWidget *parent)
         auto *examples = new QLabel(type.examples, this);
         examples->setForegroundRole(QPalette::PlaceholderText);
         examples->setWordWrap(true);
-        examples->setContentsMargins(24, 0, 0, 6);
+        examples->setContentsMargins(themeSpace(QStringLiteral("xl")), 0, 0,
+                                     themeSpace(QStringLiteral("xs")));
 
         connect(box, &QCheckBox::toggled, this, &LargeFilesDialog::updateSummary);
         m_boxes.insert(type.id, box);

@@ -57,9 +57,8 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
     setWindowTitle(refused ? core::L(QStringLiteral("bigFileOffer.tooBigUpload")) : core::L(QStringLiteral("bigFileOffer.thatsBigFile")));
 
     auto *heading = new QLabel(this);
-    QFont headingFont = heading->font();
+    QFont headingFont = themeFont(QStringLiteral("title"));
     headingFont.setBold(true);
-    headingFont.setPointSizeF(headingFont.pointSizeF() * 1.2);
     heading->setFont(headingFont);
     heading->setWordWrap(true);
     const bool one = count == 1;
@@ -78,7 +77,8 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
     auto *list = new QLabel(fileLines(m_fix.files), this);
     list->setTextInteractionFlags(Qt::TextSelectableByMouse);
     list->setWordWrap(true);
-    list->setContentsMargins(8, 4, 0, 4);
+    list->setContentsMargins(themeSpace(QStringLiteral("sm")), themeSpace(QStringLiteral("xs")), 0,
+                             themeSpace(QStringLiteral("xs")));
 
     auto *plan = new QLabel(this);
     plan->setWordWrap(true);
@@ -112,14 +112,15 @@ BigFileOfferDialog::BigFileOfferDialog(core::IGitBackend &backend, Moment moment
     m_notNow->setMinimumHeight(m_store->minimumHeight());
 
     auto *buttons = new QHBoxLayout;
-    buttons->setSpacing(12);
+    buttons->setSpacing(themeSpace(QStringLiteral("md")));
     buttons->addStretch();
     buttons->addWidget(m_notNow);
     buttons->addWidget(m_store);
 
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(28, 24, 28, 24);
-    layout->setSpacing(12);
+    const int pad = themeSpace(QStringLiteral("xl"));
+    layout->setContentsMargins(pad, pad, pad, pad);
+    layout->setSpacing(themeSpace(QStringLiteral("md")));
     layout->addWidget(heading);
     layout->addWidget(explanation);
     layout->addWidget(list);

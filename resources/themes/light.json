@@ -70,8 +70,22 @@
   },
   "radius": {
     "sm": 4,
-    "md": 6,
-    "lg": 8
+    "md": 8,
+    "lg": 12
+  },
+  "_typeNote": "The type scale. Sizes are absolute points, not multipliers, so two screens asking for the same token really do match. They are scaled by how big the system UI font is, so \"make text bigger\" in the operating system still works. family and mono are tried in order; the bundled Inter and JetBrains Mono come first, then whatever the platform has.",
+  "type": {
+    "family": ["Inter", "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", "Noto Sans"],
+    "mono": ["JetBrains Mono", "Cascadia Mono", "Consolas", "SF Mono", "Noto Sans Mono"],
+    "baseSystemSize": 9,
+    "size": {
+      "sm": 9,
+      "md": 10,
+      "lg": 11,
+      "title": 13,
+      "hero": 17,
+      "display": 24
+    }
   },
   "motion": {
     "fast": 120,

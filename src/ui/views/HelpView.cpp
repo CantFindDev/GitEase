@@ -3,6 +3,7 @@
 
 #include "ui/views/ErrorLibraryView.h"
 #include "ui/views/GitConsoleView.h"
+#include "ui/theme/Theme.h"
 
 #include <QHBoxLayout>
 #include <QListWidget>
@@ -45,7 +46,7 @@ HelpView::HelpView(core::IGitBackend &backend, QWidget *parent)
     connect(m_sections, &QListWidget::currentRowChanged, m_pages, &QStackedWidget::setCurrentIndex);
 
     auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 8, 0, 0);
+    layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     layout->addWidget(m_sections);
     layout->addWidget(m_pages, 1);
 }

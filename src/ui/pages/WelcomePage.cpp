@@ -3,6 +3,7 @@
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
 #include "ui/widgets/AccountButton.h"
+#include "ui/theme/Theme.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -23,8 +24,7 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     , m_recentList(new QListWidget(this))
     , m_recentTitle(new QLabel(this))
 {
-    QFont titleFont = m_title->font();
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.8);
+    QFont titleFont = themeFont(QStringLiteral("hero"));
     titleFont.setBold(true);
     m_title->setFont(titleFont);
 
@@ -71,7 +71,8 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     outer->addStretch(1);
     outer->addLayout(column, 3);
     outer->addStretch(1);
-    outer->setContentsMargins(24, 32, 24, 24);
+    const int pad = themeSpace(QStringLiteral("xl"));
+    outer->setContentsMargins(pad, pad, pad, pad);
 
     // Debug builds reload the wording files as they are edited; re-read every string when they do.
     connect(&core::Localization::instance(), &core::Localization::changed, this,

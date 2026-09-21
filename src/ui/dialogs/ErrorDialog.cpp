@@ -2,11 +2,11 @@
 #include "core/i18n/Localization.h"
 
 #include "ui/views/ErrorLibraryView.h"
+#include "ui/theme/Theme.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QDialogButtonBox>
-#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPlainTextEdit>
@@ -27,9 +27,8 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
     icon->setAlignment(Qt::AlignTop);
 
     auto *title = new QLabel(error.title(), this);
-    QFont titleFont = title->font();
+    QFont titleFont = themeFont(QStringLiteral("title"));
     titleFont.setBold(true);
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.15);
     title->setFont(titleFont);
 
     auto *message = new QLabel(error.message(), this);
@@ -54,7 +53,7 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
 
     auto *details = new QPlainTextEdit(error.details, this);
     details->setReadOnly(true);
-    details->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    details->setFont(themeMonoFont(QStringLiteral("sm")));
     details->setMinimumHeight(140);
     details->setVisible(false);
 

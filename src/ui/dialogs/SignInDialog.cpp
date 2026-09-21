@@ -4,12 +4,12 @@
 #include "core/github/DeviceFlow.h"
 #include "core/github/GitHub.h"
 #include "ui/online/GitHubSession.h"
+#include "ui/theme/Theme.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
-#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -23,9 +23,8 @@ namespace {
 QLabel *heading(const QString &text, QWidget *parent)
 {
     auto *label = new QLabel(text, parent);
-    QFont font = label->font();
+    QFont font = themeFont(QStringLiteral("title"));
     font.setBold(true);
-    font.setPointSizeF(font.pointSizeF() * 1.35);
     label->setFont(font);
     label->setWordWrap(true);
     return label;
@@ -82,8 +81,7 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     auto *codeLayout = new QVBoxLayout(codePage);
     codeLayout->addWidget(heading(core::L(QStringLiteral("signIn.enterCodeGithub")), codePage));
     codeLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.copyCodeGiteaseAlreadyCopied")), codePage));
-    QFont codeFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    codeFont.setPointSizeF(codeFont.pointSizeF() * 2.6);
+    QFont codeFont = themeMonoFont(QStringLiteral("display"));
     codeFont.setBold(true);
     m_code->setFont(codeFont);
     m_code->setAlignment(Qt::AlignCenter);

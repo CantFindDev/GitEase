@@ -199,9 +199,7 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
                           Qt::AlignLeft | Qt::AlignVCenter,
                           fontMetrics().elidedText(title, Qt::ElideRight, int(text.width())));
 
-        QFont smallFont = font();
-        smallFont.setPointSizeF(smallFont.pointSizeF() * 0.9);
-        painter->setFont(smallFont);
+        painter->setFont(themeFont(QStringLiteral("sm")));
         painter->setPen(muted);
         const QString detail = entry.isKept
             ? KeptWorkText::reason(entry.kept)

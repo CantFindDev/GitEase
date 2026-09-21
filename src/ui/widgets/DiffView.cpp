@@ -4,6 +4,7 @@
 #include "core/fs/PathUtils.h"
 #include "ui/widgets/ImageCompareView.h"
 #include "ui/widgets/TextDiffView.h"
+#include "ui/theme/Theme.h"
 
 #include <QLabel>
 #include <QLocale>
@@ -38,9 +39,8 @@ DiffView::DiffView(QWidget *parent)
     , m_text(new TextDiffView(m_stack))
     , m_images(new ImageCompareView(m_stack))
 {
-    QFont titleFont = m_messageTitle->font();
+    QFont titleFont = themeFont(QStringLiteral("lg"));
     titleFont.setBold(true);
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.15);
     m_messageTitle->setFont(titleFont);
     m_messageTitle->setAlignment(Qt::AlignCenter);
     m_messageTitle->setWordWrap(true);
@@ -53,7 +53,8 @@ DiffView::DiffView(QWidget *parent)
     messageLayout->addWidget(m_messageTitle);
     messageLayout->addWidget(m_messageDetails);
     messageLayout->addStretch();
-    messageLayout->setContentsMargins(32, 16, 32, 16);
+    messageLayout->setContentsMargins(themeSpace(QStringLiteral("xl")), themeSpace(QStringLiteral("lg")),
+                                      themeSpace(QStringLiteral("xl")), themeSpace(QStringLiteral("lg")));
 
     m_stack->addWidget(m_messagePage);
     m_stack->addWidget(m_text);

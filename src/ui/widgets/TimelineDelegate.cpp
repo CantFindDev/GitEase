@@ -169,8 +169,7 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     int x = textLeft;
     const int lineHeight = metrics.height();
     const int firstLineTop = body.top() + 6;
-    QFont labelFont = option.font;
-    labelFont.setPointSizeF(labelFont.pointSizeF() * 0.9);
+    const QFont labelFont = themeFont(QStringLiteral("sm"));
     const QFontMetrics labelMetrics(labelFont);
     struct Pill {
         QString text;

@@ -61,17 +61,14 @@ void BigTab::setBadge(const QString &badge, bool attention)
 
 QFont BigTab::titleFont() const
 {
-    QFont result = font();
+    QFont result = themeFont(QStringLiteral("title"));
     result.setBold(true);
-    result.setPointSizeF(result.pointSizeF() * 1.2);
     return result;
 }
 
 QFont BigTab::hintFont() const
 {
-    QFont result = font();
-    result.setPointSizeF(result.pointSizeF() * 0.92);
-    return result;
+    return themeFont(QStringLiteral("sm"));
 }
 
 QSize BigTab::sizeHint() const
@@ -173,7 +170,7 @@ BigTabBar::BigTabBar(QWidget *parent)
     m_group->setExclusive(true);
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    layout->setSpacing(themeSpace(QStringLiteral("sm")));
     connect(m_group, &QButtonGroup::idToggled, this, [this](int id, bool checked) {
         if (checked)
             emit currentChanged(id);

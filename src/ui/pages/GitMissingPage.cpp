@@ -1,5 +1,6 @@
 #include "ui/pages/GitMissingPage.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
 
 #include <QDesktopServices>
 #include <QHBoxLayout>
@@ -16,8 +17,7 @@ GitMissingPage::GitMissingPage(QWidget *parent)
     , m_downloadButton(new QPushButton(core::L(QStringLiteral("gitMissing.downloadGit")), this))
     , m_checkAgainButton(new QPushButton(core::L(QStringLiteral("gitMissing.checkAgain")), this))
 {
-    QFont titleFont = m_title->font();
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.5);
+    QFont titleFont = themeFont(QStringLiteral("hero"));
     titleFont.setBold(true);
     m_title->setFont(titleFont);
     m_title->setWordWrap(true);

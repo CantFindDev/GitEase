@@ -97,9 +97,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_help(new HelpView(backend, m_pages))
 {
     // ---- Project name ----
-    QFont nameFont = m_projectName->font();
+    QFont nameFont = themeFont(QStringLiteral("title"));
     nameFont.setBold(true);
-    nameFont.setPointSizeF(nameFont.pointSizeF() * 1.5);
     m_projectName->setFont(nameFont);
     m_projectPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_projectPath->setForegroundRole(QPalette::PlaceholderText);
@@ -128,13 +127,11 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
                                             QStringLiteral("lg"))));
 
     auto *workingOn = new QLabel(core::L(QStringLiteral("project.youreWorking")), versionBar);
-    QFont workingOnFont = workingOn->font();
+    QFont workingOnFont = themeFont(QStringLiteral("lg"));
     workingOnFont.setBold(true);
-    workingOnFont.setPointSizeF(workingOnFont.pointSizeF() * 1.1);
     workingOn->setFont(workingOnFont);
 
-    QFont pickerFont = m_versionPicker->font();
-    pickerFont.setPointSizeF(pickerFont.pointSizeF() * 1.15);
+    QFont pickerFont = themeFont(QStringLiteral("lg"));
     pickerFont.setBold(true);
     m_versionPicker->setFont(pickerFont);
     m_versionPicker->setMinimumWidth(260);
@@ -165,17 +162,17 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     versionRow->addWidget(m_bringIn);
     versionRow->addWidget(m_more);
     versionRow->addStretch();
-    QFont syncFont = m_sync->font();
+    QFont syncFont = themeFont(QStringLiteral("lg"));
     syncFont.setBold(true);
-    syncFont.setPointSizeF(syncFont.pointSizeF() * 1.1);
     m_sync->setFont(syncFont);
     m_sync->setMinimumHeight(m_sync->sizeHint().height() * 4 / 3);
     m_sync->setMinimumWidth(200);
     connect(m_sync, &QPushButton::clicked, this, &RepositoryPage::onSyncClicked);
     versionRow->addWidget(m_sync);
     auto *versionLayout = new QVBoxLayout(versionBar);
-    versionLayout->setContentsMargins(12, 10, 12, 8);
-    versionLayout->setSpacing(4);
+    versionLayout->setContentsMargins(themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")),
+                                      themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")));
+    versionLayout->setSpacing(themeSpace(QStringLiteral("xs")));
     versionLayout->addLayout(versionRow);
     versionLayout->addWidget(m_versionHint);
 
