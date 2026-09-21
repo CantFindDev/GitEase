@@ -12,6 +12,11 @@ QString absolutePath(const QString &repositoryRoot, const QString &repoRelativeP
 // Path as the user should see it (native separators).
 QString displayPath(const QString &path);
 
+// The same path, shortened to something a person can read at a glance: the home folder becomes "~",
+// and a long path keeps its start and its last `tailParts` folders with an ellipsis in between.
+// Nobody needs to read the middle of a path; they need to know which folder they are in.
+QString shortPath(const QString &path, int tailParts = 2);
+
 // "Drawing.psd" -> "drawing.psd": a rename that case-insensitive disks (Windows, most Macs) can't see.
 bool isCaseOnlyRename(const QString &from, const QString &to);
 

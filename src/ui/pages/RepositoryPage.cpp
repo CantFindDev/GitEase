@@ -1,5 +1,6 @@
 #include "ui/pages/RepositoryPage.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
 #include "core/fs/PathUtils.h"
@@ -8,6 +9,7 @@
 #include "core/model/SyncAdvice.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
+#include "core/service/OperationQueue.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
 #include "ui/OperationFeedback.h"
@@ -85,7 +87,6 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_visitNotice(new NoticeBar(NoticeBar::Tone::Info, this))
     , m_decisionNotice(new NoticeBar(NoticeBar::Tone::Warning, this))
     , m_undoNotice(new NoticeBar(NoticeBar::Tone::Neutral, this))
-    , m_undoTimer(new QTimer(this))
     , m_tabBar(new BigTabBar(this))
     , m_pages(new QStackedWidget(this))
     , m_changes(new ChangesView(backend, platform,
@@ -102,8 +103,10 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_projectName->setFont(nameFont);
     m_projectPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_projectPath->setForegroundRole(QPalette::PlaceholderText);
+    m_projectPath->setFont(themeFont(QStringLiteral("sm")));
 
     auto *showFolder = new QPushButton(core::L(QStringLiteral("project.openProjectFolder")), this);
+    showFolder->setIcon(themeIcon(QStringLiteral("open-folder")));
     showFolder->setToolTip(core::L(QStringLiteral("project.showProjectsFilesFileManager")));
     connect(showFolder, &QPushButton::clicked, this, [this, &platform] { platform.revealInFileManager(m_state.root()); });
 
@@ -140,9 +143,11 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_versionPicker->setToolTip(core::L(QStringLiteral("project.pickVersionSwitchUnsavedWorkKept")));
     connect(m_versionPicker, &QComboBox::activated, this, &RepositoryPage::onVersionPicked);
 
+    m_newVersion->setIcon(themeIcon(QStringLiteral("new-version")));
     m_newVersion->setToolTip(core::L(QStringLiteral("project.tryIdeaWithoutChangingVersionYoure")));
     connect(m_newVersion, &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
 
+    m_bringIn->setIcon(themeIcon(QStringLiteral("bring-in")));
     m_bringIn->setMenu(m_bringInMenu);
     m_bringIn->setToolTip(core::L(QStringLiteral("project.copySnapshotsAnotherVersionIntoOne")));
     connect(m_bringInMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildBringInMenu);
@@ -177,6 +182,10 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     versionLayout->addWidget(m_versionHint);
 
     // ---- Notices ----
+    // Each bar says what it is with a picture as well as with its colour (docs/07).
+    m_visitNotice->setIconName(QStringLiteral("history"));
+    m_decisionNotice->setIconName(QStringLiteral("conflict"));
+    m_undoNotice->setIconName(QStringLiteral("undo"));
     m_visitNotice->setText(core::L(QStringLiteral("project.wentBackOldSnapshotFilesLook")));
     connect(m_visitNotice->addButton(core::L(QStringLiteral("project.returnLatest"))), &QPushButton::clicked, this,
             [this] { whenSucceeded(this, m_backend.returnToLatest(), [] {}); });
@@ -184,16 +193,13 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_visitNotice->hide();
     m_decisionNotice->hide();
     m_undoNotice->hide();
-    m_undoTimer->setSingleShot(true);
-    m_undoTimer->setInterval(20000);
-    connect(m_undoTimer, &QTimer::timeout, m_undoNotice, &QWidget::hide);
 
     // ---- Tabs ----
-    m_tabBar->addTab(core::L(QStringLiteral("project.changedFiles")), core::L(QStringLiteral("project.editFilesSaveSnapshot")));
-    m_tabBar->addTab(core::L(QStringLiteral("project.history")), core::L(QStringLiteral("project.everySnapshotVersionYoure")));
-    m_tabBar->addTab(core::L(QStringLiteral("project.allVersions")), core::L(QStringLiteral("project.everyVersionSideBySide")));
-    m_tabBar->addTab(core::L(QStringLiteral("project.putAside")), core::L(QStringLiteral("project.workKeptSafeLater")));
-    m_tabBar->addTab(core::L(QStringLiteral("project.help")), core::L(QStringLiteral("project.guideErrorCodesGitCommands")));
+    m_tabBar->addTab(core::L(QStringLiteral("project.changedFiles")), core::L(QStringLiteral("project.editFilesSaveSnapshot")), QStringLiteral("changed-files"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.history")), core::L(QStringLiteral("project.everySnapshotVersionYoure")), QStringLiteral("history"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.allVersions")), core::L(QStringLiteral("project.everyVersionSideBySide")), QStringLiteral("versions"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.putAside")), core::L(QStringLiteral("project.workKeptSafeLater")), QStringLiteral("put-aside"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.help")), core::L(QStringLiteral("project.guideErrorCodesGitCommands")), QStringLiteral("help"));
     m_pages->addWidget(m_changes);
     m_pages->addWidget(m_history);
     m_pages->addWidget(m_allVersions);
@@ -216,6 +222,13 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     layout->addWidget(m_tabBar);
     layout->addWidget(m_pages, 1);
 
+    // The Undo bar stays up until the person does the next thing, rather than counting to twenty and
+    // vanishing while they are still reading it. Their next action is what makes it stale.
+    connect(backend.queue(), &core::OperationQueue::operationStarted, this, [this] {
+        if (m_undoNotice->isVisible() && !m_undoRunning)
+            m_undoNotice->hide();
+    });
+
     connect(&m_state, &core::RepositoryState::opened, this, &RepositoryPage::onOpened);
     connect(&m_state, &core::RepositoryState::statusChanged, this, &RepositoryPage::onStatusChanged);
     connect(&m_state, &core::RepositoryState::putAsideChanged, this, &RepositoryPage::updateTabs);
@@ -237,7 +250,9 @@ void RepositoryPage::onOpened()
 {
     const QString root = m_state.root();
     m_projectName->setText(QFileInfo(root).fileName());
-    m_projectPath->setText(core::PathUtils::displayPath(root));
+    // Short enough to read in one look; the whole path is a hover away for anyone who wants it.
+    m_projectPath->setText(core::PathUtils::shortPath(root));
+    m_projectPath->setToolTip(core::PathUtils::displayPath(root));
     m_undoNotice->hide();
     m_wasDeciding = false;
     m_versions.clear();
@@ -555,35 +570,46 @@ void RepositoryPage::updateSyncButton()
     const core::SyncAdvice advice = core::adviseSync(m_state.status());
     QString label;
     QString tip;
+    QString icon;
     switch (advice.action) {
     case Action::None:
         label = core::L(QStringLiteral("project.publish"));
+        icon = QStringLiteral("publish");
         break;
     case Action::PublishProject:
         label = core::L(QStringLiteral("project.publishGithubMore"));
         tip = core::L(QStringLiteral("project.putProjectOnlineItsBackedUp"));
+        icon = QStringLiteral("publish");
         break;
     case Action::PublishVersion:
         label = core::L(QStringLiteral("project.publishVersion"));
         tip = core::L(QStringLiteral("project.versionOnlyComputerFarUploadOthers"));
+        icon = QStringLiteral("publish");
         break;
     case Action::Upload:
         label = advice.toUpload == 1 ? core::L(QStringLiteral("project.publishSnapshot")) : core::L(QStringLiteral("project.publishOutgoingSnapshots"), {{QStringLiteral("outgoing"), advice.toUpload}});
         tip = core::L(QStringLiteral("project.uploadSnapshotsSavedTeamGets"));
+        icon = QStringLiteral("publish");
         break;
     case Action::Download:
         label = advice.toDownload == 1 ? core::L(QStringLiteral("project.getNewChange")) : core::L(QStringLiteral("project.getIncomingNewChanges"), {{QStringLiteral("incoming"), advice.toDownload}});
         tip = core::L(QStringLiteral("project.othersSavedNewSnapshotsOnlineGet"));
+        icon = QStringLiteral("get");
         break;
     case Action::Both:
         label = core::L(QStringLiteral("project.syncGetIncomingPublishOutgoing"), {{QStringLiteral("incoming"), advice.toDownload}, {QStringLiteral("outgoing"), advice.toUpload}});
         tip = core::L(QStringLiteral("project.firstTeamsNewSnapshotsComeYours"));
+        icon = QStringLiteral("sync");
         break;
     case Action::UpToDate:
         label = core::L(QStringLiteral("project.upDate"));
         tip = core::L(QStringLiteral("project.everythingSavedOnlineHaveEveryonesChanges"));
+        icon = QStringLiteral("up-to-date");
         break;
     }
+    // The picture says the same thing as the words, so the button reads at a glance and still reads
+    // for someone who can't tell the colours apart (docs/07).
+    m_sync->setIcon(themeIcon(icon));
     switch (advice.blocker) {
     case Blocker::None:
         break;
@@ -674,14 +700,17 @@ void RepositoryPage::showUndo(const QString &message, std::function<void()> undo
     m_undoNotice->setText(message);
     m_undoNotice->clearButtons();
     QPushButton *button = m_undoNotice->addButton(core::L(QStringLiteral("project.undo")));
+    button->setIcon(themeIcon(QStringLiteral("undo")));
     connect(button, &QPushButton::clicked, this, [this, undo = std::move(undo)] {
         m_undoNotice->hide();
+        // Undo is itself an operation, and it must not be the one that hides its own bar first.
+        m_undoRunning = true;
         undo();
+        m_undoRunning = false;
     });
     QPushButton *dismiss = m_undoNotice->addButton(core::L(QStringLiteral("project.ok")));
     connect(dismiss, &QPushButton::clicked, m_undoNotice, &QWidget::hide);
     m_undoNotice->show();
-    m_undoTimer->start();
 }
 
 } // namespace gitease::ui

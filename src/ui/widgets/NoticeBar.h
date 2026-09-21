@@ -17,10 +17,18 @@ public:
     explicit NoticeBar(Tone tone, QWidget *parent = nullptr);
 
     void setText(const QString &text);
+    // The logical icon name in front of the message. Each tone has one already; this replaces it.
+    void setIconName(const QString &name);
     QPushButton *addButton(const QString &text);
     void clearButtons();
 
 private:
+    // Paints the icon in the tone's own colour at the size the text is.
+    void refreshIcon();
+
+    Tone m_tone;
+    QString m_iconName;
+    QLabel *m_icon;
     QLabel *m_text;
     QHBoxLayout *m_buttons;
 };

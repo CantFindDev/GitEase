@@ -18,6 +18,31 @@ private slots:
                  root + QStringLiteral("/Çizimler/ana taslak.psd"));
     }
 
+    void shortPathReadsAtAGlance()
+    {
+        const QString sep = QDir::separator();
+        // The home folder is where most projects are, and the person's own user name adds nothing.
+        const QString inHome = QDir::cleanPath(QDir::homePath() + QStringLiteral("/Documents/GitEase/book"));
+        QCOMPARE(PathUtils::shortPath(inHome),
+                 QStringLiteral("~") + sep + QStringLiteral("…") + sep + QStringLiteral("GitEase")
+                     + sep + QStringLiteral("book"));
+
+        // Short enough already: nothing is taken out.
+        const QString shallow = QDir::cleanPath(QDir::homePath() + QStringLiteral("/book"));
+        QCOMPARE(PathUtils::shortPath(shallow), QStringLiteral("~") + sep + QStringLiteral("book"));
+
+        // Outside home the start is kept, because it says which disk this is.
+        QCOMPARE(PathUtils::shortPath(QStringLiteral("D:/work/studio/projects/cover art")),
+                 QStringLiteral("D:") + sep + QStringLiteral("…") + sep + QStringLiteral("projects")
+                     + sep + QStringLiteral("cover art"));
+
+        // How many folders to keep on the end is the caller's to choose.
+        QCOMPARE(PathUtils::shortPath(QStringLiteral("D:/work/studio/projects/cover art"), 1),
+                 QStringLiteral("D:") + sep + QStringLiteral("…") + sep + QStringLiteral("cover art"));
+
+        QCOMPARE(PathUtils::shortPath(QString()), QString());
+    }
+
     void caseOnlyRename_data()
     {
         QTest::addColumn<QString>("from");

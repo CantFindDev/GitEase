@@ -2,6 +2,8 @@
 
 #include "core/model/FileChange.h"
 
+#include <QHash>
+#include <QPixmap>
 #include <QStyledItemDelegate>
 
 namespace gitease::ui {
@@ -13,6 +15,10 @@ class FileTreeDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
+    // Where the project is on disk. With it, a row showing a picture shows the picture itself
+    // instead of a generic icon; without it, everything falls back to icons.
+    void setRepositoryRoot(const QString &root);
+
     static QString badgeText(core::ChangeKind kind);
     static QString longDescription(core::ChangeKind kind);
 
@@ -20,6 +26,14 @@ public:
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option,
                    const QModelIndex &index) override;
+
+private:
+    // The picture for `repoRelativePath` at `size`, or a null pixmap when it isn't one, is too big,
+    // or can't be read. Thumbnails are remembered, because a row is repainted constantly.
+    QPixmap thumbnail(const QString &repoRelativePath, int size) const;
+
+    QString m_root;
+    mutable QHash<QString, QPixmap> m_thumbnails;
 };
 
 } // namespace gitease::ui

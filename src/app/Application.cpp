@@ -9,6 +9,7 @@
 #include "platform/IPlatform.h"
 #include "ui/MainWindow.h"
 #include "ui/ThemeController.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/online/GitHubSession.h"
 
@@ -52,9 +53,14 @@ void Application::start(const QString &folderToOpen)
 #endif
 
     m_theme->apply(m_settings.themeMode());
+    // Which picture each logical icon name draws (docs/09). A registry that can't be read leaves
+    // magenta squares on screen rather than stopping the program.
+    ui::Icons::instance().load();
 #ifndef NDEBUG
-    // Debug builds watch the theme file: edit a colour, save, and the window repaints.
+    // Debug builds watch the theme and icon files: edit a colour or drop in a new SVG, save, and the
+    // window repaints.
     ui::Theme::instance().setHotReload(true);
+    ui::Icons::instance().setHotReload(true);
 #endif
 
     // git asks this executable for the GitHub sign-in (see GitCredentials and AskPass).

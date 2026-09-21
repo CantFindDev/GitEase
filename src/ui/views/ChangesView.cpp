@@ -1,5 +1,6 @@
 #include "ui/views/ChangesView.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
 #include "core/fs/PathUtils.h"
@@ -26,10 +27,12 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QToolButton>
 #include <QSplitter>
 #include <QTreeView>
 #include <QUrl>
@@ -74,6 +77,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_renameBanner(new QWidget(this))
     , m_renameText(new QLabel(m_renameBanner))
     , m_selectAll(new QCheckBox(core::L(QStringLiteral("changes.changedFiles")), this))
+    , m_search(new QLineEdit(this))
+    , m_arrangement(new QToolButton(this))
     , m_files(new QTreeView(this))
     , m_emptyState(new QLabel(core::L(QStringLiteral("changes.nothingHasChangedSinceLastSnapshot")), this))
     , m_composer(new SnapshotComposer(this))
@@ -117,8 +122,49 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
         m_model.setAllChecked(m_model.checkedCount() != int(m_model.files().size()));
     });
 
+    // ---- Finding one file among many, and how the list is arranged ----
+    m_search->setPlaceholderText(core::L(QStringLiteral("changes.searchPlaceholder")));
+    m_search->setToolTip(core::L(QStringLiteral("changes.searchHint")));
+    m_search->setAccessibleName(core::L(QStringLiteral("changes.searchPlaceholder")));
+    m_search->setClearButtonEnabled(true);
+    m_search->addAction(themeIcon(QStringLiteral("search")), QLineEdit::LeadingPosition);
+    connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
+        m_model.setFilter(text);
+        updateCounts();
+    });
+
+    m_arrangement->setPopupMode(QToolButton::InstantPopup);
+    m_arrangement->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_arrangement->setIcon(themeIcon(QStringLiteral("tree-view")));
+    m_arrangement->setToolTip(core::L(QStringLiteral("changes.showAsHint")));
+    m_arrangement->setAccessibleName(core::L(QStringLiteral("changes.showAsHint")));
+    auto *arrangementMenu = new QMenu(m_arrangement);
+    const auto addArrangement = [this, arrangementMenu](const QString &label, const QString &icon,
+                                                        core::FileTreeModel::Grouping grouping) {
+        QAction *action = arrangementMenu->addAction(themeIcon(icon), label);
+        action->setCheckable(true);
+        action->setChecked(m_model.grouping() == grouping);
+        connect(action, &QAction::triggered, this, [this, grouping, icon, arrangementMenu] {
+            m_model.setGrouping(grouping);
+            m_arrangement->setIcon(themeIcon(icon));
+            for (QAction *other : arrangementMenu->actions())
+                other->setChecked(other == sender());
+            updateCounts();
+        });
+    };
+    addArrangement(core::L(QStringLiteral("changes.showAsTree")), QStringLiteral("tree-view"),
+                   core::FileTreeModel::Grouping::Folders);
+    addArrangement(core::L(QStringLiteral("changes.showAsFlat")), QStringLiteral("list-view"),
+                   core::FileTreeModel::Grouping::Flat);
+    addArrangement(core::L(QStringLiteral("changes.showByChange")), QStringLiteral("filter"),
+                   core::FileTreeModel::Grouping::ByChange);
+    m_arrangement->setMenu(arrangementMenu);
+
     m_files->setModel(&m_model);
-    m_files->setItemDelegate(new FileTreeDelegate(m_files));
+    auto *fileDelegate = new FileTreeDelegate(m_files);
+    m_files->setItemDelegate(fileDelegate);
+    connect(&m_state, &core::RepositoryState::opened, fileDelegate,
+            [this, fileDelegate] { fileDelegate->setRepositoryRoot(m_state.root()); });
     m_files->setHeaderHidden(true);
     m_files->setUniformRowHeights(true);
     m_files->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -180,7 +226,13 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     auto *left = new QWidget(this);
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
-    leftLayout->addWidget(m_selectAll);
+    auto *listHeader = new QHBoxLayout;
+    listHeader->setSpacing(themeSpace(QStringLiteral("sm")));
+    listHeader->addWidget(m_selectAll);
+    listHeader->addStretch();
+    listHeader->addWidget(m_search, 2);
+    listHeader->addWidget(m_arrangement);
+    leftLayout->addLayout(listHeader);
     leftLayout->addWidget(m_files, 1);
     leftLayout->addWidget(m_emptyState, 1);
     leftLayout->addWidget(m_composer);
@@ -251,9 +303,11 @@ void ChangesView::onStatusChanged()
         loadLargeFileSetup();
     }
     const bool hasFiles = !m_model.files().isEmpty();
-    m_files->setVisible(hasFiles);
-    m_emptyState->setVisible(loaded && !hasFiles);
-    m_emptyState->setText(loaded ? core::L(QStringLiteral("changes.nothingHasChangedSinceLastSnapshot")) : core::L(QStringLiteral("changes.lookingChangesMore")));
+    if (!loaded)
+        m_emptyState->setText(core::L(QStringLiteral("changes.lookingChangesMore")));
+    // Which of the list and the message is on screen is decided in updateCounts(), because a search
+    // that matches nothing is a third case and has its own sentence.
+    updateStoredSeparately();
     // While deciding about clashing files, finishing happens from the bar at the top instead.
     m_composer->setVisible(hasFiles && !m_state.status().needsDecisions());
     updateWarnings();
@@ -303,6 +357,21 @@ void ChangesView::updateCounts()
     m_selectAll->setText(total == 0 ? core::L(QStringLiteral("changes.changedFiles")) : core::L(QStringLiteral("changes.changedFilesCount"), {{QStringLiteral("count"), total}}));
     m_selectAll->setEnabled(total > 0 && m_runningActions == 0);
     m_selectAll->setCheckState(chosen == 0 ? Qt::Unchecked : chosen == total ? Qt::Checked : Qt::PartiallyChecked);
+
+    // A search that matches nothing has to say so, rather than showing an empty list that looks
+    // like "nothing has changed".
+    const bool searching = !m_model.filter().isEmpty();
+    const bool nothingMatches = searching && m_model.visibleFileCount() == 0 && total > 0;
+    if (nothingMatches) {
+        m_emptyState->setText(core::L(QStringLiteral("changes.nothingMatchesSearch"),
+                                      {{QStringLiteral("text"), m_model.filter()}}));
+    } else if (total == 0) {
+        m_emptyState->setText(core::L(QStringLiteral("changes.nothingHasChangedSinceLastSnapshot")));
+    }
+    m_files->setVisible(total > 0 && !nothingMatches);
+    m_emptyState->setVisible(total == 0 || nothingMatches);
+    m_search->setVisible(total > 0 || searching);
+    m_arrangement->setVisible(total > 0 || searching);
 }
 
 void ChangesView::onListRebuilt()
@@ -343,6 +412,7 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
         return; // cleared by a list rebuild; onListRebuilt() decides what to show
     if (current.data(core::FileTreeModel::IsFolderRole).toBool()) {
         m_currentPath.clear();
+        m_preview->setPath({});
         ++m_previewRequest;
         const int count = current.data(core::FileTreeModel::FileCountRole).toInt();
         m_preview->showMessage(core::PathUtils::displayPath(current.data(core::FileTreeModel::PathRole).toString()),
@@ -352,6 +422,7 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
     const QString path = current.data(core::FileTreeModel::PathRole).toString();
     const bool changed = path != m_currentPath;
     m_currentPath = path;
+    m_preview->setPath(path);
     updateDecisionButtons();
     updateReserveBar();
     loadPreview(changed);
@@ -366,8 +437,22 @@ void ChangesView::loadLargeFileSetup()
         if (!self)
             return;
         self->m_largeFiles = setup;
+        self->updateStoredSeparately();
         self->updateReserveBar();
     });
+}
+
+void ChangesView::updateStoredSeparately()
+{
+    // Which of the changed files this project keeps alongside itself rather than inside its history.
+    // The list marks them, because saving one behaves differently and people should not have to
+    // remember which kinds they set up.
+    QSet<QString> stored;
+    for (const core::FileChange &file : m_model.files()) {
+        if (core::LargeFileTypes::matches(file.path, m_largeFiles.trackedPatterns))
+            stored.insert(file.path);
+    }
+    m_model.setStoredSeparately(std::move(stored));
 }
 
 void ChangesView::updateReserveBar()
@@ -672,14 +757,29 @@ void ChangesView::showContextMenu(const QPoint &position)
     });
 
     QMenu menu(this);
-    QAction *discard = menu.addAction(files.size() == 1 ? core::L(QStringLiteral("changes.discardChangesMore"))
+    // Ticking a whole selection at once is what multi-select is for; doing it row by row is the
+    // thing people give up on.
+    QAction *tick = menu.addAction(themeIcon(QStringLiteral("check")),
+                                   core::L(QStringLiteral("changes.tickSelected")));
+    QAction *untick = menu.addAction(themeIcon(QStringLiteral("close")),
+                                     core::L(QStringLiteral("changes.untickSelected")));
+    tick->setEnabled(m_runningActions == 0);
+    untick->setEnabled(m_runningActions == 0);
+    menu.addSeparator();
+
+    QAction *discard = menu.addAction(themeIcon(QStringLiteral("discard")),
+                                      files.size() == 1 ? core::L(QStringLiteral("changes.discardChangesMore"))
                                                         : core::L(QStringLiteral("changes.discardChangesCountFilesMore"), {{QStringLiteral("count"), files.size()}}));
     discard->setEnabled(m_runningActions == 0 && !anyConflicted);
 
     const QModelIndex clicked = m_files->indexAt(position);
     const QString clickedPath = clicked.isValid() ? clicked.data(core::FileTreeModel::PathRole).toString() : QString();
     const QString absolute = core::PathUtils::absolutePath(m_state.root(), clickedPath);
-    QAction *reveal = menu.addAction(core::L(QStringLiteral("changes.showFolder")));
+    QAction *open = menu.addAction(themeIcon(QStringLiteral("edit-file")),
+                                   core::L(QStringLiteral("changes.openSelectedFile")));
+    open->setEnabled(clicked.isValid() && QFileInfo(absolute).isFile());
+    QAction *reveal = menu.addAction(themeIcon(QStringLiteral("open-folder")),
+                                     core::L(QStringLiteral("changes.showFolder")));
     reveal->setEnabled(clicked.isValid() && QFileInfo::exists(absolute));
 
     QAction *chosen = menu.exec(m_files->viewport()->mapToGlobal(position));
@@ -687,6 +787,19 @@ void ChangesView::showContextMenu(const QPoint &position)
         confirmAndDiscard(files);
     else if (chosen == reveal)
         m_platform.revealInFileManager(absolute);
+    else if (chosen == open)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(absolute));
+    else if (chosen == tick || chosen == untick)
+        setChecked(files, chosen == tick);
+}
+
+void ChangesView::setChecked(const QList<core::FileChange> &files, bool checked)
+{
+    for (const core::FileChange &file : files) {
+        const QModelIndex index = m_model.indexForPath(file.path);
+        if (index.isValid())
+            m_model.setData(index, checked ? Qt::Checked : Qt::Unchecked, Qt::CheckStateRole);
+    }
 }
 
 QList<core::FileChange> ChangesView::selectedFiles() const

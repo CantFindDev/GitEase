@@ -1,4 +1,5 @@
 #include "ui/widgets/BigTabBar.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
 #include <QButtonGroup>
@@ -13,9 +14,13 @@
 namespace gitease::ui {
 namespace {
 
-constexpr int kPaddingX = 16;
-constexpr int kPaddingY = 9;
-constexpr int kRadius = 8;
+// How big the icon in front of the title is drawn, and how much room it leaves behind it.
+constexpr int kIconSize = 18;
+constexpr int kIconGap = 8;
+
+int paddingX() { return themeSpace(QStringLiteral("md")); }
+int paddingY() { return themeSpace(QStringLiteral("sm")); }
+int cornerRadius() { return themeRadius(QStringLiteral("md")); }
 
 QColor mixed(const QColor &a, const QColor &b, qreal amountOfB)
 {
@@ -51,6 +56,13 @@ void BigTab::setHint(const QString &hint)
     update();
 }
 
+void BigTab::setIconName(const QString &name)
+{
+    m_iconName = name;
+    updateGeometry();
+    update();
+}
+
 void BigTab::setBadge(const QString &badge, bool attention)
 {
     m_badge = badge;
@@ -79,13 +91,21 @@ QSize BigTab::sizeHint() const
     if (!m_badge.isEmpty())
         width += hint.horizontalAdvance(m_badge) + 24;
     width = std::max(width, hint.horizontalAdvance(m_hint));
-    return {width + 2 * kPaddingX, title.height() + hint.height() + 2 * kPaddingY + 2};
+    if (!m_iconName.isEmpty())
+        width += kIconSize + kIconGap;
+    return {width + 2 * paddingX(), title.height() + hint.height() + 2 * paddingY() + 2};
 }
 
 QSize BigTab::minimumSizeHint() const
 {
+    // Enough for the icon and the title, because a tab whose name is cut off is not a tab anybody
+    // can use. The explanation underneath is what gives way instead (see paintEvent).
     const QSize hint = sizeHint();
-    return {std::min(hint.width(), 120), hint.height()};
+    const QFontMetrics title(titleFont());
+    int needed = title.horizontalAdvance(text()) + 2 * paddingX();
+    if (!m_iconName.isEmpty())
+        needed += kIconSize + kIconGap;
+    return {std::min(hint.width(), needed), hint.height()};
 }
 
 void BigTab::enterEvent(QEnterEvent *event)
@@ -116,15 +136,24 @@ void BigTab::paintEvent(QPaintEvent *)
     QColor fill = isChecked() ? accent : mixed(base, ink, m_hovered || isDown() ? 0.12 : 0.05);
     painter.setPen(QPen(isChecked() ? accent : mixed(base, ink, 0.25), 1.2));
     painter.setBrush(fill);
-    painter.drawRoundedRect(box, kRadius, kRadius);
+    painter.drawRoundedRect(box, cornerRadius(), cornerRadius());
 
     const QColor titleColor = isChecked() ? colors.color(QPalette::HighlightedText) : ink;
     const QColor hintColor = isChecked() ? mixed(titleColor, accent, 0.25) : mixed(ink, base, 0.4);
     const QFontMetrics titleMetrics(titleFont());
     const QFontMetrics hintMetrics(hintFont());
-    const int left = kPaddingX;
-    const int right = width() - kPaddingX;
-    const int titleTop = kPaddingY;
+    int left = paddingX();
+    const int right = width() - paddingX();
+    const int titleTop = paddingY();
+
+    // The icon sits in front of both lines, in the same colour as the title, so a tab is told apart
+    // by its picture as well as by its words (docs/07: never by colour alone).
+    if (!m_iconName.isEmpty()) {
+        const QPixmap glyph = Icons::instance().pixmap(m_iconName, kIconSize, titleColor);
+        const int top = (height() - kIconSize) / 2;
+        painter.drawPixmap(QRect(left, top, kIconSize, kIconSize), glyph);
+        left += kIconSize + kIconGap;
+    }
 
     // Badge (e.g. how many files changed) at the end of the title line.
     int titleRight = right;
@@ -143,17 +172,23 @@ void BigTab::paintEvent(QPaintEvent *)
         titleRight = int(badge.left()) - 8;
     }
 
+    // In a narrow window the title matters and the explanation does not: rather than clipping both,
+    // the hint goes and the title gets the whole tab.
+    const bool titleFits = titleMetrics.horizontalAdvance(text()) <= titleRight - left;
     painter.setFont(titleFont());
     painter.setPen(titleColor);
-    const QRect titleRect(left, titleTop, titleRight - left, titleMetrics.height());
+    const QRect titleRect(left, titleFits ? titleTop : 0, titleRight - left,
+                          titleFits ? titleMetrics.height() : height());
     painter.drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter,
                      titleMetrics.elidedText(text(), Qt::ElideRight, titleRect.width()));
 
-    painter.setFont(hintFont());
-    painter.setPen(hintColor);
-    const QRect hintRect(left, titleTop + titleMetrics.height() + 2, right - left, hintMetrics.height());
-    painter.drawText(hintRect, Qt::AlignLeft | Qt::AlignVCenter,
-                     hintMetrics.elidedText(m_hint, Qt::ElideRight, hintRect.width()));
+    if (titleFits) {
+        painter.setFont(hintFont());
+        painter.setPen(hintColor);
+        const QRect hintRect(left, titleTop + titleMetrics.height() + 2, right - left, hintMetrics.height());
+        painter.drawText(hintRect, Qt::AlignLeft | Qt::AlignVCenter,
+                         hintMetrics.elidedText(m_hint, Qt::ElideRight, hintRect.width()));
+    }
 
     if (hasFocus()) {
         QStyleOptionFocusRect focus;
@@ -177,15 +212,18 @@ BigTabBar::BigTabBar(QWidget *parent)
     });
 }
 
-int BigTabBar::addTab(const QString &title, const QString &hint)
+int BigTabBar::addTab(const QString &title, const QString &hint, const QString &iconName)
 {
     auto *tab = new BigTab(this);
     tab->setTitle(title);
     tab->setHint(hint);
+    tab->setIconName(iconName);
     const int index = int(m_tabs.size());
     m_tabs.append(tab);
     m_group->addButton(tab, index);
-    layout()->addWidget(tab);
+    // Share the row out in proportion to how much each tab has to say, so a long name like
+    // History of "chapter-three" is not squeezed into the same width as Help.
+    static_cast<QHBoxLayout *>(layout())->addWidget(tab, tab->sizeHint().width());
     if (index == 0)
         tab->setChecked(true);
     return index;
@@ -193,8 +231,12 @@ int BigTabBar::addTab(const QString &title, const QString &hint)
 
 void BigTabBar::setTitle(int index, const QString &title)
 {
-    if (index >= 0 && index < m_tabs.size())
-        m_tabs[index]->setTitle(title);
+    if (index < 0 || index >= m_tabs.size())
+        return;
+    m_tabs[index]->setTitle(title);
+    // The History tab carries the version's name, so its share of the row changes with it.
+    if (auto *row = qobject_cast<QHBoxLayout *>(layout()))
+        row->setStretch(index, m_tabs[index]->sizeHint().width());
 }
 
 void BigTabBar::setHint(int index, const QString &hint)

@@ -176,6 +176,16 @@ void addTextSteps(ScriptedGitOperation &operation, const QString &root, const Re
 
         if (parsed->binary || isLfsPointer(parsed->hunks)) {
             diff->kind = FileDiff::Kind::Binary;
+            // Sizes are all a binary preview can show, so both sides are worth a round trip:
+            // "4.0 kB -> 4.9 kB" says something; "4.9 kB" on its own does not.
+            const QString beforePath = diff->file.originalPath.isEmpty() ? diff->file.path
+                                                                        : diff->file.originalPath;
+            if (diff->beforeSize < 0 && diff->file.kind != ChangeKind::New && !revisions.before.isEmpty())
+                addSideSteps(op, root, revisions.before, beforePath, Side::Before, 0, diff);
+            if (diff->afterSize < 0 && diff->file.kind != ChangeKind::Deleted)
+                addSideSteps(op, root, revisions.after, diff->file.path, Side::After, 0, diff);
+            op.addAction([diff, onResult](ScriptedGitOperation &) { onResult(*diff); });
+            return;
         } else if (!parsed->hunks.isEmpty()) {
             diff->kind = lineCount(parsed->hunks) > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
             if (diff->kind == FileDiff::Kind::Text)

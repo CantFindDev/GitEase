@@ -25,6 +25,15 @@ public:
         FileCountRole,               // folders: number of files inside
         LockOwnerRole,               // files: who reserved this file, empty when nobody did
         LockIsMineRole,              // files: true when the reservation is the user's own
+        StoredSeparatelyRole,        // files: kept alongside the project rather than in its history
+    };
+
+    // How the rows are arranged. Folders is the default; the other two are what the toggle above
+    // the list offers (docs/07).
+    enum class Grouping {
+        Folders,  // a folder tree, one row per folder
+        Flat,     // one row per file, showing its whole path
+        ByChange, // grouped under New / Edited / Deleted / Renamed
     };
 
     explicit FileTreeModel(bool checkable, QObject *parent = nullptr);
@@ -35,6 +44,20 @@ public:
     void setLocks(QHash<QString, QString> ownerByPath, QSet<QString> mine);
     const QList<FileChange> &files() const { return m_files; }
     bool isCheckable() const { return m_checkable; }
+
+    // Shows only the files whose path contains `text`, ignoring case. An empty text shows them all.
+    // Filtering changes what is on screen and nothing else: a ticked file stays ticked while hidden.
+    void setFilter(const QString &text);
+    QString filter() const { return m_filter; }
+
+    // Which files are stored alongside the project (Git LFS), so the list can say so.
+    void setStoredSeparately(QSet<QString> paths);
+
+    void setGrouping(Grouping grouping);
+    Grouping grouping() const { return m_grouping; }
+
+    // How many files are on screen with the current filter, and how many exist in all.
+    int visibleFileCount() const;
 
     const FileChange *fileAt(const QModelIndex &index) const; // nullptr for folders
     QModelIndex indexForPath(const QString &filePath) const;
@@ -60,6 +83,10 @@ private:
     struct Node;
 
     void rebuild();
+    // The Flat and ByChange shapes, which have no folders in them.
+    void rebuildWithoutFolders();
+    // Whether the search box lets this file through.
+    bool passesFilter(const FileChange &file) const;
     void updateCounts(Node *node);
     Node *nodeFor(const QModelIndex &index) const;
     QModelIndex indexFor(const Node *node) const;
@@ -67,8 +94,11 @@ private:
     void emitChangedRecursively(const Node *node);
 
     bool m_checkable;
+    Grouping m_grouping = Grouping::Folders;
+    QString m_filter;
     QList<FileChange> m_files;
     QSet<QString> m_unchecked; // by path, so choices survive refreshes
+    QSet<QString> m_storedSeparately;
     QHash<QString, QString> m_lockOwners;
     QSet<QString> m_myLocks;
     std::unique_ptr<Node> m_root;

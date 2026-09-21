@@ -17,20 +17,39 @@ namespace {
 QString sizeSummary(const core::FileDiff &diff)
 {
     const QLocale locale;
-    QStringList parts;
+    const auto readable = [&locale](qint64 bytes) {
+        return locale.formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat);
+    };
+
+    // Both sides: say what it was and what it is now, and by how much it moved. One size on its own
+    // tells a person nothing about what their change did.
+    if (diff.beforeSize >= 0 && diff.afterSize >= 0) {
+        QString summary = core::L(QStringLiteral("preview.sizeWasNow"),
+                                  {{QStringLiteral("before"), readable(diff.beforeSize)},
+                                   {QStringLiteral("after"), readable(diff.afterSize)}});
+        const qint64 difference = diff.afterSize - diff.beforeSize;
+        QString change;
+        if (difference > 0)
+            change = core::L(QStringLiteral("preview.sizeBiggerBy"), {{QStringLiteral("size"), readable(difference)}});
+        else if (difference < 0)
+            change = core::L(QStringLiteral("preview.sizeSmallerBy"), {{QStringLiteral("size"), readable(-difference)}});
+        else
+            change = core::L(QStringLiteral("preview.sizeSame"));
+        return summary + QStringLiteral("   ·   ") + change;
+    }
+
     if (diff.beforeSize >= 0)
-        parts << core::L(QStringLiteral("preview.sizeBefore"),
-                        {{QStringLiteral("size"), locale.formattedDataSize(diff.beforeSize, 1, QLocale::DataSizeTraditionalFormat)}});
+        return core::L(QStringLiteral("preview.sizeBefore"), {{QStringLiteral("size"), readable(diff.beforeSize)}});
     if (diff.afterSize >= 0)
-        parts << core::L(QStringLiteral("preview.sizeNow"),
-                        {{QStringLiteral("size"), locale.formattedDataSize(diff.afterSize, 1, QLocale::DataSizeTraditionalFormat)}});
-    return parts.join(QStringLiteral("   ·   "));
+        return core::L(QStringLiteral("preview.sizeNow"), {{QStringLiteral("size"), readable(diff.afterSize)}});
+    return {};
 }
 
 } // namespace
 
 DiffView::DiffView(QWidget *parent)
     : QWidget(parent)
+    , m_breadcrumb(new QLabel(this))
     , m_caption(new QLabel(this))
     , m_stack(new QStackedWidget(this))
     , m_messagePage(new QWidget(m_stack))
@@ -62,12 +81,39 @@ DiffView::DiffView(QWidget *parent)
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    m_breadcrumb->setTextFormat(Qt::RichText);
+    m_breadcrumb->setWordWrap(true);
+    m_breadcrumb->hide();
     m_caption->setForegroundRole(QPalette::PlaceholderText);
     m_caption->hide();
+    layout->addWidget(m_breadcrumb);
     layout->addWidget(m_caption);
     layout->addWidget(m_stack);
 
     showMessage(core::L(QStringLiteral("preview.selectFileSeeWhatChanged")));
+}
+
+void DiffView::setPath(const QString &repoRelativePath)
+{
+    if (repoRelativePath.isEmpty()) {
+        m_breadcrumb->clear();
+        m_breadcrumb->hide();
+        return;
+    }
+    // The folders quietly, the file itself in bold: where it lives, without a full path to read.
+    const QStringList parts = repoRelativePath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const QColor muted = themeColor(QStringLiteral("color.text.muted"));
+    QStringList pieces;
+    for (int i = 0; i + 1 < parts.size(); ++i)
+        pieces << parts.at(i).toHtmlEscaped();
+    QString trail;
+    if (!pieces.isEmpty()) {
+        trail = QStringLiteral("<span style=\"color:%1\">%2 › </span>")
+                    .arg(muted.name(), pieces.join(QStringLiteral(" › ")));
+    }
+    m_breadcrumb->setText(trail + QStringLiteral("<b>%1</b>").arg(parts.last().toHtmlEscaped()));
+    m_breadcrumb->setToolTip(core::PathUtils::displayPath(repoRelativePath));
+    m_breadcrumb->show();
 }
 
 void DiffView::showMessage(const QString &title, const QString &details)

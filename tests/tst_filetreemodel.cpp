@@ -157,6 +157,68 @@ private slots:
         QCOMPARE(model.filesUnder(villain).size(), 1);
     }
 
+    void searchingShowsOnlyMatchingFiles()
+    {
+        FileTreeModel model(true);
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        model.setFiles(sampleFiles());
+        QCOMPARE(model.visibleFileCount(), 6);
+
+        model.setFilter(QStringLiteral("chapter"));
+        QCOMPARE(model.visibleFileCount(), 2);
+        QCOMPARE(childNames(model), QStringList{QStringLiteral("chapters")});
+
+        // A folder's name matches everything inside it.
+        model.setFilter(QStringLiteral("ART/"));
+        QCOMPARE(model.visibleFileCount(), 2);
+
+        // Hiding a file never unticks it: the search box changes what is on screen, nothing else.
+        model.setFilter(QStringLiteral("chapter"));
+        model.setAllChecked(false);
+        QCOMPARE(model.checkedCount(), 4);
+        model.setFilter(QString());
+        QCOMPARE(model.visibleFileCount(), 6);
+        QCOMPARE(model.checkedCount(), 4);
+
+        model.setAllChecked(true);
+        QCOMPARE(model.checkedCount(), 6);
+    }
+
+    void groupingChangesTheShapeNotTheFiles()
+    {
+        FileTreeModel model(true);
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        model.setFiles(sampleFiles());
+
+        // One row per file, whole path on each.
+        model.setGrouping(FileTreeModel::Grouping::Flat);
+        QCOMPARE(model.rowCount(), 6);
+        QVERIFY(!model.index(0, 0).data(Role::IsFolderRole).toBool());
+        QVERIFY(model.indexForPath(QStringLiteral("art/characters/hero.png")).isValid());
+
+        // Headings for the kinds that have something in them, and only those.
+        model.setGrouping(FileTreeModel::Grouping::ByChange);
+        QCOMPARE(model.rowCount(), 3); // New, Edited, Deleted -- nothing renamed or conflicted here
+        const QModelIndex firstGroup = model.index(0, 0);
+        QVERIFY(firstGroup.data(Role::IsFolderRole).toBool());
+        QCOMPARE(firstGroup.data(Role::FileCountRole).toInt(), 1); // the one new file
+        QVERIFY(model.indexForPath(QStringLiteral("old-draft.txt")).isValid());
+
+        // The files themselves never changed, whatever shape they are shown in.
+        QCOMPARE(model.files().size(), 6);
+        QCOMPARE(model.checkedCount(), 6);
+    }
+
+    void storedSeparatelyIsReportedPerFile()
+    {
+        FileTreeModel model(true);
+        model.setFiles(sampleFiles());
+        model.setStoredSeparately({QStringLiteral("art/characters/hero.png")});
+        QVERIFY(model.indexForPath(QStringLiteral("art/characters/hero.png"))
+                    .data(Role::StoredSeparatelyRole).toBool());
+        QVERIFY(!model.indexForPath(QStringLiteral("README.md")).data(Role::StoredSeparatelyRole).toBool());
+    }
+
     void readOnlyTreeHasNoCheckboxes()
     {
         FileTreeModel model(false);

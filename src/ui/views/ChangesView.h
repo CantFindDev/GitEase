@@ -10,7 +10,9 @@
 
 class QCheckBox;
 class QLabel;
+class QLineEdit;
 class QPushButton;
+class QToolButton;
 class QTreeView;
 
 namespace gitease::core {
@@ -62,8 +64,14 @@ private:
     void confirmAndDiscard(const QList<core::FileChange> &files);
     void includeCaseRenames();
     void showContextMenu(const QPoint &position);
+    // Re-opens the folders the person had open, after a search or an arrangement changed the rows.
+    void restoreExpansion();
+    // Which files this project stores alongside itself, so the list can mark them.
+    void updateStoredSeparately();
 
     QList<core::FileChange> selectedFiles() const;
+    // Ticks or unticks every file in `files` at once, for the right-click menu on a selection.
+    void setChecked(const QList<core::FileChange> &files, bool checked);
     void setActionRunning(bool running);
 
     core::IGitBackend &m_backend;
@@ -75,6 +83,8 @@ private:
     QWidget *m_renameBanner;
     QLabel *m_renameText;
     QCheckBox *m_selectAll;
+    QLineEdit *m_search;
+    QToolButton *m_arrangement;
     QTreeView *m_files;
     QLabel *m_emptyState;
     SnapshotComposer *m_composer;

@@ -18,11 +18,16 @@ class DiffView final : public QWidget {
 public:
     explicit DiffView(QWidget *parent = nullptr);
 
+    // The file the preview is about, as a trail of folders ending in its name. An empty path hides
+    // the trail, for the moments when nothing is selected.
+    void setPath(const QString &repoRelativePath);
+
     void showMessage(const QString &title, const QString &details = {});
     void showLoading();
     void showDiff(const core::FileDiff &diff);
 
 private:
+    QLabel *m_breadcrumb; // where the file lives: folder > folder > name
     QLabel *m_caption; // names the two sides when they aren't simply before/now
     QStackedWidget *m_stack;
     QWidget *m_messagePage;

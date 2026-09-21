@@ -32,20 +32,23 @@ AppStatusBar::AppStatusBar(QWidget *parent)
 
 void AppStatusBar::showRepositoryStatus(const core::RepoStatus &status)
 {
-    if (status.detached)
-        m_versionLabel->setText(core::L(QStringLiteral("statusBar.viewingOldSnapshot")));
-    else
-        m_versionLabel->setText(core::L(QStringLiteral("statusBar.versionVersion"), {{QStringLiteral("version"), status.versionName}}));
+    // The version picker at the top already says which version this is, in bigger letters. Repeating
+    // it down here told the person nothing; where they are while visiting an old snapshot does.
+    m_versionLabel->setText(status.detached ? core::L(QStringLiteral("statusBar.viewingOldSnapshot"))
+                                            : QString());
+    m_versionLabel->setVisible(status.detached);
 
     if (!status.hasFirstSnapshot())
         m_syncLabel->setText(core::L(QStringLiteral("statusBar.noSnapshotsSavedYet")));
+    else if (!status.hasOnlineCopy())
+        m_syncLabel->setText(core::L(QStringLiteral("statusBar.projectNotOnlineYet")));
     else if (!status.hasUpstream())
-        m_syncLabel->setText(core::L(QStringLiteral("statusBar.notSharedOnlineYet")));
+        // The project is online; this version is the part that never went up.
+        m_syncLabel->setText(core::L(QStringLiteral("statusBar.versionNotUploadedYet")));
     else if (status.aheadCount == 0 && status.behindCount == 0)
         m_syncLabel->setText(core::L(QStringLiteral("statusBar.upDateSinceLastSync")));
     else
         m_syncLabel->setText(core::L(QStringLiteral("statusBar.countNewOthersCountYoursUpload"), {{QStringLiteral("count"), status.behindCount}, {QStringLiteral("count2"), status.aheadCount}}));
-    m_versionLabel->setVisible(true);
     m_syncLabel->setVisible(true);
 }
 

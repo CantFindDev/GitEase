@@ -79,6 +79,13 @@ jobs:
         shell: bash
         run: python tools/check-wording.py
 
+      # The other half of docs/09: an icon name nothing defines paints a magenta square, which is
+      # only seen if somebody opens that screen.
+      - name: Check the icon registry against the code
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tools/check-icons.py --quiet
+
       - name: Configure
         run: >
           cmake --preset ${{ matrix.preset }}

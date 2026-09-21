@@ -15,6 +15,7 @@
 #include "ui/OperationFeedback.h"
 #include "ui/ThemeController.h"
 #include "ui/dialogs/CloneDialog.h"
+#include "ui/dialogs/IconGalleryDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
 #include "ui/online/GitHubSession.h"
@@ -108,6 +109,13 @@ void MainWindow::createMenus()
         m_platform.revealInFileManager(core::Log::currentFile());
     });
     logsAction->setToolTip(core::L(QStringLiteral("menu.showLogsHint")));
+#ifndef NDEBUG
+    // Debug builds only: every icon the registry knows, with its name, so one can be picked by
+    // looking rather than by guessing (docs/09).
+    helpMenu->addAction(core::L(QStringLiteral("menu.showIconsMenu")), this, [this] {
+        IconGalleryDialog(this).exec();
+    });
+#endif
     helpMenu->addSeparator();
     QAction *aboutAction = helpMenu->addAction(core::L(QStringLiteral("menu.aboutGiteaseMenu")), this, &MainWindow::showAbout);
     aboutAction->setMenuRole(QAction::AboutRole);

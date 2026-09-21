@@ -1,0 +1,286 @@
+{
+  "_note": "Every icon GitEase draws, by the name the code asks for. The file is read from this folder and painted in whatever colour the caller asks for, because the SVG draws itself in currentColor -- so one file serves the dark and the light theme. Swapping an icon means dropping in a new SVG and changing the file here, never touching C++. See docs/09.",
+  "_schemaVersion": 1,
+  "icons": {
+    "changed-files": {
+      "file": "changed-files.svg",
+      "what": "the Changed files tab: a page with lines on it"
+    },
+    "history": {
+      "file": "history.svg",
+      "what": "the History tab: a clock with an arrow going back"
+    },
+    "versions": {
+      "file": "versions.svg",
+      "what": "the All versions tab: lanes branching apart"
+    },
+    "put-aside": {
+      "file": "put-aside.svg",
+      "what": "the Put aside tab: a box with a lid"
+    },
+    "help": {
+      "file": "help.svg",
+      "what": "the Help tab: a question mark"
+    },
+    "sync": {
+      "file": "sync.svg",
+      "what": "the Sync button when there is work in both directions"
+    },
+    "publish": {
+      "file": "publish.svg",
+      "what": "uploading your snapshots"
+    },
+    "get": {
+      "file": "get.svg",
+      "what": "getting other people's snapshots"
+    },
+    "up-to-date": {
+      "file": "up-to-date.svg",
+      "what": "nothing to sync: everything matches"
+    },
+    "github": {
+      "file": "github.svg",
+      "what": "the GitHub sign-in button and the account menu"
+    },
+    "account": {
+      "file": "account.svg",
+      "what": "the signed-in person"
+    },
+    "sign-out": {
+      "file": "sign-out.svg",
+      "what": "signing out of the account"
+    },
+    "version": {
+      "file": "version.svg",
+      "what": "the dot in front of a version's name"
+    },
+    "new-version": {
+      "file": "new-version.svg",
+      "what": "starting a new version"
+    },
+    "bring-in": {
+      "file": "bring-in.svg",
+      "what": "bringing another version's work into this one"
+    },
+    "switch-to": {
+      "file": "switch-to.svg",
+      "what": "switching to another version"
+    },
+    "rename": {
+      "file": "rename.svg",
+      "what": "renaming, and editing text in place"
+    },
+    "snapshot": {
+      "file": "snapshot.svg",
+      "what": "a saved snapshot"
+    },
+    "more": {
+      "file": "more.svg",
+      "what": "a button that opens a menu"
+    },
+    "chevron-right": {
+      "file": "chevron-right.svg",
+      "what": "a closed folder row, and going forward"
+    },
+    "chevron-down": {
+      "file": "chevron-down.svg",
+      "what": "an open folder row"
+    },
+    "chevron-left": {
+      "file": "chevron-left.svg",
+      "what": "going back"
+    },
+    "open-folder": {
+      "file": "open-folder.svg",
+      "what": "opening the project folder on the computer"
+    },
+    "settings": {
+      "file": "settings.svg",
+      "what": "the Settings window"
+    },
+    "search": {
+      "file": "search.svg",
+      "what": "a search box"
+    },
+    "filter": {
+      "file": "filter.svg",
+      "what": "narrowing a list down"
+    },
+    "undo": {
+      "file": "undo.svg",
+      "what": "the Undo bar after something risky"
+    },
+    "discard": {
+      "file": "discard.svg",
+      "what": "discarding changes, and forgetting kept work"
+    },
+    "restore": {
+      "file": "restore.svg",
+      "what": "putting a file back the way it was"
+    },
+    "bring-back": {
+      "file": "bring-back.svg",
+      "what": "bringing put-aside work back"
+    },
+    "close": {
+      "file": "close.svg",
+      "what": "closing a window or a tab"
+    },
+    "check": {
+      "file": "check.svg",
+      "what": "a finished step, and a ticked box"
+    },
+    "copy": {
+      "file": "copy.svg",
+      "what": "copying a code or an address"
+    },
+    "external-link": {
+      "file": "external-link.svg",
+      "what": "opening a web page outside GitEase"
+    },
+    "refresh": {
+      "file": "refresh.svg",
+      "what": "checking again"
+    },
+    "eye": {
+      "file": "eye.svg",
+      "what": "looking inside something without changing it"
+    },
+    "edit-file": {
+      "file": "edit-file.svg",
+      "what": "opening a file in an editor"
+    },
+    "tree-view": {
+      "file": "tree-view.svg",
+      "what": "showing the files as a folder tree"
+    },
+    "list-view": {
+      "file": "list-view.svg",
+      "what": "showing the files as one flat list"
+    },
+    "drag-handle": {
+      "file": "drag-handle.svg",
+      "what": "a row you can drag"
+    },
+    "file-new": {
+      "file": "file-new.svg",
+      "what": "a file that is new since the last snapshot"
+    },
+    "file-edited": {
+      "file": "file-edited.svg",
+      "what": "a file whose contents changed"
+    },
+    "file-deleted": {
+      "file": "file-deleted.svg",
+      "what": "a file that was deleted"
+    },
+    "file-renamed": {
+      "file": "file-renamed.svg",
+      "what": "a file that moved or was renamed"
+    },
+    "conflict": {
+      "file": "conflict.svg",
+      "what": "a file you and someone else both changed"
+    },
+    "info": {
+      "file": "info.svg",
+      "what": "an ordinary notice bar"
+    },
+    "warning": {
+      "file": "warning.svg",
+      "what": "something worth stopping for"
+    },
+    "error": {
+      "file": "error.svg",
+      "what": "something that failed"
+    },
+    "blocked": {
+      "file": "blocked.svg",
+      "what": "a guard rail: do this other thing first"
+    },
+    "folder": {
+      "file": "folder.svg",
+      "what": "a folder in the file tree"
+    },
+    "folder-open": {
+      "file": "folder-open.svg",
+      "what": "an opened folder in the file tree"
+    },
+    "file": {
+      "file": "file.svg",
+      "what": "a file with no more specific kind"
+    },
+    "file-image": {
+      "file": "file-image.svg",
+      "what": "a picture"
+    },
+    "file-video": {
+      "file": "file-video.svg",
+      "what": "a video"
+    },
+    "file-audio": {
+      "file": "file-audio.svg",
+      "what": "a sound file"
+    },
+    "file-3d": {
+      "file": "file-3d.svg",
+      "what": "a 3D scene or model"
+    },
+    "file-archive": {
+      "file": "file-archive.svg",
+      "what": "a zip or another packed file"
+    },
+    "file-text": {
+      "file": "file-text.svg",
+      "what": "a plain text file"
+    },
+    "file-code": {
+      "file": "file-code.svg",
+      "what": "a source file"
+    },
+    "big-file": {
+      "file": "big-file.svg",
+      "what": "a file stored alongside the project instead of inside its history"
+    },
+    "lock": {
+      "file": "lock.svg",
+      "what": "a file somebody reserved"
+    },
+    "unlock": {
+      "file": "unlock.svg",
+      "what": "giving a reserved file back"
+    },
+    "view-split": {
+      "file": "view-split.svg",
+      "what": "showing both sides next to each other"
+    },
+    "view-unified": {
+      "file": "view-unified.svg",
+      "what": "showing one side above the other"
+    },
+    "markdown": {
+      "file": "markdown.svg",
+      "what": "the Rendered / Source toggle on a Markdown file"
+    },
+    "zoom-in": {
+      "file": "zoom-in.svg",
+      "what": "zooming into a picture or the graph"
+    },
+    "zoom-out": {
+      "file": "zoom-out.svg",
+      "what": "zooming out"
+    },
+    "fit": {
+      "file": "fit.svg",
+      "what": "fitting everything on screen"
+    },
+    "console": {
+      "file": "console.svg",
+      "what": "the Git console in the Help tab"
+    },
+    "log": {
+      "file": "log.svg",
+      "what": "the log file GitEase writes"
+    }
+  }
+}

@@ -1,4 +1,5 @@
 #include "ui/widgets/NoticeBar.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
 #include <QHBoxLayout>
@@ -27,10 +28,41 @@ QString toneStyle(NoticeBar::Tone tone)
                               QStringLiteral("alpha.neutralFill"), QStringLiteral("alpha.neutralBorder"));
 }
 
+// The colour token a tone is drawn in, for the icon in front of its message.
+QString toneColor(NoticeBar::Tone tone)
+{
+    switch (tone) {
+    case NoticeBar::Tone::Info:
+        return QStringLiteral("color.notice.info");
+    case NoticeBar::Tone::Warning:
+        return QStringLiteral("color.notice.warning");
+    case NoticeBar::Tone::Neutral:
+        break;
+    }
+    return QStringLiteral("color.notice.neutral");
+}
+
+// The picture a tone carries when the caller does not ask for one of its own.
+QString toneIcon(NoticeBar::Tone tone)
+{
+    switch (tone) {
+    case NoticeBar::Tone::Info:
+        return QStringLiteral("info");
+    case NoticeBar::Tone::Warning:
+        return QStringLiteral("warning");
+    case NoticeBar::Tone::Neutral:
+        break;
+    }
+    return QStringLiteral("info");
+}
+
 } // namespace
 
 NoticeBar::NoticeBar(Tone tone, QWidget *parent)
     : QWidget(parent)
+    , m_tone(tone)
+    , m_iconName(toneIcon(tone))
+    , m_icon(new QLabel(this))
     , m_text(new QLabel(this))
     , m_buttons(new QHBoxLayout)
 {
@@ -43,6 +75,8 @@ NoticeBar::NoticeBar(Tone tone, QWidget *parent)
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")),
                                themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")));
+    layout->setSpacing(themeSpace(QStringLiteral("sm")));
+    layout->addWidget(m_icon, 0, Qt::AlignTop);
     layout->addWidget(m_text, 1);
     layout->addLayout(m_buttons);
 }
@@ -50,6 +84,21 @@ NoticeBar::NoticeBar(Tone tone, QWidget *parent)
 void NoticeBar::setText(const QString &text)
 {
     m_text->setText(text);
+    refreshIcon();
+}
+
+void NoticeBar::setIconName(const QString &name)
+{
+    m_iconName = name;
+    refreshIcon();
+}
+
+void NoticeBar::refreshIcon()
+{
+    // Sized to the text beside it, so the bar still reads when the system font is bigger.
+    const int size = m_text->fontMetrics().height() + 2;
+    m_icon->setPixmap(themeIconPixmap(m_iconName, size, toneColor(m_tone)));
+    m_icon->setAccessibleName(m_iconName);
 }
 
 QPushButton *NoticeBar::addButton(const QString &text)

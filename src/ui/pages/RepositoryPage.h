@@ -84,7 +84,7 @@ private:
     NoticeBar *m_visitNotice;
     NoticeBar *m_decisionNotice;
     NoticeBar *m_undoNotice;
-    QTimer *m_undoTimer;
+    bool m_undoRunning = false;
     BigTabBar *m_tabBar;
     QStackedWidget *m_pages;
     ChangesView *m_changes;

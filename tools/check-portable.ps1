@@ -18,7 +18,7 @@ $env:PATH = "$mingw\bin;$env:PATH"
 $warnings = @("-std=c++20", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wnon-virtual-dtor", "-Wno-missing-field-initializers",
               "-DQT_CORE_LIB", "-DQT_GUI_LIB", "-DQT_WIDGETS_LIB", "-DQT_CONCURRENT_LIB", "-DQT_NETWORK_LIB", "-DQT_TESTLIB_LIB")
 $qtInc = @("-isystem", "$Qt\include")
-foreach ($module in "QtCore", "QtGui", "QtWidgets", "QtConcurrent", "QtNetwork", "QtTest") { $qtInc += @("-isystem", "$Qt\include\$module") }
+foreach ($module in "QtCore", "QtGui", "QtWidgets", "QtConcurrent", "QtNetwork", "QtSvg", "QtTest") { $qtInc += @("-isystem", "$Qt\include\$module") }
 $projectInc = @("-I$repo\src", "-I$repo\tests", "-I$Build\src\generated")
 
 # Keychain sources need each system's own SDK (Security.framework, libsecret); CI compiles them.

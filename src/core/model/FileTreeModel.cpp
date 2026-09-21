@@ -8,6 +8,27 @@
 #include <algorithm>
 
 namespace gitease::core {
+namespace {
+
+// The heading a group of files sits under when the list is grouped by what happened to them.
+QString groupName(ChangeKind kind)
+{
+    switch (kind) {
+    case ChangeKind::New:
+        return L(QStringLiteral("fileTree.groupNew"));
+    case ChangeKind::Modified:
+        return L(QStringLiteral("fileTree.groupEdited"));
+    case ChangeKind::Deleted:
+        return L(QStringLiteral("fileTree.groupDeleted"));
+    case ChangeKind::Renamed:
+        return L(QStringLiteral("fileTree.groupRenamed"));
+    case ChangeKind::Conflicted:
+        return L(QStringLiteral("fileTree.groupBothChanged"));
+    }
+    return {};
+}
+
+} // namespace
 
 struct FileTreeModel::Node {
     QString name;         // shown text; may be "a/b" for collapsed folders
@@ -17,6 +38,7 @@ struct FileTreeModel::Node {
     int row = 0;
     int fileCount = 0;    // files in this subtree
     int checkedCount = 0; // checked files in this subtree
+    int groupKind = -1;   // a heading row in the ByChange shape: the ChangeKind it gathers
     std::vector<std::unique_ptr<Node>> children;
 
     bool isFolder() const { return fileIndex < 0; }
@@ -39,6 +61,41 @@ void FileTreeModel::setLocks(QHash<QString, QString> ownerByPath, QSet<QString> 
     m_myLocks = std::move(mine);
     if (m_root)
         emitChangedRecursively(m_root.get());
+}
+
+void FileTreeModel::setStoredSeparately(QSet<QString> paths)
+{
+    if (paths == m_storedSeparately)
+        return;
+    m_storedSeparately = std::move(paths);
+    if (m_root)
+        emitChangedRecursively(m_root.get());
+}
+
+void FileTreeModel::setFilter(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed == m_filter)
+        return;
+    m_filter = trimmed;
+    beginResetModel();
+    rebuild();
+    endResetModel();
+}
+
+void FileTreeModel::setGrouping(Grouping grouping)
+{
+    if (grouping == m_grouping)
+        return;
+    m_grouping = grouping;
+    beginResetModel();
+    rebuild();
+    endResetModel();
+}
+
+int FileTreeModel::visibleFileCount() const
+{
+    return m_root ? m_root->fileCount : 0;
 }
 
 void FileTreeModel::setFiles(QList<FileChange> files)
@@ -83,7 +140,14 @@ void FileTreeModel::rebuild()
 {
     m_root = std::make_unique<Node>();
 
+    if (m_grouping != Grouping::Folders) {
+        rebuildWithoutFolders();
+        return;
+    }
+
     for (int i = 0; i < m_files.size(); ++i) {
+        if (!passesFilter(m_files.at(i)))
+            continue;
         const QStringList parts = m_files.at(i).path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
         Node *folder = m_root.get();
         QString folderPath;
@@ -135,6 +199,59 @@ void FileTreeModel::rebuild()
     updateCounts(m_root.get());
 }
 
+bool FileTreeModel::passesFilter(const FileChange &file) const
+{
+    if (m_filter.isEmpty())
+        return true;
+    // The whole path, so typing a folder's name finds everything inside it.
+    return file.path.contains(m_filter, Qt::CaseInsensitive)
+        || file.originalPath.contains(m_filter, Qt::CaseInsensitive);
+}
+
+// One row per file: either all in a row (Flat) or under a heading per kind of change (ByChange).
+void FileTreeModel::rebuildWithoutFolders()
+{
+    const auto addLeaf = [this](Node *parent, int fileIndex) {
+        auto leaf = std::make_unique<Node>();
+        leaf->name = m_files.at(fileIndex).path;
+        leaf->path = m_files.at(fileIndex).path;
+        leaf->fileIndex = fileIndex;
+        leaf->parent = parent;
+        leaf->row = int(parent->children.size());
+        parent->children.push_back(std::move(leaf));
+    };
+
+    if (m_grouping == Grouping::Flat) {
+        for (int i = 0; i < m_files.size(); ++i) {
+            if (passesFilter(m_files.at(i)))
+                addLeaf(m_root.get(), i);
+        }
+        updateCounts(m_root.get());
+        return;
+    }
+
+    // Headings in the order a person reads them, and only the ones that have something in them.
+    const ChangeKind order[] = {ChangeKind::Conflicted, ChangeKind::New, ChangeKind::Modified,
+                                ChangeKind::Renamed, ChangeKind::Deleted};
+    for (ChangeKind kind : order) {
+        Node *group = nullptr;
+        for (int i = 0; i < m_files.size(); ++i) {
+            if (m_files.at(i).kind != kind || !passesFilter(m_files.at(i)))
+                continue;
+            if (!group) {
+                auto heading = std::make_unique<Node>();
+                heading->groupKind = int(kind);
+                heading->parent = m_root.get();
+                heading->row = int(m_root->children.size());
+                m_root->children.push_back(std::move(heading));
+                group = m_root->children.back().get();
+            }
+            addLeaf(group, i);
+        }
+    }
+    updateCounts(m_root.get());
+}
+
 void FileTreeModel::updateCounts(Node *node)
 {
     if (!node->isFolder()) {
@@ -169,12 +286,16 @@ const FileChange *FileTreeModel::fileAt(const QModelIndex &index) const
 
 QModelIndex FileTreeModel::indexForPath(const QString &filePath) const
 {
+    // Walked rather than jumped into: a heading row has no path of its own, and a flat list has no
+    // folders to walk down, so every shape is searched the same way.
     const auto find = [&](const Node *node, const auto &self) -> const Node * {
         for (const auto &child : node->children) {
             if (!child->isFolder() && child->path == filePath)
                 return child.get();
-            if (child->isFolder() && filePath.startsWith(child->path + QLatin1Char('/')))
-                return self(child.get(), self);
+            if (child->isFolder()) {
+                if (const Node *found = self(child.get(), self))
+                    return found;
+            }
         }
         return nullptr;
     };
@@ -219,10 +340,14 @@ int FileTreeModel::checkedCount() const
 
 void FileTreeModel::setAllChecked(bool checked)
 {
-    if (checked) {
-        m_unchecked.clear();
-    } else {
-        for (const FileChange &file : std::as_const(m_files))
+    // What is on screen is what the box above the list is about: with a search typed in, ticking it
+    // must not quietly tick files the person cannot see.
+    for (const FileChange &file : std::as_const(m_files)) {
+        if (!passesFilter(file))
+            continue;
+        if (checked)
+            m_unchecked.remove(file.path);
+        else
             m_unchecked.insert(file.path);
     }
     updateCounts(m_root.get());
@@ -272,6 +397,8 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
 
     switch (role) {
     case Qt::DisplayRole:
+        if (node->groupKind >= 0)
+            return groupName(ChangeKind(node->groupKind));
         return PathUtils::displayPath(node->name);
     case Qt::ToolTipRole:
         if (file && file->kind == ChangeKind::Renamed)
@@ -295,6 +422,8 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
         return node->fileCount;
     case LockOwnerRole:
         return file ? m_lockOwners.value(file->path) : QString();
+    case StoredSeparatelyRole:
+        return file && m_storedSeparately.contains(file->path);
     case LockIsMineRole:
         return file && m_myLocks.contains(file->path);
     default:

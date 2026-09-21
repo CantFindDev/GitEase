@@ -16,6 +16,8 @@ public:
     void setTitle(const QString &title);
     void setHint(const QString &hint);
     void setBadge(const QString &badge, bool attention);
+    // The logical icon name drawn in front of the title (ui/theme/Icons), or empty for none.
+    void setIconName(const QString &name);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -31,6 +33,7 @@ private:
 
     QString m_hint;
     QString m_badge;
+    QString m_iconName;
     bool m_attention = false;
     bool m_hovered = false;
 };
@@ -41,7 +44,7 @@ class BigTabBar final : public QWidget {
 public:
     explicit BigTabBar(QWidget *parent = nullptr);
 
-    int addTab(const QString &title, const QString &hint);
+    int addTab(const QString &title, const QString &hint, const QString &iconName = {});
     void setTitle(int index, const QString &title);
     void setHint(int index, const QString &hint);
     void setBadge(int index, const QString &badge, bool attention = false);

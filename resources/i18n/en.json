@@ -38,7 +38,8 @@
     "showLogsMenu": "Show the &log",
     "startTracking": "Start tracking",
     "startTrackingFolderQuestion": "Start tracking this folder?",
-    "viewMenu": "&View"
+    "viewMenu": "&View",
+    "showIconsMenu": "Show the &icons"
   },
   "welcome": {
     "title": "Welcome to GitEase",
@@ -98,8 +99,8 @@
     "finish": "Finish",
     "finishDecidingAboutFilesBelowFirst": "Finish deciding about the files below first (or cancel), then you can switch versions again.",
     "firstTeamsNewSnapshotsComeYours": "First your team's new snapshots come in, then yours are placed after them and uploaded. Nobody's work is overwritten.",
-    "getIncomingNewChanges": "⬇  Get {incoming} new changes",
-    "getNewChange": "⬇  Get 1 new change",
+    "getIncomingNewChanges": "Get {incoming} new changes",
+    "getNewChange": "Get 1 new change",
     "guideErrorCodesGitCommands": "Guide, error codes, Git commands",
     "hasSnapshotsArentVersionYetBring": "It has snapshots that aren't in \"{version}\" yet. Bring it in first.",
     "help": "Help",
@@ -111,7 +112,7 @@
     "lastCheckNewChangesDidntWork": "Last check for new changes didn't work: {problem}",
     "more": "More",
     "newNameVersion": "New name for \"{version}\":",
-    "newVersionMore": "+  New version…",
+    "newVersionMore": "New version…",
     "newVersionStartsWhereNowKeeps": "A new version starts from where you are now and keeps your unsaved work. \"{version}\" stays exactly as it is.",
     "noOtherVersions": "No other versions",
     "noOtherVersionsYet": "No other versions yet",
@@ -123,11 +124,11 @@
     "othersSavedNewSnapshotsOnlineGet": "Others saved new snapshots online. Get them into your project folder.",
     "pickVersionSwitchUnsavedWorkKept": "Pick a version to switch to it. Your unsaved work is kept safe and comes back when you return.\n(Versions are called \"branches\" in Git.)",
     "projectGithubSignGiteaseSync": "This project is on GitHub. Sign in so GitEase can sync it.",
-    "publish": "⬆  Publish",
-    "publishGithubMore": "⬆  Publish to GitHub…",
-    "publishOutgoingSnapshots": "⬆  Publish {outgoing} snapshots",
-    "publishSnapshot": "⬆  Publish 1 snapshot",
-    "publishVersion": "⬆  Publish this version",
+    "publish": "Publish",
+    "publishGithubMore": "Publish to GitHub…",
+    "publishOutgoingSnapshots": "Publish {outgoing} snapshots",
+    "publishSnapshot": "Publish 1 snapshot",
+    "publishVersion": "Publish this version",
     "putAside": "Put aside",
     "putProjectOnlineItsBackedUp": "Put this project online so it's backed up and your team can work on it.",
     "rename": "Rename",
@@ -141,15 +142,15 @@
     "snapshotsUpOldOneWentBack": "Snapshots up to the old one you went back to",
     "someFilesChangedTwoPlaces": "Some files were changed in two places.",
     "startNewVersion": "Start a new version",
-    "startNewVersionMore": "+  Start a new version…",
+    "startNewVersionMore": "Start a new version…",
     "startVersion": "Start version",
     "switchPickAnotherVersionListUnsaved": "To switch, pick another version from the list. Your unsaved work stays with \"{version}\" and comes back when you return.",
-    "syncGetIncomingPublishOutgoing": "⇅  Sync: get {incoming}, publish {outgoing}",
+    "syncGetIncomingPublishOutgoing": "Sync: get {incoming}, publish {outgoing}",
     "syncingVersionSomeoneElseChangedSame": "Syncing \"{version}\": you and someone else changed the same files. Nothing is overwritten until you decide.",
     "tryIdeaWithoutChangingVersionYoure": "Try an idea without changing the version you're on. You can switch back any time.",
     "undo": "Undo",
     "unsavedChangesStayComputerUntilSave": "Unsaved changes stay on this computer until you save them as a snapshot.",
-    "upDate": "✓  Up to date",
+    "upDate": "Up to date",
     "uploadSnapshotsSavedTeamGets": "Upload the snapshots you saved so your team gets them.",
     "versionIntoVersionMore": "\"{version}\" into \"{version2}\"…",
     "versionOnlyComputerFarUploadOthers": "This version is only on this computer so far. Upload it so others can see it.",
@@ -221,7 +222,17 @@
     "tickUntickAllFiles": "Tick or untick all files",
     "useAfterEditingFileYourselfContains": "Use this after editing the file yourself so it contains what you want",
     "youreLookingOldSnapshotSavingHere": "You're looking at an old snapshot. Saving here starts a new version, so nothing newer is affected.",
-    "yours": "Yours"
+    "yours": "Yours",
+    "searchPlaceholder": "Search these files…",
+    "searchHint": "Show only the files whose name contains what you type.",
+    "showAsTree": "Folders",
+    "showAsFlat": "One list",
+    "showByChange": "By what changed",
+    "showAsHint": "How to arrange the list: folders, one flat list, or grouped by what happened.",
+    "nothingMatchesSearch": "No changed file matches \"{text}\".",
+    "tickSelected": "Save these in the next snapshot",
+    "untickSelected": "Leave these out of the next snapshot",
+    "openSelectedFile": "Open in the usual program"
   },
   "composer": {
     "allCountFilesSaved": "All {count} files will be saved",
@@ -246,10 +257,16 @@
     "newFile": "A new file.",
     "personReservedFileChangesCantSaved": "{person} reserved this file, so your changes to it can't be saved yet.",
     "renamed": "Renamed",
-    "reservedBy": "🔒 reserved by you",
-    "reservedByPerson": "🔒 reserved by {person}",
+    "reservedBy": "reserved by you",
+    "reservedByPerson": "reserved by {person}",
     "reservedFileNobodyElseChangeUntil": "You reserved this file, so nobody else can change it until you give it back.",
-    "twoPeopleChangedSameFile": "Two people changed the same file."
+    "twoPeopleChangedSameFile": "Two people changed the same file.",
+    "groupNew": "New files",
+    "groupEdited": "Edited files",
+    "groupDeleted": "Deleted files",
+    "groupRenamed": "Moved or renamed",
+    "groupBothChanged": "Changed in two places",
+    "storedSeparately": "stored alongside the project"
   },
   "preview": {
     "before": "Before",
@@ -271,7 +288,11 @@
     "sideSide": "−  {side}          +  {side2}",
     "sizeBefore": "Before: {size}",
     "sizeNow": "Now: {size}",
-    "textSameOftenHappensWhenFile": "The text is the same. This often happens when a file is saved on a different kind of computer (Windows, Mac or Linux)."
+    "textSameOftenHappensWhenFile": "The text is the same. This often happens when a file is saved on a different kind of computer (Windows, Mac or Linux).",
+    "sizeWasNow": "was {before} → now {after}",
+    "sizeBiggerBy": "{size} bigger",
+    "sizeSmallerBy": "{size} smaller",
+    "sizeSame": "the same size"
   },
   "imageCompare": {
     "deletedPicture": "Deleted picture",
@@ -469,12 +490,12 @@
     "fileReservedBy": "1 file reserved by you",
     "fileReservedBySomeoneElse": "1 file reserved by someone else",
     "noSnapshotsSavedYet": "No snapshots saved yet",
-    "notSharedOnlineYet": "Not shared online yet",
     "somebodyWorkingReservedFileAskingOthers": "Somebody working on a reserved file is asking the others to leave it alone.",
     "upDateSinceLastSync": "Up to date since the last sync",
     "versionProjectYoureWorkingBranchGit": "The version of the project you're working on (a \"branch\" in Git).",
-    "versionVersion": "Version: {version}",
-    "viewingOldSnapshot": "Viewing an old snapshot"
+    "viewingOldSnapshot": "Viewing an old snapshot",
+    "projectNotOnlineYet": "This project isn't online yet",
+    "versionNotUploadedYet": "This version hasn't been uploaded yet"
   },
   "account": {
     "giteaseWontAbleSyncProjectsUntil": "GitEase won't be able to sync your projects until you sign in again. Your files stay as they are.",
@@ -1316,5 +1337,10 @@
       "title": "Choose a name",
       "message": "The version needs a name."
     }
+  },
+  "iconGallery": {
+    "title": "The icons GitEase draws with",
+    "titleCount": "The icons GitEase draws with ({count})",
+    "search": "Search by name or by what it is for"
   }
 }

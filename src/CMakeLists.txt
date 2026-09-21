@@ -98,6 +98,8 @@ add_library(gitease_ui STATIC
     ui/OperationFeedback.h           ui/OperationFeedback.cpp
     ui/ThemeController.h             ui/ThemeController.cpp
     ui/theme/Theme.h                 ui/theme/Theme.cpp
+    ui/theme/Icons.h                 ui/theme/Icons.cpp
+    ui/dialogs/IconGalleryDialog.h   ui/dialogs/IconGalleryDialog.cpp
     ui/online/GitHubSession.h        ui/online/GitHubSession.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
@@ -132,7 +134,7 @@ add_library(gitease_ui STATIC
     ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp
 )
-target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings PRIVATE Qt6::Concurrent)
+target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings PRIVATE Qt6::Concurrent Qt6::Svg)
 gitease_enable_warnings(gitease_ui)
 
 # ---- the application ----
