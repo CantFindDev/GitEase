@@ -46,6 +46,15 @@ int TimelineModel::rowForSnapshot(const QString &id) const
     return -1;
 }
 
+int TimelineModel::rowForKept(const QString &ref) const
+{
+    for (int i = 0; i < m_timeline.rows.size(); ++i) {
+        if (m_timeline.rows[i].isKept && m_timeline.rows[i].kept.ref == ref)
+            return i;
+    }
+    return -1;
+}
+
 int TimelineModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_timeline.rows.size());

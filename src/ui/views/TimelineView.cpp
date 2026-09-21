@@ -15,6 +15,7 @@
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/models/TimelineModel.h"
+#include "ui/widgets/GraphView.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
@@ -92,6 +93,20 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_emptyState->setAlignment(Qt::AlignCenter);
     m_emptyState->setWordWrap(true);
     m_emptyState->setForegroundRole(QPalette::PlaceholderText);
+    if (m_mode == Mode::AllVersions) {
+        // Every version at once reads better as a canvas than as a list: the columns are the
+        // versions, and the lines between them are where work started and where it came back.
+        m_graph = new GraphView(m_stack);
+        connect(m_graph, &GraphView::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
+            selectRow(m_model->rowForSnapshot(snapshot.id));
+        });
+        connect(m_graph, &GraphView::keptWorkChosen, this, [this](const core::PutAsideEntry &entry) {
+            selectRow(m_model->rowForKept(entry.ref));
+        });
+        m_graph->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(m_graph, &QWidget::customContextMenuRequested, this, &TimelineView::showTimelineMenu);
+        m_stack->addWidget(m_graph);
+    }
     m_stack->addWidget(m_list);
     m_stack->addWidget(m_emptyState);
 
@@ -228,6 +243,8 @@ void TimelineView::reload()
             return;
         const QString selected = self->m_showingKept ? self->m_kept.id : self->m_snapshot.id;
         self->m_model->setTimeline(timeline);
+        if (self->m_graph)
+            self->m_graph->setTimeline(timeline);
         self->updateHeading();
         if (timeline.isEmpty()) {
             self->m_emptyState->setText(core::L(QStringLiteral("history.nothingSavedYetGoChangedFiles")));
@@ -242,7 +259,8 @@ void TimelineView::reload()
             self->m_preview->showMessage(core::L(QStringLiteral("history.nothingShowYet")));
             return;
         }
-        self->m_stack->setCurrentWidget(self->m_list);
+        self->m_stack->setCurrentWidget(self->m_graph ? static_cast<QWidget *>(self->m_graph)
+                                                      : static_cast<QWidget *>(self->m_list));
         if (self->m_mode == Mode::AllVersions) {
             // The facts about each version ("2 snapshots aren't in main yet") come from here.
             self->m_versions.clear();
@@ -276,12 +294,19 @@ void TimelineView::reload()
 
 void TimelineView::selectRow(int row)
 {
+    if (row < 0)
+        return;
     const QModelIndex index = m_model->index(row);
     if (m_list->currentIndex() == index)
         showSnapshot(index); // same row number, but the row may show something else now
     else
         m_list->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
     m_list->scrollTo(index);
+    if (m_graph) {
+        // The list stays the model of record for the detail panel; the canvas follows it.
+        const core::TimelineRow *entry = m_model->rowAt(row);
+        m_graph->selectSnapshot(entry && !entry->isKept ? entry->snapshot.id : QString());
+    }
 }
 
 QString TimelineView::versionFacts(int rowIndex) const

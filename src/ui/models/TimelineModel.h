@@ -25,6 +25,8 @@ public:
     QList<int> tipLanesAt(int row) const { return m_tipsByRow.value(row); }
     bool startsNewDay(int row) const;
     int rowForSnapshot(const QString &id) const;
+    // The row holding the kept work saved under `ref`, or -1.
+    int rowForKept(const QString &ref) const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;

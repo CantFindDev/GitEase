@@ -124,6 +124,7 @@ add_library(gitease_ui STATIC
     ui/widgets/NoticeBar.h           ui/widgets/NoticeBar.cpp
     ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
+    ui/widgets/GraphView.h           ui/widgets/GraphView.cpp
     ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp
     ui/models/TimelineModel.h        ui/models/TimelineModel.cpp
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp

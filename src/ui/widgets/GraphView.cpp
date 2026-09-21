@@ -1,0 +1,311 @@
+#include "ui/widgets/GraphView.h"
+
+#include "core/i18n/Localization.h"
+#include "ui/KeptWorkText.h"
+#include "ui/theme/Theme.h"
+
+#include <QGraphicsScene>
+#include <QGraphicsSceneMouseEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QScrollBar>
+#include <QWheelEvent>
+
+#include <algorithm>
+
+namespace gitease::ui {
+namespace {
+
+// The shape of the canvas. Kept here rather than in the theme because they are the geometry of the
+// drawing itself, not a look someone would want to retune by hand.
+constexpr qreal kLaneWidth = 300;
+constexpr qreal kCardWidth = 272;
+constexpr qreal kCardHeight = 62;
+constexpr qreal kRowHeight = 86;
+constexpr qreal kMargin = 28;
+constexpr qreal kDotRadius = 5;
+
+// Below this scale a card is too small to read, so it is drawn as a dot instead. That is what keeps
+// a very long history quick to move around: no text is laid out until it could actually be read.
+constexpr qreal kReadableScale = 0.55;
+
+constexpr qreal kMinZoom = 0.15;
+constexpr qreal kMaxZoom = 2.0;
+
+} // namespace
+
+GraphView::GraphView(QWidget *parent)
+    : QGraphicsView(parent)
+    , m_scene(new QGraphicsScene(this))
+{
+    setScene(m_scene);
+    setRenderHint(QPainter::Antialiasing, true);
+    setRenderHint(QPainter::TextAntialiasing, true);
+    setDragMode(QGraphicsView::ScrollHandDrag);
+    setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
+    setFrameShape(QFrame::NoFrame);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // Everything is painted in drawBackground against the visible rectangle, so the scene holds no
+    // items and Qt has nothing to index. That is the culling: off-screen rows are never touched.
+    setCacheMode(QGraphicsView::CacheNone);
+    setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
+
+    connect(&Theme::instance(), &Theme::changed, viewport(), QOverload<>::of(&QWidget::update));
+}
+
+void GraphView::setTimeline(const core::Timeline &timeline)
+{
+    const bool sameShape = timeline.rows.size() == m_timeline.rows.size()
+        && timeline.columnCount == m_timeline.columnCount;
+    const QPointF centre = mapToScene(viewport()->rect().center());
+
+    m_timeline = timeline;
+    rebuild();
+
+    if (sameShape)
+        centerOn(centre); // a refresh should not move the person somewhere else
+    else
+        fitGraph();
+}
+
+void GraphView::rebuild()
+{
+    m_rowOfSnapshot.clear();
+    for (int row = 0; row < m_timeline.rows.size(); ++row) {
+        const core::TimelineRow &entry = m_timeline.rows[row];
+        if (!entry.isKept)
+            m_rowOfSnapshot.insert(entry.snapshot.id, row);
+    }
+
+    const qreal width = kMargin * 2 + std::max(1, m_timeline.columnCount) * kLaneWidth;
+    const qreal height = kMargin * 2 + std::max(1, int(m_timeline.rows.size())) * kRowHeight;
+    m_scene->setSceneRect(0, 0, width, height);
+    viewport()->update();
+}
+
+qreal GraphView::laneCentre(int column) const
+{
+    return kMargin + column * kLaneWidth + kLaneWidth / 2;
+}
+
+QRectF GraphView::cardRect(int row) const
+{
+    if (row < 0 || row >= m_timeline.rows.size())
+        return {};
+    const int column = m_timeline.lanes.value(m_timeline.rows[row].lane).column;
+    const qreal centre = laneCentre(column);
+    return QRectF(centre - kCardWidth / 2, kMargin + row * kRowHeight, kCardWidth, kCardHeight);
+}
+
+void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
+{
+    const Theme &theme = Theme::instance();
+    painter->fillRect(rect, theme.color(QStringLiteral("color.bg.base")));
+    if (m_timeline.rows.isEmpty())
+        return;
+
+    const bool readable = transform().m11() >= kReadableScale;
+    const QColor ink = theme.color(QStringLiteral("color.text.primary"));
+    const QColor muted = theme.color(QStringLiteral("color.text.muted"));
+
+    // Only the rows the viewport actually covers are drawn.
+    const int firstRow = std::max(0, int((rect.top() - kMargin) / kRowHeight) - 1);
+    const int lastRow = std::min(int(m_timeline.rows.size()) - 1,
+                                 int((rect.bottom() - kMargin) / kRowHeight) + 1);
+
+    // ---- The lines each version runs along ----
+    for (const core::TimelineLane &lane : m_timeline.lanes) {
+        if (lane.topRow < 0 || lane.bottomRow < 0)
+            continue;
+        const qreal x = laneCentre(lane.column);
+        const qreal top = kMargin + lane.topRow * kRowHeight + kCardHeight / 2;
+        const qreal bottom = kMargin + lane.bottomRow * kRowHeight + kCardHeight / 2;
+        if (bottom < rect.top() || top > rect.bottom())
+            continue;
+        QPen pen(theme.versionColor(lane.colorIndex), lane.isCurrent ? 3.0 : 2.0);
+        painter->setPen(pen);
+        painter->drawLine(QPointF(x, top), QPointF(x, bottom));
+    }
+
+    // ---- Where a version began, and where its work was brought in ----
+    for (const core::TimelineArrow &arrow : m_timeline.arrows) {
+        const qreal y = kMargin + arrow.row * kRowHeight + kCardHeight / 2;
+        if (y < rect.top() - kRowHeight || y > rect.bottom() + kRowHeight)
+            continue;
+        const int fromColumn = m_timeline.lanes.value(arrow.fromLane).column;
+        const int toColumn = m_timeline.lanes.value(arrow.toLane).column;
+        const core::TimelineLane &source = m_timeline.lanes.value(
+            arrow.kind == core::TimelineArrow::Kind::Started ? arrow.toLane : arrow.fromLane);
+        QPen pen(theme.versionColor(source.colorIndex), 2.0, Qt::SolidLine, Qt::RoundCap);
+        painter->setPen(pen);
+
+        const qreal fromX = laneCentre(fromColumn);
+        const qreal toX = laneCentre(toColumn);
+        QPainterPath path;
+        path.moveTo(fromX, y);
+        path.cubicTo((fromX + toX) / 2, y, (fromX + toX) / 2, y, toX, y);
+        painter->drawPath(path);
+
+        // A small head so the direction is readable without a legend.
+        const qreal direction = toX > fromX ? -1.0 : 1.0;
+        painter->drawLine(QPointF(toX, y), QPointF(toX + direction * 7, y - 5));
+        painter->drawLine(QPointF(toX, y), QPointF(toX + direction * 7, y + 5));
+    }
+
+    // ---- The snapshots themselves ----
+    for (int row = firstRow; row <= lastRow; ++row) {
+        const core::TimelineRow &entry = m_timeline.rows[row];
+        const core::TimelineLane &lane = m_timeline.lanes.value(entry.lane);
+        const QColor laneColor = entry.isKept ? theme.color(QStringLiteral("color.keptWork"))
+                                              : theme.versionColor(lane.colorIndex);
+        const QRectF card = cardRect(row);
+
+        if (!readable) {
+            // Far out: a dot per snapshot, so the shape of the history still reads.
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(laneColor);
+            painter->drawEllipse(QPointF(card.center().x(), card.top() + kCardHeight / 2),
+                                 kDotRadius, kDotRadius);
+            continue;
+        }
+
+        const bool chosen = !entry.isKept && entry.snapshot.id == m_selectedId;
+        QColor fill = theme.color(QStringLiteral("color.bg.panel"));
+        if (chosen)
+            fill = theme.color(QStringLiteral("color.bg.raised"));
+
+        painter->setPen(QPen(chosen ? laneColor : theme.color(QStringLiteral("color.surface.raisedTint")),
+                             chosen ? 2.0 : 1.0));
+        painter->setBrush(fill);
+        const qreal radius = theme.radius(QStringLiteral("md"));
+        painter->drawRoundedRect(card, radius, radius);
+
+        // A stripe in the version's colour, so a card belongs to its lane at a glance.
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(laneColor);
+        QPainterPath stripe;
+        stripe.addRoundedRect(QRectF(card.left(), card.top(), 4, card.height()), 2, 2);
+        painter->fillPath(stripe, laneColor);
+
+        const QRectF text = card.adjusted(14, 8, -10, -8);
+        QFont titleFont = font();
+        titleFont.setBold(true);
+        painter->setFont(titleFont);
+        painter->setPen(ink);
+        const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
+        painter->drawText(QRectF(text.left(), text.top(), text.width(), text.height() / 2),
+                          Qt::AlignLeft | Qt::AlignVCenter,
+                          fontMetrics().elidedText(title, Qt::ElideRight, int(text.width())));
+
+        QFont smallFont = font();
+        smallFont.setPointSizeF(smallFont.pointSizeF() * 0.9);
+        painter->setFont(smallFont);
+        painter->setPen(muted);
+        const QString detail = entry.isKept
+            ? KeptWorkText::reason(entry.kept)
+            : entry.snapshot.authorName;
+        painter->drawText(QRectF(text.left(), text.center().y(), text.width(), text.height() / 2),
+                          Qt::AlignLeft | Qt::AlignVCenter,
+                          fontMetrics().elidedText(detail, Qt::ElideRight, int(text.width())));
+
+        // Where the project folder is right now.
+        if (row == m_timeline.headRow) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(laneColor);
+            painter->drawEllipse(QPointF(card.left() - 12, card.center().y()), kDotRadius, kDotRadius);
+        }
+    }
+}
+
+void GraphView::selectSnapshot(const QString &snapshotId)
+{
+    m_selectedId = snapshotId;
+    const auto at = m_rowOfSnapshot.constFind(snapshotId);
+    if (at != m_rowOfSnapshot.constEnd())
+        ensureVisible(cardRect(*at), 60, 60);
+    viewport()->update();
+}
+
+void GraphView::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        const QPointF where = mapToScene(event->pos());
+        for (int row = 0; row < m_timeline.rows.size(); ++row) {
+            if (!cardRect(row).contains(where))
+                continue;
+            const core::TimelineRow &entry = m_timeline.rows[row];
+            if (entry.isKept) {
+                m_selectedId.clear();
+                viewport()->update();
+                emit keptWorkChosen(entry.kept);
+            } else {
+                m_selectedId = entry.snapshot.id;
+                viewport()->update();
+                emit snapshotChosen(entry.snapshot);
+            }
+            return; // the press chose a card, so it must not also start a drag
+        }
+    }
+    QGraphicsView::mousePressEvent(event);
+}
+
+void GraphView::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    const QPointF where = mapToScene(event->pos());
+    for (int row = 0; row < m_timeline.rows.size(); ++row) {
+        const core::TimelineRow &entry = m_timeline.rows[row];
+        if (!entry.isKept && cardRect(row).contains(where)) {
+            emit snapshotOpened(entry.snapshot);
+            return;
+        }
+    }
+    QGraphicsView::mouseDoubleClickEvent(event);
+}
+
+void GraphView::wheelEvent(QWheelEvent *event)
+{
+    // Ctrl is the usual "zoom" modifier; without it the wheel scrolls, as anywhere else.
+    if (!event->modifiers().testFlag(Qt::ControlModifier)) {
+        QGraphicsView::wheelEvent(event);
+        return;
+    }
+    applyZoom(event->angleDelta().y() > 0 ? 1.15 : 1 / 1.15);
+    event->accept();
+}
+
+void GraphView::applyZoom(qreal factor)
+{
+    const qreal wanted = qBound(kMinZoom, m_zoom * factor, kMaxZoom);
+    if (qFuzzyCompare(wanted, m_zoom))
+        return;
+    const qreal step = wanted / m_zoom;
+    m_zoom = wanted;
+    scale(step, step);
+}
+
+void GraphView::fitGraph()
+{
+    if (m_timeline.rows.isEmpty())
+        return;
+    resetTransform();
+    m_zoom = 1.0;
+    const QRectF whole = m_scene->sceneRect();
+    const QSizeF room = viewport()->size();
+    if (whole.width() > room.width()) {
+        // Only ever shrink to fit: blowing a small history up to fill the window looks broken.
+        const qreal factor = qBound(kMinZoom, room.width() / whole.width(), 1.0);
+        m_zoom = factor;
+        scale(factor, factor);
+    }
+    centerOn(whole.center().x(), whole.top());
+}
+
+void GraphView::resizeEvent(QResizeEvent *event)
+{
+    QGraphicsView::resizeEvent(event);
+    viewport()->update();
+}
+
+} // namespace gitease::ui

@@ -27,6 +27,7 @@ class IPlatform;
 namespace gitease::ui {
 
 class DiffView;
+class GraphView;
 class TimelineModel;
 
 // A list of snapshots; selecting one shows what it changed, with buttons for what you can do with it
@@ -79,7 +80,8 @@ private:
 
     QLabel *m_heading;
     QStackedWidget *m_stack;
-    QListView *m_list;
+    QListView *m_list;      // the history of one version: one straight line
+    GraphView *m_graph = nullptr; // "All versions": the canvas, built only for that mode
     QList<core::VersionInfo> m_versions;
     QLabel *m_emptyState;
     QLabel *m_snapshotTitle;
