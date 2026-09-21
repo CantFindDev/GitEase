@@ -25,6 +25,10 @@ namespace gitease::platform {
 class IPlatform;
 }
 
+namespace gitease::app {
+class AppSettings;
+}
+
 namespace gitease::ui {
 
 class DiffView;
@@ -40,7 +44,8 @@ class TimelineView final : public QWidget {
 public:
     enum class Mode { CurrentVersion, AllVersions };
 
-    TimelineView(core::IGitBackend &backend, const platform::IPlatform &platform, Mode mode, QWidget *parent = nullptr);
+    TimelineView(core::IGitBackend &backend, const platform::IPlatform &platform, Mode mode,
+                 app::AppSettings &settings, QWidget *parent = nullptr);
 
     // Loads lazily: only while the tab is visible, and again when something changed.
     void setActive(bool active);
@@ -50,6 +55,7 @@ private:
         QString text;
         QString toolTip;
         std::function<void()> run;
+        QString icon; // the logical icon name shown on the button
     };
 
     void onOpened();

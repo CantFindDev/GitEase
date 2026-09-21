@@ -61,7 +61,8 @@ QString colored(const QString &text, int colorIndex)
 
 } // namespace
 
-TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform &, Mode mode, QWidget *parent)
+TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform &, Mode mode,
+                           app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
     , m_backend(backend)
     , m_state(*backend.state())
@@ -79,7 +80,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_filesLabel(new QLabel(this))
     , m_fileTree(new QTreeView(this))
     , m_restore(new QPushButton(core::L(QStringLiteral("history.restoreFileHowHereMore")), this))
-    , m_preview(new DiffView(this))
+    , m_preview(new DiffView(&settings, this))
 {
     // ---- Left: what this list is + the snapshots ----
     m_heading->setTextFormat(Qt::RichText);
@@ -536,6 +537,7 @@ void TimelineView::showFilePreview(const QModelIndex &index)
     updateRestoreButton();
     const core::FileChange *file = m_files->fileAt(index);
     if (!file) {
+        m_preview->setPath({});
         if (index.isValid()) {
             const int count = index.data(core::FileTreeModel::FileCountRole).toInt();
             m_preview->showMessage(core::PathUtils::displayPath(index.data(core::FileTreeModel::PathRole).toString()),
@@ -544,6 +546,7 @@ void TimelineView::showFilePreview(const QModelIndex &index)
         return;
     }
     m_selectedFilePath = file->path;
+    m_preview->setPath(file->path);
     const int request = ++m_request;
     m_preview->showLoading();
     QPointer<TimelineView> self(this);
@@ -606,10 +609,12 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
         const core::PutAsideEntry entry = row->kept;
         if (entry.canBringBack()) {
             actions.append({core::L(QStringLiteral("history.bringBack")), core::L(QStringLiteral("history.putTheseChangesBackIntoProject")),
-                            [this, entry] { whenSucceeded(this, m_backend.bringBack(entry), [] {}); }});
+                            [this, entry] { whenSucceeded(this, m_backend.bringBack(entry), [] {}); },
+                            QStringLiteral("bring-back")});
         }
         actions.append({core::L(QStringLiteral("history.forgetMore")), core::L(QStringLiteral("history.throwKeptWorkAwayGood")),
-                        [this, entry] { PutAsideView::confirmAndForget(this, m_backend, entry); }});
+                        [this, entry] { PutAsideView::confirmAndForget(this, m_backend, entry); },
+                        QStringLiteral("discard")});
         return actions;
     }
 
@@ -622,7 +627,8 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
     if (timeline.headRow != rowIndex) {
         actions.append({core::L(QStringLiteral("history.goBackSnapshot")),
                         core::L(QStringLiteral("history.filesLookExactlyLikeDidHere")),
-                        [this, snapshot] { whenSucceeded(this, m_backend.visitSnapshot(snapshot), [] {}); }});
+                        [this, snapshot] { whenSucceeded(this, m_backend.visitSnapshot(snapshot), [] {}); },
+                        QStringLiteral("restore")});
     }
     actions.append({core::L(QStringLiteral("history.startNewVersionHereMore")),
                     core::L(QStringLiteral("history.trySomethingDifferentStartingSnapshotVersion")),
@@ -632,17 +638,20 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
                             core::VersionNames::suggestionFromSubject(snapshot.subject), core::L(QStringLiteral("history.startVersion")));
                         if (!name.isEmpty())
                             whenSucceeded(this, m_backend.createVersion(name, snapshot.id), [] {});
-                    }});
+                    },
+                    QStringLiteral("new-version")});
 
     if (m_mode == Mode::AllVersions && lane.fromVersion && lane.name != currentVersion) {
         const QString version = lane.name;
         actions.append({core::L(QStringLiteral("history.switchVersion"), {{QStringLiteral("version"), version}}),
                         core::L(QStringLiteral("history.workVersionInsteadUnsavedWorkKept"), {{QStringLiteral("version"), version}}),
-                        [this, version] { switchTo(version); }});
+                        [this, version] { switchTo(version); },
+                        QStringLiteral("switch-to")});
         if (!currentVersion.isEmpty()) {
             actions.append({core::L(QStringLiteral("history.bringVersionIntoVersionMore"), {{QStringLiteral("version"), version}, {QStringLiteral("version2"), currentVersion}}),
                             core::L(QStringLiteral("history.copySnapshotsVersionIntoVersionYoull"), {{QStringLiteral("version"), version}, {QStringLiteral("version2"), currentVersion}}),
-                            [this, version] { bringIn(version); }});
+                            [this, version] { bringIn(version); },
+                            QStringLiteral("bring-in")});
         }
     }
     return actions;
@@ -664,6 +673,10 @@ void TimelineView::rebuildActionButtons(int row)
         return;
     }
     if (!info->isKept && m_model->timeline().headRow == row) {
+        auto *hereIcon = new QLabel(m_actions);
+        hereIcon->setPixmap(themeIconPixmap(QStringLiteral("check"), fontMetrics().height(),
+                                            QStringLiteral("color.state.added")));
+        m_actionsLayout->addWidget(hereIcon);
         auto *here = new QLabel(core::L(QStringLiteral("history.projectFolderSnapshotRightNow")), m_actions);
         QFont font = here->font();
         font.setBold(true);
@@ -672,6 +685,8 @@ void TimelineView::rebuildActionButtons(int row)
     }
     for (const RowAction &action : actionsForRow(row)) {
         auto *button = new QPushButton(action.text, m_actions);
+        if (!action.icon.isEmpty())
+            button->setIcon(themeIcon(action.icon));
         button->setToolTip(action.toolTip);
         connect(button, &QPushButton::clicked, this, action.run);
         m_actionsLayout->addWidget(button);

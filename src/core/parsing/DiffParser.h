@@ -28,4 +28,7 @@ bool looksBinary(const QByteArray &content);
 // File extensions GitEase tries to show as a before/after picture.
 bool isPreviewableImagePath(const QString &path);
 
+// True for the file endings GitEase renders as Markdown rather than showing as plain text.
+bool isMarkdownPath(const QString &path);
+
 } // namespace gitease::core

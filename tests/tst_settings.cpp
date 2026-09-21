@@ -1,6 +1,7 @@
 #include "app/settings/AppSettings.h"
 #include "app/settings/RecentReposStore.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -68,6 +69,29 @@ private slots:
 
         store.remove(kept);
         QVERIFY(store.existingEntries().isEmpty());
+    }
+
+    void recentProjectsRememberWhenTheyWereOpened()
+    {
+        const QString a = makeFolder(QStringLiteral("Proje A"));
+        const QString b = makeFolder(QStringLiteral("Proje B"));
+        RecentReposStore store(*m_settings);
+        store.add(a);
+        store.add(b);
+
+        const QList<RecentRepo> projects = store.existingProjects();
+        QCOMPARE(projects.size(), 2);
+        QCOMPARE(projects.first().folder, b);
+        // The welcome screen shows this, so it has to be a real time and a recent one.
+        QVERIFY(projects.first().lastOpened.isValid());
+        QVERIFY(projects.first().lastOpened.secsTo(QDateTime::currentDateTime()) < 60);
+
+        // Forgetting a project forgets its time as well, rather than leaving it behind forever.
+        store.remove(b);
+        const QList<RecentRepo> left = store.existingProjects();
+        QCOMPARE(left.size(), 1);
+        QCOMPARE(left.first().folder, a);
+        QVERIFY(left.first().lastOpened.isValid());
     }
 
 private:

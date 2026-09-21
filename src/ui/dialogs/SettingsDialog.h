@@ -10,10 +10,11 @@ namespace gitease::ui {
 class SettingsDialog final : public QDialog {
     Q_OBJECT
 public:
-    SettingsDialog(app::ThemeMode currentTheme, QWidget *parent = nullptr);
+    SettingsDialog(app::ThemeMode currentTheme, bool reduceAnimations, QWidget *parent = nullptr);
 
 signals:
     void themeModeChanged(gitease::app::ThemeMode mode);
+    void reduceAnimationsChanged(bool reduce);
 };
 
 } // namespace gitease::ui

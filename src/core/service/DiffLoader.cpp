@@ -117,8 +117,10 @@ void addNewFileSteps(ScriptedGitOperation &operation, const QString &root, const
             if (diff->kind == FileDiff::Kind::Text && !hunk.lines.isEmpty())
                 diff->hunks.append(std::move(hunk));
         }
-        if (diff->kind != FileDiff::Kind::Image)
-            diff->afterData.clear(); // only pictures need the raw bytes in the UI
+        // Pictures need their bytes to be shown at all, and a Markdown file needs its text so the
+        // viewer can offer it rendered rather than as a diff (docs/07).
+        if (diff->kind != FileDiff::Kind::Image && !isMarkdownPath(diff->file.path))
+            diff->afterData.clear();
         onResult(*diff);
     });
 }
@@ -190,6 +192,13 @@ void addTextSteps(ScriptedGitOperation &operation, const QString &root, const Re
             diff->kind = lineCount(parsed->hunks) > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
             if (diff->kind == FileDiff::Kind::Text)
                 diff->hunks = std::move(parsed->hunks);
+            if (diff->kind == FileDiff::Kind::Text && isMarkdownPath(diff->file.path)
+                && diff->file.kind != ChangeKind::Deleted) {
+                // The whole new text, so the viewer can render the page instead of the changes.
+                addSideSteps(op, root, revisions.after, diff->file.path, Side::After, kMaxTextBytes, diff);
+                op.addAction([diff, onResult](ScriptedGitOperation &) { onResult(*diff); });
+                return;
+            }
         } else if (parsed->renamed) {
             diff->kind = FileDiff::Kind::RenameOnly;
         } else if (parsed->modeChanged) {

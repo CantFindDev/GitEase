@@ -14,7 +14,9 @@
 #include "platform/IPlatform.h"
 #include "ui/OperationFeedback.h"
 #include "ui/ThemeController.h"
+#include "ui/theme/Motion.h"
 #include "ui/dialogs/CloneDialog.h"
+#include "ui/dialogs/GuideDialog.h"
 #include "ui/dialogs/IconGalleryDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
@@ -60,6 +62,14 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     connect(m_welcomePage, &WelcomePage::openFolderRequested, this, &MainWindow::chooseFolder);
     connect(m_welcomePage, &WelcomePage::downloadRequested, this, &MainWindow::downloadProject);
     connect(m_welcomePage, &WelcomePage::recentProjectChosen, this, &MainWindow::inspectAndOpen);
+    // A folder dragged onto the window opens it, and a project can be taken off the list without
+    // opening it first (docs/07).
+    connect(m_welcomePage, &WelcomePage::folderDropped, this, &MainWindow::inspectAndOpen);
+    connect(m_welcomePage, &WelcomePage::recentProjectRemoved, this, [this](const QString &folder) {
+        m_recentRepos.remove(folder);
+        m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
+    });
+    connect(m_welcomePage, &WelcomePage::guideRequested, this, [this] { GuideDialog(this).exec(); });
 
     // Pick up changes made in other programs whenever the user comes back to GitEase.
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState appState) {
@@ -169,7 +179,7 @@ void MainWindow::setBackend(core::IGitBackend *backend)
     Q_ASSERT(!m_backend);
     m_backend = backend;
 
-    m_repositoryPage = new RepositoryPage(*backend, m_platform, m_session, m_pages);
+    m_repositoryPage = new RepositoryPage(*backend, m_platform, m_session, m_settings, m_pages);
     m_pages->addWidget(m_repositoryPage);
 
     core::RepositoryState *state = backend->state();
@@ -193,7 +203,7 @@ void MainWindow::setBackend(core::IGitBackend *backend)
             m_statusBar->setBusy(false);
     });
 
-    m_welcomePage->setRecentProjects(m_recentRepos.existingEntries());
+    m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
     m_pages->setCurrentWidget(m_welcomePage);
     updateActions();
 }
@@ -264,7 +274,7 @@ void MainWindow::handleInspection(const core::FolderInspection &inspection)
 
     case Kind::Missing:
         m_recentRepos.remove(inspection.folder);
-        m_welcomePage->setRecentProjects(m_recentRepos.existingEntries());
+        m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
         QMessageBox::information(this, core::L(QStringLiteral("menu.folderNotFound")),
                                  core::L(QStringLiteral("menu.folderDoesntExistAnymoreMayHave"), {{QStringLiteral("folder"), shownFolder}}));
         break;
@@ -298,7 +308,7 @@ void MainWindow::openRepository(const QString &root)
     ui::whenSucceeded(this, m_backend->openRepository(root), [this] {
         const QString openedRoot = m_backend->state()->root();
         m_recentRepos.add(openedRoot);
-        m_welcomePage->setRecentProjects(m_recentRepos.existingEntries());
+        m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
         setWindowTitle(core::L(QStringLiteral("menu.fileGitease"), {{QStringLiteral("file"), QFileInfo(openedRoot).fileName()}}));
         m_pages->setCurrentWidget(m_repositoryPage);
         updateActions();
@@ -312,7 +322,7 @@ void MainWindow::closeProject()
     m_backend->closeRepository();
     m_statusBar->clearRepository();
     setWindowTitle(QStringLiteral("GitEase"));
-    m_welcomePage->setRecentProjects(m_recentRepos.existingEntries());
+    m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
     m_pages->setCurrentWidget(m_welcomePage);
     updateActions();
 }
@@ -335,10 +345,15 @@ void MainWindow::refreshStatus(bool userRequested)
 
 void MainWindow::showSettings()
 {
-    SettingsDialog dialog(m_settings.themeMode(), this);
+    SettingsDialog dialog(m_settings.themeMode(), m_settings.reduceAnimations(), this);
     connect(&dialog, &SettingsDialog::themeModeChanged, this, [this](app::ThemeMode mode) {
         m_settings.setThemeMode(mode);
         m_theme.apply(mode);
+    });
+    connect(&dialog, &SettingsDialog::reduceAnimationsChanged, this, [this](bool reduce) {
+        m_settings.setReduceAnimations(reduce);
+        // The operating system's own setting still wins: this can only ask for less movement.
+        Motion::setEnabled(!reduce && !m_platform.prefersReducedMotion());
     });
     dialog.exec();
 }

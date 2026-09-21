@@ -68,7 +68,7 @@ QIcon colorDot(const QColor &color, bool hollow = false)
 } // namespace
 
 RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
-                               QWidget *parent)
+                               app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
     , m_backend(backend)
     , m_state(*backend.state())
@@ -89,12 +89,12 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_undoNotice(new NoticeBar(NoticeBar::Tone::Neutral, this))
     , m_tabBar(new BigTabBar(this))
     , m_pages(new QStackedWidget(this))
-    , m_changes(new ChangesView(backend, platform,
+    , m_changes(new ChangesView(backend, platform, settings,
                                 [this](const QString &message, std::function<void()> undo) { showUndo(message, std::move(undo)); },
                                 m_pages))
-    , m_history(new TimelineView(backend, platform, TimelineView::Mode::CurrentVersion, m_pages))
-    , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, m_pages))
-    , m_putAside(new PutAsideView(backend, m_pages))
+    , m_history(new TimelineView(backend, platform, TimelineView::Mode::CurrentVersion, settings, m_pages))
+    , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, settings, m_pages))
+    , m_putAside(new PutAsideView(backend, settings, m_pages))
     , m_help(new HelpView(backend, m_pages))
 {
     // ---- Project name ----

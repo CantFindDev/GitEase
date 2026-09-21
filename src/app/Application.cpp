@@ -10,6 +10,7 @@
 #include "ui/MainWindow.h"
 #include "ui/ThemeController.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 #include "ui/online/GitHubSession.h"
 
@@ -56,6 +57,8 @@ void Application::start(const QString &folderToOpen)
     // Which picture each logical icon name draws (docs/09). A registry that can't be read leaves
     // magenta squares on screen rather than stopping the program.
     ui::Icons::instance().load();
+    // How much GitEase is allowed to move: the person's computer first, then their own switch.
+    ui::Motion::setEnabled(!m_platform->prefersReducedMotion() && !m_settings.reduceAnimations());
 #ifndef NDEBUG
     // Debug builds watch the theme and icon files: edit a colour or drop in a new SVG, save, and the
     // window repaints.

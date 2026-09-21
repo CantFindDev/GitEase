@@ -22,6 +22,10 @@ namespace gitease::platform {
 class IPlatform;
 }
 
+namespace gitease::app {
+class AppSettings;
+}
+
 namespace gitease::ui {
 
 class BigTabBar;
@@ -38,7 +42,7 @@ class RepositoryPage final : public QWidget {
     Q_OBJECT
 public:
     RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
-                   QWidget *parent = nullptr);
+                   app::AppSettings &settings, QWidget *parent = nullptr);
 
 private:
     enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab };

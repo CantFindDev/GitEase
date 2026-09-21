@@ -1,13 +1,20 @@
 #include "ui/widgets/DiffView.h"
 #include "core/i18n/Localization.h"
 
+#include "app/settings/AppSettings.h"
 #include "core/fs/PathUtils.h"
+#include "core/parsing/DiffParser.h"
 #include "ui/widgets/ImageCompareView.h"
 #include "ui/widgets/TextDiffView.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
+#include <QHBoxLayout>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLocale>
+#include <QToolButton>
+#include <QTextBrowser>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
@@ -47,9 +54,14 @@ QString sizeSummary(const core::FileDiff &diff)
 
 } // namespace
 
-DiffView::DiffView(QWidget *parent)
+DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     : QWidget(parent)
-    , m_breadcrumb(new QLabel(this))
+    , m_settings(settings)
+    , m_header(new QWidget(this))
+    , m_renderedButton(new QToolButton(m_header))
+    , m_sourceButton(new QToolButton(m_header))
+    , m_renderedView(new QTextBrowser(this))
+    , m_breadcrumb(new QLabel(m_header))
     , m_caption(new QLabel(this))
     , m_stack(new QStackedWidget(this))
     , m_messagePage(new QWidget(m_stack))
@@ -78,15 +90,47 @@ DiffView::DiffView(QWidget *parent)
     m_stack->addWidget(m_messagePage);
     m_stack->addWidget(m_text);
     m_stack->addWidget(m_images);
+    m_renderedView->setOpenExternalLinks(true);
+    m_renderedView->setFrameShape(QFrame::NoFrame);
+    m_stack->addWidget(m_renderedView);
+
+    // Rendered or as changes, for the kinds of file GitEase can draw (Markdown today). The pair is
+    // a pair of buttons rather than a menu, because both answers have to be one click away.
+    m_renderedButton->setText(core::L(QStringLiteral("preview.rendered")));
+    m_renderedButton->setToolTip(core::L(QStringLiteral("preview.renderedHint")));
+    m_renderedButton->setIcon(themeIcon(QStringLiteral("markdown")));
+    m_sourceButton->setText(core::L(QStringLiteral("preview.source")));
+    m_sourceButton->setToolTip(core::L(QStringLiteral("preview.sourceHint")));
+    m_sourceButton->setIcon(themeIcon(QStringLiteral("file-code")));
+    for (QToolButton *button : {m_renderedButton, m_sourceButton}) {
+        button->setCheckable(true);
+        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setAutoRaise(true);
+        connect(button, &QToolButton::clicked, this, [this, button] {
+            m_rendered = button == m_renderedButton;
+            if (m_settings)
+                m_settings->setShowsRendered(QFileInfo(m_diff.file.path).suffix().toLower(), m_rendered);
+            updateRenderToggle();
+            showChosenView();
+        });
+    }
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     m_breadcrumb->setTextFormat(Qt::RichText);
     m_breadcrumb->setWordWrap(true);
-    m_breadcrumb->hide();
     m_caption->setForegroundRole(QPalette::PlaceholderText);
     m_caption->hide();
-    layout->addWidget(m_breadcrumb);
+
+    auto *headerRow = new QHBoxLayout(m_header);
+    headerRow->setContentsMargins(0, 0, 0, 0);
+    headerRow->setSpacing(themeSpace(QStringLiteral("xs")));
+    headerRow->addWidget(m_breadcrumb, 1);
+    headerRow->addWidget(m_renderedButton);
+    headerRow->addWidget(m_sourceButton);
+    m_header->hide();
+
+    layout->addWidget(m_header);
     layout->addWidget(m_caption);
     layout->addWidget(m_stack);
 
@@ -97,7 +141,7 @@ void DiffView::setPath(const QString &repoRelativePath)
 {
     if (repoRelativePath.isEmpty()) {
         m_breadcrumb->clear();
-        m_breadcrumb->hide();
+        m_header->hide();
         return;
     }
     // The folders quietly, the file itself in bold: where it lives, without a full path to read.
@@ -113,7 +157,7 @@ void DiffView::setPath(const QString &repoRelativePath)
     }
     m_breadcrumb->setText(trail + QStringLiteral("<b>%1</b>").arg(parts.last().toHtmlEscaped()));
     m_breadcrumb->setToolTip(core::PathUtils::displayPath(repoRelativePath));
-    m_breadcrumb->show();
+    m_header->show();
 }
 
 void DiffView::showMessage(const QString &title, const QString &details)
@@ -132,6 +176,40 @@ void DiffView::showLoading()
 
 void DiffView::showDiff(const core::FileDiff &diff)
 {
+    m_diff = diff;
+    // Rendering only makes sense for a file whose new text we have; a deleted one has nothing to
+    // render, and a conflict is about choosing, not reading.
+    m_canRender = core::isMarkdownPath(diff.file.path) && !diff.afterData.isEmpty()
+        && diff.kind == core::FileDiff::Kind::Text;
+    const QString type = QFileInfo(diff.file.path).suffix().toLower();
+    m_rendered = m_canRender && (m_settings ? m_settings->showsRendered(type, true) : true);
+    updateRenderToggle();
+    showChosenView();
+}
+
+void DiffView::updateRenderToggle()
+{
+    m_renderedButton->setVisible(m_canRender);
+    m_sourceButton->setVisible(m_canRender);
+    m_renderedButton->setChecked(m_rendered);
+    m_sourceButton->setChecked(!m_rendered);
+    // The header holds the breadcrumb and the toggle; either one on its own is reason to show it.
+    if (m_canRender)
+        m_header->show();
+    else if (m_breadcrumb->text().isEmpty())
+        m_header->hide();
+}
+
+void DiffView::showChosenView()
+{
+    const core::FileDiff &diff = m_diff;
+    if (m_canRender && m_rendered) {
+        // The page as it will look, which is what a person writing it wants to see (docs/07).
+        m_renderedView->setMarkdown(QString::fromUtf8(diff.afterData));
+        m_stack->setCurrentWidget(m_renderedView);
+        m_caption->hide();
+        return;
+    }
     using Kind = core::FileDiff::Kind;
     const bool labelled = !diff.beforeLabel.isEmpty();
     const auto showCaption = [this, &diff, labelled] {

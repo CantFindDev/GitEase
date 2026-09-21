@@ -99,6 +99,7 @@ add_library(gitease_ui STATIC
     ui/ThemeController.h             ui/ThemeController.cpp
     ui/theme/Theme.h                 ui/theme/Theme.cpp
     ui/theme/Icons.h                 ui/theme/Icons.cpp
+    ui/theme/Motion.h                ui/theme/Motion.cpp
     ui/dialogs/IconGalleryDialog.h   ui/dialogs/IconGalleryDialog.cpp
     ui/online/GitHubSession.h        ui/online/GitHubSession.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
@@ -109,6 +110,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/CloneDialog.h         ui/dialogs/CloneDialog.cpp
     ui/dialogs/PublishDialog.h       ui/dialogs/PublishDialog.cpp
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
+    ui/dialogs/GuideDialog.h         ui/dialogs/GuideDialog.cpp
     ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
     ui/dialogs/LargeFilesDialog.h    ui/dialogs/LargeFilesDialog.cpp
     ui/dialogs/MergeEditorDialog.h   ui/dialogs/MergeEditorDialog.cpp

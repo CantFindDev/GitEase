@@ -44,7 +44,7 @@ struct FileDiff {
     FileChange file;
     QList<DiffHunk> hunks;
     QByteArray beforeData;
-    QByteArray afterData;
+    QByteArray afterData;  // pictures, and Markdown files, whose text the viewer can render
     qint64 beforeSize = -1; // -1 = doesn't exist on that side
     qint64 afterSize = -1;
 

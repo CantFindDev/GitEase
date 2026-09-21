@@ -58,6 +58,10 @@ public:
 
     QString preferredWidgetStyle() const override { return {}; }
 
+    // The desktops disagree about where this setting lives (GNOME, KDE and the rest each have
+    // their own); until one of them is a platform GitEase ships to, the Settings switch decides.
+    bool prefersReducedMotion() const override { return false; }
+
     void prepareApplication() const override {}
 
     bool storeSecret(const QString &service, const QString &account, const QByteArray &secret) const override

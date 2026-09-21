@@ -1,5 +1,6 @@
 #include "ui/views/PutAsideView.h"
 #include "core/i18n/Localization.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
 #include "core/model/FileTreeModel.h"
@@ -41,7 +42,7 @@ QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &paren
 
 } // namespace
 
-PutAsideView::PutAsideView(core::IGitBackend &backend, QWidget *parent)
+PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
     , m_backend(backend)
     , m_state(*backend.state())
@@ -52,10 +53,12 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, QWidget *parent)
                               this))
     , m_title(new QLabel(this))
     , m_details(new QLabel(this))
-    , m_bringBack(new QPushButton(core::L(QStringLiteral("putAside.bringBack")), this))
-    , m_forget(new QPushButton(core::L(QStringLiteral("putAside.forgetMore")), this))
+    , m_bringBack(new QPushButton(themeIcon(QStringLiteral("bring-back")),
+                                  core::L(QStringLiteral("putAside.bringBack")), this))
+    , m_forget(new QPushButton(themeIcon(QStringLiteral("discard")),
+                               core::L(QStringLiteral("putAside.forgetMore")), this))
     , m_fileTree(new QTreeView(this))
-    , m_preview(new DiffView(this))
+    , m_preview(new DiffView(&settings, this))
 {
     m_list->setAlternatingRowColors(false);
     connect(m_list, &QListWidget::currentRowChanged, this, &PutAsideView::showEntry);

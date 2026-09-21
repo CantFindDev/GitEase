@@ -129,4 +129,11 @@ bool isPreviewableImagePath(const QString &path)
     return extensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
 }
 
+bool isMarkdownPath(const QString &path)
+{
+    static const QStringList extensions{QStringLiteral("md"), QStringLiteral("markdown"),
+                                        QStringLiteral("mdown"), QStringLiteral("mkd")};
+    return extensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
+}
+
 } // namespace gitease::core

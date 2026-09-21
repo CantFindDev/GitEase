@@ -87,6 +87,10 @@ public:
 
     QString preferredWidgetStyle() const override { return {}; }
 
+    // macOS keeps this in Accessibility ("Reduce motion"), which needs AppKit; until the mac build
+    // is one anybody runs, GitEase relies on the Reduce animations switch in Settings.
+    bool prefersReducedMotion() const override { return false; }
+
     void prepareApplication() const override {}
 
     bool storeSecret(const QString &service, const QString &account, const QByteArray &secret) const override

@@ -22,6 +22,9 @@ public:
     QPushButton *addButton(const QString &text);
     void clearButtons();
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     // Paints the icon in the tone's own colour at the size the text is.
     void refreshIcon();

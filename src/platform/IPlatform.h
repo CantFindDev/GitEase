@@ -49,6 +49,10 @@ public:
     // Widget style key to use (empty = Qt's default for this OS). Must support light and dark.
     virtual QString preferredWidgetStyle() const = 0;
 
+    // Whether the person has asked their computer for less movement on screen. GitEase then plays
+    // no animations at all, which docs/07 requires.
+    virtual bool prefersReducedMotion() const = 0;
+
     // Called once after the QApplication exists, before any window is shown.
     virtual void prepareApplication() const = 0;
 

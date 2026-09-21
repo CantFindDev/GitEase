@@ -66,8 +66,8 @@ QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &paren
 
 } // namespace
 
-ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform, UndoPresenter undo,
-                         QWidget *parent)
+ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform,
+                         app::AppSettings &settings, UndoPresenter undo, QWidget *parent)
     : QWidget(parent)
     , m_backend(backend)
     , m_platform(platform)
@@ -92,7 +92,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_reserveBar(new QWidget(this))
     , m_reserveText(new QLabel(m_reserveBar))
     , m_reserveButton(new QPushButton(m_reserveBar))
-    , m_preview(new DiffView(this))
+    , m_preview(new DiffView(&settings, this))
     , m_undo(std::move(undo))
 {
     // ---- Warnings ----

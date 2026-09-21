@@ -6,6 +6,12 @@
 
 class QLabel;
 class QStackedWidget;
+class QTextBrowser;
+class QToolButton;
+
+namespace gitease::app {
+class AppSettings;
+}
 
 namespace gitease::ui {
 
@@ -16,7 +22,9 @@ class TextDiffView;
 class DiffView final : public QWidget {
     Q_OBJECT
 public:
-    explicit DiffView(QWidget *parent = nullptr);
+    // `settings` remembers whether a kind of file is shown rendered; passing nothing means the
+    // choice lasts as long as the window does.
+    explicit DiffView(app::AppSettings *settings = nullptr, QWidget *parent = nullptr);
 
     // The file the preview is about, as a trail of folders ending in its name. An empty path hides
     // the trail, for the moments when nothing is selected.
@@ -27,6 +35,20 @@ public:
     void showDiff(const core::FileDiff &diff);
 
 private:
+    // Puts the Rendered / Changes pair on screen for a file GitEase can render, and hides it for
+    // everything else.
+    void updateRenderToggle();
+    // Draws the current file the chosen way.
+    void showChosenView();
+
+    app::AppSettings *m_settings;
+    core::FileDiff m_diff;        // what is being shown, so the toggle can redraw it
+    bool m_canRender = false;     // this file is one GitEase knows how to render
+    bool m_rendered = false;      // and the person wants it rendered rather than as changes
+    QWidget *m_header;            // the breadcrumb and the Rendered / Changes pair
+    QToolButton *m_renderedButton;
+    QToolButton *m_sourceButton;
+    QTextBrowser *m_renderedView;
     QLabel *m_breadcrumb; // where the file lives: folder > folder > name
     QLabel *m_caption; // names the two sides when they aren't simply before/now
     QStackedWidget *m_stack;

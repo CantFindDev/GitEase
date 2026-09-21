@@ -48,7 +48,13 @@
     "download": "Download a project from {host}…",
     "downloadHint": "Get a copy of a project that is online, for example one a teammate shared.",
     "accountHint": "Signing in lets you put projects online and work with your team.",
-    "recent": "Recent projects"
+    "recent": "Recent projects",
+    "guide": "How GitEase works",
+    "guideHint": "A short guide, in plain words. It is in the Help tab of every project too.",
+    "dropHint": "…or drag a project folder onto this window.",
+    "lastOpened": "Last opened {when}",
+    "neverOpened": "Not opened with GitEase yet",
+    "removeFromList": "Take this project off the list"
   },
   "gitMissing": {
     "checkAgain": "Check again",
@@ -292,13 +298,27 @@
     "sizeWasNow": "was {before} → now {after}",
     "sizeBiggerBy": "{size} bigger",
     "sizeSmallerBy": "{size} smaller",
-    "sizeSame": "the same size"
+    "sizeSame": "the same size",
+    "rendered": "Rendered",
+    "source": "Changes",
+    "renderedHint": "Show the file as it will look, instead of the lines that changed.",
+    "sourceHint": "Show the lines that changed."
   },
   "imageCompare": {
     "deletedPicture": "Deleted picture",
     "giteaseCantShowPreviewPicture": "GitEase can't show a preview of this picture.",
     "loadingPictureMore": "Loading picture…",
-    "newPicture": "New picture"
+    "newPicture": "New picture",
+    "sideBySide": "Side by side",
+    "sideBySideHint": "Show both pictures next to each other.",
+    "swipe": "Slide across",
+    "swipeHint": "Put one picture over the other and drag the line across to compare them.",
+    "onionSkin": "Fade through",
+    "onionSkinHint": "Show the new picture half-there on top of the old one, so small moves stand out.",
+    "fit": "Fit",
+    "fitHint": "Show both pictures whole again. Double-clicking does the same.",
+    "swipeCaption": "{before} on the left of the line, {after} on the right. Drag the line, or drag the picture to move it.",
+    "onionCaption": "{after} faded over {before}. Drag to move, scroll to zoom."
   },
   "history": {
     "bAllVersionsB": "<b>All versions</b>",
@@ -329,7 +349,7 @@
     "nothingShowYet": "Nothing to show yet",
     "oneYoure": "the one you're on",
     "partVersionVersion": "Part of the version \"{version}\".",
-    "projectFolderSnapshotRightNow": "✔ Your project folder is at this snapshot right now.",
+    "projectFolderSnapshotRightNow": "Your project folder is at this snapshot right now.",
     "putTheseChangesBackIntoProject": "Put these changes back into your project folder. Anything unsaved right now is kept safe first.",
     "reasonWhenTheseChangesNeverSaved": "{reason} · {when}\nThese changes were never saved as a snapshot. GitEase kept them safe so you can bring them back.",
     "redWorkPutAside": "Red: work that was put aside.",
@@ -364,7 +384,7 @@
     "justNow": "just now",
     "nameHere": "{name} · you are here",
     "nameLatest": "{name} · latest",
-    "notUploaded": "⬆ not uploaded",
+    "notUploaded": "not uploaded",
     "today": "Today",
     "version": "● from \"{version}\"",
     "yesterday": "Yesterday",
@@ -552,7 +572,9 @@
     "dark": "Dark",
     "light": "Light",
     "sameMyComputer": "Same as my computer",
-    "settings": "Settings"
+    "settings": "Settings",
+    "reduceAnimations": "Reduce animations",
+    "reduceAnimationsHint": "Stop GitEase moving things on screen. Your computer's own setting for this is followed as well."
   },
   "download": {
     "address": "From an address",

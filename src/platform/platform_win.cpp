@@ -96,6 +96,15 @@ public:
         return QStringLiteral("windows11");
     }
 
+    bool prefersReducedMotion() const override
+    {
+        // Windows calls it "Show animations in Windows"; when it is off, nothing should move.
+        BOOL animations = TRUE;
+        if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0))
+            return false;
+        return animations == FALSE;
+    }
+
     void prepareApplication() const override
     {
         // The Windows 11 style draws check marks and arrows with the "Segoe Fluent Icons" font,

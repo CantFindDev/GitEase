@@ -23,6 +23,9 @@ class RepositoryState;
 namespace gitease::platform {
 class IPlatform;
 }
+namespace gitease::app {
+class AppSettings;
+}
 
 namespace gitease::ui {
 
@@ -33,8 +36,8 @@ class SnapshotComposer;
 class ChangesView final : public QWidget {
     Q_OBJECT
 public:
-    ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform, UndoPresenter undo,
-                QWidget *parent = nullptr);
+    ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform,
+                app::AppSettings &settings, UndoPresenter undo, QWidget *parent = nullptr);
 
 private:
     void onOpened();

@@ -1,8 +1,11 @@
 #include "ui/widgets/NoticeBar.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
+#include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
+#include <QPropertyAnimation>
 #include <QLabel>
 #include <QLayoutItem>
 #include <QPushButton>
@@ -85,6 +88,26 @@ void NoticeBar::setText(const QString &text)
 {
     m_text->setText(text);
     refreshIcon();
+}
+
+void NoticeBar::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    // A bar that appears out of nowhere is easy to miss; one that fades in is not. With animations
+    // off the duration is 0, which Qt plays as "already finished".
+    const int ms = Motion::duration(QStringLiteral("normal"));
+    if (ms <= 0)
+        return;
+    auto *fade = new QGraphicsOpacityEffect(this);
+    setGraphicsEffect(fade);
+    auto *animation = new QPropertyAnimation(fade, "opacity", this);
+    animation->setDuration(ms);
+    animation->setStartValue(0.0);
+    animation->setEndValue(1.0);
+    animation->setEasingCurve(QEasingCurve::OutCubic);
+    // The effect goes away afterwards, so nothing pays for it while the bar just sits there.
+    connect(animation, &QPropertyAnimation::finished, this, [this] { setGraphicsEffect(nullptr); });
+    animation->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
 void NoticeBar::setIconName(const QString &name)

@@ -64,4 +64,24 @@ void AppSettings::setProjectsFolder(const QString &folder)
     m_settings.setValue(kProjectsFolderKey, folder);
 }
 
+bool AppSettings::reduceAnimations() const
+{
+    return m_settings.value(QStringLiteral("appearance/reduceAnimations"), false).toBool();
+}
+
+void AppSettings::setReduceAnimations(bool reduce)
+{
+    m_settings.setValue(QStringLiteral("appearance/reduceAnimations"), reduce);
+}
+
+bool AppSettings::showsRendered(const QString &fileType, bool byDefault) const
+{
+    return m_settings.value(QStringLiteral("preview/rendered/") + fileType, byDefault).toBool();
+}
+
+void AppSettings::setShowsRendered(const QString &fileType, bool rendered)
+{
+    m_settings.setValue(QStringLiteral("preview/rendered/") + fileType, rendered);
+}
+
 } // namespace gitease::app

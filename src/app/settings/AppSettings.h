@@ -27,6 +27,17 @@ public:
     QString projectsFolder() const;
     void setProjectsFolder(const QString &folder);
 
+    // Whether GitEase plays its own animations. The operating system's own "reduce motion"
+    // setting turns them off whatever this says; this is the switch for someone whose computer
+    // has no such setting, or who wants GitEase quieter than the rest of it.
+    bool reduceAnimations() const;
+    void setReduceAnimations(bool reduce);
+
+    // Whether a file of this kind ("md") is shown rendered rather than as its source. Remembered
+    // per file type, because the answer is about the kind of file and not about one file.
+    bool showsRendered(const QString &fileType, bool byDefault) const;
+    void setShowsRendered(const QString &fileType, bool rendered);
+
 private:
     QSettings &m_settings;
 };

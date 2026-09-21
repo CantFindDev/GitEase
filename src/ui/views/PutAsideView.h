@@ -16,6 +16,10 @@ class IGitBackend;
 class RepositoryState;
 }
 
+namespace gitease::app {
+class AppSettings;
+}
+
 namespace gitease::ui {
 
 class DiffView;
@@ -25,7 +29,7 @@ class DiffView;
 class PutAsideView final : public QWidget {
     Q_OBJECT
 public:
-    PutAsideView(core::IGitBackend &backend, QWidget *parent = nullptr);
+    PutAsideView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent = nullptr);
 
     // Selects an entry (e.g. when a red row on the timeline is opened).
     void selectEntry(const QString &ref);
