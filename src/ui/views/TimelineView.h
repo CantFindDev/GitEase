@@ -10,6 +10,7 @@
 
 class QHBoxLayout;
 class QLabel;
+class QLineEdit;
 class QListView;
 class QPushButton;
 class QStackedWidget;
@@ -56,6 +57,8 @@ private:
     void reloadIfNeeded();
     void reload();
     void updateHeading();
+    // Chooses between the timeline, "nothing saved yet" and "nothing matches your search".
+    void updateEmptyState();
     void showSnapshot(const QModelIndex &index);
     void showFilePreview(const QModelIndex &index);
     void updateRestoreButton();
@@ -79,6 +82,7 @@ private:
     core::FileTreeModel *m_files;
 
     QLabel *m_heading;
+    QLineEdit *m_search = nullptr; // History only: finding one snapshot among hundreds
     QStackedWidget *m_stack;
     QListView *m_list;      // the history of one version: one straight line
     GraphView *m_graph = nullptr; // "All versions": the canvas, built only for that mode

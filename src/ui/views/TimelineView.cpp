@@ -19,10 +19,12 @@
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QLocale>
 #include <QMenu>
@@ -115,6 +117,30 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->addWidget(m_heading);
+    if (m_mode == Mode::CurrentVersion) {
+        // Scrolling a hundred snapshots to find "the one about the cover" is the thing people
+        // give up on (docs/07).
+        m_search = new QLineEdit(left);
+        m_search->setPlaceholderText(core::L(QStringLiteral("history.searchPlaceholder")));
+        m_search->setToolTip(core::L(QStringLiteral("history.searchHint")));
+        m_search->setAccessibleName(core::L(QStringLiteral("history.searchPlaceholder")));
+        m_search->setClearButtonEnabled(true);
+        m_search->addAction(themeIcon(QStringLiteral("search")), QLineEdit::LeadingPosition);
+        connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
+            const QString chosen = m_model->rowAt(m_list->currentIndex().row())
+                                       ? m_model->rowAt(m_list->currentIndex().row())->snapshot.id
+                                       : QString();
+            m_model->setFilter(text);
+            updateEmptyState();
+            // Keep the same snapshot selected when it survives the search.
+            const int row = chosen.isEmpty() ? -1 : m_model->rowForSnapshot(chosen);
+            if (row >= 0)
+                selectRow(row);
+            else if (m_model->rowCount() > 0)
+                selectRow(0);
+        });
+        leftLayout->addWidget(m_search);
+    }
     leftLayout->addWidget(m_stack, 1);
 
     // ---- Right: the selected snapshot, what you can do with it, its files and a preview ----
@@ -260,8 +286,7 @@ void TimelineView::reload()
             self->m_preview->showMessage(core::L(QStringLiteral("history.nothingShowYet")));
             return;
         }
-        self->m_stack->setCurrentWidget(self->m_graph ? static_cast<QWidget *>(self->m_graph)
-                                                      : static_cast<QWidget *>(self->m_list));
+        self->updateEmptyState();
         if (self->m_mode == Mode::AllVersions) {
             // The facts about each version ("2 snapshots aren't in main yet") come from here.
             self->m_versions.clear();
@@ -365,6 +390,23 @@ void TimelineView::bringIn(const QString &version)
     BringInDialog dialog(m_backend, version, current, this);
     if (dialog.exec() == QDialog::Accepted)
         whenSucceeded(this, m_backend.bringInVersion(version), [] {});
+}
+
+void TimelineView::updateEmptyState()
+{
+    // Three cases, not two: nothing saved yet, nothing matching the search, or the timeline itself.
+    if (m_model->totalCount() == 0) {
+        m_emptyState->setText(core::L(QStringLiteral("history.nothingSavedYetGoChangedFiles")));
+        m_stack->setCurrentWidget(m_emptyState);
+        return;
+    }
+    if (m_model->rowCount() == 0) {
+        m_emptyState->setText(core::L(QStringLiteral("history.nothingMatchesSearch"),
+                                      {{QStringLiteral("text"), m_model->filter()}}));
+        m_stack->setCurrentWidget(m_emptyState);
+        return;
+    }
+    m_stack->setCurrentWidget(m_graph ? static_cast<QWidget *>(m_graph) : static_cast<QWidget *>(m_list));
 }
 
 void TimelineView::updateHeading()

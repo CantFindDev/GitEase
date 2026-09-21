@@ -2,13 +2,17 @@
 
 #include "core/i18n/Localization.h"
 #include "ui/KeptWorkText.h"
+#include "ui/widgets/TimelineDelegate.h"
 #include "ui/theme/Theme.h"
 
+#include <QDateTime>
 #include <QGraphicsScene>
 #include <QGraphicsSceneMouseEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QHelpEvent>
 #include <QPainterPath>
+#include <QToolTip>
 #include <QScrollBar>
 #include <QWheelEvent>
 
@@ -109,6 +113,7 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
     const bool readable = transform().m11() >= kReadableScale;
     const QColor ink = theme.color(QStringLiteral("color.text.primary"));
     const QColor muted = theme.color(QStringLiteral("color.text.muted"));
+    const QDateTime now = QDateTime::currentDateTime(); // "2 h ago" is worked out once per repaint
 
     // Only the rows the viewport actually covers are drawn.
     const int firstRow = std::max(0, int((rect.top() - kMargin) / kRowHeight) - 1);
@@ -199,14 +204,19 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
                           Qt::AlignLeft | Qt::AlignVCenter,
                           fontMetrics().elidedText(title, Qt::ElideRight, int(text.width())));
 
+        // Who saved it and when, which is what tells two similar-looking snapshots apart (docs/07).
         painter->setFont(themeFont(QStringLiteral("sm")));
         painter->setPen(muted);
-        const QString detail = entry.isKept
-            ? KeptWorkText::reason(entry.kept)
-            : entry.snapshot.authorName;
-        painter->drawText(QRectF(text.left(), text.center().y(), text.width(), text.height() / 2),
-                          Qt::AlignLeft | Qt::AlignVCenter,
-                          fontMetrics().elidedText(detail, Qt::ElideRight, int(text.width())));
+        const QFontMetrics smallMetrics(themeFont(QStringLiteral("sm")));
+        const QRectF detailRect(text.left(), text.center().y(), text.width(), text.height() / 2);
+        const QString when = entry.isKept
+            ? TimelineDelegate::friendlyTime(entry.kept.when, now)
+            : TimelineDelegate::friendlyTime(entry.snapshot.when, now);
+        const QString who = entry.isKept ? KeptWorkText::reason(entry.kept) : entry.snapshot.authorName;
+        const int whenWidth = smallMetrics.horizontalAdvance(when) + 8;
+        painter->drawText(detailRect.adjusted(0, 0, -whenWidth, 0), Qt::AlignLeft | Qt::AlignVCenter,
+                          smallMetrics.elidedText(who, Qt::ElideRight, int(detailRect.width()) - whenWidth));
+        painter->drawText(detailRect, Qt::AlignRight | Qt::AlignVCenter, when);
 
         // Where the project folder is right now.
         if (row == m_timeline.headRow) {
@@ -215,6 +225,33 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
             painter->drawEllipse(QPointF(card.left() - 12, card.center().y()), kDotRadius, kDotRadius);
         }
     }
+}
+
+bool GraphView::viewportEvent(QEvent *event)
+{
+    // Hovering a card says the whole of what the card had to shorten (docs/07).
+    if (event->type() == QEvent::ToolTip) {
+        auto *help = static_cast<QHelpEvent *>(event);
+        const QPointF where = mapToScene(help->pos());
+        for (int row = 0; row < m_timeline.rows.size(); ++row) {
+            if (!cardRect(row).contains(where))
+                continue;
+            const core::TimelineRow &entry = m_timeline.rows[row];
+            const QDateTime now = QDateTime::currentDateTime();
+            const QString tip = entry.isKept
+                ? KeptWorkText::title(entry.kept) + QLatin1Char(0x0a) + KeptWorkText::reason(entry.kept)
+                      + QStringLiteral(" · ") + TimelineDelegate::friendlyTime(entry.kept.when, now)
+                : entry.snapshot.subject + QLatin1Char(0x0a)
+                      + core::L(QStringLiteral("history.savedByPersonSnapshot"),
+                                {{QStringLiteral("person"), entry.snapshot.authorName},
+                                 {QStringLiteral("snapshot"), TimelineDelegate::friendlyTime(entry.snapshot.when, now)}});
+            QToolTip::showText(help->globalPos(), tip, this);
+            return true;
+        }
+        QToolTip::hideText();
+        return true;
+    }
+    return QGraphicsView::viewportEvent(event);
 }
 
 void GraphView::selectSnapshot(const QString &snapshotId)

@@ -9,6 +9,44 @@ TimelineModel::TimelineModel(QObject *parent)
 {
 }
 
+void TimelineModel::setFilter(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed == m_filter)
+        return;
+    beginResetModel();
+    m_filter = trimmed;
+    rebuildVisible();
+    endResetModel();
+}
+
+void TimelineModel::rebuildVisible()
+{
+    m_visible.clear();
+    m_visible.reserve(int(m_timeline.rows.size()));
+    for (int i = 0; i < m_timeline.rows.size(); ++i) {
+        const core::TimelineRow &row = m_timeline.rows[i];
+        if (m_filter.isEmpty()) {
+            m_visible.append(i);
+            continue;
+        }
+        // What a person would search for: the words on the card and who wrote them.
+        const bool matches = row.isKept
+            ? KeptWorkText::title(row.kept).contains(m_filter, Qt::CaseInsensitive)
+                  || KeptWorkText::reason(row.kept).contains(m_filter, Qt::CaseInsensitive)
+            : row.snapshot.subject.contains(m_filter, Qt::CaseInsensitive)
+                  || row.snapshot.description.contains(m_filter, Qt::CaseInsensitive)
+                  || row.snapshot.authorName.contains(m_filter, Qt::CaseInsensitive);
+        if (matches)
+            m_visible.append(i);
+    }
+}
+
+int TimelineModel::sourceRow(int viewRow) const
+{
+    return viewRow >= 0 && viewRow < m_visible.size() ? m_visible.at(viewRow) : -1;
+}
+
 void TimelineModel::setTimeline(core::Timeline timeline)
 {
     beginResetModel();
@@ -22,42 +60,60 @@ void TimelineModel::setTimeline(core::Timeline timeline)
         if (lane.fromVersion && lane.tipRow >= 0)
             m_tipsByRow[lane.tipRow].append(i);
     }
+    rebuildVisible();
     endResetModel();
 }
 
 const core::TimelineRow *TimelineModel::rowAt(int row) const
 {
-    return row >= 0 && row < m_timeline.rows.size() ? &m_timeline.rows[row] : nullptr;
+    const int source = sourceRow(row);
+    return source >= 0 ? &m_timeline.rows[source] : nullptr;
+}
+
+QList<int> TimelineModel::arrowsAt(int row) const
+{
+    return m_arrowsByRow.value(sourceRow(row));
+}
+
+QList<int> TimelineModel::tipLanesAt(int row) const
+{
+    return m_tipsByRow.value(sourceRow(row));
 }
 
 bool TimelineModel::startsNewDay(int row) const
 {
     if (row <= 0)
         return true;
-    return m_timeline.rows[row].snapshot.when.date() != m_timeline.rows[row - 1].snapshot.when.date();
+    // The row above on screen, which with a search typed in is not the row above in the timeline.
+    const int source = sourceRow(row);
+    const int previous = sourceRow(row - 1);
+    if (source < 0 || previous < 0)
+        return true;
+    return m_timeline.rows[source].snapshot.when.date() != m_timeline.rows[previous].snapshot.when.date();
 }
 
 int TimelineModel::rowForSnapshot(const QString &id) const
 {
-    for (int i = 0; i < m_timeline.rows.size(); ++i) {
-        if (m_timeline.rows[i].snapshot.id == id)
-            return i;
+    for (int view = 0; view < m_visible.size(); ++view) {
+        if (m_timeline.rows[m_visible.at(view)].snapshot.id == id)
+            return view;
     }
     return -1;
 }
 
 int TimelineModel::rowForKept(const QString &ref) const
 {
-    for (int i = 0; i < m_timeline.rows.size(); ++i) {
-        if (m_timeline.rows[i].isKept && m_timeline.rows[i].kept.ref == ref)
-            return i;
+    for (int view = 0; view < m_visible.size(); ++view) {
+        const core::TimelineRow &row = m_timeline.rows[m_visible.at(view)];
+        if (row.isKept && row.kept.ref == ref)
+            return view;
     }
     return -1;
 }
 
 int TimelineModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : int(m_timeline.rows.size());
+    return parent.isValid() ? 0 : int(m_visible.size());
 }
 
 QVariant TimelineModel::data(const QModelIndex &index, int role) const

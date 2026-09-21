@@ -352,7 +352,10 @@
     "titleBrSpanStyleColorGray": "{title}<br><span style=\"color:gray\">{count}, newest at the top. Click one to see what changed. Snapshots made in another version say where they came from.</span>",
     "trySomethingDifferentStartingSnapshotVersion": "Try something different starting from this snapshot. The version you're on stays as it is.",
     "versionDeletedAfterWorkBrought": "That version was deleted after its work was brought in.",
-    "workVersionInsteadUnsavedWorkKept": "Work on \"{version}\" instead. Your unsaved work is kept safe and comes back when you return."
+    "workVersionInsteadUnsavedWorkKept": "Work on \"{version}\" instead. Your unsaved work is kept safe and comes back when you return.",
+    "searchPlaceholder": "Search these snapshots…",
+    "searchHint": "Show only the snapshots whose words or author match what you type.",
+    "nothingMatchesSearch": "No snapshot matches \"{text}\"."
   },
   "historyRow": {
     "countHAgo": "{count} h ago",

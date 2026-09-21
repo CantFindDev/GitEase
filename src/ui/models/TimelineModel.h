@@ -20,9 +20,17 @@ public:
     void setTimeline(core::Timeline timeline);
     const core::Timeline &timeline() const { return m_timeline; }
 
+    // Shows only the snapshots whose title, description or author contains `text`, ignoring case.
+    // An empty text shows them all. Row numbers outside this class are always view rows, so
+    // everything that takes one translates it back to the timeline itself.
+    void setFilter(const QString &text);
+    QString filter() const { return m_filter; }
+    // How many snapshots the timeline holds, whatever the filter is showing.
+    int totalCount() const { return int(m_timeline.rows.size()); }
+
     const core::TimelineRow *rowAt(int row) const;
-    QList<int> arrowsAt(int row) const { return m_arrowsByRow.value(row); }
-    QList<int> tipLanesAt(int row) const { return m_tipsByRow.value(row); }
+    QList<int> arrowsAt(int row) const;
+    QList<int> tipLanesAt(int row) const;
     bool startsNewDay(int row) const;
     int rowForSnapshot(const QString &id) const;
     // The row holding the kept work saved under `ref`, or -1.
@@ -32,6 +40,13 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
 
 private:
+    // Which rows of the timeline are on screen, in order. Rebuilt whenever the filter changes.
+    void rebuildVisible();
+    // The timeline row a view row stands for, or -1.
+    int sourceRow(int viewRow) const;
+
+    QString m_filter;
+    QList<int> m_visible;
     core::Timeline m_timeline;
     QHash<int, QList<int>> m_arrowsByRow; // row -> indexes into timeline().arrows
     QHash<int, QList<int>> m_tipsByRow;   // row -> lanes whose version currently ends here
