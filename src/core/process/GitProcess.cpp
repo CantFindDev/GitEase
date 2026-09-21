@@ -1,9 +1,11 @@
 #include "core/process/GitProcess.h"
 
+#include "core/log/Log.h"
 #include "core/parsing/ProgressParser.h"
 #include "core/process/GitCredentials.h"
 #include "platform/IPlatform.h"
 
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QProcessEnvironment>
 
@@ -59,6 +61,14 @@ void GitProcess::start()
             [this](int code, QProcess::ExitStatus status) { onFinished(code, status); });
     connect(m_process, &QProcess::errorOccurred, this,
             [this](QProcess::ProcessError error) { onErrorOccurred(error); });
+
+    // Every git call GitEase makes is written down: the arguments, where it ran, how it ended
+    // and how long it took. docs/10 calls this the one feature that solves most bugs here.
+    m_startedAt.start();
+    qCDebug(logGit).noquote() << Log::describeCommand(m_executable.path, arguments)
+                              << (m_command.workingDirectory.isEmpty()
+                                      ? QString()
+                                      : QStringLiteral("  in: ") + m_command.workingDirectory);
 
     m_process->start(QIODevice::ReadWrite);
     if (m_process->state() == QProcess::NotRunning)
@@ -126,7 +136,43 @@ void GitProcess::finish()
     m_result.standardOutput += m_process->readAllStandardOutput();
     m_standardError += m_process->readAllStandardError();
     m_result.standardError = QString::fromUtf8(m_standardError);
+    logOutcome();
     emit finished(m_result);
+}
+
+void GitProcess::logOutcome() const
+{
+    const qint64 tookMs = m_startedAt.isValid() ? m_startedAt.elapsed() : 0;
+    const QString what = Log::describeCommand(m_executable.path, m_command.arguments);
+
+    // Not starting at all, or crashing, is the only thing here that is definitely wrong.
+    if (!m_result.started) {
+        qCWarning(logGit).noquote() << what << QStringLiteral("could not start:") << m_result.launchError;
+        return;
+    }
+    if (m_result.crashed) {
+        qCWarning(logGit).noquote() << what + QStringLiteral(" -> crashed after ")
+                                           + QString::number(tookMs) + QStringLiteral(" ms");
+        return;
+    }
+
+    // Every invocation is written down, whatever it returned (docs/10). A non-zero exit is not
+    // logged as a problem: half the commands here are questions, and "rev-parse --verify
+    // MERGE_HEAD" returning 1 is the answer "no", not a failure.
+    // Built by joining, never with arg(): a git format string is full of %(refname) and %00, and
+    // arg() would substitute into those and quietly corrupt the exit code.
+    QString line = what + QStringLiteral(" -> exit ") + QString::number(m_result.exitCode)
+                 + QStringLiteral(" in ") + QString::number(tookMs) + QStringLiteral(" ms");
+    if (m_result.exitCode != 0) {
+        QString tail = m_result.standardError.trimmed();
+        if (tail.isEmpty())
+            tail = QString::fromUtf8(m_result.standardOutput).trimmed();
+        if (tail.size() > Log::kMaxOutputChars)
+            tail = tail.left(Log::kMaxOutputChars) + QStringLiteral(" ...(cut)");
+        if (!tail.isEmpty())
+            line += QLatin1Char('\n') + tail;
+    }
+    qCInfo(logGit).noquote() << line;
 }
 
 } // namespace gitease::core

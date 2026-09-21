@@ -21,6 +21,7 @@ function(gitease_add_test name)
 endfunction()
 
 gitease_add_test(tst_localization    SOURCES tst_localization.cpp    LIBRARIES gitease_core)
+gitease_add_test(tst_log             SOURCES tst_log.cpp             LIBRARIES gitease_core)
 gitease_add_test(tst_theme           SOURCES tst_theme.cpp           LIBRARIES gitease_ui)
 gitease_add_test(tst_statusparser    SOURCES tst_statusparser.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_parsers         SOURCES tst_parsers.cpp         LIBRARIES gitease_core)

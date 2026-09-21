@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 #include "core/i18n/Localization.h"
+#include "core/log/Log.h"
 
 #include "app/settings/AppSettings.h"
 #include "app/settings/RecentReposStore.h"
@@ -95,6 +96,19 @@ void MainWindow::createMenus()
                                           [this] { refreshStatus(true); });
 
     QMenu *helpMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.helpMenu")));
+    // Somewhere to send a person when something went wrong: the log is the first thing worth
+    // looking at, and it is no use if nobody can find it (docs/10).
+    QAction *logsAction = helpMenu->addAction(core::L(QStringLiteral("menu.showLogsMenu")), this, [this] {
+        const QString folder = core::Log::folder();
+        if (folder.isEmpty()) {
+            QMessageBox::information(this, core::L(QStringLiteral("menu.noLogTitle")),
+                                     core::L(QStringLiteral("menu.noLogBody")));
+            return;
+        }
+        m_platform.revealInFileManager(core::Log::currentFile());
+    });
+    logsAction->setToolTip(core::L(QStringLiteral("menu.showLogsHint")));
+    helpMenu->addSeparator();
     QAction *aboutAction = helpMenu->addAction(core::L(QStringLiteral("menu.aboutGiteaseMenu")), this, &MainWindow::showAbout);
     aboutAction->setMenuRole(QAction::AboutRole);
     QAction *aboutQtAction = helpMenu->addAction(core::L(QStringLiteral("menu.aboutQtMenu")), qApp, &QApplication::aboutQt);

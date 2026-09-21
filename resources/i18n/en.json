@@ -25,6 +25,8 @@
     "giteaseIsntKeepingSnapshotsFileYet": "GitEase isn't keeping snapshots of \"{file}\" yet.\n\nStart tracking it? Your files stay exactly as they are.",
     "hGiteaseVersionHPKeep": "<h3>GitEase {version}</h3><p>Keep snapshots of your work and share it with your team.</p><p>Built with Qt {version2}, used under the GNU Lesser General Public License v3. Qt is a trademark of The Qt Company. See \"About Qt\" for details.</p>",
     "helpMenu": "&Help",
+    "noLogBody": "GitEase couldn't write one this time, so there is nothing to show.",
+    "noLogTitle": "There is no log",
     "noRecentProjects": "No recent projects",
     "openProjectFolderMoreMenu": "&Open Project Folder…",
     "openRecentMenu": "Open &Recent",
@@ -32,6 +34,8 @@
     "quitMenu": "&Quit",
     "refreshMenu": "&Refresh",
     "settingsMoreMenu": "&Settings…",
+    "showLogsHint": "Opens the folder holding what GitEase wrote down about what it did.",
+    "showLogsMenu": "Show the &log",
     "startTracking": "Start tracking",
     "startTrackingFolderQuestion": "Start tracking this folder?",
     "viewMenu": "&View"
@@ -774,7 +778,10 @@
     "restoredFile": "Restored \"{file}\" to how it was in \"{snapshot}\""
   },
   "app": {
-    "folderArgument": "Project folder to open."
+    "debugOption": "Write more to the log, and reload wording and colours as they are edited.",
+    "folderArgument": "Project folder to open.",
+    "logLevelOption": "How much to write to the log: debug, info, warning or error.",
+    "unknownLogLevel": "Not a log level: {value}. Use debug, info, warning or error."
   },
   "errors": {
     "_note": "One entry per error id. Which git or host output maps to which id is in hosts/*.json, never here, so adding a language never touches a phrase.",

@@ -3,6 +3,7 @@
 #include "core/process/GitCommand.h"
 
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 
@@ -45,6 +46,9 @@ private:
     void emitProgressLines(bool flushAll);
     void finish();
 
+    // Writes how the command ended: exit code, how long it took, and the output when it failed.
+    void logOutcome() const;
+
     GitExecutable m_executable;
     GitCommand m_command;
     QProcess *m_process = nullptr;
@@ -52,6 +56,7 @@ private:
     QByteArray m_standardError;
     QByteArray m_progressBuffer;
     bool m_finished = false;
+    QElapsedTimer m_startedAt;
 };
 
 } // namespace gitease::core

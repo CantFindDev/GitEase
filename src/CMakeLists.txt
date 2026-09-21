@@ -22,6 +22,7 @@ gitease_enable_warnings(gitease_platform)
 # ---- core: git service, parsing, models, operation queue (no widget code) ----
 add_library(gitease_core STATIC
     core/i18n/Localization.h            core/i18n/Localization.cpp
+    core/log/Log.h                      core/log/Log.cpp
     core/resources/ResourcePaths.h      core/resources/ResourcePaths.cpp
     core/errors/UserFacingError.h    core/errors/UserFacingError.cpp
     core/errors/ErrorCatalog.h         core/errors/ErrorCatalog.cpp
