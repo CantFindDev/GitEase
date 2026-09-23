@@ -21,13 +21,14 @@
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
 #include "ui/online/GitHubSession.h"
-#include "ui/pages/RepositoryPage.h"
+#include "ui/pages/RepositoryTabs.h"
 #include "ui/pages/WelcomePage.h"
 #include "ui/widgets/AppStatusBar.h"
 
 #include <QApplication>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QActionGroup>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
@@ -105,6 +106,37 @@ void MainWindow::createMenus()
     QMenu *viewMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.viewMenu")));
     m_refreshAction = viewMenu->addAction(core::L(QStringLiteral("menu.refreshMenu")), QKeySequence::Refresh, this,
                                           [this] { refreshStatus(true); });
+    // How the panels are arranged: one at a time, two side by side, or everything at once
+    // (docs/07). The choice applies to every open project, so they do not drift apart.
+    QMenu *layoutMenu = viewMenu->addMenu(core::L(QStringLiteral("menu.layoutMenu")));
+    auto *layoutGroup = new QActionGroup(this);
+    const auto addLayout = [this, layoutMenu, layoutGroup](const QString &label, int preset) {
+        QAction *action = layoutMenu->addAction(label);
+        action->setCheckable(true);
+        layoutGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, preset] {
+            if (m_projects)
+                m_projects->applyLayout(preset);
+        });
+        m_layoutActions.append(action);
+    };
+    addLayout(core::L(QStringLiteral("menu.layoutSimpleMenu")), 0);
+    addLayout(core::L(QStringLiteral("menu.layoutReviewMenu")), 1);
+    addLayout(core::L(QStringLiteral("menu.layoutAdvancedMenu")), 2);
+    layoutMenu->addSeparator();
+    layoutMenu->addAction(core::L(QStringLiteral("menu.resetLayoutMenu")), this, [this] {
+        if (m_projects)
+            m_projects->resetLayout();
+    });
+
+    viewMenu->addSeparator();
+    // Moving between open projects without reaching for the mouse.
+    m_nextProjectAction = viewMenu->addAction(core::L(QStringLiteral("menu.nextProjectMenu")),
+                                              QKeySequence(Qt::CTRL | Qt::Key_Tab), this,
+                                              [this] { stepThroughProjects(1); });
+    m_previousProjectAction = viewMenu->addAction(core::L(QStringLiteral("menu.previousProjectMenu")),
+                                                  QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab), this,
+                                                  [this] { stepThroughProjects(-1); });
 
     QMenu *helpMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.helpMenu")));
     // Somewhere to send a person when something went wrong: the log is the first thing worth
@@ -138,12 +170,25 @@ void MainWindow::createMenus()
 void MainWindow::updateActions()
 {
     const bool haveGit = m_backend != nullptr;
-    const bool repoOpen = haveGit && m_backend->state()->isOpen();
+    core::IGitBackend *current = m_projects ? m_projects->currentBackend() : nullptr;
+    const bool repoOpen = current && current->state()->isOpen();
     m_openAction->setEnabled(haveGit);
     m_downloadAction->setEnabled(haveGit);
     m_recentMenu->setEnabled(haveGit);
     m_closeAction->setEnabled(repoOpen);
     m_refreshAction->setEnabled(repoOpen);
+    // The layout menu ticks whichever arrangement the project in front is using.
+    const int layout = m_projects ? m_projects->currentLayout() : 0;
+    for (int i = 0; i < m_layoutActions.size(); ++i) {
+        m_layoutActions.at(i)->setEnabled(repoOpen);
+        m_layoutActions.at(i)->setChecked(i == layout);
+    }
+
+    const bool severalProjects = m_projects && m_projects->count() > 1;
+    if (m_nextProjectAction)
+        m_nextProjectAction->setEnabled(severalProjects);
+    if (m_previousProjectAction)
+        m_previousProjectAction->setEnabled(severalProjects);
 }
 
 void MainWindow::updateRecentMenu()
@@ -174,38 +219,112 @@ void MainWindow::showGitMissing(const core::GitInstallation &installation)
     m_pages->setCurrentWidget(m_gitMissingPage);
 }
 
-void MainWindow::setBackend(core::IGitBackend *backend)
+void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGitBackend *(QObject *)> makeBackend)
 {
     Q_ASSERT(!m_backend);
-    m_backend = backend;
+    m_backend = scratch;
+    m_makeBackend = std::move(makeBackend);
 
-    m_repositoryPage = new RepositoryPage(*backend, m_platform, m_session, m_settings, m_pages);
-    m_pages->addWidget(m_repositoryPage);
+    // One backend per project tab: two projects never share an operation queue, so a slow sync in
+    // one leaves the other usable (docs/07).
+    m_projects = new RepositoryTabs(m_makeBackend, m_platform, m_session, m_settings, m_pages);
+    m_pages->addWidget(m_projects);
 
-    core::RepositoryState *state = backend->state();
-    connect(state, &core::RepositoryState::statusChanged, this,
-            [this, state] { m_statusBar->showRepositoryStatus(state->status()); });
-    connect(state, &core::RepositoryState::locksChanged, this,
-            [this, state] { m_statusBar->showLocks(state->locks()); });
+    connect(m_projects, &RepositoryTabs::currentProjectChanged, this, &MainWindow::followCurrentProject);
+    connect(m_projects, &RepositoryTabs::openProjectsChanged, this, &MainWindow::rememberOpenProjects);
+    connect(m_projects, &RepositoryTabs::projectOpened, this, [this](const QString &root) {
+        m_recentRepos.add(root);
+        m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
+        m_pages->setCurrentWidget(m_projects);
+        updateActions();
+    });
+    connect(m_projects, &RepositoryTabs::lastTabClosed, this, [this] {
+        m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
+        m_pages->setCurrentWidget(m_welcomePage);
+        updateActions();
+    });
 
     // So GitEase can tell the user's own reservations from other people's.
-    const auto tellBackendWhoIsSignedIn = [this, backend] {
-        backend->setOnlineAccount(m_session.isSignedIn() ? m_session.user().login : QString());
-    };
-    connect(&m_session, &GitHubSession::changed, this, tellBackendWhoIsSignedIn);
-    tellBackendWhoIsSignedIn();
-
-    core::OperationQueue *queue = backend->queue();
-    connect(queue, &core::OperationQueue::operationStarted, this,
-            [this](core::GitOperation *operation) { m_statusBar->setBusy(true, operation->description()); });
-    connect(queue, &core::OperationQueue::busyChanged, this, [this](bool busy) {
-        if (!busy)
-            m_statusBar->setBusy(false);
+    connect(&m_session, &GitHubSession::changed, this, [this] {
+        const QString login = m_session.isSignedIn() ? m_session.user().login : QString();
+        m_backend->setOnlineAccount(login);
+        if (core::IGitBackend *current = m_projects->currentBackend())
+            current->setOnlineAccount(login);
     });
+    m_backend->setOnlineAccount(m_session.isSignedIn() ? m_session.user().login : QString());
+
+    // Every sentence in the repository screens is read once, when they are built. Changing the
+    // wording set therefore means building them again, which is cheap and happens almost never.
+    connect(&core::Localization::instance(), &core::Localization::changed, this,
+            &MainWindow::rebuildRepositoryPage);
 
     m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
     m_pages->setCurrentWidget(m_welcomePage);
     updateActions();
+
+    // The projects that were open last time come back, in the order their tabs were in.
+    m_projects->restore(m_settings.openProjects(), m_settings.activeProject());
+}
+
+void MainWindow::followCurrentProject(core::IGitBackend *backend)
+{
+    // The status bar, the title and the menus all describe one project: whichever tab is in front.
+    for (const QMetaObject::Connection &connection : m_currentProject)
+        disconnect(connection);
+    m_currentProject.clear();
+
+    if (!backend) {
+        m_statusBar->clearRepository();
+        setWindowTitle(QStringLiteral("GitEase"));
+        updateActions();
+        return;
+    }
+
+    core::RepositoryState *state = backend->state();
+    m_currentProject.append(connect(state, &core::RepositoryState::statusChanged, this,
+                                    [this, state] { m_statusBar->showRepositoryStatus(state->status()); }));
+    m_currentProject.append(connect(state, &core::RepositoryState::locksChanged, this,
+                                    [this, state] { m_statusBar->showLocks(state->locks()); }));
+
+    core::OperationQueue *queue = backend->queue();
+    m_currentProject.append(connect(queue, &core::OperationQueue::operationStarted, this,
+                                    [this](core::GitOperation *operation) {
+                                        m_statusBar->setBusy(true, operation->description());
+                                    }));
+    m_currentProject.append(connect(queue, &core::OperationQueue::busyChanged, this, [this](bool busy) {
+        if (!busy)
+            m_statusBar->setBusy(false);
+    }));
+
+    backend->setOnlineAccount(m_session.isSignedIn() ? m_session.user().login : QString());
+    if (state->hasStatus())
+        m_statusBar->showRepositoryStatus(state->status());
+    m_statusBar->showLocks(state->locks());
+    if (state->isOpen()) {
+        setWindowTitle(core::L(QStringLiteral("menu.fileGitease"),
+                               {{QStringLiteral("file"), QFileInfo(state->root()).fileName()}}));
+    }
+    updateActions();
+}
+
+void MainWindow::stepThroughProjects(int step)
+{
+    if (m_projects)
+        m_projects->stepThrough(step);
+}
+
+void MainWindow::rememberOpenProjects()
+{
+    if (!m_projects)
+        return;
+    m_settings.setOpenProjects(m_projects->openRoots());
+    m_settings.setActiveProject(m_projects->activeIndex());
+}
+
+void MainWindow::rebuildRepositoryPage()
+{
+    if (m_projects)
+        m_projects->rebuildPages();
 }
 
 void MainWindow::chooseFolder()
@@ -305,33 +424,23 @@ void MainWindow::offerToStartTracking(const QString &folder)
 
 void MainWindow::openRepository(const QString &root)
 {
-    ui::whenSucceeded(this, m_backend->openRepository(root), [this] {
-        const QString openedRoot = m_backend->state()->root();
-        m_recentRepos.add(openedRoot);
-        m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
-        setWindowTitle(core::L(QStringLiteral("menu.fileGitease"), {{QStringLiteral("file"), QFileInfo(openedRoot).fileName()}}));
-        m_pages->setCurrentWidget(m_repositoryPage);
-        updateActions();
-    });
+    // A project is a tab: opening one that is already open brings its tab to the front.
+    if (m_projects)
+        m_projects->openProject(root);
 }
 
 void MainWindow::closeProject()
 {
-    if (!m_backend)
-        return;
-    m_backend->closeRepository();
-    m_statusBar->clearRepository();
-    setWindowTitle(QStringLiteral("GitEase"));
-    m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
-    m_pages->setCurrentWidget(m_welcomePage);
-    updateActions();
+    if (m_projects)
+        m_projects->closeCurrent();
 }
 
 void MainWindow::refreshStatus(bool userRequested)
 {
-    if (!m_backend || !m_backend->state()->isOpen())
+    core::IGitBackend *backend = m_projects ? m_projects->currentBackend() : nullptr;
+    if (!backend || !backend->state()->isOpen())
         return;
-    core::GitOperation *operation = m_backend->refreshStatus();
+    core::GitOperation *operation = backend->refreshStatus();
     if (userRequested) {
         ui::whenSucceeded(this, operation, [] {});
         return;
@@ -345,7 +454,7 @@ void MainWindow::refreshStatus(bool userRequested)
 
 void MainWindow::showSettings()
 {
-    SettingsDialog dialog(m_settings.themeMode(), m_settings.reduceAnimations(), this);
+    SettingsDialog dialog(m_settings, this);
     connect(&dialog, &SettingsDialog::themeModeChanged, this, [this](app::ThemeMode mode) {
         m_settings.setThemeMode(mode);
         m_theme.apply(mode);
@@ -354,6 +463,16 @@ void MainWindow::showSettings()
         m_settings.setReduceAnimations(reduce);
         // The operating system's own setting still wins: this can only ask for less movement.
         Motion::setEnabled(!reduce && !m_platform.prefersReducedMotion());
+    });
+    connect(&dialog, &SettingsDialog::wordingChanged, this, [this] {
+        // Reloading the wording makes every screen re-read its sentences, because they all listen
+        // for it (that is what the hot reload in debug builds already does).
+        const QString language = qEnvironmentVariable("GITEASE_LANGUAGE", QStringLiteral("en"));
+        core::Localization::instance().load(language, m_settings.gitWording());
+    });
+    connect(&dialog, &SettingsDialog::advancedModeChanged, this, [this](bool advanced) {
+        if (m_projects)
+            m_projects->setAdvancedMode(advanced);
     });
     dialog.exec();
 }

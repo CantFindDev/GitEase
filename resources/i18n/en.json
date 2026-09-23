@@ -39,7 +39,14 @@
     "startTracking": "Start tracking",
     "startTrackingFolderQuestion": "Start tracking this folder?",
     "viewMenu": "&View",
-    "showIconsMenu": "Show the &icons"
+    "showIconsMenu": "Show the &icons",
+    "nextProjectMenu": "&Next Project",
+    "previousProjectMenu": "&Previous Project",
+    "layoutMenu": "&Layout",
+    "layoutSimpleMenu": "&Simple — one panel at a time",
+    "layoutReviewMenu": "&Review — changes and history side by side",
+    "layoutAdvancedMenu": "&Everything — all panels at once",
+    "resetLayoutMenu": "Reset the &layout"
   },
   "welcome": {
     "title": "Welcome to GitEase",
@@ -375,7 +382,8 @@
     "workVersionInsteadUnsavedWorkKept": "Work on \"{version}\" instead. Your unsaved work is kept safe and comes back when you return.",
     "searchPlaceholder": "Search these snapshots…",
     "searchHint": "Show only the snapshots whose words or author match what you type.",
-    "nothingMatchesSearch": "No snapshot matches \"{text}\"."
+    "nothingMatchesSearch": "No snapshot matches \"{text}\".",
+    "commitId": "Commit {id}"
   },
   "historyRow": {
     "countHAgo": "{count} h ago",
@@ -574,7 +582,16 @@
     "sameMyComputer": "Same as my computer",
     "settings": "Settings",
     "reduceAnimations": "Reduce animations",
-    "reduceAnimationsHint": "Stop GitEase moving things on screen. Your computer's own setting for this is followed as well."
+    "reduceAnimationsHint": "Stop GitEase moving things on screen. Your computer's own setting for this is followed as well.",
+    "advanced": "Advanced",
+    "advancedMode": "Advanced mode",
+    "advancedModeHint": "Show what GitEase is doing underneath: the Git console, snapshot ids, and the commands it runs.",
+    "destructiveActions": "Enable actions that can lose work",
+    "destructiveActionsHint": "Off by default. Each one still asks first and still keeps a backup.",
+    "wording": "Wording",
+    "giteaseWords": "GitEase words",
+    "gitWords": "Original Git words",
+    "wordingHint": "Use Git's own vocabulary — commit, branch, stash — instead of GitEase's plain words."
   },
   "download": {
     "address": "From an address",

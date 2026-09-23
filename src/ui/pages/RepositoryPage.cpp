@@ -1,6 +1,8 @@
 #include "ui/pages/RepositoryPage.h"
 #include "core/i18n/Localization.h"
+#include "app/settings/AppSettings.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
 #include "core/fs/PathUtils.h"
@@ -32,7 +34,12 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QChildEvent>
+#include <QDockWidget>
+#include <QMainWindow>
 #include <QFileInfo>
+#include <QScreen>
+#include <QTabBar>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -70,6 +77,7 @@ QIcon colorDot(const QColor &color, bool hollow = false)
 RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
                                app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
+    , m_settings(settings)
     , m_backend(backend)
     , m_state(*backend.state())
     , m_session(session)
@@ -88,14 +96,14 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_decisionNotice(new NoticeBar(NoticeBar::Tone::Warning, this))
     , m_undoNotice(new NoticeBar(NoticeBar::Tone::Neutral, this))
     , m_tabBar(new BigTabBar(this))
-    , m_pages(new QStackedWidget(this))
+    , m_panelArea(new QMainWindow(this))
     , m_changes(new ChangesView(backend, platform, settings,
                                 [this](const QString &message, std::function<void()> undo) { showUndo(message, std::move(undo)); },
-                                m_pages))
-    , m_history(new TimelineView(backend, platform, TimelineView::Mode::CurrentVersion, settings, m_pages))
-    , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, settings, m_pages))
-    , m_putAside(new PutAsideView(backend, settings, m_pages))
-    , m_help(new HelpView(backend, m_pages))
+                                m_panelArea))
+    , m_history(new TimelineView(backend, platform, TimelineView::Mode::CurrentVersion, settings, m_panelArea))
+    , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, settings, m_panelArea))
+    , m_putAside(new PutAsideView(backend, settings, m_panelArea))
+    , m_help(new HelpView(backend, m_panelArea))
 {
     // ---- Project name ----
     QFont nameFont = themeFont(QStringLiteral("title"));
@@ -200,11 +208,41 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->addTab(core::L(QStringLiteral("project.allVersions")), core::L(QStringLiteral("project.everyVersionSideBySide")), QStringLiteral("versions"));
     m_tabBar->addTab(core::L(QStringLiteral("project.putAside")), core::L(QStringLiteral("project.workKeptSafeLater")), QStringLiteral("put-aside"));
     m_tabBar->addTab(core::L(QStringLiteral("project.help")), core::L(QStringLiteral("project.guideErrorCodesGitCommands")), QStringLiteral("help"));
-    m_pages->addWidget(m_changes);
-    m_pages->addWidget(m_history);
-    m_pages->addWidget(m_allVersions);
-    m_pages->addWidget(m_putAside);
-    m_pages->addWidget(m_help);
+    // Each panel is a dock widget, so it can be dragged somewhere else, floated or hidden. In the
+    // Simple layout they are stacked on top of each other and the big tabs choose between them,
+    // which is how GitEase looked before docking existed (docs/07).
+    // A QMainWindow is a window by default; inside another screen it has to be told it is an
+    // ordinary widget, or it never appears at all.
+    m_panelArea->setWindowFlags(Qt::Widget);
+    m_panelArea->installEventFilter(this);
+    m_panelArea->setDockNestingEnabled(true);
+    // Dock animations are movement like any other, so they follow the Reduce animations setting.
+    QMainWindow::DockOptions options = QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks;
+    if (Motion::enabled())
+        options |= QMainWindow::AnimatedDocks;
+    m_panelArea->setDockOptions(options);
+    // Everything here is a panel, so there is no middle: with no central widget the dock areas
+    // divide the whole area between them, and nothing is left over as a grey band.
+    m_panelArea->setCentralWidget(nullptr);
+    m_panelArea->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    m_panelArea->setMinimumHeight(240);
+
+    const auto addPanel = [this](QWidget *panel, const QString &title, const QString &objectName) {
+        auto *dock = new QDockWidget(title, m_panelArea);
+        dock->setObjectName(objectName); // saveState needs a name it can write down
+        dock->setWidget(panel);
+        dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable
+                          | QDockWidget::DockWidgetClosable);
+        // A panel squeezed below this is unreadable; the area grows a scroll bar instead.
+        panel->setMinimumSize(320, 200);
+        m_panelArea->addDockWidget(Qt::LeftDockWidgetArea, dock);
+        m_docks.append(dock);
+    };
+    addPanel(m_changes, core::L(QStringLiteral("project.changedFiles")), QStringLiteral("panel.changes"));
+    addPanel(m_history, core::L(QStringLiteral("project.history")), QStringLiteral("panel.history"));
+    addPanel(m_allVersions, core::L(QStringLiteral("project.allVersions")), QStringLiteral("panel.versions"));
+    addPanel(m_putAside, core::L(QStringLiteral("project.putAside")), QStringLiteral("panel.putAside"));
+    addPanel(m_help, core::L(QStringLiteral("project.help")), QStringLiteral("panel.help"));
     connect(m_tabBar, &BigTabBar::currentChanged, this, &RepositoryPage::showTab);
     const QList<QKeySequence> tabKeys{QKeySequence(Qt::CTRL | Qt::Key_1), QKeySequence(Qt::CTRL | Qt::Key_2),
                                       QKeySequence(Qt::CTRL | Qt::Key_3), QKeySequence(Qt::CTRL | Qt::Key_4),
@@ -220,7 +258,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     layout->addWidget(m_undoNotice);
     layout->addSpacing(4);
     layout->addWidget(m_tabBar);
-    layout->addWidget(m_pages, 1);
+    layout->addWidget(m_panelArea, 1);
 
     // The Undo bar stays up until the person does the next thing, rather than counting to twenty and
     // vanishing while they are still reading it. Their next action is what makes it stale.
@@ -243,7 +281,17 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
             checkOnline();
         }
     });
+    setAdvancedMode(settings.advancedMode());
+    restoreLayout();
     onOpened();
+}
+
+void RepositoryPage::setAdvancedMode(bool advanced)
+{
+    m_help->setAdvancedMode(advanced);
+    m_history->setAdvancedMode(advanced);
+    m_allVersions->setAdvancedMode(advanced);
+    m_putAside->setAdvancedMode(advanced);
 }
 
 void RepositoryPage::onOpened()
@@ -281,9 +329,185 @@ void RepositoryPage::onStatusChanged()
 
 void RepositoryPage::showTab(int index)
 {
-    m_pages->setCurrentIndex(index);
-    m_history->setActive(index == HistoryTab);
-    m_allVersions->setActive(index == AllVersionsTab);
+    // Whatever the layout, choosing a tab means "show me that panel": it is raised if it shares a
+    // place with others, and comes back if it was closed.
+    if (m_layout == Layout::Simple) {
+        // Exactly one panel, so the big tabs are the only place a panel is named.
+        for (int i = 0; i < m_docks.size(); ++i)
+            m_docks.at(i)->setVisible(i == index);
+    } else if (index >= 0 && index < m_docks.size()) {
+        QDockWidget *dock = m_docks.at(index);
+        dock->show();
+        dock->raise();
+    }
+    // The two timelines load only while they are being looked at. In the Simple layout that means
+    // the chosen tab; in the others, any panel that is on screen.
+    const auto beingLooked = [this, index](int tab) {
+        QDockWidget *dock = m_docks.value(tab);
+        if (!dock || !dock->isVisible())
+            return false;
+        return m_layout != Layout::Simple || index == tab;
+    };
+    m_history->setActive(beingLooked(HistoryTab));
+    m_allVersions->setActive(beingLooked(AllVersionsTab));
+}
+
+void RepositoryPage::applyLayout(Layout layout)
+{
+    m_layout = layout;
+    QDockWidget *changes = m_docks.value(ChangesTab);
+    QDockWidget *history = m_docks.value(HistoryTab);
+    QDockWidget *versions = m_docks.value(AllVersionsTab);
+    QDockWidget *putAside = m_docks.value(PutAsideTab);
+    QDockWidget *help = m_docks.value(HelpTab);
+    if (!changes || !history || !versions || !putAside || !help)
+        return;
+
+    for (QDockWidget *dock : std::as_const(m_docks)) {
+        dock->setFloating(false);
+        dock->show();
+        m_panelArea->addDockWidget(Qt::LeftDockWidgetArea, dock);
+    }
+
+    switch (layout) {
+    case Layout::Simple:
+        // One panel at a time, chosen with the big tabs, which is what GitEase has always been.
+        // The panels are not stacked into a tab strip, because the big tabs already are one: only
+        // the chosen panel is on screen, and showTab() decides which (see below).
+        break;
+
+    case Layout::Review:
+        // What you changed on the left, what has happened on the right.
+        m_panelArea->addDockWidget(Qt::RightDockWidgetArea, history);
+        m_panelArea->tabifyDockWidget(history, versions);
+        m_panelArea->tabifyDockWidget(history, putAside);
+        history->raise(); // the timeline is what this arrangement is for
+        help->hide();
+        break;
+
+    case Layout::Advanced:
+        // Everything at once: the changes, the timeline, and the graph and console underneath.
+        m_panelArea->addDockWidget(Qt::RightDockWidgetArea, history);
+        m_panelArea->addDockWidget(Qt::BottomDockWidgetArea, versions);
+        m_panelArea->tabifyDockWidget(versions, putAside);
+        m_panelArea->tabifyDockWidget(versions, help);
+        versions->raise();
+        break;
+    }
+
+    setDockTitlesVisible(layout != Layout::Simple);
+    changes->raise();
+    makeRoomForPanels();
+    shareOutPanelRoom();
+    // The window may only have grown once Qt has been round the event loop, and the panels share
+    // out what there is then.
+    QTimer::singleShot(0, this, &RepositoryPage::shareOutPanelRoom);
+    showTab(m_tabBar->currentIndex());
+}
+
+void RepositoryPage::shareOutPanelRoom()
+{
+    // Qt builds the strip that tabified docks share only when it needs one, so it can appear after
+    // the layout was applied.
+    setDockTitlesVisible(m_layout != Layout::Simple);
+
+    QDockWidget *changes = m_docks.value(ChangesTab);
+    QDockWidget *history = m_docks.value(HistoryTab);
+    QDockWidget *versions = m_docks.value(AllVersionsTab);
+    if (!changes || !history || !versions || m_layout == Layout::Simple)
+        return;
+    // What you are working on gets a little less room than what you are looking at, and the two
+    // rows of the busiest arrangement share the height evenly.
+    m_panelArea->resizeDocks({changes, history}, {2, 3}, Qt::Horizontal);
+    if (m_layout == Layout::Advanced) {
+        const int half = std::max(m_panelArea->height() / 2, 1);
+        m_panelArea->resizeDocks({changes, history, versions}, {half, half, half}, Qt::Vertical);
+    }
+}
+
+void RepositoryPage::makeRoomForPanels()
+{
+    // Several panels at once need more window than one does. Rather than letting them squeeze into
+    // each other, the window grows to fit -- never past the screen, and never smaller than the
+    // person already made it.
+    QWidget *top = window();
+    if (!top || top->isMaximized() || top->isFullScreen())
+        return;
+
+    if (m_layout == Layout::Simple)
+        return; // one panel at a time fits in whatever window there is
+
+    // What a panel needs to be readable: its own idea of a minimum, with a floor under it and a
+    // ceiling over it, because a panel that asks for half a screen would bully the rest.
+    const auto roomFor = [](QWidget *panel) {
+        const QSize asked = panel->minimumSizeHint();
+        return QSize(std::clamp(asked.width(), 380, 620), std::clamp(asked.height(), 220, 380));
+    };
+    const QSize changesRoom = roomFor(m_changes);
+    const QSize historyRoom = roomFor(m_history);
+    const QSize versionsRoom = roomFor(m_allVersions);
+
+    const int gutters = 3 * themeSpace(QStringLiteral("md"));
+    const int chromeHeight = top->height() - m_panelArea->height();
+    QSize wanted = top->size();
+    wanted.setWidth(std::max(wanted.width(), changesRoom.width() + historyRoom.width() + gutters));
+    int panelsHeight = std::max(changesRoom.height(), historyRoom.height());
+    if (m_layout == Layout::Advanced)
+        panelsHeight += versionsRoom.height();
+    wanted.setHeight(std::max(wanted.height(), chromeHeight + panelsHeight));
+    if (const QScreen *screen = top->screen())
+        wanted = wanted.boundedTo(screen->availableGeometry().size());
+    if (wanted != top->size())
+        top->resize(wanted);
+}
+
+bool RepositoryPage::eventFilter(QObject *watched, QEvent *event)
+{
+    // Qt builds the strip that tabified panels share when it first needs one, which can be long
+    // after the layout was applied.
+    if (watched == m_panelArea && event->type() == QEvent::ChildAdded) {
+        if (qobject_cast<QTabBar *>(static_cast<QChildEvent *>(event)->child()))
+            QTimer::singleShot(0, this, [this] { setDockTitlesVisible(m_layout != Layout::Simple); });
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void RepositoryPage::setDockTitlesVisible(bool visible)
+{
+    // In the Simple layout the big tabs already say which panel is which. A title bar on each one,
+    // and a tab strip under them naming them again, would be the same label three times.
+    for (QTabBar *strip : m_panelArea->findChildren<QTabBar *>())
+        strip->setVisible(visible);
+    for (QDockWidget *dock : std::as_const(m_docks)) {
+        if (visible) {
+            if (QWidget *empty = dock->titleBarWidget()) {
+                dock->setTitleBarWidget(nullptr);
+                empty->deleteLater();
+            }
+        } else if (!dock->titleBarWidget()) {
+            dock->setTitleBarWidget(new QWidget(dock));
+        }
+    }
+}
+
+void RepositoryPage::resetLayout()
+{
+    applyLayout(m_layout);
+    saveLayout();
+}
+
+void RepositoryPage::saveLayout() const
+{
+    m_settings.setPanelLayout(int(m_layout), m_panelArea->saveState());
+}
+
+void RepositoryPage::restoreLayout()
+{
+    applyLayout(Layout(std::clamp(m_settings.panelLayoutPreset(), 0, 2)));
+    const QByteArray state = m_settings.panelLayoutState();
+    if (!state.isEmpty())
+        m_panelArea->restoreState(state);
+    setDockTitlesVisible(m_layout != Layout::Simple);
 }
 
 void RepositoryPage::updateTabs()

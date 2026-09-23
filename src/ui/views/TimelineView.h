@@ -50,6 +50,10 @@ public:
     // Loads lazily: only while the tab is visible, and again when something changed.
     void setActive(bool active);
 
+    // Advanced mode adds what a Git user wants to see: the snapshot's short id and its refs
+    // (docs/01). It also decides whether kept work can be thrown away.
+    void setAdvancedMode(bool advanced);
+
 private:
     struct RowAction {
         QString text;
@@ -81,6 +85,7 @@ private:
     QList<RowAction> actionsForRow(int row);
     void rebuildActionButtons(int row);
 
+    app::AppSettings &m_settings;
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
     Mode m_mode;

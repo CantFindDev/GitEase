@@ -31,6 +31,10 @@ class PutAsideView final : public QWidget {
 public:
     PutAsideView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent = nullptr);
 
+    // Advanced mode with the destructive switch on is what makes "Forget" available at all
+    // (docs/01): throwing kept work away is the one thing here that cannot be undone.
+    void setAdvancedMode(bool advanced);
+
     // Selects an entry (e.g. when a red row on the timeline is opened).
     void selectEntry(const QString &ref);
 
@@ -41,6 +45,7 @@ private:
     void showEntry(int row);
     void showFilePreview(const QModelIndex &index);
 
+    app::AppSettings &m_settings;
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
     core::FileTreeModel *m_files;

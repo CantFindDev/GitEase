@@ -64,6 +64,73 @@ void AppSettings::setProjectsFolder(const QString &folder)
     m_settings.setValue(kProjectsFolderKey, folder);
 }
 
+int AppSettings::panelLayoutPreset() const
+{
+    return m_settings.value(QStringLiteral("layout/preset"), 0).toInt();
+}
+
+QByteArray AppSettings::panelLayoutState() const
+{
+    return m_settings.value(QStringLiteral("layout/state")).toByteArray();
+}
+
+void AppSettings::setPanelLayout(int preset, const QByteArray &state)
+{
+    m_settings.setValue(QStringLiteral("layout/preset"), preset);
+    m_settings.setValue(QStringLiteral("layout/state"), state);
+}
+
+QStringList AppSettings::openProjects() const
+{
+    return m_settings.value(QStringLiteral("tabs/open")).toStringList();
+}
+
+void AppSettings::setOpenProjects(const QStringList &roots)
+{
+    m_settings.setValue(QStringLiteral("tabs/open"), roots);
+}
+
+int AppSettings::activeProject() const
+{
+    return m_settings.value(QStringLiteral("tabs/active"), 0).toInt();
+}
+
+void AppSettings::setActiveProject(int index)
+{
+    m_settings.setValue(QStringLiteral("tabs/active"), index);
+}
+
+bool AppSettings::advancedMode() const
+{
+    return m_settings.value(QStringLiteral("advanced/mode"), false).toBool();
+}
+
+void AppSettings::setAdvancedMode(bool advanced)
+{
+    m_settings.setValue(QStringLiteral("advanced/mode"), advanced);
+}
+
+bool AppSettings::destructiveActionsEnabled() const
+{
+    // Two conditions, not one: turning Advanced mode off has to take the dangerous actions with it.
+    return advancedMode() && m_settings.value(QStringLiteral("advanced/destructive"), false).toBool();
+}
+
+void AppSettings::setDestructiveActionsEnabled(bool enabled)
+{
+    m_settings.setValue(QStringLiteral("advanced/destructive"), enabled);
+}
+
+bool AppSettings::gitWording() const
+{
+    return advancedMode() && m_settings.value(QStringLiteral("advanced/gitWording"), false).toBool();
+}
+
+void AppSettings::setGitWording(bool gitWords)
+{
+    m_settings.setValue(QStringLiteral("advanced/gitWording"), gitWords);
+}
+
 bool AppSettings::reduceAnimations() const
 {
     return m_settings.value(QStringLiteral("appearance/reduceAnimations"), false).toBool();

@@ -104,6 +104,7 @@ add_library(gitease_ui STATIC
     ui/online/GitHubSession.h        ui/online/GitHubSession.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
+    ui/pages/RepositoryTabs.h        ui/pages/RepositoryTabs.cpp
     ui/pages/GitMissingPage.h        ui/pages/GitMissingPage.cpp
     ui/dialogs/BigFileOfferDialog.h  ui/dialogs/BigFileOfferDialog.cpp
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp

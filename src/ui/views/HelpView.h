@@ -23,6 +23,10 @@ public:
     // Shows the error list with `query` filled in (e.g. a code from an error message).
     void showError(const QString &query);
 
+    // The Git console belongs to Advanced mode (docs/01): a prompt that runs real Git commands is
+    // not something Simple mode offers at all.
+    void setAdvancedMode(bool advanced);
+
 private:
     QListWidget *m_sections;
     QStackedWidget *m_pages;

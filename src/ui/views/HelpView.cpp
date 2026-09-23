@@ -51,6 +51,18 @@ HelpView::HelpView(core::IGitBackend &backend, QWidget *parent)
     layout->addWidget(m_pages, 1);
 }
 
+void HelpView::setAdvancedMode(bool advanced)
+{
+    // The section is taken out of the list rather than greyed out: Simple mode does not have
+    // destructive or expert things sitting there disabled (docs/01).
+    const int consoleRow = 2;
+    QListWidgetItem *item = m_sections->item(consoleRow);
+    if (item)
+        item->setHidden(!advanced);
+    if (!advanced && m_sections->currentRow() == consoleRow)
+        m_sections->setCurrentRow(0);
+}
+
 void HelpView::showError(const QString &query)
 {
     m_sections->setCurrentRow(1);

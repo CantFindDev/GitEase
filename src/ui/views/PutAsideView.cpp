@@ -1,5 +1,6 @@
 #include "ui/views/PutAsideView.h"
 #include "core/i18n/Localization.h"
+#include "app/settings/AppSettings.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
@@ -44,6 +45,7 @@ QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &paren
 
 PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
+    , m_settings(settings)
     , m_backend(backend)
     , m_state(*backend.state())
     , m_files(new core::FileTreeModel(/*checkable=*/false, this))
@@ -79,6 +81,7 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
         whenSucceeded(this, m_backend.bringBack(m_current), [] {});
     });
     connect(m_forget, &QPushButton::clicked, this, [this] { confirmAndForget(this, m_backend, m_current); });
+    setAdvancedMode(m_settings.advancedMode());
 
     m_fileTree->setModel(m_files);
     m_fileTree->setItemDelegate(new FileTreeDelegate(m_fileTree));
@@ -172,6 +175,14 @@ void PutAsideView::rebuildList()
             row = i;
     }
     m_list->setCurrentRow(row);
+}
+
+void PutAsideView::setAdvancedMode(bool advanced)
+{
+    // Bringing work back is always there. Throwing it away is the one action here that loses
+    // something for good, so it appears only when the person has asked for such actions (docs/01).
+    Q_UNUSED(advanced);
+    m_forget->setVisible(m_settings.destructiveActionsEnabled());
 }
 
 void PutAsideView::showEntry(int row)

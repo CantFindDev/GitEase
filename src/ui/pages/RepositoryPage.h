@@ -11,7 +11,8 @@ class QComboBox;
 class QLabel;
 class QMenu;
 class QPushButton;
-class QStackedWidget;
+class QDockWidget;
+class QMainWindow;
 class QTimer;
 
 namespace gitease::core {
@@ -44,12 +45,39 @@ public:
     RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
                    app::AppSettings &settings, QWidget *parent = nullptr);
 
+    // Passes Advanced mode on to the screens that show more in it (docs/01).
+    void setAdvancedMode(bool advanced);
+
+    // How the panels are arranged (docs/07). Simple shows one at a time, the way GitEase always
+    // has; the other two put several on screen at once.
+    enum class Layout { Simple, Review, Advanced };
+    void applyLayout(Layout layout);
+    Layout layout() const { return m_layout; }
+    // Puts the panels back where the preset says, throwing away anything dragged since.
+    void resetLayout();
+    // Remembers and restores where the person dragged the panels (docs/07).
+    void saveLayout() const;
+    void restoreLayout();
+
 private:
     enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab };
 
     void onOpened();
     void onStatusChanged();
     void showTab(int index);
+    // Hides the dock title bars in the Simple layout, where the big tabs already name each panel.
+    void setDockTitlesVisible(bool visible);
+    // Grows the window when a layout needs more room than it has, so panels never overlap.
+    void makeRoomForPanels();
+    // Divides the room between the panels in the proportions the current arrangement wants.
+    void shareOutPanelRoom();
+
+protected:
+    // Watches the panel area for the tab strip Qt builds when panels share a place, so the Simple
+    // layout can hide it the moment it appears.
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
     void updateTabs();
     void updateNotices();
     void loadVersionList();
@@ -70,6 +98,7 @@ private:
     void renameCurrentVersion();
     void bringIn(const QString &name);
 
+    app::AppSettings &m_settings;
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
     GitHubSession &m_session;
@@ -90,7 +119,11 @@ private:
     NoticeBar *m_undoNotice;
     bool m_undoRunning = false;
     BigTabBar *m_tabBar;
-    QStackedWidget *m_pages;
+    // The panels live in a QMainWindow of their own, which is what makes them dockable: they can be
+    // dragged into another place, floated, stacked or hidden (docs/07).
+    QMainWindow *m_panelArea;
+    QList<QDockWidget *> m_docks;
+    Layout m_layout = Layout::Simple;
     ChangesView *m_changes;
     TimelineView *m_history;
     TimelineView *m_allVersions;

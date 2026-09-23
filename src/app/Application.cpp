@@ -45,7 +45,7 @@ void Application::start(const QString &folderToOpen)
     // Wording comes from resources/i18n before any window is built, so nothing is shown untranslated.
     // GITEASE_LANGUAGE lets a language be tried without a Settings control yet (Phase 8).
     const QString language = qEnvironmentVariable("GITEASE_LANGUAGE", QStringLiteral("en"));
-    core::Localization::instance().load(language);
+    core::Localization::instance().load(language, m_settings.gitWording());
     // Which git or host output means which problem, and how loud to be about it.
     core::ErrorCatalog::load();
 #ifndef NDEBUG
@@ -89,8 +89,13 @@ void Application::onGitLocated(const core::GitInstallation &installation)
     if (m_gitService)
         return; // already running; "Check again" can't downgrade a working setup
 
-    m_gitService = new core::GitService(core::GitExecutable{installation.gitPath, m_platform.get()}, this);
-    m_window->setBackend(m_gitService);
+    const core::GitExecutable executable{installation.gitPath, m_platform.get()};
+    // One backend does the work that happens with no project open -- looking at a folder,
+    // downloading one -- and the window builds another for each project tab.
+    m_gitService = new core::GitService(executable, this);
+    m_window->setBackend(m_gitService, [executable](QObject *parent) -> core::IGitBackend * {
+        return new core::GitService(executable, parent);
+    });
     if (!m_folderToOpen.isEmpty())
         m_window->openFolder(std::exchange(m_folderToOpen, QString()));
 }

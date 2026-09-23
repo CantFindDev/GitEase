@@ -1,0 +1,71 @@
+{
+  "_note": "Original Git words, laid over en.json when Advanced mode asks for them (docs/01, docs/09). Only the keys whose wording really differs belong here; everything left out falls back to en.json key by key.",
+  "project": {
+    "changedFiles": "Working tree",
+    "editFilesSaveSnapshot": "Stage files, then commit",
+    "history": "Log of \"{version}\"",
+    "everySnapshotVersionYoure": "Every commit on the branch you have checked out",
+    "allVersions": "Branches",
+    "everyVersionSideBySide": "Every branch and where they diverge",
+    "putAside": "Stash",
+    "workKeptSafeLater": "Stashed work and backup refs",
+    "help": "Help",
+    "guideErrorCodesGitCommands": "Guide, error codes, Git console",
+    "youreWorking": "Checked out:",
+    "newVersionMore": "New branch…",
+    "bringChangesMore": "Merge from…",
+    "more": "More",
+    "publish": "Push",
+    "publishGithubMore": "Publish to GitHub…",
+    "publishVersion": "Push this branch",
+    "publishSnapshot": "Push 1 commit",
+    "publishOutgoingSnapshots": "Push {outgoing} commits",
+    "getNewChange": "Pull 1 commit",
+    "getIncomingNewChanges": "Pull {incoming} commits",
+    "syncGetIncomingPublishOutgoing": "Sync: pull {incoming}, push {outgoing}",
+    "upDate": "Up to date"
+  },
+  "composer": {
+    "saveSnapshot": "Commit",
+    "savingMore": "Committing…"
+  },
+  "changes": {
+    "changedFiles": "Working tree"
+  },
+  "history": {
+    "goBackSnapshot": "Check out this commit",
+    "startNewVersionHereMore": "Branch from here…",
+    "startNewVersion": "New branch",
+    "startVersion": "Create branch",
+    "switchVersion": "Check out \"{version}\"",
+    "bringVersionIntoVersionMore": "Merge \"{version}\" into \"{version2}\"…",
+    "bringBack": "Apply stash",
+    "forgetMore": "Drop stash…"
+  },
+  "putAside": {
+    "bringBack": "Apply stash",
+    "forgetMore": "Drop…",
+    "forget": "Drop"
+  },
+  "statusBar": {
+    "viewingOldSnapshot": "Detached HEAD",
+    "projectNotOnlineYet": "No remote yet",
+    "versionNotUploadedYet": "No upstream for this branch",
+    "upDateSinceLastSync": "Up to date with the upstream",
+    "noSnapshotsSavedYet": "No commits yet"
+  },
+  "fileTree": {
+    "new": "Added",
+    "edited": "Modified",
+    "deleted": "Deleted",
+    "renamed": "Renamed",
+    "bothChanged": "Conflicted",
+    "storedSeparately": "tracked by Git LFS",
+    "reservedBy": "locked by you",
+    "reservedByPerson": "locked by {person}"
+  },
+  "welcome": {
+    "title": "GitEase",
+    "recent": "Recent repositories"
+  }
+}

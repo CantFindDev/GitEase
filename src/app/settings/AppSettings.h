@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QByteArray>
+#include <QStringList>
+
 class QSettings;
 class QString;
 
@@ -26,6 +29,34 @@ public:
     // Where downloaded projects go by default; empty = Documents/GitEase.
     QString projectsFolder() const;
     void setProjectsFolder(const QString &folder);
+
+    // Which panel layout the person chose, and where they dragged the panels afterwards
+    // (docs/07). The state is Qt's own QMainWindow::saveState() blob.
+    int panelLayoutPreset() const;
+    QByteArray panelLayoutState() const;
+    void setPanelLayout(int preset, const QByteArray &state);
+
+    // The projects that were open in tabs, in the order their tabs were in, and which one was in
+    // front. Restored on the next launch (docs/07).
+    QStringList openProjects() const;
+    void setOpenProjects(const QStringList &roots);
+    int activeProject() const;
+    void setActiveProject(int index);
+
+    // Advanced mode (docs/01): shows what GitEase is doing underneath -- the Git console, short
+    // snapshot ids, the exact commands. It changes what you can SEE.
+    bool advancedMode() const;
+    void setAdvancedMode(bool advanced);
+
+    // The separate switch that changes what you can DO: the destructive actions Simple mode does
+    // not have at all. Off by default, per user, never turned on by an update (docs/01).
+    bool destructiveActionsEnabled() const;
+    void setDestructiveActionsEnabled(bool enabled);
+
+    // "Original Git words" instead of GitEase's own: a wording overlay, not a second interface
+    // (docs/09). Only offered while Advanced mode is on.
+    bool gitWording() const;
+    void setGitWording(bool gitWords);
 
     // Whether GitEase plays its own animations. The operating system's own "reduce motion"
     // setting turns them off whatever this says; this is the switch for someone whose computer

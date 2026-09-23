@@ -1,5 +1,6 @@
 #include "ui/views/TimelineView.h"
 #include "core/i18n/Localization.h"
+#include "app/settings/AppSettings.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
@@ -64,6 +65,7 @@ QString colored(const QString &text, int colorIndex)
 TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform &, Mode mode,
                            app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
+    , m_settings(settings)
     , m_backend(backend)
     , m_state(*backend.state())
     , m_mode(mode)
@@ -199,6 +201,9 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         right->setChildrenCollapsible(false);
 
         auto *splitter = new QSplitter(Qt::Horizontal, this);
+        // The timeline is the point of this screen: in a narrow panel the detail side gives way
+        // first, rather than the list being squeezed into a column of single words.
+        left->setMinimumWidth(260);
         splitter->addWidget(left);
         splitter->addWidget(right);
         splitter->setStretchFactor(0, 1);
@@ -214,6 +219,13 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         reloadIfNeeded();
     });
     onOpened();
+}
+
+void TimelineView::setAdvancedMode(bool)
+{
+    // The details and the buttons are both built from the current row, so redrawing it is what
+    // applies the change.
+    showSnapshot(m_list->currentIndex());
 }
 
 void TimelineView::setActive(bool active)
@@ -504,6 +516,12 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         details += QStringLiteral("\n\n") + rest;
     if (const QString facts = versionFacts(index.row()); !facts.isEmpty())
         details += QLatin1Char('\n') + facts;
+    // Advanced mode shows what a Git user looks for and Simple mode never needs: the snapshot's
+    // own id (docs/01).
+    if (m_settings.advancedMode()) {
+        details += QLatin1Char(0x0a)
+            + core::L(QStringLiteral("history.commitId"), {{QStringLiteral("id"), m_snapshot.shortId()}});
+    }
     m_snapshotDetails->setText(details);
     m_filesLabel->setText(core::L(QStringLiteral("history.filesChangedSnapshot")));
     updateRestoreButton();
@@ -612,9 +630,13 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
                             [this, entry] { whenSucceeded(this, m_backend.bringBack(entry), [] {}); },
                             QStringLiteral("bring-back")});
         }
-        actions.append({core::L(QStringLiteral("history.forgetMore")), core::L(QStringLiteral("history.throwKeptWorkAwayGood")),
-                        [this, entry] { PutAsideView::confirmAndForget(this, m_backend, entry); },
-                        QStringLiteral("discard")});
+        // Forgetting kept work cannot be undone, so it waits behind the destructive switch
+        // (docs/01). Bringing it back never does.
+        if (m_settings.destructiveActionsEnabled()) {
+            actions.append({core::L(QStringLiteral("history.forgetMore")), core::L(QStringLiteral("history.throwKeptWorkAwayGood")),
+                            [this, entry] { PutAsideView::confirmAndForget(this, m_backend, entry); },
+                            QStringLiteral("discard")});
+        }
         return actions;
     }
 
@@ -673,6 +695,8 @@ void TimelineView::rebuildActionButtons(int row)
         return;
     }
     if (!info->isKept && m_model->timeline().headRow == row) {
+        // "You are here" and the buttons share one row only while there is room for both; in a
+        // narrow panel the sentence would otherwise be printed under the buttons.
         auto *hereIcon = new QLabel(m_actions);
         hereIcon->setPixmap(themeIconPixmap(QStringLiteral("check"), fontMetrics().height(),
                                             QStringLiteral("color.state.added")));
@@ -681,7 +705,9 @@ void TimelineView::rebuildActionButtons(int row)
         QFont font = here->font();
         font.setBold(true);
         here->setFont(font);
-        m_actionsLayout->addWidget(here);
+        here->setWordWrap(true);
+        here->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_actionsLayout->addWidget(here, 1);
     }
     for (const RowAction &action : actionsForRow(row)) {
         auto *button = new QPushButton(action.text, m_actions);

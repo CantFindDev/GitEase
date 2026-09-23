@@ -5,6 +5,8 @@
 
 #include <QMainWindow>
 
+#include <functional>
+
 class QAction;
 class QMenu;
 class QStackedWidget;
@@ -27,7 +29,7 @@ namespace gitease::ui {
 class AppStatusBar;
 class GitHubSession;
 class GitMissingPage;
-class RepositoryPage;
+class RepositoryTabs;
 class ThemeController;
 class WelcomePage;
 
@@ -41,8 +43,10 @@ public:
     void showSearchingForGit();
     void showGitMissing(const core::GitInstallation &installation);
 
-    // Called once git is available. The window does not take ownership.
-    void setBackend(core::IGitBackend *backend);
+    // Called once git is available. `scratch` is the backend used before any project is open --
+    // inspecting a folder, downloading one -- and `makeBackend` builds one per project tab. The
+    // window does not own the scratch backend.
+    void setBackend(core::IGitBackend *scratch, std::function<core::IGitBackend *(QObject *)> makeBackend);
 
     // Opens a project folder with the usual checks (not a project yet, part of a bigger one, ...).
     void openFolder(const QString &folder) { inspectAndOpen(folder); }
@@ -62,7 +66,15 @@ private:
     void offerToStartTracking(const QString &folder);
     void openRepository(const QString &root);
     void closeProject();
+    // Follows whichever project is in front: the status bar, the window title and the menus.
+    void followCurrentProject(core::IGitBackend *backend);
+    void rememberOpenProjects();
+    // Ctrl+Tab and Ctrl+Shift+Tab: the next or previous open project, wrapping round.
+    void stepThroughProjects(int step);
     void refreshStatus(bool userRequested);
+
+    // Builds the repository screen again, which is how a change of wording reaches every sentence.
+    void rebuildRepositoryPage();
 
     void showSettings();
     void showAbout();
@@ -72,12 +84,15 @@ private:
     app::RecentReposStore &m_recentRepos;
     ThemeController &m_theme;
     GitHubSession &m_session;
-    core::IGitBackend *m_backend = nullptr;
+    core::IGitBackend *m_backend = nullptr; // for work with no project open yet
+    std::function<core::IGitBackend *(QObject *)> m_makeBackend;
 
     QStackedWidget *m_pages;
     GitMissingPage *m_gitMissingPage;
     WelcomePage *m_welcomePage;
-    RepositoryPage *m_repositoryPage = nullptr;
+    RepositoryTabs *m_projects = nullptr;
+    // What the window listens to on behalf of whichever project is in front.
+    QList<QMetaObject::Connection> m_currentProject;
     AppStatusBar *m_statusBar;
 
     QAction *m_openAction = nullptr;
@@ -85,6 +100,9 @@ private:
     QAction *m_closeAction = nullptr;
     QAction *m_refreshAction = nullptr;
     QMenu *m_recentMenu = nullptr;
+    QList<QAction *> m_layoutActions;
+    QAction *m_nextProjectAction = nullptr;
+    QAction *m_previousProjectAction = nullptr;
 };
 
 } // namespace gitease::ui

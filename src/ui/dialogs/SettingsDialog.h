@@ -10,11 +10,15 @@ namespace gitease::ui {
 class SettingsDialog final : public QDialog {
     Q_OBJECT
 public:
-    SettingsDialog(app::ThemeMode currentTheme, bool reduceAnimations, QWidget *parent = nullptr);
+    explicit SettingsDialog(app::AppSettings &settings, QWidget *parent = nullptr);
 
 signals:
     void themeModeChanged(gitease::app::ThemeMode mode);
     void reduceAnimationsChanged(bool reduce);
+    // Advanced mode changed what is on screen, so the window rebuilds the parts that differ.
+    void advancedModeChanged(bool advanced);
+    // The wording set changed; every sentence has to be read again.
+    void wordingChanged();
 };
 
 } // namespace gitease::ui

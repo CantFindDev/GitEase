@@ -32,6 +32,7 @@ private slots:
     void brokenFileIsIgnored();
     void reportsWhenNothingLoaded();
     void shippedEnglishFileLoads();
+    void shippedGitWordingOverlayReads();
     void hotReloadPicksUpAnEdit();
 
 private:
@@ -196,6 +197,35 @@ void TestLocalization::shippedEnglishFileLoads()
     QCOMPARE(shipped.text(QStringLiteral("welcome.download"),
                           {{QStringLiteral("host"), QStringLiteral("GitHub")}}).contains(
                  QStringLiteral("{host}")), false);
+}
+
+void TestLocalization::shippedGitWordingOverlayReads()
+{
+    // The real resources/i18n/en.git.json: Advanced mode's wording set (docs/01). It is meant to be
+    // partial, so the test is that what it says differs and what it leaves out still answers.
+    ResourcePaths::setOverride({});
+    if (ResourcePaths::directory().isEmpty())
+        QSKIP("no resources folder next to this build");
+
+    Localization plain;
+    QVERIFY(plain.load(QStringLiteral("en")));
+    Localization git;
+    QVERIFY(git.load(QStringLiteral("en"), /*gitWording=*/true));
+    QVERIFY(git.gitWording());
+
+    // A word the map in docs/01 renames.
+    QCOMPARE(plain.text(QStringLiteral("project.putAside")), QStringLiteral("Put aside"));
+    QCOMPARE(git.text(QStringLiteral("project.putAside")), QStringLiteral("Stash"));
+    QCOMPARE(git.text(QStringLiteral("composer.saveSnapshot")), QStringLiteral("Commit"));
+
+    // A sentence the overlay does not mention falls back to the plain one, key by key.
+    QCOMPARE(git.text(QStringLiteral("welcome.subtitle")), plain.text(QStringLiteral("welcome.subtitle")));
+    QVERIFY(git.missingKeys().isEmpty());
+
+    // Values still land in the right place in the overlaid sentence.
+    QCOMPARE(git.text(QStringLiteral("project.publishOutgoingSnapshots"),
+                      {{QStringLiteral("outgoing"), 3}}),
+             QStringLiteral("Push 3 commits"));
 }
 
 void TestLocalization::hotReloadPicksUpAnEdit()
