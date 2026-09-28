@@ -8,6 +8,7 @@
 #include "support/TempRepo.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
@@ -315,14 +316,14 @@ private slots:
         repo.writeFile(QStringLiteral("base.txt"), "x");
         repo.commitAll(QStringLiteral("first"));
         repo.writeFile(QStringLiteral("fikir.txt"), "birinci\nikinci\n");
-        repo.writeFile(QStringLiteral("model.fbx"), QByteArray("FBX\0\0\1\2", 7));
+        repo.writeFile(QStringLiteral("brushes.abr"), QByteArray("ABR\0\0\1\2", 7));
 
         const FileDiff text = loadDiffFor(repo, QStringLiteral("fikir.txt"));
         QCOMPARE(text.kind, FileDiff::Kind::Text);
         QCOMPARE(text.hunks.first().lines.size(), 2);
         QCOMPARE(text.afterSize, qint64(15));
 
-        const FileDiff binary = loadDiffFor(repo, QStringLiteral("model.fbx"));
+        const FileDiff binary = loadDiffFor(repo, QStringLiteral("brushes.abr"));
         QCOMPARE(binary.kind, FileDiff::Kind::Binary);
         QCOMPARE(binary.afterSize, qint64(7));
     }
@@ -331,10 +332,55 @@ private slots:
     {
         TempRepo repo;
         QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("brushes.abr"), QByteArray("ABR\0\1old", 8));
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("brushes.abr"), QByteArray("ABR\0\1newer", 10));
+        QCOMPARE(loadDiffFor(repo, QStringLiteral("brushes.abr")).kind, FileDiff::Kind::Binary);
+    }
+
+    void previewPhotoshopAsPicture()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
         repo.writeFile(QStringLiteral("cover.psd"), QByteArray("8BPS\0\1old", 9));
         repo.commitAll(QStringLiteral("first"));
         repo.writeFile(QStringLiteral("cover.psd"), QByteArray("8BPS\0\1newer", 11));
-        QCOMPARE(loadDiffFor(repo, QStringLiteral("cover.psd")).kind, FileDiff::Kind::Binary);
+        // The bytes go to the picture viewer, which decodes the flattened copy itself.
+        const FileDiff diff = loadDiffFor(repo, QStringLiteral("cover.psd"));
+        QCOMPARE(diff.kind, FileDiff::Kind::Image);
+        QCOMPARE(diff.afterData, QByteArray("8BPS\0\1newer", 11));
+    }
+
+    void previewVideoAndModelAsFiles()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        const QByteArray oldClip("\0\0\0\x18" "ftypmp42-old", 16);
+        const QByteArray newClip("\0\0\0\x18" "ftypmp42-newer", 18);
+        repo.writeFile(QStringLiteral("clips/intro.mp4"), oldClip);
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("clips/intro.mp4"), newClip);
+        repo.writeFile(QStringLiteral("models/chair.fbx"), QByteArray("FBX\0\0\1\2", 7));
+
+        // The saved version is copied out to a file of the same kind; the new one is the
+        // project's own file, so a model still finds the textures beside it.
+        const FileDiff video = loadDiffFor(repo, QStringLiteral("clips/intro.mp4"));
+        QCOMPARE(video.kind, FileDiff::Kind::Video);
+        QVERIFY(video.beforeFile.endsWith(QStringLiteral(".mp4")));
+        QFile copy(video.beforeFile);
+        QVERIFY(copy.open(QIODevice::ReadOnly));
+        QCOMPARE(copy.readAll(), oldClip);
+        QCOMPARE(video.beforeSize, qint64(oldClip.size()));
+        QCOMPARE(QFileInfo(video.afterFile).canonicalFilePath(),
+                 QFileInfo(repo.root() + QStringLiteral("/clips/intro.mp4")).canonicalFilePath());
+        QCOMPARE(video.afterSize, qint64(newClip.size()));
+        QVERIFY(video.beforeData.isEmpty() && video.afterData.isEmpty());
+
+        const FileDiff model = loadDiffFor(repo, QStringLiteral("models/chair.fbx"));
+        QCOMPARE(model.kind, FileDiff::Kind::Model);
+        QVERIFY(model.beforeFile.isEmpty());
+        QCOMPARE(model.beforeSize, qint64(-1));
+        QCOMPARE(model.afterSize, qint64(7));
     }
 
     void previewImageBeforeAndAfter()

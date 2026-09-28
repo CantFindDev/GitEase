@@ -327,6 +327,42 @@
     "swipeCaption": "{before} on the left of the line, {after} on the right. Drag the line, or drag the picture to move it.",
     "onionCaption": "{after} faded over {before}. Drag to move, scroll to zoom."
   },
+  "videoCompare": {
+    "accessibleName": "Video comparison. Space plays or pauses, the left and right arrows move five seconds.",
+    "newVideo": "New video",
+    "deletedVideo": "Deleted video",
+    "play": "Play",
+    "pause": "Pause",
+    "playHint": "Play or pause both videos together (Space).",
+    "position": "Where in the video",
+    "positionHint": "Drag to move through both videos at once. The arrow keys move five seconds.",
+    "mute": "Mute",
+    "muteHint": "Turn the sound on or off. Only the newer video is heard.",
+    "resolution": "{width} × {height}",
+    "cantPlay": "GitEase can't play this video. It may be damaged, or saved in a format this computer doesn't know."
+  },
+  "modelCompare": {
+    "accessibleName": "3D model comparison. The arrow keys turn the models, plus and minus zoom, Home shows them whole again.",
+    "howToMove": "Drag to turn, right-drag to move, scroll to zoom, double-click to see it whole again.",
+    "newModel": "New model",
+    "deletedModel": "Deleted model",
+    "loading": "Opening the model…",
+    "cantOpen": "GitEase can't open this model. It may be damaged, or need files that sit next to it, such as its textures.",
+    "unavailable": "3D models can't be shown on this computer, because part of GitEase is missing. Reinstalling GitEase should fix it.",
+    "fit": "Fit",
+    "fitHint": "Show both models whole again, from the starting angle. Double-clicking does the same.",
+    "wireframe": "Wireframe",
+    "wireframeHint": "Show the lines the models are built from, so a change in their shape stands out.",
+    "dimensions": "{x} × {y} × {z}",
+    "sizeWasNow": "Size was {before}, now {after}",
+    "sizeSame": "Same size: {size}",
+    "sizeOne": "Size: {size}",
+    "trianglesWasNow": "Triangles: was {before}, now {after}",
+    "trianglesSame": {
+      "one": "{number} triangle",
+      "other": "{number} triangles"
+    }
+  },
   "history": {
     "bAllVersionsB": "<b>All versions</b>",
     "bHistoryB": "<b>History</b>",

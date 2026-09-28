@@ -55,7 +55,7 @@ jobs:
           host: ${{ matrix.qt_host }}
           target: desktop
           arch: ${{ matrix.qt_arch }}
-          modules: qtmultimedia
+          modules: qtmultimedia qtimageformats qtshadertools qtquicktimeline qtquick3d
           cache: true
 
       - name: Install CMake and Ninja

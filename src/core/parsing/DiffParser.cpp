@@ -124,7 +124,30 @@ bool isPreviewableImagePath(const QString &path)
     static const QStringList extensions{
         QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"),
         QStringLiteral("bmp"), QStringLiteral("svg"), QStringLiteral("ico"),  QStringLiteral("webp"),
-        QStringLiteral("tif"), QStringLiteral("tiff"),
+        QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("tga"), QStringLiteral("icns"),
+        // Photoshop keeps a flattened copy of every document; GitEase reads that (ui/imageformats).
+        QStringLiteral("psd"), QStringLiteral("psb"),
+    };
+    return extensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
+}
+
+bool isVideoPath(const QString &path)
+{
+    static const QStringList extensions{
+        QStringLiteral("mp4"), QStringLiteral("m4v"), QStringLiteral("mov"), QStringLiteral("webm"),
+        QStringLiteral("mkv"), QStringLiteral("avi"), QStringLiteral("wmv"), QStringLiteral("mpg"),
+        QStringLiteral("mpeg"),
+    };
+    return extensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
+}
+
+bool isModelPath(const QString &path)
+{
+    // What the model importer that ships with Qt Quick 3D reads; .blend and .max need their own
+    // programs and stay a size-only preview.
+    static const QStringList extensions{
+        QStringLiteral("fbx"), QStringLiteral("obj"), QStringLiteral("gltf"), QStringLiteral("glb"),
+        QStringLiteral("dae"), QStringLiteral("stl"), QStringLiteral("ply"),
     };
     return extensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
 }

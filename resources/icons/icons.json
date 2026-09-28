@@ -281,6 +281,26 @@
     "log": {
       "file": "log.svg",
       "what": "the log file GitEase writes"
+    },
+    "play": {
+      "file": "play.svg",
+      "what": "play a video: a triangle pointing right"
+    },
+    "pause": {
+      "file": "pause.svg",
+      "what": "pause a video: two upright bars"
+    },
+    "volume": {
+      "file": "volume.svg",
+      "what": "the sound is on: a speaker with waves"
+    },
+    "volume-off": {
+      "file": "volume-off.svg",
+      "what": "the sound is off: a speaker with a cross"
+    },
+    "wireframe": {
+      "file": "wireframe.svg",
+      "what": "show a 3D model as its lines: a cube drawn in outline"
     }
   }
 }

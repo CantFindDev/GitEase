@@ -16,7 +16,9 @@ class AppSettings;
 namespace gitease::ui {
 
 class ImageCompareView;
+class ModelCompareView;
 class TextDiffView;
+class VideoCompareView;
 
 // The preview pane: picks the text view, the picture view or a plain-language message.
 class DiffView final : public QWidget {
@@ -40,6 +42,12 @@ private:
     void updateRenderToggle();
     // Draws the current file the chosen way.
     void showChosenView();
+    // Stops a playing video and lets go of a loaded model, unless that is what `next` is.
+    void releaseMedia(QWidget *next);
+    // The video and 3D viewers, made the first time one is needed: each starts a media player or a
+    // QML engine, which a preview that never shows a video or a model should not pay for.
+    VideoCompareView *videoView();
+    ModelCompareView *modelView();
 
     app::AppSettings *m_settings;
     core::FileDiff m_diff;        // what is being shown, so the toggle can redraw it
@@ -57,6 +65,8 @@ private:
     QLabel *m_messageDetails;
     TextDiffView *m_text;
     ImageCompareView *m_images;
+    VideoCompareView *m_video = nullptr;
+    ModelCompareView *m_model = nullptr;
 };
 
 } // namespace gitease::ui

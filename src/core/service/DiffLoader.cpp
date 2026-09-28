@@ -3,6 +3,7 @@
 
 #include "core/errors/GitErrorTranslator.h"
 #include "core/fs/PathUtils.h"
+#include "core/fs/PreviewFiles.h"
 #include "core/parsing/DiffParser.h"
 #include "core/service/GitOperation.h"
 
@@ -90,6 +91,80 @@ void addSideSteps(ScriptedGitOperation &operation, const QString &root, const QS
                 store(bytes, contentResult.standardOutput);
         });
     });
+}
+
+// Fills one side of a video or a 3D model: its size, and a file the viewer can open. The project
+// folder's own file is used as it is, so a model finds the textures beside it; a snapshot's version
+// is copied out through --filters, so a Git LFS file arrives as the real thing.
+void addMediaSideSteps(ScriptedGitOperation &operation, const QString &root, const QString &revision,
+                       const QString &path, Side side, SharedDiff diff)
+{
+    const auto store = [side, diff](qint64 size, const QString &file) {
+        (side == Side::Before ? diff->beforeSize : diff->afterSize) = size;
+        (side == Side::Before ? diff->beforeFile : diff->afterFile) = file;
+    };
+
+    if (revision.isEmpty()) {
+        operation.addAction([root, path, store](ScriptedGitOperation &) {
+            const QString absolute = PathUtils::absolutePath(root, path);
+            const QFileInfo info(absolute);
+            if (info.isFile())
+                store(info.size(), absolute);
+        });
+        return;
+    }
+
+    const QString object = revision + QLatin1Char(':') + path;
+    const QString suffix = QFileInfo(path).suffix();
+    const GitCommand size = readOnlyCommand(root, {QStringLiteral("cat-file"), QStringLiteral("-s"), object});
+    operation.addCommand(size, [root, object, suffix, store](ScriptedGitOperation &op, const GitResult &result) {
+        if (!result.succeeded())
+            return; // the file doesn't exist on this side
+        const qint64 bytes = QString::fromUtf8(result.standardOutput).trimmed().toLongLong();
+        store(bytes, {});
+        if (bytes > kMaxMediaBytes)
+            return;
+        const GitCommand content = readOnlyCommand(root, {QStringLiteral("cat-file"), QStringLiteral("--filters"), object});
+        op.addCommand(content, [bytes, suffix, store](ScriptedGitOperation &, const GitResult &contentResult) {
+            if (contentResult.succeeded())
+                store(bytes, PreviewFiles::store(contentResult.standardOutput, suffix));
+        });
+    });
+}
+
+// A video or a 3D model: both sides as files the viewer opens itself.
+void addMediaSteps(ScriptedGitOperation &operation, const QString &root, const QString &beforeRevision,
+                   const QString &afterRevision, FileDiff::Kind kind, bool hasBefore, SharedDiff diff,
+                   Callback onResult)
+{
+    const QString beforePath = diff->file.originalPath.isEmpty() ? diff->file.path : diff->file.originalPath;
+    if (hasBefore)
+        addMediaSideSteps(operation, root, beforeRevision, beforePath, Side::Before, diff);
+    if (diff->file.kind != ChangeKind::Deleted)
+        addMediaSideSteps(operation, root, afterRevision, diff->file.path, Side::After, diff);
+
+    operation.addAction([kind, diff, onResult](ScriptedGitOperation &) {
+        // A side that exists but has no file to open was too big to copy out, or could not be.
+        const bool beforeMissing = diff->beforeSize >= 0 && diff->beforeFile.isEmpty();
+        const bool afterMissing = diff->afterSize >= 0 && diff->afterFile.isEmpty();
+        if (diff->beforeSize < 0 && diff->afterSize < 0)
+            diff->kind = FileDiff::Kind::NoChanges;
+        else if (beforeMissing || afterMissing)
+            diff->kind = FileDiff::Kind::TooLarge;
+        else
+            diff->kind = kind;
+        onResult(*diff);
+    });
+}
+
+// Which viewer opens a file, for the kinds that are played or loaded from disk; Binary otherwise.
+FileDiff::Kind mediaKind(const QString &path)
+{
+    if (isVideoPath(path))
+        return FileDiff::Kind::Video;
+    if (isModelPath(path))
+        return FileDiff::Kind::Model;
+    return FileDiff::Kind::Binary;
 }
 
 // A file that didn't exist before: show its whole content as added.
@@ -220,6 +295,13 @@ void addConflictSteps(ScriptedGitOperation &operation, const QString &root, bool
     const QString yours = yoursIsStage3 ? QStringLiteral(":3") : QStringLiteral(":2");
     const QString theirs = yoursIsStage3 ? QStringLiteral(":2") : QStringLiteral(":3");
     const QString path = diff->file.path;
+    const FileDiff::Kind media = mediaKind(path);
+    if (media != FileDiff::Kind::Binary) {
+        diff->beforeLabel = L(QStringLiteral("conflict.yours"));
+        diff->afterLabel = L(QStringLiteral("conflict.theirs"));
+        addMediaSteps(operation, root, yours, theirs, media, true, diff, std::move(onResult));
+        return;
+    }
     const bool image = isPreviewableImagePath(path);
     const qint64 maxBytes = image ? kMaxImageBytes : kMaxTextBytes;
     diff->beforeLabel = L(QStringLiteral("conflict.yours"));
@@ -286,6 +368,13 @@ void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, co
 
     if (file.kind == ChangeKind::Conflicted) {
         addConflictSteps(operation, repositoryRoot, revisions.yoursIsStage3, diff, std::move(onResult));
+        return;
+    }
+    const FileDiff::Kind media = mediaKind(file.path);
+    if (media != FileDiff::Kind::Binary) {
+        const bool hasBefore = file.kind != ChangeKind::New && !revisions.before.isEmpty();
+        addMediaSteps(operation, repositoryRoot, revisions.before, revisions.after, media, hasBefore, diff,
+                      std::move(onResult));
         return;
     }
     if (file.kind == ChangeKind::New || revisions.before.isEmpty()) {

@@ -5,7 +5,9 @@
 #include "core/fs/PathUtils.h"
 #include "core/parsing/DiffParser.h"
 #include "ui/widgets/ImageCompareView.h"
+#include "ui/widgets/ModelCompareView.h"
 #include "ui/widgets/TextDiffView.h"
+#include "ui/widgets/VideoCompareView.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
@@ -166,6 +168,7 @@ void DiffView::showMessage(const QString &title, const QString &details)
     m_messageDetails->setText(details);
     m_messageDetails->setVisible(!details.isEmpty());
     m_caption->hide();
+    releaseMedia(m_messagePage);
     m_stack->setCurrentWidget(m_messagePage);
 }
 
@@ -206,6 +209,7 @@ void DiffView::showChosenView()
     if (m_canRender && m_rendered) {
         // The page as it will look, which is what a person writing it wants to see (docs/07).
         m_renderedView->setMarkdown(QString::fromUtf8(diff.afterData));
+        releaseMedia(m_renderedView);
         m_stack->setCurrentWidget(m_renderedView);
         m_caption->hide();
         return;
@@ -223,14 +227,34 @@ void DiffView::showChosenView()
             return;
         }
         m_text->showHunks(diff.hunks);
+        releaseMedia(m_text);
         m_stack->setCurrentWidget(m_text);
         showCaption();
         return;
     case Kind::Image:
         m_images->showImages(diff.beforeData, diff.beforeSize, diff.afterData, diff.afterSize,
                              labelled ? diff.beforeLabel : core::L(QStringLiteral("preview.before")), labelled ? diff.afterLabel : core::L(QStringLiteral("preview.now")));
+        releaseMedia(m_images);
         m_stack->setCurrentWidget(m_images);
         return;
+    case Kind::Video: {
+        VideoCompareView *video = videoView();
+        releaseMedia(video);
+        video->showVideos(diff.beforeFile, diff.beforeSize, diff.afterFile, diff.afterSize,
+                          labelled ? diff.beforeLabel : core::L(QStringLiteral("preview.before")),
+                          labelled ? diff.afterLabel : core::L(QStringLiteral("preview.now")));
+        m_stack->setCurrentWidget(video);
+        return;
+    }
+    case Kind::Model: {
+        ModelCompareView *model = modelView();
+        releaseMedia(model);
+        model->showModels(diff.beforeFile, diff.afterFile,
+                          labelled ? diff.beforeLabel : core::L(QStringLiteral("preview.before")),
+                          labelled ? diff.afterLabel : core::L(QStringLiteral("preview.now")));
+        m_stack->setCurrentWidget(model);
+        return;
+    }
     case Kind::Binary:
         showMessage(core::L(QStringLiteral("preview.noPreviewKindFile")), sizeSummary(diff));
         return;
@@ -257,6 +281,32 @@ void DiffView::showChosenView()
         showMessage(core::L(QStringLiteral("preview.nothingShow")), core::L(QStringLiteral("preview.fileHasNoVisibleChangesRight")));
         return;
     }
+}
+
+void DiffView::releaseMedia(QWidget *next)
+{
+    if (m_video && next != m_video)
+        m_video->stop();
+    if (m_model && next != m_model)
+        m_model->clear();
+}
+
+VideoCompareView *DiffView::videoView()
+{
+    if (!m_video) {
+        m_video = new VideoCompareView(m_stack);
+        m_stack->addWidget(m_video);
+    }
+    return m_video;
+}
+
+ModelCompareView *DiffView::modelView()
+{
+    if (!m_model) {
+        m_model = new ModelCompareView(m_stack);
+        m_stack->addWidget(m_model);
+    }
+    return m_model;
 }
 
 } // namespace gitease::ui

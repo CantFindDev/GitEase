@@ -12,6 +12,8 @@ namespace DiffLoader {
 
 inline constexpr qint64 kMaxTextBytes = 4 * 1024 * 1024;
 inline constexpr qint64 kMaxImageBytes = 64 * 1024 * 1024;
+// Videos and 3D models from a snapshot are copied out to a temporary file; past this they are not.
+inline constexpr qint64 kMaxMediaBytes = 512 * 1024 * 1024;
 inline constexpr int kMaxLines = 20000;
 
 // The two sides being compared.

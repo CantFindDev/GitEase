@@ -1,0 +1,56 @@
+#pragma once
+
+#include "ui/widgets/ModelMeasure.h"
+
+#include <QFutureWatcher>
+#include <QWidget>
+
+class QLabel;
+class QQuickWidget;
+class QToolButton;
+
+namespace gitease::ui {
+
+// Two 3D models compared side by side (ui/qml/ModelCompare.qml), turned and zoomed together.
+// The scene is Qt Quick 3D; this widget owns the buttons above it, the summary of what changed,
+// and every word and colour the scene shows, so the QML file never holds a sentence or a colour.
+class ModelCompareView final : public QWidget {
+    Q_OBJECT
+public:
+    explicit ModelCompareView(QWidget *parent = nullptr);
+
+    // An empty file means that side doesn't exist (new or deleted model).
+    void showModels(const QString &beforeFile, const QString &afterFile, const QString &beforeTitle,
+                    const QString &afterTitle);
+    // Lets go of both models, for when the preview moves on to something else.
+    void clear();
+
+private slots:
+    // One side's loader finished. A slot, because the scene's QML signal is only known by name.
+    void onSideLoaded(bool after, bool ok, const QString &error);
+
+private:
+    struct Side {
+        QFutureWatcher<ModelFacts> *watcher = nullptr;
+        ModelFacts facts;
+        bool exists = false;
+        bool measured = false;
+    };
+
+    // Measures one side off the UI thread; the scene is told its box when the answer comes.
+    void measure(Side &side, const QString &file);
+    // "Size was 2 × 1.5 × 0.8, now 2 × 1.8 × 0.8 · Triangles: was 12, now 40".
+    void updateSummary();
+    // Hands the scene the theme's colours and spacing, which may have been reloaded meanwhile.
+    void applyTheme();
+
+    QQuickWidget *m_scene;
+    QLabel *m_summary;
+    QLabel *m_unavailable; // shown instead of the scene when Qt Quick 3D could not start
+    QToolButton *m_fit;
+    QToolButton *m_wireframe;
+    Side m_before;
+    Side m_after;
+};
+
+} // namespace gitease::ui

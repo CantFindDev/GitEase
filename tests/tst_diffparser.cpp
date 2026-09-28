@@ -130,8 +130,24 @@ private slots:
     {
         QVERIFY(isPreviewableImagePath(QStringLiteral("art/Logo.PNG")));
         QVERIFY(isPreviewableImagePath(QStringLiteral("çizim.jpeg")));
-        QVERIFY(!isPreviewableImagePath(QStringLiteral("cover.psd")));
+        // Photoshop files are pictures now: GitEase reads their flattened copy (ui/imageformats).
+        QVERIFY(isPreviewableImagePath(QStringLiteral("cover.psd")));
+        QVERIFY(isPreviewableImagePath(QStringLiteral("poster.PSB")));
+        QVERIFY(!isPreviewableImagePath(QStringLiteral("scene.blend")));
         QVERIFY(!isPreviewableImagePath(QStringLiteral("notes.txt")));
+    }
+
+    void videoAndModelExtensions()
+    {
+        QVERIFY(isVideoPath(QStringLiteral("clips/Intro.MP4")));
+        QVERIFY(isVideoPath(QStringLiteral("trailer.webm")));
+        QVERIFY(!isVideoPath(QStringLiteral("song.mp3")));
+        QVERIFY(isModelPath(QStringLiteral("props/chair.fbx")));
+        QVERIFY(isModelPath(QStringLiteral("level.GLB")));
+        QVERIFY(isModelPath(QStringLiteral("print.stl")));
+        // Only what the importer shipped with Qt Quick 3D can open.
+        QVERIFY(!isModelPath(QStringLiteral("scene.blend")));
+        QVERIFY(!isModelPath(QStringLiteral("cover.psd")));
     }
 };
 

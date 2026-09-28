@@ -28,6 +28,7 @@ add_library(gitease_core STATIC
     core/errors/ErrorCatalog.h         core/errors/ErrorCatalog.cpp
     core/errors/GitErrorTranslator.h   core/errors/GitErrorTranslator.cpp
     core/fs/PathUtils.h                core/fs/PathUtils.cpp
+    core/fs/PreviewFiles.h             core/fs/PreviewFiles.cpp
     core/fs/FileSystemProbe.h          core/fs/FileSystemProbe.cpp
     core/fs/CaseMismatchScanner.h      core/fs/CaseMismatchScanner.cpp
     core/model/FileChange.h
@@ -91,6 +92,15 @@ target_include_directories(gitease_settings PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
 target_link_libraries(gitease_settings PUBLIC Qt6::Core)
 gitease_enable_warnings(gitease_settings)
 
+# ---- psd: Qt's picture loading taught to read Photoshop documents (a static image plugin) ----
+# Qt imports it by itself into anything that links it, so no Q_IMPORT_PLUGIN is written anywhere.
+qt_add_plugin(gitease_psd STATIC CLASS_NAME PsdImagePlugin PLUGIN_TYPE imageformats)
+target_sources(gitease_psd PRIVATE ui/imageformats/PsdReader.h ui/imageformats/PsdReader.cpp
+                                   ui/imageformats/PsdPlugin.cpp)
+target_include_directories(gitease_psd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(gitease_psd PUBLIC Qt6::Gui)
+gitease_enable_warnings(gitease_psd)
+
 # ---- ui: widgets and dialogs ----
 add_library(gitease_ui STATIC
     ui/MainWindow.h                  ui/MainWindow.cpp
@@ -134,11 +144,22 @@ add_library(gitease_ui STATIC
     ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp
     ui/models/TimelineModel.h        ui/models/TimelineModel.cpp
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp
+    ui/widgets/ModelCompareView.h    ui/widgets/ModelCompareView.cpp
+    ui/widgets/ModelMeasure.h        ui/widgets/ModelMeasure.cpp
+    ui/widgets/VideoCompareView.h    ui/widgets/VideoCompareView.cpp
     ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp
 )
-target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings PRIVATE Qt6::Concurrent Qt6::Svg)
+target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings gitease_psd
+                                 PRIVATE Qt6::Concurrent Qt6::Svg Qt6::Multimedia Qt6::MultimediaWidgets
+                                         Qt6::Quick Qt6::QuickWidgets
+                                         # the 3D importer, read directly to measure a model (ModelMeasure)
+                                         Qt6::Quick3DAssetImportPrivate Qt6::Quick3DAssetUtilsPrivate
+                                         Qt6::Quick3DUtilsPrivate)
 gitease_enable_warnings(gitease_ui)
+# The 3D viewer's scene. It is compiled in rather than read from resources/, because it is code,
+# not wording or colours: every word and colour it shows is handed to it from C++.
+qt_add_resources(gitease_ui "gitease_qml" PREFIX "/gitease" BASE ui/qml FILES ui/qml/ModelCompare.qml)
 
 # ---- the application ----
 configure_file(app/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/app/version.h" @ONLY)
@@ -157,6 +178,6 @@ set_target_properties(GitEase PROPERTIES
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
 )
 gitease_enable_warnings(GitEase)
-gitease_deploy_qt_runtime(GitEase)
+gitease_deploy_qt_runtime(GitEase QMLDIR "${CMAKE_CURRENT_SOURCE_DIR}/ui/qml")
 gitease_bundle_runtime(GitEase)
 gitease_copy_resources(GitEase)

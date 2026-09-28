@@ -31,6 +31,8 @@ struct FileDiff {
     enum class Kind {
         Text,             // hunks
         Image,            // beforeData / afterData (either may be empty for new/deleted files)
+        Video,            // beforeFile / afterFile, played rather than decoded
+        Model,            // beforeFile / afterFile, a 3D model loaded from disk
         Binary,           // no preview; sizes only
         TooLarge,         // too big to preview
         LineEndingsOnly,  // only Windows/Mac/Linux line endings changed
@@ -47,6 +49,10 @@ struct FileDiff {
     QByteArray afterData;  // pictures, and Markdown files, whose text the viewer can render
     qint64 beforeSize = -1; // -1 = doesn't exist on that side
     qint64 afterSize = -1;
+    // Video and 3D viewers open a file rather than bytes: the file in the project folder, or a
+    // temporary copy of a snapshot's version (core/fs/PreviewFiles). Empty = that side is absent.
+    QString beforeFile;
+    QString afterFile;
 
     // Set when the two sides aren't "before/now" (e.g. "Yours" / "Theirs" for a file both sides changed).
     QString beforeLabel;

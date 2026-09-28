@@ -13,7 +13,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(GITEASE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(GITEASE_BUILD_TESTS "Build the unit tests" ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network Svg Test)
+# Multimedia plays videos in the preview; Quick, QuickWidgets and Quick3D draw 3D models there.
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network Svg Test
+             Multimedia MultimediaWidgets Quick QuickWidgets Quick3D Quick3DAssetImport
+             Quick3DAssetUtils Quick3DUtils)
 qt_standard_project_setup()
 
 # Put every executable in one folder so they share one copy of the deployed Qt runtime on Windows.
