@@ -22,13 +22,13 @@
 #include "ui/dialogs/PublishDialog.h"
 #include "ui/dialogs/SignInDialog.h"
 #include "ui/online/GitHubSession.h"
-#include "ui/widgets/AccountButton.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/ChangesView.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/views/HelpView.h"
 #include "ui/views/TimelineView.h"
-#include "ui/widgets/BigTabBar.h"
+#include "ui/components/Buttons.h"
+#include "ui/shell/RailNav.h"
 #include "ui/widgets/NoticeBar.h"
 #include "ui/widgets/TimelineDelegate.h"
 
@@ -48,6 +48,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QShortcut>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -81,10 +82,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_backend(backend)
     , m_state(*backend.state())
     , m_session(session)
-    , m_sync(new QPushButton(this))
+    , m_sync(new PillButton(QString(), PillButton::Variant::Primary, this))
     , m_checkTimer(new QTimer(this))
-    , m_projectName(new QLabel(this))
-    , m_projectPath(new QLabel(this))
     , m_versionPicker(new QComboBox(this))
     , m_newVersion(new QPushButton(core::L(QStringLiteral("project.newVersionMore")), this))
     , m_bringIn(new QPushButton(core::L(QStringLiteral("project.bringChangesMore")), this))
@@ -95,7 +94,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_visitNotice(new NoticeBar(NoticeBar::Tone::Info, this))
     , m_decisionNotice(new NoticeBar(NoticeBar::Tone::Warning, this))
     , m_undoNotice(new NoticeBar(NoticeBar::Tone::Neutral, this))
-    , m_tabBar(new BigTabBar(this))
+    , m_tabBar(new RailNav(this))
     , m_panelArea(new QMainWindow(this))
     , m_changes(new ChangesView(backend, platform, settings,
                                 [this](const QString &message, std::function<void()> undo) { showUndo(message, std::move(undo)); },
@@ -105,89 +104,63 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_putAside(new PutAsideView(backend, settings, m_panelArea))
     , m_help(new HelpView(backend, m_panelArea))
 {
-    // ---- Project name ----
-    QFont nameFont = themeFont(QStringLiteral("title"));
-    nameFont.setBold(true);
-    m_projectName->setFont(nameFont);
-    m_projectPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_projectPath->setForegroundRole(QPalette::PlaceholderText);
-    m_projectPath->setFont(themeFont(QStringLiteral("sm")));
-
-    auto *showFolder = new QPushButton(core::L(QStringLiteral("project.openProjectFolder")), this);
-    showFolder->setIcon(themeIcon(QStringLiteral("open-folder")));
+    // The project's name lives on its tab and its folder in the tab's tooltip; the rail footer opens
+    // the folder. Nothing that used to be in the header is gone, only moved (docs/ui/03 §3).
+    auto *showFolder = new PillButton(core::L(QStringLiteral("project.openProjectFolder")), PillButton::Variant::Ghost, this);
+    showFolder->setIconName(QStringLiteral("open-folder"));
     showFolder->setToolTip(core::L(QStringLiteral("project.showProjectsFilesFileManager")));
     connect(showFolder, &QPushButton::clicked, this, [this, &platform] { platform.revealInFileManager(m_state.root()); });
 
-    auto *headerText = new QVBoxLayout;
-    headerText->setSpacing(0);
-    headerText->addWidget(m_projectName);
-    headerText->addWidget(m_projectPath);
-    auto *header = new QHBoxLayout;
-    header->addLayout(headerText, 1);
-    header->addWidget(showFolder, 0, Qt::AlignTop);
-    header->addWidget(new AccountButton(session, this), 0, Qt::AlignTop);
+    // ---- The rail: which version you're on, what you can do with versions, and Sync ----
+    auto *workingOn = new QLabel(core::L(QStringLiteral("project.youreWorking")), this);
+    workingOn->setFont(themeFont(QStringLiteral("sm")));
+    workingOn->setForegroundRole(QPalette::PlaceholderText);
 
-    // ---- Version bar: which version you're on, and what you can do with versions ----
-    auto *versionBar = new QWidget(this);
-    versionBar->setObjectName(QStringLiteral("versionBar"));
-    versionBar->setAttribute(Qt::WA_StyledBackground);
-    versionBar->setStyleSheet(QStringLiteral("#versionBar { %1 }")
-        .arg(Theme::instance().tintedBoxCss(QStringLiteral("color.surface.raisedTint"),
-                                            QStringLiteral("alpha.panelFill"),
-                                            QStringLiteral("alpha.panelBorder"),
-                                            QStringLiteral("lg"))));
-
-    auto *workingOn = new QLabel(core::L(QStringLiteral("project.youreWorking")), versionBar);
-    QFont workingOnFont = themeFont(QStringLiteral("lg"));
-    workingOnFont.setBold(true);
-    workingOn->setFont(workingOnFont);
-
-    QFont pickerFont = themeFont(QStringLiteral("lg"));
+    QFont pickerFont = themeFont(QStringLiteral("md"));
     pickerFont.setBold(true);
     m_versionPicker->setFont(pickerFont);
-    m_versionPicker->setMinimumWidth(260);
-    m_versionPicker->setIconSize(QSize(14, 14));
-    m_versionPicker->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_versionPicker->setIconSize(QSize(12, 12));
+    m_versionPicker->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_versionPicker->setMinimumContentsLength(8);
+    m_versionPicker->setMinimumHeight(Theme::instance().size(QStringLiteral("row.picker"), 32));
     m_versionPicker->setToolTip(core::L(QStringLiteral("project.pickVersionSwitchUnsavedWorkKept")));
+    m_versionPicker->setAccessibleName(core::L(QStringLiteral("project.youreWorking")));
     connect(m_versionPicker, &QComboBox::activated, this, &RepositoryPage::onVersionPicked);
 
     m_newVersion->setIcon(themeIcon(QStringLiteral("new-version")));
+    m_newVersion->setFlat(true);
     m_newVersion->setToolTip(core::L(QStringLiteral("project.tryIdeaWithoutChangingVersionYoure")));
     connect(m_newVersion, &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
 
     m_bringIn->setIcon(themeIcon(QStringLiteral("bring-in")));
+    m_bringIn->setFlat(true);
     m_bringIn->setMenu(m_bringInMenu);
     m_bringIn->setToolTip(core::L(QStringLiteral("project.copySnapshotsAnotherVersionIntoOne")));
     connect(m_bringInMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildBringInMenu);
 
+    m_more->setFlat(true);
     m_more->setMenu(m_moreMenu);
     m_moreMenu->setToolTipsVisible(true);
     connect(m_moreMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildMoreMenu);
 
     m_versionHint->setWordWrap(true);
+    m_versionHint->setFont(themeFont(QStringLiteral("sm")));
     m_versionHint->setForegroundRole(QPalette::PlaceholderText);
 
-    auto *versionRow = new QHBoxLayout;
-    versionRow->addWidget(workingOn);
-    versionRow->addWidget(m_versionPicker);
-    versionRow->addSpacing(12);
-    versionRow->addWidget(m_newVersion);
-    versionRow->addWidget(m_bringIn);
-    versionRow->addWidget(m_more);
-    versionRow->addStretch();
-    QFont syncFont = themeFont(QStringLiteral("lg"));
-    syncFont.setBold(true);
-    m_sync->setFont(syncFont);
-    m_sync->setMinimumHeight(m_sync->sizeHint().height() * 4 / 3);
-    m_sync->setMinimumWidth(200);
+    m_sync->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(m_sync, &QPushButton::clicked, this, &RepositoryPage::onSyncClicked);
-    versionRow->addWidget(m_sync);
-    auto *versionLayout = new QVBoxLayout(versionBar);
-    versionLayout->setContentsMargins(themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")),
-                                      themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")));
-    versionLayout->setSpacing(themeSpace(QStringLiteral("xs")));
-    versionLayout->addLayout(versionRow);
-    versionLayout->addWidget(m_versionHint);
+    auto *checkNow = new IconButton(QStringLiteral("refresh"), core::L(QStringLiteral("rail.checkNow")), this, false);
+    connect(checkNow, &QToolButton::clicked, this, &RepositoryPage::checkOnline);
+
+    auto *versionActions = new QHBoxLayout;
+    versionActions->setSpacing(themeSpace(QStringLiteral("xs")));
+    versionActions->addWidget(m_newVersion);
+    versionActions->addWidget(m_more);
+    versionActions->addStretch(1);
+    auto *syncRow = new QHBoxLayout;
+    syncRow->setSpacing(themeSpace(QStringLiteral("xs")));
+    syncRow->addWidget(m_sync, 1);
+    syncRow->addWidget(checkNow);
 
     // ---- Notices ----
     // Each bar says what it is with a picture as well as with its colour (docs/07).
@@ -243,22 +216,58 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     addPanel(m_allVersions, core::L(QStringLiteral("project.allVersions")), QStringLiteral("panel.versions"));
     addPanel(m_putAside, core::L(QStringLiteral("project.putAside")), QStringLiteral("panel.putAside"));
     addPanel(m_help, core::L(QStringLiteral("project.help")), QStringLiteral("panel.help"));
-    connect(m_tabBar, &BigTabBar::currentChanged, this, &RepositoryPage::showTab);
+    connect(m_tabBar, &RailNav::currentChanged, this, &RepositoryPage::showTab);
     const QList<QKeySequence> tabKeys{QKeySequence(Qt::CTRL | Qt::Key_1), QKeySequence(Qt::CTRL | Qt::Key_2),
                                       QKeySequence(Qt::CTRL | Qt::Key_3), QKeySequence(Qt::CTRL | Qt::Key_4),
                                       QKeySequence(Qt::CTRL | Qt::Key_5)};
     for (int i = 0; i < tabKeys.size(); ++i)
         connect(new QShortcut(tabKeys[i], this), &QShortcut::activated, this, [this, i] { m_tabBar->setCurrentIndex(i); });
 
+    // The rail on the left, the workspace on the right, separated by space rather than a line.
+    const int gutter = themeSpace(QStringLiteral("lg"));
+    auto *rail = new QWidget(this);
+    rail->setAccessibleName(core::L(QStringLiteral("rail.name")));
+    auto *railLayout = new QVBoxLayout(rail);
+    railLayout->setContentsMargins(gutter, gutter, themeSpace(QStringLiteral("sm")), gutter);
+    railLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    railLayout->addWidget(workingOn);
+    railLayout->addWidget(m_versionPicker);
+    railLayout->addLayout(versionActions);
+    railLayout->addWidget(m_bringIn, 0, Qt::AlignLeft);
+    railLayout->addLayout(syncRow);
+    railLayout->addWidget(m_versionHint);
+    railLayout->addSpacing(themeSpace(QStringLiteral("md")));
+    railLayout->addWidget(m_tabBar);
+    railLayout->addStretch(1);
+    railLayout->addWidget(showFolder, 0, Qt::AlignLeft);
+    rail->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.railMin"), 260));
+    rail->setMaximumWidth(Theme::instance().size(QStringLiteral("pane.railMax"), 420));
+
+    auto *workspace = new QWidget(this);
+    auto *workspaceLayout = new QVBoxLayout(workspace);
+    workspaceLayout->setContentsMargins(themeSpace(QStringLiteral("sm")), gutter, gutter, themeSpace(QStringLiteral("sm")));
+    workspaceLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    workspaceLayout->addWidget(m_visitNotice);
+    workspaceLayout->addWidget(m_decisionNotice);
+    workspaceLayout->addWidget(m_undoNotice);
+    workspaceLayout->addWidget(m_panelArea, 1);
+    workspace->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.workspaceMin"), 380));
+
+    auto *studio = new QSplitter(Qt::Horizontal, this);
+    studio->addWidget(rail);
+    studio->addWidget(workspace);
+    studio->setChildrenCollapsible(false);
+    studio->setStretchFactor(0, 0);
+    studio->setStretchFactor(1, 1);
+    studio->handle(1)->setAccessibleName(core::L(QStringLiteral("rail.resize")));
+    const QByteArray split = settings.studioSplitter();
+    if (split.isEmpty() || !studio->restoreState(split))
+        studio->setSizes({Theme::instance().size(QStringLiteral("pane.railDefault"), 300), 10000});
+    connect(studio, &QSplitter::splitterMoved, this, [this, studio] { m_settings.setStudioSplitter(studio->saveState()); });
+
     auto *layout = new QVBoxLayout(this);
-    layout->addLayout(header);
-    layout->addWidget(versionBar);
-    layout->addWidget(m_visitNotice);
-    layout->addWidget(m_decisionNotice);
-    layout->addWidget(m_undoNotice);
-    layout->addSpacing(4);
-    layout->addWidget(m_tabBar);
-    layout->addWidget(m_panelArea, 1);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(studio, 1);
 
     // The Undo bar stays up until the person does the next thing, rather than counting to twenty and
     // vanishing while they are still reading it. Their next action is what makes it stale.
@@ -296,11 +305,6 @@ void RepositoryPage::setAdvancedMode(bool advanced)
 
 void RepositoryPage::onOpened()
 {
-    const QString root = m_state.root();
-    m_projectName->setText(QFileInfo(root).fileName());
-    // Short enough to read in one look; the whole path is a hover away for anyone who wants it.
-    m_projectPath->setText(core::PathUtils::shortPath(root));
-    m_projectPath->setToolTip(core::PathUtils::displayPath(root));
     m_undoNotice->hide();
     m_wasDeciding = false;
     m_versions.clear();
@@ -515,6 +519,8 @@ void RepositoryPage::updateTabs()
     const core::RepoStatus &status = m_state.status();
     const qsizetype changed = status.files.size();
     m_tabBar->setBadge(ChangesTab, changed > 0 ? QString::number(changed) : QString(), true);
+    // Work waiting to be saved is the one thing the rail should point at (docs/ui/04 §7).
+    m_tabBar->setIconColor(ChangesTab, changed > 0 ? QStringLiteral("color.state.modified") : QString());
 
     if (status.isVisiting()) {
         m_tabBar->setTitle(HistoryTab, core::L(QStringLiteral("project.history")));
@@ -833,7 +839,9 @@ void RepositoryPage::updateSyncButton()
     }
     // The picture says the same thing as the words, so the button reads at a glance and still reads
     // for someone who can't tell the colours apart (docs/07).
-    m_sync->setIcon(themeIcon(icon));
+    m_sync->setIconName(icon);
+    // Once everything is up to date the button stops shouting; it still checks when pressed.
+    m_sync->setVariant(advice.action == Action::UpToDate ? PillButton::Variant::Secondary : PillButton::Variant::Primary);
     switch (advice.blocker) {
     case Blocker::None:
         break;

@@ -524,7 +524,7 @@ void ChangesView::loadPreview(bool pathChanged)
             labelled.afterLabel = otherLabel;
         }
         self->m_preview->showDiff(labelled);
-    });
+    }, this);
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_previewRequest)
             m_preview->showMessage(error.title(), error.message());

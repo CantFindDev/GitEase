@@ -29,7 +29,8 @@ class AppSettings;
 
 namespace gitease::ui {
 
-class BigTabBar;
+class PillButton;
+class RailNav;
 class ChangesView;
 class GitHubSession;
 class HelpView;
@@ -37,8 +38,10 @@ class NoticeBar;
 class PutAsideView;
 class TimelineView;
 
-// The open project: its name, the version picker ("You're working on [main ▾]"), notices (visiting,
-// decisions, undo) and the big tabs: Changed files / History of this version / All versions / Put aside.
+// The open project, in the Studio frame (docs/ui/03): a rail on the left with the version picker
+// ("You're working on [main ▾]"), Sync and the sections -- Changed files / History of this version /
+// All versions / Put aside / Help -- and the workspace on the right with the notices (visiting,
+// decisions, undo) over the chosen section's panel.
 class RepositoryPage final : public QWidget {
     Q_OBJECT
 public:
@@ -102,11 +105,9 @@ private:
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
     GitHubSession &m_session;
-    QPushButton *m_sync;
+    PillButton *m_sync;
     QTimer *m_checkTimer;
     QString m_lastCheckProblem;
-    QLabel *m_projectName;
-    QLabel *m_projectPath;
     QComboBox *m_versionPicker;
     QPushButton *m_newVersion;
     QPushButton *m_bringIn;
@@ -118,7 +119,7 @@ private:
     NoticeBar *m_decisionNotice;
     NoticeBar *m_undoNotice;
     bool m_undoRunning = false;
-    BigTabBar *m_tabBar;
+    RailNav *m_tabBar; // the rail's sections; the page drives it the way it drove the big tabs
     // The panels live in a QMainWindow of their own, which is what makes them dockable: they can be
     // dragged into another place, floated, stacked or hidden (docs/07).
     QMainWindow *m_panelArea;

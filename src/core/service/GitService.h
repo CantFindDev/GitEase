@@ -4,6 +4,7 @@
 #include "core/process/GitProcess.h"
 #include "core/service/IGitBackend.h"
 
+#include <QHash>
 #include <QPointer>
 
 #include <optional>
@@ -33,7 +34,8 @@ public:
     void closeRepository() override;
     GitOperation *refreshStatus() override;
 
-    GitOperation *loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult) override;
+    GitOperation *loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult,
+                           const QObject *requester = nullptr) override;
     GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files) override;
     GitOperation *discardChanges(const QList<FileChange> &files,
                                  std::function<void(const QString &backupRef)> onBackup = {}) override;
@@ -43,7 +45,8 @@ public:
     GitOperation *loadSnapshotFiles(const Snapshot &snapshot,
                                     std::function<void(const QList<FileChange> &)> onResult) override;
     GitOperation *loadSnapshotDiff(const Snapshot &snapshot, const FileChange &file,
-                                   std::function<void(const FileDiff &)> onResult) override;
+                                   std::function<void(const FileDiff &)> onResult,
+                                   const QObject *requester = nullptr) override;
     GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) override;
 
     GitOperation *loadVersions(std::function<void(const QList<VersionInfo> &)> onResult) override;
@@ -71,7 +74,8 @@ public:
     GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
                                     std::function<void(const QList<FileChange> &)> onResult) override;
     GitOperation *loadPutAsideDiff(const PutAsideEntry &entry, const FileChange &file,
-                                   std::function<void(const FileDiff &)> onResult) override;
+                                   std::function<void(const FileDiff &)> onResult,
+                                   const QObject *requester = nullptr) override;
 
     GitOperation *cloneProject(const QString &url, const QString &folder) override;
     GitOperation *publishProject(const QString &url) override;
@@ -100,7 +104,9 @@ private:
     GitOperation *enqueue(ScriptedGitOperation *operation);
     void addStatusSteps(ScriptedGitOperation &operation);
     void addCaseMismatchSteps(ScriptedGitOperation &operation, const QString &root);
-    void replacePendingDiff(GitOperation *operation);
+    // Drops the preview still waiting for `requester`, if any, and remembers `operation` as its
+    // waiting one instead. Other screens' waiting previews are left alone.
+    void replacePendingDiff(const QObject *requester, GitOperation *operation);
 
     // Guard rails shared by actions that move the project folder to another snapshot.
     std::optional<UserFacingError> blockedWhileDeciding() const;
@@ -142,7 +148,7 @@ private:
     RepositoryState *m_state;
     OperationQueue *m_queue;
     QPointer<GitOperation> m_pendingRefresh;
-    QPointer<GitOperation> m_pendingDiff;
+    QHash<const QObject *, QPointer<GitOperation>> m_pendingDiffs; // one waiting preview per screen
 };
 
 } // namespace gitease::core

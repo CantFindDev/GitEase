@@ -74,6 +74,16 @@ QByteArray AppSettings::panelLayoutState() const
     return m_settings.value(QStringLiteral("layout/state")).toByteArray();
 }
 
+QByteArray AppSettings::studioSplitter() const
+{
+    return m_settings.value(QStringLiteral("studio/splitter")).toByteArray();
+}
+
+void AppSettings::setStudioSplitter(const QByteArray &state)
+{
+    m_settings.setValue(QStringLiteral("studio/splitter"), state);
+}
+
 void AppSettings::setPanelLayout(int preset, const QByteArray &state)
 {
     m_settings.setValue(QStringLiteral("layout/preset"), preset);

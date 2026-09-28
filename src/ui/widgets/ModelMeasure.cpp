@@ -2,6 +2,7 @@
 #include "core/log/Log.h"
 
 #include <QMatrix4x4>
+#include <QMutex>
 #include <QQuaternion>
 #include <QUrl>
 #include <QVariant>
@@ -106,6 +107,9 @@ void visit(const QSSGSceneDesc::Node &node, const QMatrix4x4 &parent, const QSSG
 
 ModelFacts measureModel(const QString &file)
 {
+    // The importer keeps shared state of its own; one import at a time, whoever asks.
+    static QMutex importing;
+    const QMutexLocker lock(&importing);
     ModelFacts facts;
     QSSGSceneDesc::Scene scene;
     QSSGAssetImportManager importer;

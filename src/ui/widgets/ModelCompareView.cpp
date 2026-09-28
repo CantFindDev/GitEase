@@ -14,7 +14,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
-#include <QtConcurrent/QtConcurrentRun>
+#include <QTimer>
 
 #include <algorithm>
 #include <limits>
@@ -56,9 +56,6 @@ ModelCompareView::ModelCompareView(QWidget *parent)
     , m_fit(new QToolButton(this))
     , m_wireframe(new QToolButton(this))
 {
-    m_before.watcher = new QFutureWatcher<ModelFacts>(this);
-    m_after.watcher = new QFutureWatcher<ModelFacts>(this);
-
     m_fit->setIcon(themeIcon(QStringLiteral("fit")));
     m_fit->setText(core::L(QStringLiteral("modelCompare.fit")));
     m_fit->setToolTip(core::L(QStringLiteral("modelCompare.fitHint")));
@@ -98,20 +95,6 @@ ModelCompareView::ModelCompareView(QWidget *parent)
         connect(m_wireframe, &QToolButton::toggled, this, [root](bool on) { root->setProperty("wireframe", on); });
     }
 
-    for (bool after : {false, true}) {
-        Side *side = after ? &m_after : &m_before;
-        connect(side->watcher, &QFutureWatcher<ModelFacts>::finished, this, [this, side, after] {
-            side->facts = side->watcher->result();
-            side->measured = true;
-            QQuickItem *root = m_scene->rootObject();
-            if (root && side->facts.ok) {
-                QMetaObject::invokeMethod(root, "setExtent", Q_ARG(QVariant, after),
-                                          Q_ARG(QVariant, side->facts.minimum), Q_ARG(QVariant, side->facts.maximum));
-            }
-            updateSummary();
-        });
-    }
-
     auto *buttons = new QHBoxLayout;
     const int margin = themeSpace(QStringLiteral("md"));
     buttons->setContentsMargins(margin, themeSpace(QStringLiteral("xs")), margin, 0);
@@ -131,8 +114,8 @@ ModelCompareView::ModelCompareView(QWidget *parent)
 void ModelCompareView::showModels(const QString &beforeFile, const QString &afterFile, const QString &beforeTitle,
                                   const QString &afterTitle)
 {
-    measure(m_before, beforeFile);
-    measure(m_after, afterFile);
+    prepare(m_before, beforeFile);
+    prepare(m_after, afterFile);
     updateSummary();
 
     QQuickItem *root = m_scene->rootObject();
@@ -158,13 +141,27 @@ void ModelCompareView::clear()
     }
 }
 
-void ModelCompareView::measure(Side &side, const QString &file)
+void ModelCompareView::prepare(Side &side, const QString &file)
 {
+    side.file = file;
     side.exists = !file.isEmpty();
     side.measured = false;
     side.facts = {};
-    // setFuture() drops the answer of a model that was superseded before it was measured.
-    side.watcher->setFuture(side.exists ? QtConcurrent::run(measureModel, file) : QFuture<ModelFacts>());
+}
+
+void ModelCompareView::measure(bool after)
+{
+    Side &side = after ? m_after : m_before;
+    if (!side.exists || side.measured)
+        return;
+    side.facts = measureModel(side.file);
+    side.measured = true;
+    QQuickItem *root = m_scene->rootObject();
+    if (root && side.facts.ok) {
+        QMetaObject::invokeMethod(root, "setExtent", Q_ARG(QVariant, after),
+                                  Q_ARG(QVariant, side.facts.minimum), Q_ARG(QVariant, side.facts.maximum));
+    }
+    updateSummary();
 }
 
 void ModelCompareView::onSideLoaded(bool after, bool ok, const QString &error)
@@ -175,6 +172,13 @@ void ModelCompareView::onSideLoaded(bool after, bool ok, const QString &error)
         root->setProperty(after ? "afterMessage" : "beforeMessage",
                           ok ? QString() : core::L(QStringLiteral("modelCompare.cantOpen")));
     }
+    // The scene's import is over; measuring the same file now cannot overlap it. Deferred to the
+    // event loop so the scene gets to draw what it loaded first.
+    const QString file = (after ? m_after : m_before).file;
+    QTimer::singleShot(0, this, [this, after, file] {
+        if ((after ? m_after : m_before).file == file)
+            measure(after);
+    });
 }
 
 void ModelCompareView::updateSummary()

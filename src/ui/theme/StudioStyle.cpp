@@ -1,11 +1,14 @@
 #include "ui/theme/StudioStyle.h"
 
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleFactory>
 #include <QStyleOption>
+
+#include <algorithm>
 
 namespace gitease::ui {
 namespace {
@@ -187,6 +190,17 @@ void StudioStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *op
             painter->drawEllipse(circle.center(), dot, dot);
         }
         painter->restore();
+        return;
+    }
+    case PE_IndicatorTabClose: {
+        // A quiet cross that brightens on hover, instead of Fusion's red one.
+        const bool hovered = option->state.testFlag(State_MouseOver) && enabled;
+        if (hovered)
+            roundedBox(painter, rect, radius, token("color.bg.hover"), QColor());
+        const int side = std::min(option->rect.width(), option->rect.height()) - 4;
+        const QPixmap cross = Icons::instance().pixmap(QStringLiteral("close"), side,
+                                                       hovered ? token("color.text.primary") : token("color.text.muted"));
+        painter->drawPixmap(QRect(option->rect.center().x() - side / 2, option->rect.center().y() - side / 2, side, side), cross);
         return;
     }
     case PE_PanelItemViewItem: {

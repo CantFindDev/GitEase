@@ -7,9 +7,17 @@
 #include "core/service/RepositoryState.h"
 #include "ui/OperationFeedback.h"
 #include "ui/pages/RepositoryPage.h"
+#include "core/history/TimelineLayout.h"
+#include "ui/components/Buttons.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
+#include "ui/widgets/AccountButton.h"
+#include "ui/widgets/TimelineDelegate.h"
 
 #include <QFileInfo>
+#include <QHBoxLayout>
+#include <QMenu>
+#include <QPainter>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -42,9 +50,50 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
         emit openProjectsChanged();
     });
 
+    // The right end of the tab strip: open another project, and the account (docs/ui/03 §2).
+    auto *corner = new QWidget(this);
+    auto *cornerLayout = new QHBoxLayout(corner);
+    cornerLayout->setContentsMargins(0, 0, themeSpace(QStringLiteral("sm")), 0);
+    cornerLayout->setSpacing(themeSpace(QStringLiteral("xs")));
+    auto *add = new IconButton(QStringLiteral("new-version"), core::L(QStringLiteral("shell.openProject")), corner);
+    auto *addMenu = new QMenu(add);
+    addMenu->addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("shell.openFolder")), this,
+                       &RepositoryTabs::openFolderRequested);
+    addMenu->addAction(themeIcon(QStringLiteral("get")), core::L(QStringLiteral("shell.download")), this,
+                       &RepositoryTabs::downloadRequested);
+    add->setMenu(addMenu);
+    add->setPopupMode(QToolButton::InstantPopup);
+    cornerLayout->addWidget(add);
+    cornerLayout->addWidget(new AccountButton(session, corner));
+    m_tabs->setCornerWidget(corner, Qt::TopRightCorner);
+
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_tabs);
+}
+
+void RepositoryTabs::updateTabVersion(core::IGitBackend *backend)
+{
+    for (int i = 0; i < m_open.size(); ++i) {
+        if (m_open.at(i).backend != backend)
+            continue;
+        const core::RepoStatus &status = backend->state()->status();
+        const QString version = status.detached ? QString() : status.versionName;
+        QPixmap dot(24, 24);
+        dot.fill(Qt::transparent);
+        if (!version.isEmpty()) {
+            QPainter painter(&dot);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(TimelineDelegate::laneColor(core::versionColors({version}).value(version)));
+            painter.drawEllipse(QRectF(6, 6, 12, 12));
+        }
+        m_tabs->setTabIcon(i, QIcon(dot));
+        m_tabs->setTabToolTip(i, version.isEmpty()
+                                     ? core::PathUtils::displayPath(m_open.at(i).root)
+                                     : core::PathUtils::displayPath(m_open.at(i).root) + QLatin1Char('\n')
+                                           + core::L(QStringLiteral("shell.onVersion"), {{QStringLiteral("version"), version}}));
+    }
 }
 
 int RepositoryTabs::count() const
@@ -118,6 +167,7 @@ void RepositoryTabs::addTab(const QString &root)
     m_tabs->setCurrentIndex(index);
 
     core::IGitBackend *backend = tab.backend;
+    connect(backend->state(), &core::RepositoryState::statusChanged, this, [this, backend] { updateTabVersion(backend); });
     whenSucceeded(this, backend->openRepository(root), [this, backend] {
         // The tab may have been dragged elsewhere, or closed, while the project was opening.
         int at = -1;

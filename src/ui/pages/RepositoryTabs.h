@@ -73,6 +73,9 @@ signals:
     void lastTabClosed();
     // A tab was opened, closed or dragged somewhere else, so what to restore next time has changed.
     void openProjectsChanged();
+    // The "+" at the end of the tabs was used: the window opens or downloads a project.
+    void openFolderRequested();
+    void downloadRequested();
 
 private:
     struct Tab {
@@ -88,6 +91,9 @@ private:
     // Builds a tab, opens the project in it, and puts it in front.
     void addTab(const QString &root);
     void updateTabText(int index);
+    // Puts a dot in the colour of the project's current version on its tab, so each tab says which
+    // version it is on without opening it (docs/ui/03 §2).
+    void updateTabVersion(core::IGitBackend *backend);
 
     BackendFactory m_makeBackend;
     const platform::IPlatform &m_platform;

@@ -630,8 +630,8 @@ void TimelineView::showFilePreview(const QModelIndex &index)
         if (self && request == self->m_request)
             self->m_preview->showDiff(diff);
     };
-    const auto operation = m_showingKept ? m_backend.loadPutAsideDiff(m_kept, *file, showResult)
-                                         : m_backend.loadSnapshotDiff(m_snapshot, *file, showResult);
+    const auto operation = m_showingKept ? m_backend.loadPutAsideDiff(m_kept, *file, showResult, this)
+                                         : m_backend.loadSnapshotDiff(m_snapshot, *file, showResult, this);
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
             m_preview->showMessage(error.title(), error.message());

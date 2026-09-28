@@ -56,8 +56,10 @@ GraphView::GraphView(QWidget *parent)
     setDragMode(QGraphicsView::ScrollHandDrag);
     setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
     setFrameShape(QFrame::NoFrame);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // Moved by dragging, the wheel and the zoom buttons; scroll bars would only say how much empty
+    // room is around the drawing.
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     // Everything is painted in drawBackground against the visible rectangle, so the scene holds no
     // items and Qt has nothing to index. That is the culling: off-screen rows are never touched.
     setCacheMode(QGraphicsView::CacheNone);
@@ -92,8 +94,19 @@ void GraphView::rebuild()
 
     const qreal width = kMargin * 2 + std::max(1, m_timeline.columnCount) * kLaneWidth;
     const qreal height = kMargin * 2 + std::max(1, int(m_timeline.rows.size())) * kRowHeight;
-    m_scene->setSceneRect(0, 0, width, height);
+    m_content = QRectF(0, 0, width, height);
+    updateRoam();
     viewport()->update();
+}
+
+void GraphView::updateRoam()
+{
+    // Two viewports of room on every side at the current zoom: enough to drag any card to any
+    // corner, and recomputed as the zoom changes so zooming out never walls the canvas in.
+    const qreal scale = std::max(transform().m11(), kMinZoom);
+    const qreal roomX = 2 * viewport()->width() / scale;
+    const qreal roomY = 2 * viewport()->height() / scale;
+    m_scene->setSceneRect(m_content.adjusted(-roomX, -roomY, roomX, roomY));
 }
 
 qreal GraphView::laneCentre(int column) const
@@ -371,6 +384,7 @@ void GraphView::applyZoom(qreal factor)
     const qreal step = wanted / m_zoom;
     m_zoom = wanted;
     scale(step, step);
+    updateRoam();
 }
 
 void GraphView::zoomBy(qreal factor)
@@ -387,7 +401,7 @@ void GraphView::fitGraph()
         return;
     resetTransform();
     m_zoom = 1.0;
-    const QRectF whole = m_scene->sceneRect();
+    const QRectF whole = m_content;
     const QSizeF room = viewport()->size();
     if (whole.width() > room.width()) {
         // Only ever shrink to fit: blowing a small history up to fill the window looks broken.
@@ -395,12 +409,15 @@ void GraphView::fitGraph()
         m_zoom = factor;
         scale(factor, factor);
     }
-    centerOn(whole.center().x(), whole.top());
+    updateRoam();
+    // The top of the history, centred across: the newest snapshots are what a person looks for first.
+    centerOn(whole.center().x(), whole.top() + viewport()->height() / (2 * m_zoom));
 }
 
 void GraphView::resizeEvent(QResizeEvent *event)
 {
     QGraphicsView::resizeEvent(event);
+    updateRoam();
     viewport()->update();
 }
 

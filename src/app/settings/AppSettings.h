@@ -36,6 +36,11 @@ public:
     QByteArray panelLayoutState() const;
     void setPanelLayout(int preset, const QByteArray &state);
 
+    // How the Studio frame is split between the rail and the workspace (docs/ui/03 §3). One shape
+    // for every project, so every tab looks the same.
+    QByteArray studioSplitter() const;
+    void setStudioSplitter(const QByteArray &state);
+
     // The projects that were open in tabs, in the order their tabs were in, and which one was in
     // front. Restored on the next launch (docs/07).
     QStringList openProjects() const;

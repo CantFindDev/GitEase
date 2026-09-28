@@ -27,6 +27,7 @@
 #include "ui/widgets/AppStatusBar.h"
 
 #include <QApplication>
+#include <QQuickWidget>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QActionGroup>
@@ -59,6 +60,13 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     m_pages->addWidget(m_welcomePage);
     setCentralWidget(m_pages);
     setStatusBar(m_statusBar);
+
+    // The 3D preview draws through the GPU, and the first time such a widget appears Qt switches
+    // the whole window over to GPU compositing, which redraws everything in a visible flash. A
+    // hidden one present from the start means the window is created that way and never switches.
+    auto *gpuCompositing = new QQuickWidget(this);
+    gpuCompositing->setAttribute(Qt::WA_DontShowOnScreen);
+    gpuCompositing->hide();
 
     connect(m_gitMissingPage, &GitMissingPage::checkAgainRequested, this, &MainWindow::checkForGitRequested);
     connect(m_welcomePage, &WelcomePage::openFolderRequested, this, &MainWindow::chooseFolder);
@@ -237,6 +245,8 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
 
     connect(m_projects, &RepositoryTabs::currentProjectChanged, this, &MainWindow::followCurrentProject);
     connect(m_projects, &RepositoryTabs::openProjectsChanged, this, &MainWindow::rememberOpenProjects);
+    connect(m_projects, &RepositoryTabs::openFolderRequested, this, &MainWindow::chooseFolder);
+    connect(m_projects, &RepositoryTabs::downloadRequested, this, &MainWindow::downloadProject);
     connect(m_projects, &RepositoryTabs::projectOpened, this, [this](const QString &root) {
         m_recentRepos.add(root);
         m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());

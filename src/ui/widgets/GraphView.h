@@ -58,6 +58,7 @@ private:
 
     // Where a row's card sits, in scene coordinates.
     QRectF cardRect(int row) const;
+    QRectF m_content; // where the drawing itself is, in scene coordinates
     // The middle of a lane's column, in scene coordinates.
     qreal laneCentre(int column) const;
 
@@ -66,6 +67,10 @@ private:
     // The dot grid behind the cards, drawn only over `rect` and only when the dots would be far
     // enough apart to read as a grid rather than as a grey wash.
     void drawGrid(QPainter *painter, const QRectF &rect) const;
+
+    // Makes the scene bigger than the drawing by a few screens in every direction, so the canvas
+    // can be dragged anywhere, like a node-graph editor's, even when the whole graph fits.
+    void updateRoam();
 
     // The row whose card is under a viewport position, or -1.
     int rowAt(const QPoint &viewportPos) const;

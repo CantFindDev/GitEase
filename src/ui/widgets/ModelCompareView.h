@@ -2,7 +2,6 @@
 
 #include "ui/widgets/ModelMeasure.h"
 
-#include <QFutureWatcher>
 #include <QWidget>
 
 class QLabel;
@@ -31,14 +30,19 @@ private slots:
 
 private:
     struct Side {
-        QFutureWatcher<ModelFacts> *watcher = nullptr;
+        QString file;      // what this side shows, empty when it doesn't exist
         ModelFacts facts;
         bool exists = false;
         bool measured = false;
     };
 
-    // Measures one side off the UI thread; the scene is told its box when the answer comes.
-    void measure(Side &side, const QString &file);
+    // Forgets what was known about a side and remembers the file it will show.
+    void prepare(Side &side, const QString &file);
+    // Measures one side, once the scene has finished opening that same file. Qt Quick 3D's model
+    // importer is not safe to run twice at once, so the measuring never overlaps the scene's own
+    // import, and never runs on another thread (found 2026-09-29: a debug-build assertion inside
+    // the importer when both sides were measured on worker threads while the scene loaded them).
+    void measure(bool after);
     // "Size was 2 × 1.5 × 0.8, now 2 × 1.8 × 0.8 · Triangles: was 12, now 40".
     void updateSummary();
     // Hands the scene the theme's colours and spacing, which may have been reloaded meanwhile.

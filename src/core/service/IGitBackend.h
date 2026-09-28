@@ -54,7 +54,10 @@ public:
     // ---- Changed files ----
 
     // What to preview for one changed file. A newer request replaces one that hasn't started.
-    virtual GitOperation *loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult) = 0;
+    // `requester` is the screen asking: a newer preview replaces only a waiting preview from the
+    // same screen, so one panel moving on never throws away another panel's preview.
+    virtual GitOperation *loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult,
+                                   const QObject *requester = nullptr) = 0;
 
     // Saves exactly `files` as a new snapshot. Fails with IdentityMissing if no name/email is set.
     virtual GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files) = 0;
@@ -78,8 +81,11 @@ public:
                                             std::function<void(const QList<FileChange> &)> onResult) = 0;
 
     // What `file` looked like before and after `snapshot`. A newer request replaces one that hasn't started.
+    // `requester` is the screen asking: a newer preview replaces only a waiting preview from the
+    // same screen, so one panel moving on never throws away another panel's preview.
     virtual GitOperation *loadSnapshotDiff(const Snapshot &snapshot, const FileChange &file,
-                                           std::function<void(const FileDiff &)> onResult) = 0;
+                                           std::function<void(const FileDiff &)> onResult,
+                                           const QObject *requester = nullptr) = 0;
 
     // Puts `path` back to how it was in `snapshot` and saves that as a new snapshot.
     // History is never rewritten; the current files are backed up first.
@@ -135,8 +141,11 @@ public:
     virtual GitOperation *forgetPutAside(const PutAsideEntry &entry) = 0;
     virtual GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
                                             std::function<void(const QList<FileChange> &)> onResult) = 0;
+    // `requester` is the screen asking: a newer preview replaces only a waiting preview from the
+    // same screen, so one panel moving on never throws away another panel's preview.
     virtual GitOperation *loadPutAsideDiff(const PutAsideEntry &entry, const FileChange &file,
-                                           std::function<void(const FileDiff &)> onResult) = 0;
+                                           std::function<void(const FileDiff &)> onResult,
+                                           const QObject *requester = nullptr) = 0;
 
     // ---- Online ----
 

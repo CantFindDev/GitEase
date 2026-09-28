@@ -207,14 +207,15 @@ GitOperation *GitService::loadPutAsideFiles(const PutAsideEntry &entry,
 }
 
 GitOperation *GitService::loadPutAsideDiff(const PutAsideEntry &entry, const FileChange &file,
-                                           std::function<void(const FileDiff &)> onResult)
+                                           std::function<void(const FileDiff &)> onResult,
+                                           const QObject *requester)
 {
-    replacePendingDiff(nullptr);
+    replacePendingDiff(requester, nullptr);
     auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
     const bool inNewFilesCommit = entry.kind == PutAsideEntry::Kind::PutAside && file.indexCode == '?';
     const DiffLoader::Revisions revisions{entry.baseId, inNewFilesCommit ? entry.id + QStringLiteral("^3") : entry.id};
     DiffLoader::addSteps(*operation, m_state->root(), file, revisions, std::move(onResult));
-    m_pendingDiff = operation;
+    replacePendingDiff(requester, operation);
     return enqueue(operation);
 }
 

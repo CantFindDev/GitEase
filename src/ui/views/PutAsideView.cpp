@@ -228,7 +228,7 @@ void PutAsideView::showFilePreview(const QModelIndex &index)
     onFinished(this, m_backend.loadPutAsideDiff(m_current, *file, [self, request](const core::FileDiff &diff) {
         if (self && request == self->m_request)
             self->m_preview->showDiff(diff);
-    }), {}, [this, request](const core::UserFacingError &error) {
+    }, this), {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
             m_preview->showMessage(error.title(), error.message());
     });

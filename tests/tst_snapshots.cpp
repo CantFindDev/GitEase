@@ -439,6 +439,31 @@ private slots:
         QCOMPARE(secondCalls, 1);
     }
 
+    void previewsFromDifferentScreensDoNotReplaceEachOther()
+    {
+        // A hidden panel loading its own preview must not throw away the preview the person is
+        // waiting for on another panel (found on screen 2026-09-29: Changed files stuck on
+        // "Loading preview..." while Put aside loaded its first entry).
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "a");
+        repo.writeFile(QStringLiteral("b.txt"), "b");
+        const RepoStatus status = open(repo.root());
+
+        QObject changesScreen;
+        QObject putAsideScreen;
+        const auto busy = track(m_service->refreshStatus());
+        int changesCalls = 0;
+        int putAsideCalls = 0;
+        const auto first = track(m_service->loadDiff(filesNamed(status, {QStringLiteral("a.txt")}).first(),
+                                                     [&](const FileDiff &) { ++changesCalls; }, &changesScreen));
+        const auto second = track(m_service->loadDiff(filesNamed(status, {QStringLiteral("b.txt")}).first(),
+                                                      [&](const FileDiff &) { ++putAsideCalls; }, &putAsideScreen));
+        QTRY_VERIFY_WITH_TIMEOUT(first->finished && second->finished && busy->finished, 30000);
+        QCOMPARE(changesCalls, 1);
+        QCOMPARE(putAsideCalls, 1);
+    }
+
     // ---- Capital-letter renames Git can't see ----
 
     void detectsAndRecordsCaseOnlyRenames()

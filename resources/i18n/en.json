@@ -1466,5 +1466,16 @@
     "emptyButton": "Show in file manager",
     "popup": "Open a popup",
     "popupItem": "A row in the popup"
+  },
+  "rail": {
+    "name": "Timeline and sections",
+    "resize": "Resize the timeline",
+    "checkNow": "Check for new changes online now"
+  },
+  "shell": {
+    "openProject": "Open a project",
+    "openFolder": "Open a project folder…",
+    "download": "Download a project…",
+    "onVersion": "On version {version}"
   }
 }

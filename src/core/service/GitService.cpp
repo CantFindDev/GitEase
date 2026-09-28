@@ -324,16 +324,21 @@ void GitService::addCaseMismatchSteps(ScriptedGitOperation &operation, const QSt
 
 // ---- Changed files ----
 
-void GitService::replacePendingDiff(GitOperation *operation)
+void GitService::replacePendingDiff(const QObject *requester, GitOperation *operation)
 {
-    if (m_pendingDiff && m_pendingDiff->state() == GitOperation::State::Pending)
-        m_queue->removePending(m_pendingDiff); // the user moved on to another file
-    m_pendingDiff = operation;
+    const QPointer<GitOperation> waiting = m_pendingDiffs.value(requester);
+    if (waiting && waiting->state() == GitOperation::State::Pending)
+        m_queue->removePending(waiting); // the user moved on to another file on the same screen
+    if (operation)
+        m_pendingDiffs.insert(requester, operation);
+    else
+        m_pendingDiffs.remove(requester);
 }
 
-GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult)
+GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult,
+                                  const QObject *requester)
 {
-    replacePendingDiff(nullptr);
+    replacePendingDiff(requester, nullptr);
     auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
     const QString root = m_state->root();
     const bool hasSnapshot = m_state->status().hasFirstSnapshot();
@@ -343,7 +348,7 @@ GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(co
     });
     DiffLoader::addSteps(*operation, root, file, {hasSnapshot ? QStringLiteral("HEAD") : QString(), QString(), m_state->status().replaying},
                          std::move(onResult));
-    m_pendingDiff = operation;
+    replacePendingDiff(requester, operation);
     return enqueue(operation);
 }
 
@@ -645,13 +650,14 @@ GitOperation *GitService::loadSnapshotFiles(const Snapshot &snapshot,
 }
 
 GitOperation *GitService::loadSnapshotDiff(const Snapshot &snapshot, const FileChange &file,
-                                           std::function<void(const FileDiff &)> onResult)
+                                           std::function<void(const FileDiff &)> onResult,
+                                           const QObject *requester)
 {
-    replacePendingDiff(nullptr);
+    replacePendingDiff(requester, nullptr);
     auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
     const DiffLoader::Revisions revisions{snapshot.parents.isEmpty() ? QString() : snapshot.parents.first(), snapshot.id};
     DiffLoader::addSteps(*operation, m_state->root(), file, revisions, std::move(onResult));
-    m_pendingDiff = operation;
+    replacePendingDiff(requester, operation);
     return enqueue(operation);
 }
 

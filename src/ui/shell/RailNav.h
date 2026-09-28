@@ -1,0 +1,65 @@
+#pragma once
+
+#include <QAbstractButton>
+#include <QWidget>
+
+class QButtonGroup;
+class QVBoxLayout;
+
+namespace gitease::ui {
+
+// One section in the rail: an icon, a bold name, one muted line saying what is there, and a count.
+// The chosen one is raised with a selected outline, like the pinned "Changed files" card in
+// docs/ui/04 §7.
+class RailNavCard final : public QAbstractButton {
+    Q_OBJECT
+public:
+    explicit RailNavCard(QWidget *parent = nullptr);
+
+    void setTitle(const QString &title);
+    void setHint(const QString &hint);
+    // A count on the right; `attention` draws it in the "changed" colour, for work waiting to be saved.
+    void setBadge(const QString &badge, bool attention);
+    void setIconName(const QString &name);
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+
+private:
+    QString m_hint;
+    QString m_badge;
+    QString m_iconName;
+    bool m_attention = false;
+};
+
+// The rail's list of sections -- Changed files, History, All versions, Put aside, Help -- which is
+// what the big tabs were, stood on end and made quieter (docs/ui/03 §3). Same interface as the big
+// tabs, so the page drives either the same way.
+class RailNav final : public QWidget {
+    Q_OBJECT
+public:
+    explicit RailNav(QWidget *parent = nullptr);
+
+    int addTab(const QString &title, const QString &hint, const QString &iconName = {});
+    void setTitle(int index, const QString &title);
+    void setHint(int index, const QString &hint);
+    void setBadge(int index, const QString &badge, bool attention = false);
+    // Draws a card's icon in a colour of its own ("Changed files" in the changed colour).
+    void setIconColor(int index, const QString &colorToken);
+
+    int currentIndex() const;
+    void setCurrentIndex(int index);
+
+signals:
+    void currentChanged(int index);
+
+private:
+    QList<RailNavCard *> m_cards;
+    QButtonGroup *m_group;
+    QVBoxLayout *m_layout;
+};
+
+} // namespace gitease::ui
