@@ -16,6 +16,7 @@
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/models/TimelineModel.h"
+#include "ui/components/FloatingPanel.h"
 #include "ui/widgets/GraphView.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
@@ -32,6 +33,8 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QShortcut>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTreeView>
@@ -53,6 +56,10 @@ QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &paren
     }
     return {};
 }
+
+// The least height the floating details need before they scroll: title, actions, a few files and
+// a preview. A window size, like a dialog's minimum, not a design token.
+constexpr int kInspectorMinHeight = 560;
 
 QString colored(const QString &text, int colorIndex)
 {
@@ -119,7 +126,8 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     auto *left = new QWidget(this);
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
-    leftLayout->addWidget(m_heading);
+    if (m_mode == Mode::CurrentVersion)
+        leftLayout->addWidget(m_heading);
     if (m_mode == Mode::CurrentVersion) {
         // Scrolling a hundred snapshots to find "the one about the cover" is the thing people
         // give up on (docs/07).
@@ -144,7 +152,10 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         });
         leftLayout->addWidget(m_search);
     }
-    leftLayout->addWidget(m_stack, 1);
+    if (m_mode == Mode::CurrentVersion)
+        leftLayout->addWidget(m_stack, 1);
+    else
+        left->hide(); // "All versions" puts the heading and the canvas straight into the page
 
     // ---- Right: the selected snapshot, what you can do with it, its files and a preview ----
     QFont titleFont = themeFont(QStringLiteral("title"));
@@ -192,14 +203,61 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
-    {
-        auto *right = new QSplitter(Qt::Vertical, this);
-        right->addWidget(details);
-        right->addWidget(m_preview);
-        right->setStretchFactor(0, 2);
-        right->setStretchFactor(1, 3);
-        right->setChildrenCollapsible(false);
+    auto *right = new QSplitter(Qt::Vertical, this);
+    right->addWidget(details);
+    right->addWidget(m_preview);
+    right->setStretchFactor(0, 2);
+    right->setStretchFactor(1, 3);
+    right->setChildrenCollapsible(false);
 
+    if (m_mode == Mode::AllVersions) {
+        // The whole panel is the canvas, like a node-graph editor; a card's details float over it
+        // when the card is clicked and go away when empty canvas is clicked (docs/ui/05 §5).
+        auto *toolbar = new QHBoxLayout;
+        toolbar->setContentsMargins(0, 0, 0, 0);
+        toolbar->addWidget(m_heading, 1);
+        const auto addTool = [this, toolbar](const QString &icon, const QString &tip, auto action) {
+            auto *button = new QPushButton(themeIcon(icon), QString(), this);
+            button->setFlat(true);
+            button->setToolTip(tip);
+            button->setAccessibleName(tip);
+            connect(button, &QPushButton::clicked, this, action);
+            toolbar->addWidget(button, 0, Qt::AlignTop);
+        };
+        addTool(QStringLiteral("zoom-out"), core::L(QStringLiteral("graph.zoomOut")), [this] { m_graph->zoomBy(1 / 1.25); });
+        addTool(QStringLiteral("zoom-in"), core::L(QStringLiteral("graph.zoomIn")), [this] { m_graph->zoomBy(1.25); });
+        addTool(QStringLiteral("fit"), core::L(QStringLiteral("graph.fit")), [this] { m_graph->fitGraph(); });
+        m_heading->setToolTip(core::L(QStringLiteral("graph.clickHint")));
+
+        auto *canvas = new QWidget(this);
+        auto *canvasLayout = new QVBoxLayout(canvas);
+        canvasLayout->setContentsMargins(0, 0, 0, 0);
+        canvasLayout->addWidget(m_stack);
+        m_inspector = new FloatingPanel(core::L(QStringLiteral("graph.detailsName")), canvas);
+        // In a short window the panel scrolls instead of squeezing the title into the file list.
+        auto *scroll = new QScrollArea(m_inspector);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        right->setMinimumHeight(kInspectorMinHeight);
+        scroll->setWidget(right);
+        // The panel paints its own raised surface; the scroll area must not cover it.
+        right->setAutoFillBackground(false);
+        scroll->viewport()->setAutoFillBackground(false);
+        m_inspector->contentLayout()->addWidget(scroll);
+
+        const auto open = [this] { m_inspector->showPanel(); };
+        connect(m_graph, &GraphView::snapshotChosen, this, open);
+        connect(m_graph, &GraphView::keptWorkChosen, this, open);
+        connect(m_graph, &GraphView::emptySpaceClicked, m_inspector, &QWidget::hide);
+        // Esc closes the details wherever focus is on the canvas, not only inside the panel.
+        auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), canvas);
+        escape->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(escape, &QShortcut::activated, m_inspector, &QWidget::hide);
+
+        layout->addLayout(toolbar);
+        layout->addWidget(canvas, 1);
+    } else {
         auto *splitter = new QSplitter(Qt::Horizontal, this);
         // The timeline is the point of this screen: in a narrow panel the detail side gives way
         // first, rather than the list being squeezed into a column of single words.

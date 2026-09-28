@@ -1,0 +1,45 @@
+#pragma once
+
+#include <QFrame>
+
+class QToolButton;
+class QVBoxLayout;
+
+namespace gitease::ui {
+
+// A panel that floats over a canvas, like the inspector windows in a node-graph editor: a raised,
+// rounded body with a soft shadow, a title and a close button. It keeps itself to one side of its
+// parent and resizes with it, so the canvas underneath stays the whole screen (docs/ui/05 §5).
+class FloatingPanel final : public QFrame {
+    Q_OBJECT
+public:
+    // `parent` is the widget the panel floats over; the panel follows its size.
+    explicit FloatingPanel(const QString &title, QWidget *parent);
+
+    // Where the panel's own content goes.
+    QVBoxLayout *contentLayout() const { return m_content; }
+
+    // Shows the panel on its side of the parent, on top of everything else there.
+    void showPanel();
+
+signals:
+    // The close button or Esc was pressed; the panel has already hidden itself.
+    void closed();
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+
+private:
+    // Puts the panel against the parent's right edge at the width the parent's size allows.
+    void place();
+
+    // How much room around the body is kept for the painted shadow.
+    int shadowMargin() const;
+
+    QVBoxLayout *m_content;
+    QToolButton *m_close;
+};
+
+} // namespace gitease::ui

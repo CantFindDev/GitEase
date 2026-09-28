@@ -1420,5 +1420,13 @@
     "title": "The icons GitEase draws with",
     "titleCount": "The icons GitEase draws with ({count})",
     "search": "Search by name or by what it is for"
+  },
+  "graph": {
+    "closeDetails": "Close (Esc)",
+    "detailsName": "Snapshot details",
+    "fit": "Fit the whole graph",
+    "zoomIn": "Zoom in (Ctrl + wheel)",
+    "zoomOut": "Zoom out (Ctrl + wheel)",
+    "clickHint": "Click a card to see what it changed. Click empty space to close it. Drag to move around."
   }
 }

@@ -31,15 +31,22 @@ public:
     // Scales the canvas so the whole graph fits, up to normal size.
     void fitGraph();
 
+    // Zooms in (factor above 1) or out around the middle of the view, within the allowed range.
+    void zoomBy(qreal factor);
+
 signals:
     void snapshotChosen(const core::Snapshot &snapshot);
     void keptWorkChosen(const core::PutAsideEntry &entry);
     // A card was double-clicked: the caller decides what that means.
     void snapshotOpened(const core::Snapshot &snapshot);
+    // The canvas itself was clicked (not dragged), away from every card: the caller closes
+    // whatever it had opened for the chosen card.
+    void emptySpaceClicked();
 
 protected:
     void wheelEvent(QWheelEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     bool viewportEvent(QEvent *event) override;
@@ -56,11 +63,20 @@ private:
 
     void applyZoom(qreal factor);
 
+    // The dot grid behind the cards, drawn only over `rect` and only when the dots would be far
+    // enough apart to read as a grid rather than as a grey wash.
+    void drawGrid(QPainter *painter, const QRectF &rect) const;
+
+    // The row whose card is under a viewport position, or -1.
+    int rowAt(const QPoint &viewportPos) const;
+
     core::Timeline m_timeline;
     QGraphicsScene *m_scene;
     QHash<QString, int> m_rowOfSnapshot;
     QString m_selectedId;
     qreal m_zoom = 1.0;
+    QPoint m_pressPos;          // where a press on empty canvas started, to tell a click from a drag
+    bool m_pressOnEmpty = false;
 };
 
 } // namespace gitease::ui

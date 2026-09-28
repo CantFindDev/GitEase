@@ -1,0 +1,310 @@
+#include "ui/theme/StudioStyle.h"
+
+#include "ui/theme/Theme.h"
+
+#include <QPainter>
+#include <QPainterPath>
+#include <QStyleFactory>
+#include <QStyleOption>
+
+namespace gitease::ui {
+namespace {
+
+// A token colour, read at paint time so a hot reload shows immediately.
+QColor token(const char *name)
+{
+    return Theme::instance().color(QString::fromLatin1(name));
+}
+
+// The radius every small control uses (docs/ui/02 §4a).
+qreal controlRadius()
+{
+    return Theme::instance().radius(QStringLiteral("sm"));
+}
+
+// Fills and outlines a rounded rectangle, the one shape every repainted control is made of.
+void roundedBox(QPainter *painter, const QRectF &rect, qreal radius, const QColor &fill, const QColor &border)
+{
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(border.isValid() && border.alpha() > 0 ? QPen(border, 1.0) : QPen(Qt::NoPen));
+    painter->setBrush(fill.isValid() ? QBrush(fill) : QBrush(Qt::NoBrush));
+    painter->drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+    painter->restore();
+}
+
+// Whether the control has focus that came from the keyboard, which is when the focus ring shows
+// (docs/ui/07: a ring for keyboard focus, none for a mouse click).
+bool keyboardFocus(const QStyleOption *option)
+{
+    return option->state.testFlag(QStyle::State_HasFocus)
+        && option->state.testFlag(QStyle::State_KeyboardFocusChange);
+}
+
+// The focus ring: drawn just inside the control's rectangle, following its radius.
+void focusRing(QPainter *painter, const QRectF &rect, qreal radius)
+{
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    const qreal width = Theme::instance().size(QStringLiteral("focusRing"), 2);
+    painter->setPen(QPen(token("color.focus"), width));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRoundedRect(rect.adjusted(width / 2, width / 2, -width / 2, -width / 2), radius, radius);
+    painter->restore();
+}
+
+// Whether a push button is the dialog's default, which GitEase draws as the primary action.
+bool isPrimary(const QStyleOption *option)
+{
+    const auto *button = qstyleoption_cast<const QStyleOptionButton *>(option);
+    return button && button->features.testFlag(QStyleOptionButton::DefaultButton)
+        && !button->features.testFlag(QStyleOptionButton::Flat);
+}
+
+// The fill of a button-like surface for its state: raised at rest, lighter on hover, the selection
+// tone while pressed or checked, and quieter while disabled.
+QColor buttonFill(const QStyleOption *option)
+{
+    const QStyle::State state = option->state;
+    if (!state.testFlag(QStyle::State_Enabled))
+        return token("color.bg.panel");
+    if (state.testFlag(QStyle::State_Sunken) || state.testFlag(QStyle::State_On))
+        return token("color.bg.selected");
+    if (state.testFlag(QStyle::State_MouseOver))
+        return token("color.bg.hover");
+    return token("color.bg.raised");
+}
+
+} // namespace
+
+StudioStyle::StudioStyle()
+    : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion")))
+{
+}
+
+void StudioStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter,
+                                const QWidget *widget) const
+{
+    const QRectF rect = option->rect;
+    const qreal radius = controlRadius();
+    const bool enabled = option->state.testFlag(State_Enabled);
+
+    switch (element) {
+    case PE_PanelButtonCommand: {
+        const auto *button = qstyleoption_cast<const QStyleOptionButton *>(option);
+        const bool flat = button && button->features.testFlag(QStyleOptionButton::Flat);
+        if (isPrimary(option) && enabled) {
+            QColor fill = token("color.accent.base");
+            if (option->state.testFlag(State_Sunken))
+                fill = token("color.accent.pressed");
+            else if (option->state.testFlag(State_MouseOver))
+                fill = token("color.accent.hover");
+            roundedBox(painter, rect, Theme::instance().radius(QStringLiteral("md")), fill, QColor());
+        } else if (flat) {
+            if (option->state & (State_MouseOver | State_Sunken | State_On))
+                roundedBox(painter, rect, radius, buttonFill(option), QColor());
+        } else {
+            roundedBox(painter, rect, radius, buttonFill(option), token("color.line.subtle"));
+        }
+        if (keyboardFocus(option))
+            focusRing(painter, rect, isPrimary(option) ? Theme::instance().radius(QStringLiteral("md")) : radius);
+        return;
+    }
+    case PE_PanelButtonTool: {
+        const bool raised = option->state & (State_MouseOver | State_Sunken | State_On);
+        if (raised && enabled)
+            roundedBox(painter, rect, radius, buttonFill(option), QColor());
+        if (keyboardFocus(option))
+            focusRing(painter, rect, radius);
+        return;
+    }
+    case PE_FrameButtonTool:
+    case PE_FrameDefaultButton:
+    case PE_FrameFocusRect:
+    case PE_FrameLineEdit:
+        // Borders and focus are part of the panels above and below; Fusion's own would double them.
+        return;
+    case PE_PanelLineEdit: {
+        const auto *frame = qstyleoption_cast<const QStyleOptionFrame *>(option);
+        if (frame && frame->lineWidth <= 0) {
+            painter->fillRect(rect, option->palette.color(QPalette::Base));
+            return;
+        }
+        const bool focused = option->state.testFlag(State_HasFocus);
+        roundedBox(painter, rect, radius, enabled ? option->palette.color(QPalette::Base) : token("color.bg.panel"),
+                   focused ? token("color.focus") : token("color.line.subtle"));
+        return;
+    }
+    case PE_Frame:
+    case PE_FrameGroupBox:
+    case PE_FrameMenu:
+        roundedBox(painter, rect, Theme::instance().radius(QStringLiteral("md")), QColor(), token("color.line.subtle"));
+        return;
+    case PE_PanelMenu:
+    case PE_PanelTipLabel:
+        roundedBox(painter, rect, controlRadius(), token("color.bg.raised"), token("color.line.subtle"));
+        return;
+    case PE_IndicatorCheckBox: {
+        const QRectF box = QRectF(rect).adjusted(1, 1, -1, -1);
+        const bool on = option->state.testFlag(State_On);
+        const bool partly = option->state.testFlag(State_NoChange);
+        if ((on || partly) && enabled)
+            roundedBox(painter, box, 3, token("color.accent.base"), QColor());
+        else
+            roundedBox(painter, box, 3, option->palette.color(QPalette::Base),
+                       enabled ? token("color.text.muted") : token("color.text.disabled"));
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(enabled ? token("color.text.onAccent") : token("color.text.disabled"), 1.8,
+                             Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        if (on) {
+            QPainterPath tick;
+            tick.moveTo(box.left() + box.width() * 0.24, box.top() + box.height() * 0.52);
+            tick.lineTo(box.left() + box.width() * 0.43, box.top() + box.height() * 0.70);
+            tick.lineTo(box.left() + box.width() * 0.76, box.top() + box.height() * 0.32);
+            painter->drawPath(tick);
+        } else if (partly) {
+            painter->drawLine(QPointF(box.left() + box.width() * 0.28, box.center().y()),
+                              QPointF(box.right() - box.width() * 0.28, box.center().y()));
+        }
+        painter->restore();
+        if (keyboardFocus(option))
+            focusRing(painter, rect.adjusted(-2, -2, 2, 2), 5);
+        return;
+    }
+    case PE_IndicatorRadioButton: {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        const QRectF circle = QRectF(rect).adjusted(1.5, 1.5, -1.5, -1.5);
+        const bool on = option->state.testFlag(State_On);
+        painter->setPen(on && enabled ? QPen(token("color.accent.base"), 1.0) : QPen(token("color.text.muted"), 1.0));
+        painter->setBrush(on && enabled ? token("color.accent.base") : option->palette.color(QPalette::Base));
+        painter->drawEllipse(circle);
+        if (on) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(token("color.text.onAccent"));
+            const qreal dot = circle.width() * 0.2;
+            painter->drawEllipse(circle.center(), dot, dot);
+        }
+        painter->restore();
+        return;
+    }
+    case PE_PanelItemViewItem: {
+        // A hovered or selected row gets a soft rounded fill instead of a hard band.
+        const auto *item = qstyleoption_cast<const QStyleOptionViewItem *>(option);
+        const bool selected = option->state.testFlag(State_Selected);
+        const bool hovered = option->state.testFlag(State_MouseOver) && enabled;
+        if (!selected && !hovered) {
+            if (item && item->backgroundBrush.style() != Qt::NoBrush)
+                painter->fillRect(rect, item->backgroundBrush);
+            return;
+        }
+        painter->fillRect(rect, selected ? token("color.bg.selected") : token("color.bg.hover"));
+        return;
+    }
+    default:
+        break;
+    }
+    QProxyStyle::drawPrimitive(element, option, painter, widget);
+}
+
+void StudioStyle::drawControl(ControlElement element, const QStyleOption *option, QPainter *painter,
+                              const QWidget *widget) const
+{
+    switch (element) {
+    case CE_PushButtonLabel:
+        if (isPrimary(option) && option->state.testFlag(State_Enabled)) {
+            // The label of the primary action sits on the accent, so it takes the accent's text colour.
+            QStyleOptionButton copy = *qstyleoption_cast<const QStyleOptionButton *>(option);
+            copy.palette.setColor(QPalette::ButtonText, token("color.text.onAccent"));
+            QProxyStyle::drawControl(element, &copy, painter, widget);
+            return;
+        }
+        break;
+    case CE_TabBarTabShape: {
+        // A tab is a quiet surface: the chosen one is raised, the others show only on hover.
+        const QRectF rect = QRectF(option->rect).adjusted(1, 3, -1, 0);
+        const bool selected = option->state.testFlag(State_Selected);
+        const bool hovered = option->state.testFlag(State_MouseOver);
+        if (selected || hovered) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            QPainterPath path;
+            const qreal r = controlRadius() + 2;
+            path.addRoundedRect(rect.adjusted(0, 0, 0, r), r, r); // rounded on top only
+            painter->setClipRect(rect);
+            painter->fillPath(path, selected ? token("color.bg.raised") : token("color.bg.hover"));
+            painter->restore();
+        }
+        return;
+    }
+    case CE_Splitter:
+        // Panes are separated by space, not lines (docs/ui/01 principle 1); a hovered handle hints
+        // that it can be dragged.
+        if (option->state.testFlag(State_MouseOver))
+            painter->fillRect(option->rect, token("color.line.subtle"));
+        return;
+    case CE_MenuBarEmptyArea:
+        painter->fillRect(option->rect, option->palette.color(QPalette::Window));
+        return;
+    case CE_ProgressBarGroove:
+        roundedBox(painter, option->rect, controlRadius(), token("color.bg.panel"), QColor());
+        return;
+    default:
+        break;
+    }
+    QProxyStyle::drawControl(element, option, painter, widget);
+}
+
+void StudioStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *option,
+                                     QPainter *painter, const QWidget *widget) const
+{
+    if (control == CC_ComboBox) {
+        const auto *combo = qstyleoption_cast<const QStyleOptionComboBox *>(option);
+        if (combo && !combo->editable) {
+            // A picker reads as a button with an arrow; the text is drawn by the combo box itself.
+            const QRectF rect = option->rect;
+            if (combo->frame)
+                roundedBox(painter, rect, controlRadius(), buttonFill(option), token("color.line.subtle"));
+            QStyleOption arrow = *option;
+            arrow.rect = subControlRect(CC_ComboBox, option, SC_ComboBoxArrow, widget);
+            arrow.palette.setColor(QPalette::ButtonText, token("color.text.muted"));
+            proxy()->drawPrimitive(PE_IndicatorArrowDown, &arrow, painter, widget);
+            if (keyboardFocus(option))
+                focusRing(painter, rect, controlRadius());
+            return;
+        }
+    }
+    QProxyStyle::drawComplexControl(control, option, painter, widget);
+}
+
+int StudioStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const
+{
+    switch (metric) {
+    case PM_ButtonShiftHorizontal:
+    case PM_ButtonShiftVertical:
+        return 0; // a pressed button changes colour; its label does not jump
+    case PM_DefaultFrameWidth:
+        return 1;
+    case PM_SplitterWidth:
+        return Theme::instance().size(QStringLiteral("splitterHandle"), 6);
+    default:
+        return QProxyStyle::pixelMetric(metric, option, widget);
+    }
+}
+
+int StudioStyle::styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
+                           QStyleHintReturn *returnData) const
+{
+    switch (hint) {
+    case SH_EtchDisabledText:
+    case SH_DitherDisabledText:
+        return 0;
+    case SH_ToolTipLabel_Opacity:
+        return 255;
+    default:
+        return QProxyStyle::styleHint(hint, option, widget, returnData);
+    }
+}
+
+} // namespace gitease::ui

@@ -1,6 +1,7 @@
 #include "ui/ThemeController.h"
 
 #include "core/resources/ResourcePaths.h"
+#include "ui/theme/StudioStyle.h"
 #include "ui/theme/Theme.h"
 
 #include <QApplication>
@@ -98,7 +99,7 @@ ThemeController::ThemeController(const QString &preferredStyle, QObject *parent)
     // Fusion everywhere (decided 2026-09-29, docs/ui/12 Q-UI-3): the same look on every platform,
     // coloured entirely by the theme. The platform's own preference is kept only as a way back.
     m_nativeStyleName = preferredStyle;
-    QApplication::setStyle(QStringLiteral("Fusion"));
+    QApplication::setStyle(new StudioStyle); // Fusion, flattened and painted from the tokens
     installFonts();
 
     // Editing a colour or the type scale in a debug build has to move the whole window, not only

@@ -17,6 +17,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gitease::ui {
 namespace {
@@ -33,6 +34,12 @@ constexpr qreal kDotRadius = 5;
 // Below this scale a card is too small to read, so it is drawn as a dot instead. That is what keeps
 // a very long history quick to move around: no text is laid out until it could actually be read.
 constexpr qreal kReadableScale = 0.55;
+
+// The canvas grid, in scene units, and the scale below which it is left out.
+constexpr qreal kGridStep = 24;
+constexpr qreal kGridVisibleScale = 0.45;
+// How far a press may move and still count as a click rather than the start of a pan.
+constexpr int kClickSlop = 4;
 
 constexpr qreal kMinZoom = 0.15;
 constexpr qreal kMaxZoom = 2.0;
@@ -106,7 +113,8 @@ QRectF GraphView::cardRect(int row) const
 void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
 {
     const Theme &theme = Theme::instance();
-    painter->fillRect(rect, theme.color(QStringLiteral("color.bg.base")));
+    painter->fillRect(rect, theme.color(QStringLiteral("color.bg.canvas")));
+    drawGrid(painter, rect);
     if (m_timeline.rows.isEmpty())
         return;
 
@@ -176,25 +184,26 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
             continue;
         }
 
+        // A card reads like a node on a graph editor's canvas: a raised body, a quiet outline, and a
+        // header bar in the version's colour so it belongs to its lane at a glance.
         const bool chosen = !entry.isKept && entry.snapshot.id == m_selectedId;
-        QColor fill = theme.color(QStringLiteral("color.bg.panel"));
-        if (chosen)
-            fill = theme.color(QStringLiteral("color.bg.raised"));
-
-        painter->setPen(QPen(chosen ? laneColor : theme.color(QStringLiteral("color.surface.raisedTint")),
-                             chosen ? 2.0 : 1.0));
-        painter->setBrush(fill);
         const qreal radius = theme.radius(QStringLiteral("md"));
-        painter->drawRoundedRect(card, radius, radius);
+        QPainterPath body;
+        body.addRoundedRect(card, radius, radius);
+        painter->fillPath(body, theme.color(chosen ? QStringLiteral("color.bg.selected")
+                                                   : QStringLiteral("color.bg.raised")));
 
-        // A stripe in the version's colour, so a card belongs to its lane at a glance.
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(laneColor);
-        QPainterPath stripe;
-        stripe.addRoundedRect(QRectF(card.left(), card.top(), 4, card.height()), 2, 2);
-        painter->fillPath(stripe, laneColor);
+        painter->save();
+        painter->setClipPath(body);
+        painter->fillRect(QRectF(card.left(), card.top(), card.width(), 4), laneColor);
+        painter->restore();
 
-        const QRectF text = card.adjusted(14, 8, -10, -8);
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(chosen ? laneColor : theme.color(QStringLiteral("color.line.subtle")),
+                             chosen ? 2.0 : 1.0));
+        painter->drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+
+        const QRectF text = card.adjusted(12, 10, -10, -6);
         QFont titleFont = font();
         titleFont.setBold(true);
         painter->setFont(titleFont);
@@ -263,13 +272,22 @@ void GraphView::selectSnapshot(const QString &snapshotId)
     viewport()->update();
 }
 
+int GraphView::rowAt(const QPoint &viewportPos) const
+{
+    const QPointF where = mapToScene(viewportPos);
+    for (int row = 0; row < m_timeline.rows.size(); ++row) {
+        if (cardRect(row).contains(where))
+            return row;
+    }
+    return -1;
+}
+
 void GraphView::mousePressEvent(QMouseEvent *event)
 {
+    m_pressOnEmpty = false;
     if (event->button() == Qt::LeftButton) {
-        const QPointF where = mapToScene(event->pos());
-        for (int row = 0; row < m_timeline.rows.size(); ++row) {
-            if (!cardRect(row).contains(where))
-                continue;
+        const int row = rowAt(event->pos());
+        if (row >= 0) {
             const core::TimelineRow &entry = m_timeline.rows[row];
             if (entry.isKept) {
                 m_selectedId.clear();
@@ -282,8 +300,43 @@ void GraphView::mousePressEvent(QMouseEvent *event)
             }
             return; // the press chose a card, so it must not also start a drag
         }
+        m_pressOnEmpty = true;
+        m_pressPos = event->pos();
     }
     QGraphicsView::mousePressEvent(event);
+}
+
+void GraphView::mouseReleaseEvent(QMouseEvent *event)
+{
+    QGraphicsView::mouseReleaseEvent(event);
+    // A press and release on bare canvas without moving is a click on empty space; anything that
+    // moved was a pan and closes nothing.
+    if (event->button() == Qt::LeftButton && m_pressOnEmpty
+        && (event->pos() - m_pressPos).manhattanLength() <= kClickSlop) {
+        m_selectedId.clear();
+        viewport()->update();
+        emit emptySpaceClicked();
+    }
+    m_pressOnEmpty = false;
+}
+
+void GraphView::drawGrid(QPainter *painter, const QRectF &rect) const
+{
+    if (transform().m11() < kGridVisibleScale)
+        return;
+    const qreal left = std::floor(rect.left() / kGridStep) * kGridStep;
+    const qreal top = std::floor(rect.top() / kGridStep) * kGridStep;
+    QList<QPointF> dots;
+    dots.reserve(int((rect.width() / kGridStep + 2) * (rect.height() / kGridStep + 2)));
+    for (qreal y = top; y <= rect.bottom(); y += kGridStep) {
+        for (qreal x = left; x <= rect.right(); x += kGridStep)
+            dots.append(QPointF(x, y));
+    }
+    painter->save();
+    painter->setPen(QPen(Theme::instance().color(QStringLiteral("color.line.subtle")), 2.0 / transform().m11(),
+                         Qt::SolidLine, Qt::RoundCap));
+    painter->drawPoints(dots.constData(), int(dots.size()));
+    painter->restore();
 }
 
 void GraphView::mouseDoubleClickEvent(QMouseEvent *event)
@@ -318,6 +371,14 @@ void GraphView::applyZoom(qreal factor)
     const qreal step = wanted / m_zoom;
     m_zoom = wanted;
     scale(step, step);
+}
+
+void GraphView::zoomBy(qreal factor)
+{
+    const ViewportAnchor anchor = transformationAnchor();
+    setTransformationAnchor(QGraphicsView::AnchorViewCenter);
+    applyZoom(factor);
+    setTransformationAnchor(anchor);
 }
 
 void GraphView::fitGraph()

@@ -32,6 +32,7 @@ class AppSettings;
 namespace gitease::ui {
 
 class DiffView;
+class FloatingPanel;
 class GraphView;
 class TimelineModel;
 
@@ -97,6 +98,7 @@ private:
     QStackedWidget *m_stack;
     QListView *m_list;      // the history of one version: one straight line
     GraphView *m_graph = nullptr; // "All versions": the canvas, built only for that mode
+    FloatingPanel *m_inspector = nullptr; // "All versions": the chosen card's details, over the canvas
     QList<core::VersionInfo> m_versions;
     QLabel *m_emptyState;
     QLabel *m_snapshotTitle;

@@ -108,6 +108,7 @@ add_library(gitease_ui STATIC
     ui/OperationFeedback.h           ui/OperationFeedback.cpp
     ui/ThemeController.h             ui/ThemeController.cpp
     ui/theme/Theme.h                 ui/theme/Theme.cpp
+    ui/theme/StudioStyle.h         ui/theme/StudioStyle.cpp
     ui/theme/Icons.h                 ui/theme/Icons.cpp
     ui/theme/Motion.h                ui/theme/Motion.cpp
     ui/dialogs/IconGalleryDialog.h   ui/dialogs/IconGalleryDialog.cpp
@@ -141,6 +142,7 @@ add_library(gitease_ui STATIC
     ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
     ui/widgets/GraphView.h           ui/widgets/GraphView.cpp
+    ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp
     ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp
     ui/models/TimelineModel.h        ui/models/TimelineModel.cpp
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp

@@ -30,11 +30,11 @@
       "text": "#1A64A8"
     },
     "state": {
-      "added": "#0B6E5F",
-      "modified": "#7E5200",
-      "deleted": "#B71C1C",
-      "renamed": "#1F5FA8",
-      "conflict": "#A84300",
+      "added": "#15703A",
+      "modified": "#8A5A00",
+      "deleted": "#C81E1E",
+      "renamed": "#1D4ED8",
+      "conflict": "#B03A0A",
       "other": "#595E6B",
       "reserved": "#6B46C1",
       "reservedMine": "#595E6B"
@@ -45,7 +45,7 @@
     "onAttention": "#ffffff",
     "notice": {
       "info": "#1F74C2",
-      "warning": "#7E5200",
+      "warning": "#8A5A00",
       "neutral": "#595E6B"
     },
     "surface": {
