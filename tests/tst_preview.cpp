@@ -4,8 +4,16 @@
 #include "ui/theme/Theme.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/ImageCompareView.h"
+#include "ui/widgets/ModelCompareView.h"
 
+#if defined(_MSC_VER)
+#include <crtdbg.h>
+#include <windows.h>
+#include <dbghelp.h>
+#include <cstdio>
+#endif
 #include <QBuffer>
+#include <QFile>
 #include <QImage>
 #include <QImageReader>
 #include <QtEndian>
@@ -33,6 +41,7 @@ private slots:
     void picturesCompareThreeWays();
     void photoshopFlattenedCopyIsRead();
     void photoshopPackedAndCmyk();
+    void modelsOpenAgainAndAgainWithoutTrouble();
 
 private:
     // A minimal Photoshop document: header, empty sections, then one plane of `width` x `height`
@@ -44,8 +53,51 @@ private:
     static QImage painted(QWidget &widget);
 };
 
+#if defined(_MSC_VER) && defined(_DEBUG)
+namespace {
+
+// Writes where a debug-library assertion came from to stderr, so a failure here names the code
+// that caused it rather than only the library line that noticed.
+int printStackOnAssert(int reportType, char *message, int *returnValue)
+{
+    if (reportType != _CRT_ASSERT)
+        return FALSE;
+    std::fprintf(stderr, "%s", message);
+    HANDLE process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
+    SymInitialize(process, nullptr, TRUE);
+    void *frames[64];
+    const USHORT count = CaptureStackBackTrace(0, 64, frames, nullptr);
+    alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 512];
+    auto *symbol = reinterpret_cast<SYMBOL_INFO *>(buffer);
+    for (USHORT i = 0; i < count; ++i) {
+        symbol->MaxNameLen = 511;
+        symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+        DWORD64 displacement = 0;
+        IMAGEHLP_LINE64 line{};
+        line.SizeOfStruct = sizeof(line);
+        DWORD lineDisplacement = 0;
+        const DWORD64 address = reinterpret_cast<DWORD64>(frames[i]);
+        const bool named = SymFromAddr(process, address, &displacement, symbol);
+        const bool placed = SymGetLineFromAddr64(process, address, &lineDisplacement, &line);
+        std::fprintf(stderr, "  #%02u %s  %s:%lu\n", i, named ? symbol->Name : "?", placed ? line.FileName : "",
+                     placed ? line.LineNumber : 0ul);
+    }
+    std::fflush(stderr);
+    *returnValue = 0;
+    TerminateProcess(process, 3);
+    return TRUE;
+}
+
+} // namespace
+#endif
+
 void TestPreview::initTestCase()
 {
+#if defined(_MSC_VER) && defined(_DEBUG)
+    // A debug-library assertion must fail this test with a stack in the log, not sit in a dialog.
+    _CrtSetReportHook2(_CRT_RPTHOOK_INSTALL, printStackOnAssert);
+#endif
     if (core::ResourcePaths::directory().isEmpty())
         QSKIP("no resources folder next to this build");
     QVERIFY(ui::Theme::instance().load(QStringLiteral("dark")));
@@ -251,6 +303,43 @@ void TestPreview::photoshopPackedAndCmyk()
                                          "psd");
     QCOMPARE(cmyk.pixelColor(0, 0), QColor(255, 255, 255));
     QCOMPARE(cmyk.pixelColor(1, 0), QColor(0, 0, 0));
+}
+
+void TestPreview::modelsOpenAgainAndAgainWithoutTrouble()
+{
+    // Found on screen 2026-09-29: opening a model in "All versions" tripped a debug assertion in
+    // Qt Quick 3D's importer. Open, switch and clear models quickly, the way clicking through
+    // snapshots does, and let every import and measurement finish.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto writeObj = [&dir](const QString &name, double height) {
+        const QString path = dir.filePath(name);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return QString();
+        file.write(QStringLiteral("v 0 0 0\nv 1 0 0\nv 1 %1 0\nv 0 %1 0\nv 0 0 1\nv 1 0 1\nv 1 %1 1\nv 0 %1 1\n"
+                                  "f 1 2 3\nf 1 3 4\nf 5 6 7\nf 5 7 8\nf 1 2 6\nf 1 6 5\n").arg(height).toUtf8());
+        return path;
+    };
+    const QString chair = writeObj(QStringLiteral("chair.obj"), 1.0);
+    const QString taller = writeObj(QStringLiteral("taller.obj"), 2.0);
+    QVERIFY(!chair.isEmpty() && !taller.isEmpty());
+
+    ui::ModelCompareView view;
+    view.resize(640, 400);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    for (int round = 0; round < 3; ++round) {
+        view.showModels({}, chair, QStringLiteral("before"), QStringLiteral("now"));
+        QTest::qWait(50);
+        view.showModels(chair, taller, QStringLiteral("before"), QStringLiteral("now"));
+        QTest::qWait(400);
+        view.clear();
+        view.showModels(taller, {}, QStringLiteral("before"), QStringLiteral("now"));
+        QTest::qWait(400);
+    }
+    view.showModels(chair, taller, QStringLiteral("before"), QStringLiteral("now"));
+    QTest::qWait(1500); // every import and measurement has run
 }
 
 QTEST_MAIN(TestPreview)

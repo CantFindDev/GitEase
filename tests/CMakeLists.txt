@@ -27,6 +27,10 @@ gitease_add_test(tst_theme           SOURCES tst_theme.cpp           LIBRARIES g
 gitease_add_test(tst_icons           SOURCES tst_icons.cpp           LIBRARIES gitease_ui)
 gitease_add_test(tst_graphview       SOURCES tst_graphview.cpp       LIBRARIES gitease_ui)
 gitease_add_test(tst_preview         SOURCES tst_preview.cpp         LIBRARIES gitease_ui)
+if(MSVC)
+    # Prints the call stack of a debug-library assertion (see initTestCase).
+    target_link_libraries(tst_preview PRIVATE DbgHelp)
+endif()
 gitease_add_test(tst_statusparser    SOURCES tst_statusparser.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_parsers         SOURCES tst_parsers.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_pathutils       SOURCES tst_pathutils.cpp       LIBRARIES gitease_core)
