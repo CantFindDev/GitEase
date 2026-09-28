@@ -31,6 +31,8 @@ namespace gitease::ui {
 
 class PillButton;
 class RailNav;
+class RailTimeline;
+class SegmentedToggle;
 class ChangesView;
 class GitHubSession;
 class HelpView;
@@ -120,6 +122,8 @@ private:
     NoticeBar *m_undoNotice;
     bool m_undoRunning = false;
     RailNav *m_tabBar; // the rail's sections; the page drives it the way it drove the big tabs
+    RailTimeline *m_timeline;       // the rail's list: Changed files, then this version's history
+    SegmentedToggle *m_viewToggle;  // Timeline | All versions, always on screen (docs/ui/04 §2)
     // The panels live in a QMainWindow of their own, which is what makes them dockable: they can be
     // dragged into another place, floated, stacked or hidden (docs/07).
     QMainWindow *m_panelArea;

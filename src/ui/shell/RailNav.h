@@ -21,6 +21,8 @@ public:
     // A count on the right; `attention` draws it in the "changed" colour, for work waiting to be saved.
     void setBadge(const QString &badge, bool attention);
     void setIconName(const QString &name);
+    // One line only, the explanation left to the tooltip, for sections at the foot of the rail.
+    void setCompact(bool compact);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -33,6 +35,7 @@ private:
     QString m_badge;
     QString m_iconName;
     bool m_attention = false;
+    bool m_compact = false;
 };
 
 // The rail's list of sections -- Changed files, History, All versions, Put aside, Help -- which is
@@ -49,6 +52,11 @@ public:
     void setBadge(int index, const QString &badge, bool attention = false);
     // Draws a card's icon in a colour of its own ("Changed files" in the changed colour).
     void setIconColor(int index, const QString &colorToken);
+    // Leaves a section out of the list while it stays a section the page can choose, for sections
+    // the rail shows in another way (the timeline list, the All versions switch).
+    void setCardVisible(int index, bool visible);
+    // Makes every card one line high (see RailNavCard::setCompact).
+    void setCompact(bool compact);
 
     int currentIndex() const;
     void setCurrentIndex(int index);

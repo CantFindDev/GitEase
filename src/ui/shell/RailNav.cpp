@@ -55,8 +55,18 @@ void RailNavCard::setIconName(const QString &name)
     update();
 }
 
+void RailNavCard::setCompact(bool compact)
+{
+    m_compact = compact;
+    updateGeometry();
+    update();
+}
+
 QSize RailNavCard::sizeHint() const
 {
+    if (m_compact)
+        return {200, Theme::instance().rowHeight(QStringLiteral("row.file"), themeFont(QStringLiteral("md")),
+                                                 themeSpace(QStringLiteral("xs")))};
     const int padding = themeSpace(QStringLiteral("sm"));
     const QFontMetrics title(themeFont(QStringLiteral("md")));
     const QFontMetrics hint(themeFont(QStringLiteral("sm")));
@@ -124,13 +134,14 @@ void RailNavCard::paintEvent(QPaintEvent *)
     const QFontMetrics titleMetrics(titleFont);
     const QFont hintFont = themeFont(QStringLiteral("sm"));
     const QFontMetrics hintMetrics(hintFont);
-    const int block = titleMetrics.height() + (m_hint.isEmpty() ? 0 : hintMetrics.height());
+    const bool showHint = !m_hint.isEmpty() && !m_compact;
+    const int block = titleMetrics.height() + (showHint ? hintMetrics.height() : 0);
     const int top = content.center().y() - block / 2;
     painter.setFont(titleFont);
     painter.setPen(theme.color(isEnabled() ? QStringLiteral("color.text.primary") : QStringLiteral("color.text.disabled")));
     painter.drawText(QRect(content.left(), top, content.width(), titleMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
                      titleMetrics.elidedText(text(), Qt::ElideRight, content.width()));
-    if (!m_hint.isEmpty()) {
+    if (showHint) {
         painter.setFont(hintFont);
         painter.setPen(theme.color(QStringLiteral("color.text.muted")));
         painter.drawText(QRect(content.left(), top + titleMetrics.height(), content.width(), hintMetrics.height()),
@@ -191,6 +202,18 @@ void RailNav::setIconColor(int index, const QString &colorToken)
         card->setProperty(kIconColorProperty, colorToken);
         card->update();
     }
+}
+
+void RailNav::setCompact(bool compact)
+{
+    for (RailNavCard *card : std::as_const(m_cards))
+        card->setCompact(compact);
+}
+
+void RailNav::setCardVisible(int index, bool visible)
+{
+    if (RailNavCard *card = m_cards.value(index))
+        card->setVisible(visible);
 }
 
 int RailNav::currentIndex() const

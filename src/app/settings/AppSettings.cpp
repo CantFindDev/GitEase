@@ -79,6 +79,16 @@ QByteArray AppSettings::studioSplitter() const
     return m_settings.value(QStringLiteral("studio/splitter")).toByteArray();
 }
 
+bool AppSettings::railShowsPutAside() const
+{
+    return m_settings.value(QStringLiteral("rail/showPutAside"), true).toBool();
+}
+
+void AppSettings::setRailShowsPutAside(bool show)
+{
+    m_settings.setValue(QStringLiteral("rail/showPutAside"), show);
+}
+
 void AppSettings::setStudioSplitter(const QByteArray &state)
 {
     m_settings.setValue(QStringLiteral("studio/splitter"), state);

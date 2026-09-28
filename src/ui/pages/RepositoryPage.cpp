@@ -28,11 +28,14 @@
 #include "ui/views/HelpView.h"
 #include "ui/views/TimelineView.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/Inputs.h"
 #include "ui/shell/RailNav.h"
+#include "ui/shell/RailTimeline.h"
 #include "ui/widgets/NoticeBar.h"
 #include "ui/widgets/TimelineDelegate.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QChildEvent>
 #include <QDockWidget>
@@ -95,6 +98,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_decisionNotice(new NoticeBar(NoticeBar::Tone::Warning, this))
     , m_undoNotice(new NoticeBar(NoticeBar::Tone::Neutral, this))
     , m_tabBar(new RailNav(this))
+    , m_timeline(new RailTimeline(backend, this))
+    , m_viewToggle(new SegmentedToggle(this))
     , m_panelArea(new QMainWindow(this))
     , m_changes(new ChangesView(backend, platform, settings,
                                 [this](const QString &message, std::function<void()> undo) { showUndo(message, std::move(undo)); },
@@ -106,10 +111,9 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
 {
     // The project's name lives on its tab and its folder in the tab's tooltip; the rail footer opens
     // the folder. Nothing that used to be in the header is gone, only moved (docs/ui/03 §3).
-    auto *showFolder = new PillButton(core::L(QStringLiteral("project.openProjectFolder")), PillButton::Variant::Ghost, this);
-    showFolder->setIconName(QStringLiteral("open-folder"));
-    showFolder->setToolTip(core::L(QStringLiteral("project.showProjectsFilesFileManager")));
-    connect(showFolder, &QPushButton::clicked, this, [this, &platform] { platform.revealInFileManager(m_state.root()); });
+    auto *showFolder = new IconButton(QStringLiteral("open-folder"), core::L(QStringLiteral("project.showProjectsFilesFileManager")),
+                                      this, false);
+    connect(showFolder, &QToolButton::clicked, this, [this, &platform] { platform.revealInFileManager(m_state.root()); });
 
     // ---- The rail: which version you're on, what you can do with versions, and Sync ----
     auto *workingOn = new QLabel(core::L(QStringLiteral("project.youreWorking")), this);
@@ -217,6 +221,41 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     addPanel(m_putAside, core::L(QStringLiteral("project.putAside")), QStringLiteral("panel.putAside"));
     addPanel(m_help, core::L(QStringLiteral("project.help")), QStringLiteral("panel.help"));
     connect(m_tabBar, &RailNav::currentChanged, this, &RepositoryPage::showTab);
+    // The rail's list and switch are the other ways to reach the first three sections.
+    m_tabBar->setCardVisible(ChangesTab, false);
+    m_tabBar->setCardVisible(HistoryTab, false);
+    m_tabBar->setCardVisible(AllVersionsTab, false);
+    m_tabBar->setCompact(true);
+    m_history->setListVisible(false); // the rail is the list; the History panel shows the chosen snapshot
+    m_viewToggle->addOption(QStringLiteral("history"), core::L(QStringLiteral("rail.sections.timeline")));
+    m_viewToggle->addOption(QStringLiteral("versions"), core::L(QStringLiteral("rail.sections.allVersions")));
+    m_viewToggle->setAccessibleName(core::L(QStringLiteral("rail.sections.switcherName")));
+    connect(m_viewToggle, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
+        if (index == 1) {
+            m_tabBar->setCurrentIndex(AllVersionsTab);
+        } else if (m_tabBar->currentIndex() == AllVersionsTab) {
+            m_tabBar->setCurrentIndex(ChangesTab);
+            m_timeline->selectChangedFiles();
+        }
+    });
+    connect(m_timeline, &RailTimeline::changedFilesChosen, this, [this] { m_tabBar->setCurrentIndex(ChangesTab); });
+    connect(m_timeline, &RailTimeline::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
+        m_history->showSnapshotById(snapshot.id);
+        m_tabBar->setCurrentIndex(HistoryTab);
+    });
+    connect(m_timeline, &RailTimeline::keptChosen, this, [this](const core::PutAsideEntry &entry) {
+        m_history->showKeptByRef(entry.ref);
+        m_tabBar->setCurrentIndex(HistoryTab);
+    });
+    auto *showPutAside = new QCheckBox(core::L(QStringLiteral("rail.showPutAside")), this);
+    showPutAside->setToolTip(core::L(QStringLiteral("rail.showPutAsideHint")));
+    showPutAside->setFont(themeFont(QStringLiteral("sm")));
+    showPutAside->setChecked(settings.railShowsPutAside());
+    m_timeline->setShowPutAside(showPutAside->isChecked());
+    connect(showPutAside, &QCheckBox::toggled, this, [this](bool on) {
+        m_settings.setRailShowsPutAside(on);
+        m_timeline->setShowPutAside(on);
+    });
     const QList<QKeySequence> tabKeys{QKeySequence(Qt::CTRL | Qt::Key_1), QKeySequence(Qt::CTRL | Qt::Key_2),
                                       QKeySequence(Qt::CTRL | Qt::Key_3), QKeySequence(Qt::CTRL | Qt::Key_4),
                                       QKeySequence(Qt::CTRL | Qt::Key_5)};
@@ -236,10 +275,15 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     railLayout->addWidget(m_bringIn, 0, Qt::AlignLeft);
     railLayout->addLayout(syncRow);
     railLayout->addWidget(m_versionHint);
-    railLayout->addSpacing(themeSpace(QStringLiteral("md")));
+    railLayout->addSpacing(themeSpace(QStringLiteral("sm")));
+    railLayout->addWidget(m_viewToggle);
+    railLayout->addWidget(m_timeline, 1);
     railLayout->addWidget(m_tabBar);
-    railLayout->addStretch(1);
-    railLayout->addWidget(showFolder, 0, Qt::AlignLeft);
+    auto *footer = new QHBoxLayout;
+    footer->setSpacing(themeSpace(QStringLiteral("xs")));
+    footer->addWidget(showPutAside, 1);
+    footer->addWidget(showFolder);
+    railLayout->addLayout(footer);
     rail->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.railMin"), 260));
     rail->setMaximumWidth(Theme::instance().size(QStringLiteral("pane.railMax"), 420));
 
@@ -333,6 +377,16 @@ void RepositoryPage::onStatusChanged()
 
 void RepositoryPage::showTab(int index)
 {
+    // The rail follows whichever way the section was chosen: the switch says whether the graph is
+    // up, and the list keeps its choice only while it is what is on screen.
+    {
+        const QSignalBlocker blocker(m_viewToggle);
+        m_viewToggle->setCurrentIndex(index == AllVersionsTab ? 1 : 0);
+    }
+    if (index == ChangesTab)
+        m_timeline->selectChangedFiles();
+    else if (index != HistoryTab)
+        m_timeline->clearChoice();
     // Whatever the layout, choosing a tab means "show me that panel": it is raised if it shares a
     // place with others, and comes back if it was closed.
     if (m_layout == Layout::Simple) {
@@ -674,18 +728,21 @@ void RepositoryPage::onVersionPicked(int index)
 void RepositoryPage::updateVersionHint()
 {
     const core::RepoStatus &status = m_state.status();
-    QString hint;
+    // What stands in the way is said out loud under Sync; the general "how switching works" line is
+    // a hover away on the picker, so the rail keeps its room for the timeline (docs/ui/04 §4).
+    QString blocker;
     if (!status.hasFirstSnapshot())
-        hint = core::L(QStringLiteral("project.saveFirstSnapshotChangedFilesAfter"));
+        blocker = core::L(QStringLiteral("project.saveFirstSnapshotChangedFilesAfter"));
     else if (status.needsDecisions())
-        hint = core::L(QStringLiteral("project.finishDecidingAboutFilesBelowFirst"));
+        blocker = core::L(QStringLiteral("project.finishDecidingAboutFilesBelowFirst"));
     else if (status.isVisiting())
-        hint = core::L(QStringLiteral("project.wentBackTimePickVersionList"));
-    else if (m_versions.size() <= 1)
-        hint = core::L(QStringLiteral("project.wantTryIdeaWithoutChangingVersion"), {{QStringLiteral("version"), status.versionName}});
-    else
-        hint = core::L(QStringLiteral("project.switchPickAnotherVersionListUnsaved"), {{QStringLiteral("version"), status.versionName}});
-    m_versionHint->setText(hint);
+        blocker = core::L(QStringLiteral("project.wentBackTimePickVersionList"));
+    const QString general = m_versions.size() <= 1
+        ? core::L(QStringLiteral("project.wantTryIdeaWithoutChangingVersion"), {{QStringLiteral("version"), status.versionName}})
+        : core::L(QStringLiteral("project.switchPickAnotherVersionListUnsaved"), {{QStringLiteral("version"), status.versionName}});
+    m_versionHint->setText(blocker);
+    m_versionHint->setVisible(!blocker.isEmpty());
+    m_versionPicker->setToolTip(general);
 }
 
 void RepositoryPage::rebuildBringInMenu()

@@ -124,6 +124,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_stack->addWidget(m_emptyState);
 
     auto *left = new QWidget(this);
+    m_left = left;
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
     if (m_mode == Mode::CurrentVersion)
@@ -286,6 +287,37 @@ void TimelineView::setAdvancedMode(bool)
     showSnapshot(m_list->currentIndex());
 }
 
+void TimelineView::setListVisible(bool visible)
+{
+    if (m_left && m_mode == Mode::CurrentVersion)
+        m_left->setVisible(visible);
+}
+
+void TimelineView::showSnapshotById(const QString &snapshotId)
+{
+    m_wantedKeptRef.clear();
+    const int row = m_model->rowForSnapshot(snapshotId);
+    if (row >= 0) {
+        selectRow(row);
+        return;
+    }
+    // Not loaded yet: reload() keeps this choice when the timeline arrives.
+    m_showingKept = false;
+    m_snapshot = {};
+    m_snapshot.id = snapshotId;
+}
+
+void TimelineView::showKeptByRef(const QString &ref)
+{
+    const int row = m_model->rowForKept(ref);
+    if (row >= 0) {
+        m_wantedKeptRef.clear();
+        selectRow(row);
+        return;
+    }
+    m_wantedKeptRef = ref;
+}
+
 void TimelineView::setActive(bool active)
 {
     m_active = active;
@@ -370,7 +402,9 @@ void TimelineView::reload()
             });
         }
         // Keep the selection; otherwise start where the project folder is right now.
-        int row = self->m_model->rowForSnapshot(selected);
+        int row = self->m_wantedKeptRef.isEmpty() ? self->m_model->rowForSnapshot(selected)
+                                                   : self->m_model->rowForKept(self->m_wantedKeptRef);
+        self->m_wantedKeptRef.clear();
         if (row < 0)
             row = std::max(0, timeline.headRow);
         self->selectRow(row);

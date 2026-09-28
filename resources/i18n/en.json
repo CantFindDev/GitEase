@@ -1470,7 +1470,37 @@
   "rail": {
     "name": "Timeline and sections",
     "resize": "Resize the timeline",
-    "checkNow": "Check for new changes online now"
+    "checkNow": "Check for new changes online now",
+    "sections": {
+      "timeline": "Timeline",
+      "allVersions": "All versions",
+      "switcherName": "Timeline or all versions"
+    },
+    "changed": {
+      "title": "Changed files",
+      "count": {
+        "one": "{count} file",
+        "other": "{count} files"
+      },
+      "none": "No changes",
+      "toDecide": {
+        "one": "{count} to decide",
+        "other": "{count} to decide"
+      }
+    },
+    "row": {
+      "author": {
+        "one": "{author}, {time}, {count} snapshot",
+        "other": "{author}, {time}, {count} snapshots"
+      },
+      "snapshotName": "Snapshot: {title}",
+      "snapshotDescription": "by {author}, {time}"
+    },
+    "notUploaded": "Not uploaded yet",
+    "youAreHere": "You are here",
+    "fromVersion": "from \"{version}\"",
+    "showPutAside": "Show put-aside work",
+    "showPutAsideHint": "Work GitEase kept safe for you appears in the timeline where it happened."
   },
   "shell": {
     "openProject": "Open a project",

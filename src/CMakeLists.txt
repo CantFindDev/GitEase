@@ -49,6 +49,7 @@ add_library(gitease_core STATIC
     core/lfs/BigFiles.h                core/lfs/BigFiles.cpp
     core/lfs/LargeFileTypes.h          core/lfs/LargeFileTypes.cpp
     core/history/TimelineLayout.h      core/history/TimelineLayout.cpp
+    core/history/RailLayout.h         core/history/RailLayout.cpp
     core/history/VersionCards.h        core/history/VersionCards.cpp
     core/merge/MergeDocument.h         core/merge/MergeDocument.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
@@ -152,6 +153,7 @@ add_library(gitease_ui STATIC
     ui/components/Feedback.h         ui/components/Feedback.cpp
     ui/components/PopupPanel.h       ui/components/PopupPanel.cpp
     ui/shell/RailNav.h               ui/shell/RailNav.cpp
+    ui/shell/RailTimeline.h          ui/shell/RailTimeline.cpp
     ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp
     ui/models/TimelineModel.h        ui/models/TimelineModel.cpp
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp

@@ -55,6 +55,14 @@ public:
     // (docs/01). It also decides whether kept work can be thrown away.
     void setAdvancedMode(bool advanced);
 
+    // Hides the view's own list of snapshots, for when the Timeline rail is the list and this view
+    // only shows the chosen snapshot (docs/ui/05 §2).
+    void setListVisible(bool visible);
+    // Shows a snapshot, or kept work by its ref, as if it had been picked in the list. Works before
+    // the timeline has loaded: the choice is kept until it has.
+    void showSnapshotById(const QString &snapshotId);
+    void showKeptByRef(const QString &ref);
+
 private:
     struct RowAction {
         QString text;
@@ -110,6 +118,8 @@ private:
     QPushButton *m_restore;
     DiffView *m_preview;
 
+    QWidget *m_left = nullptr; // the heading, search and list; hidden when the rail is the list
+    QString m_wantedKeptRef;   // kept work asked for before the timeline had loaded
     bool m_active = false;
     bool m_needsReload = true;
     bool m_loading = false;

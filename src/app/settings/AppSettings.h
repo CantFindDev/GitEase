@@ -39,6 +39,10 @@ public:
     // How the Studio frame is split between the rail and the workspace (docs/ui/03 §3). One shape
     // for every project, so every tab looks the same.
     QByteArray studioSplitter() const;
+    // Whether the Timeline rail shows put-aside work; on unless the person turned it off, because
+    // nothing kept for them should be out of sight by default (docs/ui/04 §9).
+    bool railShowsPutAside() const;
+    void setRailShowsPutAside(bool show);
     void setStudioSplitter(const QByteArray &state);
 
     // The projects that were open in tabs, in the order their tabs were in, and which one was in
