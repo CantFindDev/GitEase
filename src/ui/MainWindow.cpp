@@ -17,6 +17,7 @@
 #include "ui/theme/Motion.h"
 #include "ui/dialogs/CloneDialog.h"
 #include "ui/dialogs/GuideDialog.h"
+#include "ui/dialogs/ComponentGalleryDialog.h"
 #include "ui/dialogs/IconGalleryDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
@@ -156,6 +157,10 @@ void MainWindow::createMenus()
     // looking rather than by guessing (docs/09).
     helpMenu->addAction(core::L(QStringLiteral("menu.showIconsMenu")), this, [this] {
         IconGalleryDialog(this).exec();
+    });
+    // ...and every Studio component in every state, to judge the design system by eye (docs/ui/07 §8).
+    helpMenu->addAction(core::L(QStringLiteral("menu.showComponentsMenu")), this, [this] {
+        ComponentGalleryDialog(this).exec();
     });
 #endif
     helpMenu->addSeparator();

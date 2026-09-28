@@ -1,0 +1,56 @@
+#pragma once
+
+#include "core/model/FileChange.h"
+
+#include <QColor>
+#include <QRectF>
+#include <QSizeF>
+#include <QString>
+
+class QFont;
+class QPainter;
+
+namespace gitease::ui {
+
+// The shared drawing primitives every Studio component and delegate paints with, so a card, a
+// chip or a focus ring looks the same wherever it appears (docs/ui/07 §0). Colours and sizes are
+// theme tokens, read at paint time.
+
+// How a card is filled and outlined. The state flags choose the variant; no call site picks colours.
+struct CardStyle {
+    QString fillToken = QStringLiteral("color.bg.raised");
+    QString radiusToken = QStringLiteral("md");
+    bool hovered = false;
+    bool selected = false;
+    bool outlined = false; // a quiet subtle outline even when not selected
+};
+
+// Fills and outlines a rounded card using theme tokens; the single source of card drawing.
+void paintCard(QPainter &painter, const QRectF &rect, const CardStyle &style);
+
+// Draws the keyboard focus ring just inside `rect`, following `radius`.
+void paintFocusRing(QPainter &painter, const QRectF &rect, qreal radius);
+
+// The registry icon and colour token for a kind of change, so every list marks a change the same way.
+QString stateIconName(core::ChangeKind kind);
+QString stateColorToken(core::ChangeKind kind);
+
+// Draws a status glyph (its shape and its colour) centred in `rect`.
+void paintStatusGlyph(QPainter &painter, const QRectF &rect, core::ChangeKind kind);
+
+// The look of a chip: a quiet neutral label, a selected-looking accent one, or a version's name
+// with its colour dot.
+enum class ChipStyle { Neutral, Accent, Version };
+
+// The size a chip needs for `text` in `font`, including its dot when it has one.
+QSizeF chipSize(const QString &text, const QFont &font, ChipStyle style);
+
+// Draws a chip at `rect`'s top-left, sized by chipSize(). `dot` is the version colour for
+// ChipStyle::Version and ignored otherwise.
+void paintChip(QPainter &painter, const QRectF &rect, const QString &text, const QFont &font,
+               ChipStyle style, const QColor &dot = {});
+
+// Draws a round avatar with a person's initials on their stable colour.
+void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email);
+
+} // namespace gitease::ui

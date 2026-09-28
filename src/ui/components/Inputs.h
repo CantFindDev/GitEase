@@ -1,0 +1,84 @@
+#pragma once
+
+#include <QLineEdit>
+#include <QWidget>
+
+class QTimer;
+
+namespace gitease::ui {
+
+// A search box painted from the theme: a search icon inside on the left, a clear button once there
+// is text, Esc clears it, and an optional count of matches on the right (docs/ui/07 §3). It
+// reports what was typed a moment after typing stops, so a long list is not filtered per key.
+class SearchField final : public QLineEdit {
+    Q_OBJECT
+public:
+    explicit SearchField(const QString &placeholder, QWidget *parent = nullptr);
+
+    // Shows "12" at the right edge; a negative count hides it.
+    void setMatchCount(int count);
+
+    QSize sizeHint() const override;
+
+signals:
+    // The text, a moment after the person stopped typing (or at once when cleared).
+    void searchChanged(const QString &text);
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+
+private:
+    QTimer *m_debounce;
+    int m_count = -1;
+};
+
+// Two to four options side by side, exactly one chosen, like a row of radio buttons drawn as one
+// control (docs/ui/07 §3). Each option has an icon and words; below the width all the words need,
+// only the icons show and the words move to the tooltip. Arrow keys move the choice.
+class SegmentedToggle final : public QWidget {
+    Q_OBJECT
+public:
+    explicit SegmentedToggle(QWidget *parent = nullptr);
+
+    // Adds an option; returns its index.
+    int addOption(const QString &iconName, const QString &text);
+
+    void setCurrentIndex(int index);
+    int currentIndex() const { return m_current; }
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+signals:
+    void currentIndexChanged(int index);
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    bool event(QEvent *event) override;
+
+private:
+    struct Option {
+        QString icon;
+        QString text;
+    };
+
+    // Whether the words fit next to the icons at the current width.
+    bool showsWords() const;
+    // The rectangle of option `index`.
+    QRect segmentRect(int index) const;
+    // The option under a point, or -1.
+    int segmentAt(const QPoint &point) const;
+    // The width one option needs with its words.
+    int segmentWidthWithWords(int index) const;
+
+    QList<Option> m_options;
+    int m_current = -1;
+    int m_hovered = -1;
+};
+
+} // namespace gitease::ui

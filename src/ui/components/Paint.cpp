@@ -1,0 +1,155 @@
+#include "ui/components/Paint.h"
+
+#include "core/model/People.h"
+#include "ui/theme/Icons.h"
+#include "ui/theme/Theme.h"
+
+#include <QFontMetricsF>
+#include <QPainter>
+#include <QPainterPath>
+
+#include <algorithm>
+
+namespace gitease::ui {
+
+void paintCard(QPainter &painter, const QRectF &rect, const CardStyle &style)
+{
+    const Theme &theme = Theme::instance();
+    const qreal radius = theme.radius(style.radiusToken);
+    QString fill = style.fillToken;
+    if (style.selected)
+        fill = QStringLiteral("color.bg.selected");
+    else if (style.hovered)
+        fill = QStringLiteral("color.bg.hover");
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setBrush(theme.color(fill));
+    if (style.selected)
+        painter.setPen(QPen(theme.color(QStringLiteral("color.line.selected")), 1.0));
+    else if (style.outlined)
+        painter.setPen(QPen(theme.color(QStringLiteral("color.line.subtle")), 1.0));
+    else
+        painter.setPen(Qt::NoPen);
+    painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+    painter.restore();
+}
+
+void paintFocusRing(QPainter &painter, const QRectF &rect, qreal radius)
+{
+    const Theme &theme = Theme::instance();
+    const qreal width = theme.size(QStringLiteral("focusRing"), 2);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(theme.color(QStringLiteral("color.focus")), width));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(rect.adjusted(width / 2, width / 2, -width / 2, -width / 2), radius, radius);
+    painter.restore();
+}
+
+QString stateIconName(core::ChangeKind kind)
+{
+    switch (kind) {
+    case core::ChangeKind::New:
+        return QStringLiteral("file-new");
+    case core::ChangeKind::Modified:
+        return QStringLiteral("file-edited");
+    case core::ChangeKind::Deleted:
+        return QStringLiteral("file-deleted");
+    case core::ChangeKind::Renamed:
+        return QStringLiteral("file-renamed");
+    case core::ChangeKind::Conflicted:
+        return QStringLiteral("conflict");
+    }
+    return QStringLiteral("file");
+}
+
+QString stateColorToken(core::ChangeKind kind)
+{
+    switch (kind) {
+    case core::ChangeKind::New:
+        return QStringLiteral("color.state.added");
+    case core::ChangeKind::Modified:
+        return QStringLiteral("color.state.modified");
+    case core::ChangeKind::Deleted:
+        return QStringLiteral("color.state.deleted");
+    case core::ChangeKind::Renamed:
+        return QStringLiteral("color.state.renamed");
+    case core::ChangeKind::Conflicted:
+        return QStringLiteral("color.state.conflict");
+    }
+    return QStringLiteral("color.state.other");
+}
+
+void paintStatusGlyph(QPainter &painter, const QRectF &rect, core::ChangeKind kind)
+{
+    const int size = int(std::min(rect.width(), rect.height()));
+    const QPixmap glyph = Icons::instance().pixmap(stateIconName(kind), size, stateColorToken(kind));
+    const QRectF target(rect.center().x() - size / 2.0, rect.center().y() - size / 2.0, size, size);
+    painter.drawPixmap(target.toRect(), glyph);
+}
+
+QSizeF chipSize(const QString &text, const QFont &font, ChipStyle style)
+{
+    const QFontMetricsF metrics(font);
+    const qreal padding = themeSpace(QStringLiteral("sm"));
+    const qreal height = std::max<qreal>(18, metrics.height() + 4);
+    qreal width = metrics.horizontalAdvance(text) + 2 * padding;
+    if (style == ChipStyle::Version)
+        width += height / 2; // the dot and its gap
+    return {width, height};
+}
+
+void paintChip(QPainter &painter, const QRectF &rect, const QString &text, const QFont &font,
+               ChipStyle style, const QColor &dot)
+{
+    const Theme &theme = Theme::instance();
+    const QSizeF size = chipSize(text, font, style);
+    const QRectF chip(rect.topLeft(), size);
+    const qreal padding = themeSpace(QStringLiteral("sm"));
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(theme.color(style == ChipStyle::Accent ? QStringLiteral("color.bg.selected")
+                                                            : QStringLiteral("color.bg.hover")));
+    painter.drawRoundedRect(chip, chip.height() / 2, chip.height() / 2);
+
+    qreal textLeft = chip.left() + padding;
+    if (style == ChipStyle::Version) {
+        const qreal radius = chip.height() * 0.2;
+        painter.setBrush(dot.isValid() ? dot : theme.color(QStringLiteral("color.text.muted")));
+        painter.drawEllipse(QPointF(textLeft + radius, chip.center().y()), radius, radius);
+        textLeft += chip.height() / 2;
+    }
+    painter.setFont(font);
+    painter.setPen(theme.color(style == ChipStyle::Accent ? QStringLiteral("color.accent.text")
+                                                          : QStringLiteral("color.text.muted")));
+    painter.drawText(QRectF(textLeft, chip.top(), chip.right() - textLeft, chip.height()),
+                     Qt::AlignLeft | Qt::AlignVCenter, text);
+    painter.restore();
+}
+
+void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email)
+{
+    const Theme &theme = Theme::instance();
+    const qreal side = std::min(rect.width(), rect.height());
+    const QRectF circle(rect.center().x() - side / 2, rect.center().y() - side / 2, side, side);
+    const int index = core::People::avatarIndex(email, name, theme.avatarColorCount());
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(theme.avatarColor(index));
+    painter.drawEllipse(circle);
+
+    QFont font = themeFont(QStringLiteral("sm"));
+    font.setBold(true);
+    font.setPixelSize(std::max(7, int(side * 0.4)));
+    painter.setFont(font);
+    painter.setPen(theme.color(QStringLiteral("color.onAvatar")));
+    painter.drawText(circle, Qt::AlignCenter, core::People::initials(name, email));
+    painter.restore();
+}
+
+} // namespace gitease::ui

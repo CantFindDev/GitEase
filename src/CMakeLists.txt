@@ -33,6 +33,7 @@ add_library(gitease_core STATIC
     core/fs/CaseMismatchScanner.h      core/fs/CaseMismatchScanner.cpp
     core/model/FileChange.h
     core/model/FileLock.h              core/model/FileLock.cpp
+    core/model/People.h                core/model/People.cpp
     core/model/LargeFileSetup.h
     core/model/FileDiff.h
     core/model/Identity.h
@@ -112,6 +113,7 @@ add_library(gitease_ui STATIC
     ui/theme/Icons.h                 ui/theme/Icons.cpp
     ui/theme/Motion.h                ui/theme/Motion.cpp
     ui/dialogs/IconGalleryDialog.h   ui/dialogs/IconGalleryDialog.cpp
+    ui/dialogs/ComponentGalleryDialog.h ui/dialogs/ComponentGalleryDialog.cpp
     ui/online/GitHubSession.h        ui/online/GitHubSession.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
@@ -143,6 +145,12 @@ add_library(gitease_ui STATIC
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
     ui/widgets/GraphView.h           ui/widgets/GraphView.cpp
     ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp
+    ui/components/Paint.h            ui/components/Paint.cpp
+    ui/components/Buttons.h          ui/components/Buttons.cpp
+    ui/components/Inputs.h           ui/components/Inputs.cpp
+    ui/components/Labels.h           ui/components/Labels.cpp
+    ui/components/Feedback.h         ui/components/Feedback.cpp
+    ui/components/PopupPanel.h       ui/components/PopupPanel.cpp
     ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp
     ui/models/TimelineModel.h        ui/models/TimelineModel.cpp
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp

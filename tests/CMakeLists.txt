@@ -22,6 +22,7 @@ endfunction()
 
 gitease_add_test(tst_localization    SOURCES tst_localization.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_log             SOURCES tst_log.cpp             LIBRARIES gitease_core)
+gitease_add_test(tst_people          SOURCES tst_people.cpp          LIBRARIES gitease_core)
 gitease_add_test(tst_theme           SOURCES tst_theme.cpp           LIBRARIES gitease_ui)
 gitease_add_test(tst_icons           SOURCES tst_icons.cpp           LIBRARIES gitease_ui)
 gitease_add_test(tst_graphview       SOURCES tst_graphview.cpp       LIBRARIES gitease_ui)

@@ -1,0 +1,253 @@
+#include "ui/components/Inputs.h"
+
+#include "ui/components/Paint.h"
+#include "ui/theme/Icons.h"
+#include "ui/theme/Theme.h"
+
+#include <QEvent>
+#include <QHelpEvent>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QTimer>
+#include <QToolTip>
+
+#include <algorithm>
+
+namespace gitease::ui {
+namespace {
+
+// How long after the last key the search is reported. Not a motion: it is about typing, so it
+// stays the same when animations are turned off.
+constexpr int kDebounceMs = 120;
+
+} // namespace
+
+SearchField::SearchField(const QString &placeholder, QWidget *parent)
+    : QLineEdit(parent)
+    , m_debounce(new QTimer(this))
+{
+    setPlaceholderText(placeholder);
+    setAccessibleName(placeholder);
+    setClearButtonEnabled(true);
+    addAction(themeIcon(QStringLiteral("search"), QStringLiteral("color.text.muted")), QLineEdit::LeadingPosition);
+    m_debounce->setSingleShot(true);
+    m_debounce->setInterval(kDebounceMs);
+    connect(m_debounce, &QTimer::timeout, this, [this] { emit searchChanged(text()); });
+    connect(this, &QLineEdit::textChanged, this, [this](const QString &value) {
+        if (value.isEmpty()) {
+            m_debounce->stop();
+            emit searchChanged(value); // clearing should show everything again at once
+        } else {
+            m_debounce->start();
+        }
+    });
+}
+
+void SearchField::setMatchCount(int count)
+{
+    m_count = count;
+    setTextMargins(0, 0, count >= 0 ? fontMetrics().horizontalAdvance(QString::number(count)) + 8 : 0, 0);
+    update();
+}
+
+QSize SearchField::sizeHint() const
+{
+    QSize hint = QLineEdit::sizeHint();
+    hint.setHeight(Theme::instance().rowHeight(QStringLiteral("control"), font(), themeSpace(QStringLiteral("xs"))));
+    return hint;
+}
+
+void SearchField::paintEvent(QPaintEvent *event)
+{
+    QLineEdit::paintEvent(event);
+    if (m_count < 0 || text().isEmpty())
+        return;
+    QPainter painter(this);
+    painter.setFont(themeFont(QStringLiteral("sm")));
+    painter.setPen(themeColor(QStringLiteral("color.text.muted")));
+    // Left of the clear button, which Qt keeps at the right edge.
+    const QRect area = rect().adjusted(0, 0, -height(), 0);
+    painter.drawText(area, Qt::AlignRight | Qt::AlignVCenter, QString::number(m_count));
+}
+
+void SearchField::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Escape && !text().isEmpty()) {
+        clear();
+        return;
+    }
+    QLineEdit::keyPressEvent(event);
+}
+
+SegmentedToggle::SegmentedToggle(QWidget *parent)
+    : QWidget(parent)
+{
+    setAttribute(Qt::WA_Hover);
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setFont(themeFont(QStringLiteral("sm")));
+    connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
+}
+
+int SegmentedToggle::addOption(const QString &iconName, const QString &text)
+{
+    m_options.append({iconName, text});
+    if (m_current < 0)
+        m_current = 0;
+    updateGeometry();
+    update();
+    return int(m_options.size()) - 1;
+}
+
+void SegmentedToggle::setCurrentIndex(int index)
+{
+    if (index < 0 || index >= m_options.size() || index == m_current)
+        return;
+    m_current = index;
+    setAccessibleDescription(m_options[index].text);
+    update();
+    emit currentIndexChanged(index);
+}
+
+int SegmentedToggle::segmentWidthWithWords(int index) const
+{
+    const int iconSize = Theme::instance().size(QStringLiteral("icon.sm"), 16);
+    return iconSize + themeSpace(QStringLiteral("xs")) + fontMetrics().horizontalAdvance(m_options[index].text)
+        + 2 * themeSpace(QStringLiteral("sm"));
+}
+
+QSize SegmentedToggle::sizeHint() const
+{
+    int width = 2;
+    for (int i = 0; i < m_options.size(); ++i)
+        width += segmentWidthWithWords(i);
+    return {width, Theme::instance().size(QStringLiteral("controlSmall"), 24)};
+}
+
+QSize SegmentedToggle::minimumSizeHint() const
+{
+    const int side = Theme::instance().size(QStringLiteral("controlSmall"), 24);
+    return {int(m_options.size()) * side + 2, side};
+}
+
+bool SegmentedToggle::showsWords() const
+{
+    return width() >= sizeHint().width();
+}
+
+QRect SegmentedToggle::segmentRect(int index) const
+{
+    if (index < 0 || index >= m_options.size())
+        return {};
+    const QRect inner = rect().adjusted(1, 1, -1, -1);
+    if (!showsWords()) {
+        const int each = inner.width() / int(m_options.size());
+        return QRect(inner.left() + index * each, inner.top(), each, inner.height());
+    }
+    int left = inner.left();
+    for (int i = 0; i < index; ++i)
+        left += segmentWidthWithWords(i);
+    return QRect(left, inner.top(), segmentWidthWithWords(index), inner.height());
+}
+
+int SegmentedToggle::segmentAt(const QPoint &point) const
+{
+    for (int i = 0; i < m_options.size(); ++i) {
+        if (segmentRect(i).contains(point))
+            return i;
+    }
+    return -1;
+}
+
+void SegmentedToggle::paintEvent(QPaintEvent *)
+{
+    const Theme &theme = Theme::instance();
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    CardStyle container;
+    container.fillToken = QStringLiteral("color.bg.base");
+    container.radiusToken = QStringLiteral("sm");
+    container.outlined = true;
+    paintCard(painter, rect(), container);
+
+    const bool words = showsWords();
+    const int iconSize = theme.size(QStringLiteral("icon.sm"), 16);
+    for (int i = 0; i < m_options.size(); ++i) {
+        const QRect segment = segmentRect(i);
+        const bool chosen = i == m_current;
+        if (chosen || i == m_hovered) {
+            CardStyle style;
+            style.radiusToken = QStringLiteral("sm");
+            style.fillToken = chosen ? QStringLiteral("color.bg.raised") : QStringLiteral("color.bg.hover");
+            paintCard(painter, segment.adjusted(1, 1, -1, -1), style);
+        }
+        const QColor ink = theme.color(chosen ? QStringLiteral("color.accent.text") : QStringLiteral("color.text.muted"));
+        const int textWidth = words ? fontMetrics().horizontalAdvance(m_options[i].text) : 0;
+        const int gap = words ? themeSpace(QStringLiteral("xs")) : 0;
+        const int left = segment.left() + (segment.width() - iconSize - gap - textWidth) / 2;
+        painter.drawPixmap(QRect(left, segment.center().y() - iconSize / 2 + 1, iconSize, iconSize),
+                           Icons::instance().pixmap(m_options[i].icon, iconSize, ink));
+        if (words) {
+            painter.setPen(ink);
+            painter.drawText(QRect(left + iconSize + gap, segment.top(), textWidth + 2, segment.height()),
+                             Qt::AlignLeft | Qt::AlignVCenter, m_options[i].text);
+        }
+    }
+    if (hasFocus() && window()->testAttribute(Qt::WA_KeyboardFocusChange))
+        paintFocusRing(painter, rect(), theme.radius(QStringLiteral("sm")));
+}
+
+void SegmentedToggle::mousePressEvent(QMouseEvent *event)
+{
+    const int index = segmentAt(event->position().toPoint());
+    if (index >= 0)
+        setCurrentIndex(index);
+}
+
+void SegmentedToggle::mouseMoveEvent(QMouseEvent *event)
+{
+    const int index = segmentAt(event->position().toPoint());
+    if (index != m_hovered) {
+        m_hovered = index;
+        update();
+    }
+}
+
+void SegmentedToggle::leaveEvent(QEvent *event)
+{
+    m_hovered = -1;
+    update();
+    QWidget::leaveEvent(event);
+}
+
+void SegmentedToggle::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Up) {
+        setCurrentIndex(std::max(0, m_current - 1));
+        return;
+    }
+    if (event->key() == Qt::Key_Right || event->key() == Qt::Key_Down) {
+        setCurrentIndex(std::min(int(m_options.size()) - 1, m_current + 1));
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
+bool SegmentedToggle::event(QEvent *event)
+{
+    // With only icons showing, hovering an option says its words.
+    if (event->type() == QEvent::ToolTip) {
+        auto *help = static_cast<QHelpEvent *>(event);
+        const int index = segmentAt(help->pos());
+        if (index >= 0)
+            QToolTip::showText(help->globalPos(), m_options[index].text, this);
+        else
+            QToolTip::hideText();
+        return true;
+    }
+    return QWidget::event(event);
+}
+
+} // namespace gitease::ui

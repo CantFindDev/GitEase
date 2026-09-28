@@ -92,6 +92,7 @@
     "size.avatar.lg": "number",
     "size.icon.sm": "number",
     "size.icon.md": "number",
+    "size.icon.lg": "number",
     "size.glyph": "number",
     "size.focusRing": "number",
     "size.pane.railMin": "number",
