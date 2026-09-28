@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QFileSystemWatcher>
+#include <QFontMetrics>
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -202,6 +203,17 @@ int Theme::radius(const QString &token) const
     return number(QStringLiteral("radius.") + token, 8);
 }
 
+int Theme::size(const QString &token, int fallback) const
+{
+    return number(QStringLiteral("size.") + token, fallback);
+}
+
+int Theme::rowHeight(const QString &sizeToken, const QFont &font, int verticalPadding) const
+{
+    const int textHeight = QFontMetrics(font).height() + 2 * qMax(0, verticalPadding);
+    return qMax(size(sizeToken, textHeight), textHeight);
+}
+
 QStringList Theme::families(const QString &token) const
 {
     QStringList names;
@@ -256,6 +268,19 @@ QString Theme::tintedBoxCss(const QString &colorToken, const QString &fillAlphaT
         .arg(radius(radiusToken));
 }
 
+QColor Theme::listColor(const QString &token, int index) const
+{
+    const QJsonArray colors = lookup(token).toArray();
+    if (colors.isEmpty()) {
+        if (!m_missing.contains(token))
+            m_missing.append(token);
+        return kMissingColor;
+    }
+    const int wrapped = ((index % colors.size()) + colors.size()) % colors.size();
+    const QColor parsed(colors.at(wrapped).toString());
+    return parsed.isValid() ? parsed : kMissingColor;
+}
+
 int Theme::versionColorCount() const
 {
     return int(lookup(QStringLiteral("color.version")).toArray().size());
@@ -263,15 +288,17 @@ int Theme::versionColorCount() const
 
 QColor Theme::versionColor(int index) const
 {
-    const QJsonArray colors = lookup(QStringLiteral("color.version")).toArray();
-    if (colors.isEmpty()) {
-        if (!m_missing.contains(QStringLiteral("color.version")))
-            m_missing.append(QStringLiteral("color.version"));
-        return kMissingColor;
-    }
-    const int wrapped = ((index % colors.size()) + colors.size()) % colors.size();
-    const QColor parsed(colors.at(wrapped).toString());
-    return parsed.isValid() ? parsed : kMissingColor;
+    return listColor(QStringLiteral("color.version"), index);
+}
+
+int Theme::avatarColorCount() const
+{
+    return int(lookup(QStringLiteral("color.avatar")).toArray().size());
+}
+
+QColor Theme::avatarColor(int index) const
+{
+    return listColor(QStringLiteral("color.avatar"), index);
 }
 
 QStringList Theme::missingTokens() const
@@ -318,6 +345,11 @@ int themeSpace(const QString &token)
 int themeRadius(const QString &token)
 {
     return Theme::instance().radius(token);
+}
+
+int themeSize(const QString &token, int fallback)
+{
+    return Theme::instance().size(token, fallback);
 }
 
 QFont themeFont(const QString &sizeToken)

@@ -2,56 +2,106 @@
   "_note": "Every colour and size GitEase draws with. Edit and save; a debug build picks it up straight away. Tokens are read as dotted paths, e.g. color.state.modified. See docs/09.",
   "_schemaVersion": 1,
   "name": "Dark",
-
   "color": {
-    "bg": { "base": "#2b2b2b", "panel": "#1e1e1e", "raised": "#353535" },
-    "text": { "primary": "#e6e6e6", "muted": "#808080" },
-    "accent": { "base": "#3d7ad6", "hover": "#5a92e0" },
-
-    "state": {
-      "added": "#2e9e5b",
-      "modified": "#d08a10",
-      "deleted": "#d14b4b",
-      "renamed": "#3d7ad6",
-      "conflict": "#9b59d0",
-      "other": "#808080"
+    "bg": {
+      "base": "#23262F",
+      "panel": "#2D2F3B",
+      "raised": "#31333F",
+      "hover": "#363945",
+      "selected": "#2A3A52",
+      "canvas": "#1C1E25",
+      "input": "#262933"
     },
-
-    "keptWork": "#d14b4b",
-    "problem": "#e0703a",
+    "line": {
+      "subtle": "#353841",
+      "selected": "#2B89D3"
+    },
+    "focus": "#5AAEF5",
+    "text": {
+      "primary": "#ECEFF8",
+      "muted": "#9EA3AE",
+      "disabled": "#5B5F6B",
+      "onAccent": "#FFFFFF"
+    },
+    "accent": {
+      "base": "#1F74C2",
+      "hover": "#1A6AB5",
+      "pressed": "#185FA3",
+      "text": "#5AAEF5"
+    },
+    "state": {
+      "added": "#BAF7F0",
+      "modified": "#F0DA91",
+      "deleted": "#FF8A80",
+      "renamed": "#9CC8FF",
+      "conflict": "#FFB870",
+      "other": "#9EA3AE",
+      "reserved": "#C9B6FF",
+      "reservedMine": "#9EA3AE"
+    },
+    "keptWork": "#FF8A80",
+    "problem": "#F08A50",
     "attention": "#e07b39",
     "onAttention": "#ffffff",
-
     "notice": {
-      "info": "#3d7ad6",
-      "warning": "#d08a10",
-      "neutral": "#808080"
+      "info": "#5AAEF5",
+      "warning": "#F0DA91",
+      "neutral": "#9EA3AE"
     },
-
     "surface": {
       "raisedTint": "#808080",
       "reservedTint": "#7d7d7d"
     },
-
-    "checker": { "light": "#f2f2f2", "dark": "#cccccc" },
-
+    "checker": {
+      "light": "#f2f2f2",
+      "dark": "#cccccc"
+    },
     "_versionNote": "One colour per version lane, kept apart so two versions on screen never look alike. 0 is always main/master; the last one is grey, for a version that no longer exists. Red is missing on purpose: it means kept work.",
     "version": [
-      "#3d7ad6", "#e07b39", "#2e9e5b", "#9b59d0",
-      "#d1497b", "#1fa3a3", "#c9a227", "#8a8f98"
-    ]
+      "#3d7ad6",
+      "#e07b39",
+      "#2e9e5b",
+      "#a466d8",
+      "#d1497b",
+      "#1fa3a3",
+      "#c9a227",
+      "#8a8f98"
+    ],
+    "diff": {
+      "addedBg": "#444E58",
+      "removedBg": "#4E3F48"
+    },
+    "scroll": {
+      "thumb": "#4B4E57"
+    },
+    "_avatarNote": "Fills for initials avatars, picked by hashing the person's email. White initials are at least 4.5:1 on every one.",
+    "avatar": [
+      "#1F74C2",
+      "#0B6E5F",
+      "#7E5200",
+      "#B71C1C",
+      "#6B46C1",
+      "#A84300",
+      "#1F5FA8",
+      "#5B5F6B"
+    ],
+    "onAvatar": "#FFFFFF"
   },
-
   "alpha": {
     "noticeFill": 0.18,
     "noticeBorder": 0.6,
     "neutralFill": 0.16,
     "neutralBorder": 0.45,
-    "panelFill": 0.10,
+    "panelFill": 0.1,
     "panelBorder": 0.35
   },
-
-  "space": { "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24 },
+  "space": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24
+  },
   "radius": {
     "sm": 4,
     "md": 8,
@@ -59,8 +109,20 @@
   },
   "_typeNote": "The type scale. Sizes are absolute points, not multipliers, so two screens asking for the same token really do match. They are scaled by how big the system UI font is, so \"make text bigger\" in the operating system still works. family and mono are tried in order; the bundled Inter and JetBrains Mono come first, then whatever the platform has.",
   "type": {
-    "family": ["Inter", "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", "Noto Sans"],
-    "mono": ["JetBrains Mono", "Cascadia Mono", "Consolas", "SF Mono", "Noto Sans Mono"],
+    "family": [
+      "Inter",
+      "Segoe UI Variable Text",
+      "Segoe UI",
+      "SF Pro Text",
+      "Noto Sans"
+    ],
+    "mono": [
+      "JetBrains Mono",
+      "Cascadia Mono",
+      "Consolas",
+      "SF Mono",
+      "Noto Sans Mono"
+    ],
     "baseSystemSize": 9,
     "size": {
       "sm": 9,
@@ -71,5 +133,66 @@
       "display": 24
     }
   },
-  "motion": { "fast": 120, "normal": 180, "slow": 220 }
+  "motion": {
+    "fast": 120,
+    "normal": 180,
+    "slow": 220
+  },
+  "size": {
+    "_note": "Component sizes (docs/ui/02 §3). Every height is a minimum: the real height is the larger of this and the font's own height plus padding, so bigger system text still fits.",
+    "topStrip": 36,
+    "tab": {
+      "minWidth": 120,
+      "maxWidth": 220
+    },
+    "control": 28,
+    "controlSmall": 24,
+    "row": {
+      "file": 28,
+      "timeline": 34,
+      "group": 26,
+      "authorHeader": 28,
+      "picker": 32
+    },
+    "rowGap": 2,
+    "thumb": {
+      "row": 22,
+      "rowWide": 32,
+      "card": 96,
+      "rail": 20
+    },
+    "avatar": {
+      "sm": 20,
+      "md": 24,
+      "lg": 32
+    },
+    "icon": {
+      "sm": 16,
+      "md": 20
+    },
+    "glyph": 12,
+    "focusRing": 2,
+    "pane": {
+      "railMin": 260,
+      "railDefault": 300,
+      "railMax": 420,
+      "workspaceMin": 380,
+      "inspectorMin": 300,
+      "inspectorDefault": 360,
+      "inspectorMax": 640
+    },
+    "lane": {
+      "width": 2,
+      "node": 9,
+      "indent": 40
+    },
+    "splitterHandle": 6
+  },
+  "elevation": {
+    "popup": {
+      "shadowBlur": 16,
+      "shadowOffsetY": 4,
+      "shadowAlpha": 0.35
+    }
+  }
 }

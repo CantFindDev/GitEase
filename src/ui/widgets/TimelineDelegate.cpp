@@ -191,10 +191,14 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         const QRect pill(x, firstLineTop, labelMetrics.horizontalAdvance(label) + 12, lineHeight);
         if (pill.right() > rect.right() - 40)
             break;
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(pillInfo.color);
-        painter->drawRoundedRect(pill, lineHeight / 2.0, lineHeight / 2.0);
-        painter->setPen(Qt::white);
+        // A translucent fill in the lane's colour, bordered by it, with the name in primary text:
+        // readable on every lane colour in both themes, where white on a light lane was not.
+        QColor fill = pillInfo.color;
+        fill.setAlphaF(float(Theme::instance().alpha(QStringLiteral("alpha.panelBorder"), 0.35)));
+        painter->setPen(QPen(pillInfo.color, 1));
+        painter->setBrush(fill);
+        painter->drawRoundedRect(QRectF(pill).adjusted(0.5, 0.5, -0.5, -0.5), lineHeight / 2.0, lineHeight / 2.0);
+        painter->setPen(option.palette.color(QPalette::Text));
         painter->setFont(labelFont);
         painter->drawText(pill, Qt::AlignCenter, label);
         x = pill.right() + 6;

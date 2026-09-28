@@ -4,34 +4,49 @@
   "name": "Light",
   "color": {
     "bg": {
-      "base": "#f3f3f3",
-      "panel": "#ffffff",
-      "raised": "#e8e8e8"
+      "base": "#EEF0F4",
+      "panel": "#F6F7F9",
+      "raised": "#FFFFFF",
+      "hover": "#E6E9EF",
+      "selected": "#DDEAF8",
+      "canvas": "#E4E6EB",
+      "input": "#FFFFFF"
     },
+    "line": {
+      "subtle": "#D9DCE3",
+      "selected": "#1F74C2"
+    },
+    "focus": "#1F74C2",
     "text": {
-      "primary": "#1c1c1c",
-      "muted": "#6b6b6b"
+      "primary": "#1B1E27",
+      "muted": "#595E6B",
+      "disabled": "#A0A5B0",
+      "onAccent": "#FFFFFF"
     },
     "accent": {
-      "base": "#2f6ac4",
-      "hover": "#1f55a8"
+      "base": "#1F74C2",
+      "hover": "#1A6AB5",
+      "pressed": "#185FA3",
+      "text": "#1A64A8"
     },
     "state": {
-      "added": "#1f7a43",
-      "modified": "#a96c07",
-      "deleted": "#b83a3a",
-      "renamed": "#2f6ac4",
-      "conflict": "#7d43b0",
-      "other": "#6b6b6b"
+      "added": "#0B6E5F",
+      "modified": "#7E5200",
+      "deleted": "#B71C1C",
+      "renamed": "#1F5FA8",
+      "conflict": "#A84300",
+      "other": "#595E6B",
+      "reserved": "#6B46C1",
+      "reservedMine": "#595E6B"
     },
-    "keptWork": "#b83a3a",
-    "problem": "#b8501f",
+    "keptWork": "#B71C1C",
+    "problem": "#A84300",
     "attention": "#c4611f",
     "onAttention": "#ffffff",
     "notice": {
-      "info": "#2f6ac4",
-      "warning": "#a96c07",
-      "neutral": "#6b6b6b"
+      "info": "#1F74C2",
+      "warning": "#7E5200",
+      "neutral": "#595E6B"
     },
     "surface": {
       "raisedTint": "#808080",
@@ -51,7 +66,26 @@
       "#158585",
       "#a3831d",
       "#6f747d"
-    ]
+    ],
+    "diff": {
+      "addedBg": "#DDEBE9",
+      "removedBg": "#F5DFDF"
+    },
+    "scroll": {
+      "thumb": "#C3C7D0"
+    },
+    "_avatarNote": "Fills for initials avatars, picked by hashing the person's email. White initials are at least 4.5:1 on every one.",
+    "avatar": [
+      "#1F74C2",
+      "#0B6E5F",
+      "#7E5200",
+      "#B71C1C",
+      "#6B46C1",
+      "#A84300",
+      "#1F5FA8",
+      "#5B5F6B"
+    ],
+    "onAvatar": "#FFFFFF"
   },
   "alpha": {
     "noticeFill": 0.18,
@@ -75,8 +109,20 @@
   },
   "_typeNote": "The type scale. Sizes are absolute points, not multipliers, so two screens asking for the same token really do match. They are scaled by how big the system UI font is, so \"make text bigger\" in the operating system still works. family and mono are tried in order; the bundled Inter and JetBrains Mono come first, then whatever the platform has.",
   "type": {
-    "family": ["Inter", "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", "Noto Sans"],
-    "mono": ["JetBrains Mono", "Cascadia Mono", "Consolas", "SF Mono", "Noto Sans Mono"],
+    "family": [
+      "Inter",
+      "Segoe UI Variable Text",
+      "Segoe UI",
+      "SF Pro Text",
+      "Noto Sans"
+    ],
+    "mono": [
+      "JetBrains Mono",
+      "Cascadia Mono",
+      "Consolas",
+      "SF Mono",
+      "Noto Sans Mono"
+    ],
     "baseSystemSize": 9,
     "size": {
       "sm": 9,
@@ -91,5 +137,62 @@
     "fast": 120,
     "normal": 180,
     "slow": 220
+  },
+  "size": {
+    "_note": "Component sizes (docs/ui/02 §3). Every height is a minimum: the real height is the larger of this and the font's own height plus padding, so bigger system text still fits.",
+    "topStrip": 36,
+    "tab": {
+      "minWidth": 120,
+      "maxWidth": 220
+    },
+    "control": 28,
+    "controlSmall": 24,
+    "row": {
+      "file": 28,
+      "timeline": 34,
+      "group": 26,
+      "authorHeader": 28,
+      "picker": 32
+    },
+    "rowGap": 2,
+    "thumb": {
+      "row": 22,
+      "rowWide": 32,
+      "card": 96,
+      "rail": 20
+    },
+    "avatar": {
+      "sm": 20,
+      "md": 24,
+      "lg": 32
+    },
+    "icon": {
+      "sm": 16,
+      "md": 20
+    },
+    "glyph": 12,
+    "focusRing": 2,
+    "pane": {
+      "railMin": 260,
+      "railDefault": 300,
+      "railMax": 420,
+      "workspaceMin": 380,
+      "inspectorMin": 300,
+      "inspectorDefault": 360,
+      "inspectorMax": 640
+    },
+    "lane": {
+      "width": 2,
+      "node": 9,
+      "indent": 40
+    },
+    "splitterHandle": 6
+  },
+  "elevation": {
+    "popup": {
+      "shadowBlur": 16,
+      "shadowOffsetY": 4,
+      "shadowAlpha": 0.15
+    }
   }
 }

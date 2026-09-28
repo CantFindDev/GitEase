@@ -2,11 +2,14 @@
 #include "ui/theme/Theme.h"
 
 #include <QDir>
+#include <QFontMetrics>
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 
 using namespace gitease::ui;
@@ -32,6 +35,9 @@ private slots:
     void missingTokenIsLoudAndReported();
     void brokenFileKeepsTheLastGoodTheme();
     void shippedThemesCarryEveryTokenTheWidgetsAsk();
+    void shippedThemesMeetContrast();
+    void rowHeightGrowsWithTheFont();
+    void avatarColoursWrapRound();
     void hotReloadPicksUpAnEdit();
 
 private:
@@ -236,6 +242,107 @@ void TestTheme::shippedThemesCarryEveryTokenTheWidgetsAsk()
         QVERIFY2(shipped.missingTokens().isEmpty(),
                  qPrintable(shipped.missingTokens().join(QStringLiteral(", "))));
     }
+}
+
+namespace {
+
+// WCAG 2 relative luminance of a colour.
+double luminance(const QColor &c)
+{
+    const auto channel = [](double v) {
+        return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(c.redF()) + 0.7152 * channel(c.greenF()) + 0.0722 * channel(c.blueF());
+}
+
+// WCAG 2 contrast ratio between two colours, 1 to 21.
+double contrast(const QColor &a, const QColor &b)
+{
+    const double la = luminance(a);
+    const double lb = luminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+} // namespace
+
+void TestTheme::shippedThemesMeetContrast()
+{
+    // docs/ui/02 §7: the contrast tables are enforced here, so a hand-edited colour cannot quietly
+    // break WCAG AA. Text needs 4.5:1, graphics (focus ring, selected border, lanes) 3:1.
+    ResourcePaths::setOverride({});
+    if (ResourcePaths::directory().isEmpty())
+        QSKIP("no resources folder next to this build");
+
+    const auto check = [](const Theme &t, const QString &name, const QString &fg, const QString &bg, double minimum) {
+        const double ratio = contrast(t.color(fg), t.color(bg));
+        QVERIFY2(ratio >= minimum, qPrintable(QStringLiteral("%1: %2 on %3 is %4, needs %5")
+                                                  .arg(name, fg, bg).arg(ratio, 0, 'f', 2).arg(minimum)));
+    };
+    const QStringList surfaces{QStringLiteral("color.bg.base"), QStringLiteral("color.bg.panel"),
+                               QStringLiteral("color.bg.raised")};
+    for (const QString &name : {QStringLiteral("dark"), QStringLiteral("light")}) {
+        Theme t;
+        QVERIFY2(t.load(name), qPrintable(name));
+        for (const QString &bg : surfaces + QStringList{QStringLiteral("color.bg.hover"), QStringLiteral("color.bg.selected")}) {
+            check(t, name, QStringLiteral("color.text.primary"), bg, 4.5);
+            check(t, name, QStringLiteral("color.text.muted"), bg, 4.5);
+        }
+        for (const QString &bg : {QStringLiteral("color.accent.base"), QStringLiteral("color.accent.hover"),
+                                  QStringLiteral("color.accent.pressed")})
+            check(t, name, QStringLiteral("color.text.onAccent"), bg, 4.5);
+        for (const QString &bg : surfaces + QStringList{QStringLiteral("color.bg.selected")}) {
+            check(t, name, QStringLiteral("color.accent.text"), bg, 4.5);
+            for (const QString &state : {QStringLiteral("added"), QStringLiteral("modified"), QStringLiteral("deleted"),
+                                         QStringLiteral("renamed"), QStringLiteral("conflict"), QStringLiteral("reserved"),
+                                         QStringLiteral("reservedMine")})
+                check(t, name, QStringLiteral("color.state.") + state, bg, 4.5);
+            check(t, name, QStringLiteral("color.keptWork"), bg, 4.5);
+            check(t, name, QStringLiteral("color.focus"), bg, 3.0);
+        }
+        check(t, name, QStringLiteral("color.text.primary"), QStringLiteral("color.diff.addedBg"), 4.5);
+        check(t, name, QStringLiteral("color.text.primary"), QStringLiteral("color.diff.removedBg"), 4.5);
+        check(t, name, QStringLiteral("color.line.selected"), QStringLiteral("color.bg.raised"), 3.0);
+        for (int i = 0; i < t.versionColorCount(); ++i) {
+            const double ratio = contrast(t.versionColor(i), t.color(QStringLiteral("color.bg.panel")));
+            QVERIFY2(ratio >= 3.0, qPrintable(QStringLiteral("%1: version lane %2 is %3 on bg.panel")
+                                                  .arg(name).arg(i).arg(ratio, 0, 'f', 2)));
+        }
+        for (int i = 0; i < t.avatarColorCount(); ++i) {
+            const double ratio = contrast(t.color(QStringLiteral("color.onAvatar")), t.avatarColor(i));
+            QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1: avatar %2 is %3").arg(name).arg(i).arg(ratio, 0, 'f', 2)));
+        }
+        QVERIFY2(t.missingTokens().isEmpty(), qPrintable(t.missingTokens().join(QStringLiteral(", "))));
+    }
+}
+
+void TestTheme::rowHeightGrowsWithTheFont()
+{
+    writeTheme(QStringLiteral("dark"), "{\"size\":{\"row\":{\"file\":28}}}");
+    QVERIFY(theme().load(QStringLiteral("dark")));
+
+    QFont small;
+    small.setPixelSize(10);
+    QCOMPARE(theme().rowHeight(QStringLiteral("row.file"), small, 4), 28);
+
+    // A person who made their text much bigger gets a taller row rather than clipped text.
+    QFont huge;
+    huge.setPixelSize(40);
+    const int tall = theme().rowHeight(QStringLiteral("row.file"), huge, 4);
+    QVERIFY2(tall >= QFontMetrics(huge).height() + 8, qPrintable(QString::number(tall)));
+
+    // A size the theme lacks falls back rather than collapsing to zero.
+    QCOMPARE(theme().size(QStringLiteral("row.nothing"), 17), 17);
+    QVERIFY(theme().rowHeight(QStringLiteral("row.nothing"), small, 4) > 0);
+}
+
+void TestTheme::avatarColoursWrapRound()
+{
+    writeTheme(QStringLiteral("dark"), "{\"color\":{\"avatar\":[\"#111111\",\"#222222\"]}}");
+    QVERIFY(theme().load(QStringLiteral("dark")));
+    QCOMPARE(theme().avatarColorCount(), 2);
+    QCOMPARE(theme().avatarColor(0), QColor(0x11, 0x11, 0x11));
+    QCOMPARE(theme().avatarColor(3), QColor(0x22, 0x22, 0x22));
+    QCOMPARE(theme().avatarColor(-1), QColor(0x22, 0x22, 0x22));
 }
 
 void TestTheme::hotReloadPicksUpAnEdit()

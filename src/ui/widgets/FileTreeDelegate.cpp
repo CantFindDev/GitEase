@@ -80,6 +80,14 @@ QString iconForPath(const QString &path)
         {QStringLiteral("avi"), QStringLiteral("file-video")},
         {QStringLiteral("mkv"), QStringLiteral("file-video")},
         {QStringLiteral("webm"), QStringLiteral("file-video")},
+        {QStringLiteral("m4v"), QStringLiteral("file-video")},
+        {QStringLiteral("wmv"), QStringLiteral("file-video")},
+        {QStringLiteral("mpg"), QStringLiteral("file-video")},
+        {QStringLiteral("mpeg"), QStringLiteral("file-video")},
+        {QStringLiteral("tga"), QStringLiteral("file-image")},
+        {QStringLiteral("stl"), QStringLiteral("file-3d")},
+        {QStringLiteral("ply"), QStringLiteral("file-3d")},
+        {QStringLiteral("dae"), QStringLiteral("file-3d")},
         {QStringLiteral("wav"), QStringLiteral("file-audio")},
         {QStringLiteral("mp3"), QStringLiteral("file-audio")},
         {QStringLiteral("ogg"), QStringLiteral("file-audio")},
@@ -238,10 +246,14 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         const core::ChangeKind kind = kindOf(index);
         const QRect badge(content.left(), content.top(), badgeWidth(opt.fontMetrics), content.height());
         painter->setRenderHint(QPainter::Antialiasing);
+        // A quiet tint with the word in the state's own colour: status colours are for small marks,
+        // never large fills (docs/ui/01 principle 2), and the word stays readable in both themes.
+        QColor fill = badgeColor(kind);
+        fill.setAlphaF(float(Theme::instance().alpha(QStringLiteral("alpha.noticeFill"), 0.18)));
         painter->setPen(Qt::NoPen);
-        painter->setBrush(badgeColor(kind));
+        painter->setBrush(fill);
         painter->drawRoundedRect(badge, themeRadius(QStringLiteral("sm")), themeRadius(QStringLiteral("sm")));
-        painter->setPen(Qt::white);
+        painter->setPen(badgeColor(kind));
         painter->drawText(badge, Qt::AlignCenter, badgeText(kind));
 
         QRect textRect = content.adjusted(badge.width() + kPadding, 0, 0, 0);

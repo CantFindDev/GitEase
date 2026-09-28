@@ -208,12 +208,12 @@ void ModelCompareView::applyTheme()
     QQuickItem *root = m_scene->rootObject();
     if (!root)
         return;
-    root->setProperty("backgroundColor", themeColor(QStringLiteral("color.bg.panel")));
+    root->setProperty("backgroundColor", themeColor(QStringLiteral("color.bg.canvas")));
     root->setProperty("textColor", themeColor(QStringLiteral("color.text.primary")));
     root->setProperty("mutedColor", themeColor(QStringLiteral("color.text.muted")));
     root->setProperty("gap", themeSpace(QStringLiteral("md")));
     root->setProperty("margin", themeSpace(QStringLiteral("sm")));
-    m_scene->setClearColor(themeColor(QStringLiteral("color.bg.panel")));
+    m_scene->setClearColor(themeColor(QStringLiteral("color.bg.canvas")));
 }
 
 } // namespace gitease::ui
