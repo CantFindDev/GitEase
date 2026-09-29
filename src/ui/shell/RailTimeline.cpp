@@ -615,14 +615,17 @@ void RailDelegate::paintIncomingSummary(QPainter *painter, const QStyleOptionVie
                 row.author, row.email);
 
     const int left = rect.left() + indent + themeSpace(QStringLiteral("sm"));
-    const QString rest = QStringLiteral(" · ")
-        + core::Ln(QStringLiteral("rail.incoming.count"), row.runLength, {{QStringLiteral("count"), row.runLength}})
-        + QStringLiteral(" · ") + TimelineDelegate::friendlyTime(row.when, QDateTime::currentDateTime());
+    const QString count = QStringLiteral(" · ")
+        + core::Ln(QStringLiteral("rail.incoming.count"), row.runLength, {{QStringLiteral("count"), row.runLength}});
     QFont nameFont = themeFont(QStringLiteral("md"));
     nameFont.setBold(true);
     const QFont restFont = themeFont(QStringLiteral("sm"));
-    const int restWidth = QFontMetrics(restFont).horizontalAdvance(rest);
+    const QFontMetrics restMetrics(restFont);
     const QFontMetrics nameMetrics(nameFont);
+    QString rest = count + QStringLiteral(" · ") + TimelineDelegate::friendlyTime(row.when, QDateTime::currentDateTime());
+    if (nameMetrics.horizontalAdvance(row.author) + restMetrics.horizontalAdvance(rest) > rect.right() - left)
+        rest = count;
+    const int restWidth = restMetrics.horizontalAdvance(rest);
     const int nameWidth = std::max(0, std::min(nameMetrics.horizontalAdvance(row.author), rect.right() - left - restWidth));
     painter->setFont(nameFont);
     painter->setPen(token("color.text.primary"));
@@ -843,6 +846,7 @@ void RailTimeline::announce(const QModelIndex &index, bool activated)
         return;
     }
     if (rail->kind == core::RailRow::Kind::IncomingSummary) {
+        emit incomingRunChosen(incomingRun(rail->runKey));
         if (activated)
             toggleIncoming(rail->runKey);
         return;
@@ -862,6 +866,21 @@ void RailTimeline::announce(const QModelIndex &index, bool activated)
         emit keptChosen(entry->kept);
     else
         emit snapshotChosen(entry->snapshot);
+}
+
+QList<core::Snapshot> RailTimeline::incomingRun(const QString &runKey) const
+{
+    for (int i = 0; i < m_model->rowCount(); ++i) {
+        const core::RailRow *row = m_model->railRow(i);
+        if (!row || row->kind != core::RailRow::Kind::IncomingSummary || row->runKey != runKey)
+            continue;
+        const QList<core::Snapshot> &incoming = m_history.incoming;
+        for (int start = 0; start < incoming.size(); ++start) {
+            if (incoming.at(start).id == runKey)
+                return incoming.mid(start, row->runLength);
+        }
+    }
+    return {};
 }
 
 void RailTimeline::toggleIncoming(const QString &runKey)

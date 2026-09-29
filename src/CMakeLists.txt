@@ -54,6 +54,7 @@ add_library(gitease_core STATIC
     core/history/VersionCards.h        core/history/VersionCards.cpp
     core/merge/MergeDocument.h         core/merge/MergeDocument.cpp
     core/notes/Notes.h                 core/notes/Notes.cpp
+    core/layout/RegionArrangement.h    core/layout/RegionArrangement.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
     core/parsing/LockParser.h          core/parsing/LockParser.cpp
     core/parsing/LogParser.h           core/parsing/LogParser.cpp
@@ -110,6 +111,7 @@ gitease_enable_warnings(gitease_psd)
 # ---- ui: widgets and dialogs ----
 add_library(gitease_ui STATIC
     ui/MainWindow.h                  ui/MainWindow.cpp
+    ui/WindowManager.h               ui/WindowManager.cpp
     ui/KeptWorkText.h                ui/KeptWorkText.cpp
     ui/OperationFeedback.h           ui/OperationFeedback.cpp
     ui/ThemeController.h             ui/ThemeController.cpp
@@ -144,6 +146,7 @@ add_library(gitease_ui STATIC
     ui/views/GitConsoleView.h        ui/views/GitConsoleView.cpp
     ui/views/HelpView.h              ui/views/HelpView.cpp
     ui/views/NotesView.h             ui/views/NotesView.cpp
+    ui/views/IncomingView.h          ui/views/IncomingView.cpp
     ui/views/ProjectFilesView.h      ui/views/ProjectFilesView.cpp
     ui/views/PutAsideView.h          ui/views/PutAsideView.cpp
     ui/views/TimelineView.h          ui/views/TimelineView.cpp
@@ -159,6 +162,7 @@ add_library(gitease_ui STATIC
     ui/components/Labels.h           ui/components/Labels.cpp
     ui/components/Feedback.h         ui/components/Feedback.cpp
     ui/components/PopupPanel.h       ui/components/PopupPanel.cpp
+    ui/components/RegionSplit.h      ui/components/RegionSplit.cpp
     ui/shell/RailNav.h               ui/shell/RailNav.cpp
     ui/shell/RailTimeline.h          ui/shell/RailTimeline.cpp
     ui/shell/VersionPicker.h         ui/shell/VersionPicker.cpp

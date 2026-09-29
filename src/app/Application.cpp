@@ -7,7 +7,7 @@
 #include "core/process/GitLocator.h"
 #include "core/service/GitService.h"
 #include "platform/IPlatform.h"
-#include "ui/MainWindow.h"
+#include "ui/WindowManager.h"
 #include "ui/ThemeController.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Motion.h"
@@ -34,7 +34,7 @@ Application::Application()
 
 Application::~Application()
 {
-    m_window.reset(); // before the session and web client it uses
+    m_windows.reset(); // before the session and web client they use
 }
 
 void Application::start(const QString &folderToOpen)
@@ -73,12 +73,14 @@ void Application::start(const QString &folderToOpen)
     core::GitCredentials::setAskPassProgram(QCoreApplication::applicationFilePath());
     m_session->restore();
 
-    m_window = std::make_unique<ui::MainWindow>(*m_platform, m_settings, m_recentRepos, *m_theme, *m_session);
-    connect(m_window.get(), &ui::MainWindow::checkForGitRequested, this, [this] {
-        m_window->showSearchingForGit();
+    // Panels could once be floated and stacked; what that saved means nothing now (docs/07).
+    m_settings.forgetOldPanelLayout();
+    m_windows = std::make_unique<ui::WindowManager>(*m_platform, m_settings, m_recentRepos, *m_theme, *m_session);
+    connect(m_windows.get(), &ui::WindowManager::checkForGitRequested, this, [this] {
+        m_windows->showSearchingForGit();
         m_locator->locate();
     });
-    m_window->show();
+    m_windows->start();
 
     m_locator->locate();
 }
@@ -86,7 +88,7 @@ void Application::start(const QString &folderToOpen)
 void Application::onGitLocated(const core::GitInstallation &installation)
 {
     if (installation.status != core::GitInstallation::Status::Found) {
-        m_window->showGitMissing(installation);
+        m_windows->showGitMissing(installation);
         return;
     }
     if (m_gitService)
@@ -96,11 +98,11 @@ void Application::onGitLocated(const core::GitInstallation &installation)
     // One backend does the work that happens with no project open -- looking at a folder,
     // downloading one -- and the window builds another for each project tab.
     m_gitService = new core::GitService(executable, this);
-    m_window->setBackend(m_gitService, [executable](QObject *parent) -> core::IGitBackend * {
+    m_windows->setBackend(m_gitService, [executable](QObject *parent) -> core::IGitBackend * {
         return new core::GitService(executable, parent);
     });
     if (!m_folderToOpen.isEmpty())
-        m_window->openFolder(std::exchange(m_folderToOpen, QString()));
+        m_windows->openFolder(std::exchange(m_folderToOpen, QString()));
 }
 
 } // namespace gitease::app

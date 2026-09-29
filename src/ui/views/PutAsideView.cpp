@@ -1,3 +1,4 @@
+#include "ui/components/RegionSplit.h"
 #include "ui/views/PutAsideView.h"
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
@@ -103,19 +104,14 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     detailsLayout->addLayout(buttons);
     detailsLayout->addWidget(m_fileTree, 1);
 
-    auto *right = new QSplitter(Qt::Vertical, this);
-    right->addWidget(details);
-    right->addWidget(m_preview);
-    right->setStretchFactor(0, 2);
-    right->setStretchFactor(1, 3);
-    right->setChildrenCollapsible(false);
-
-    auto *content = new QSplitter(Qt::Horizontal, this);
-    content->addWidget(m_list);
-    content->addWidget(right);
-    content->setStretchFactor(0, 2);
-    content->setStretchFactor(1, 3);
-    content->setChildrenCollapsible(false);
+    auto *fixed = new QSplitter(Qt::Horizontal, this);
+    fixed->addWidget(m_list);
+    fixed->addWidget(details);
+    fixed->setStretchFactor(0, 2);
+    fixed->setStretchFactor(1, 3);
+    fixed->setChildrenCollapsible(false);
+    auto *content = new RegionSplit(QStringLiteral("putAside"), fixed, m_preview, core::L(QStringLiteral("layout.viewerName")),
+                                    m_settings, this);
 
     m_stack->addWidget(content);
     m_stack->addWidget(m_emptyState);

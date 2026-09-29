@@ -11,8 +11,7 @@ class QComboBox;
 class QLabel;
 class QMenu;
 class QPushButton;
-class QDockWidget;
-class QMainWindow;
+class QStackedWidget;
 class QTimer;
 
 namespace gitease::core {
@@ -39,6 +38,7 @@ class ChangesView;
 class GitHubSession;
 class HelpView;
 class NoticeBar;
+class IncomingView;
 class NotesView;
 class ProjectFilesView;
 class PutAsideView;
@@ -57,36 +57,12 @@ public:
     // Passes Advanced mode on to the screens that show more in it (docs/01).
     void setAdvancedMode(bool advanced);
 
-    // How the panels are arranged (docs/07). Simple shows one at a time, the way GitEase always
-    // has; the other two put several on screen at once.
-    enum class Layout { Simple, Review, Advanced };
-    void applyLayout(Layout layout);
-    Layout layout() const { return m_layout; }
-    // Puts the panels back where the preset says, throwing away anything dragged since.
-    void resetLayout();
-    // Remembers and restores where the person dragged the panels (docs/07).
-    void saveLayout() const;
-    void restoreLayout();
-
 private:
-    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab };
+    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, IncomingTab };
 
     void onOpened();
     void onStatusChanged();
     void showTab(int index);
-    // Hides the dock title bars in the Simple layout, where the big tabs already name each panel.
-    void setDockTitlesVisible(bool visible);
-    // Grows the window when a layout needs more room than it has, so panels never overlap.
-    void makeRoomForPanels();
-    // Divides the room between the panels in the proportions the current arrangement wants.
-    void shareOutPanelRoom();
-
-protected:
-    // Watches the panel area for the tab strip Qt builds when panels share a place, so the Simple
-    // layout can hide it the moment it appears.
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
-private:
     void updateTabs();
     void updateNotices();
     void loadVersionList();
@@ -125,18 +101,17 @@ private:
     RailNav *m_tabBar; // the rail's sections; the page drives it the way it drove the big tabs
     RailTimeline *m_timeline;       // the rail's list: Changed files, then this version's history
     SegmentedToggle *m_viewToggle;  // Timeline | All versions | File tree, always on screen (docs/ui/04 §2)
-    // The panels live in a QMainWindow of their own, which is what makes them dockable: they can be
-    // dragged into another place, floated, stacked or hidden (docs/07).
-    QMainWindow *m_panelArea;
-    QList<QDockWidget *> m_docks;
-    Layout m_layout = Layout::Simple;
+    /// One screen at a time, chosen from the rail. A screen's regions move inside it; nothing can
+    /// be added to it, floated out of it or shown beside another screen (docs/07, strict layout).
+    QStackedWidget *m_screens;
     ChangesView *m_changes;
     TimelineView *m_history;
     TimelineView *m_allVersions;
     PutAsideView *m_putAside;
     HelpView *m_help;
     ProjectFilesView *m_files; ///< File tree: the whole project, here or online, full width like the graph
-    NotesView *m_notes;        ///< every note on this version's snapshots, grouped under each snapshot
+    NotesView *m_notes;
+    IncomingView *m_incoming;  ///< what is online and not here yet, with the same Sync as the rail        ///< every note on this version's snapshots, grouped under each snapshot
 
     QList<core::VersionInfo> m_versions;
     QString m_versionsLoadedFor; // version + snapshot the list was loaded for

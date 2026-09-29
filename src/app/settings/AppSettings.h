@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QList>
 #include <QStringList>
 
 class QSettings;
@@ -15,6 +16,14 @@ enum class ThemeMode {
     System,
     Light,
     Dark,
+};
+
+/// One GitEase window as it is remembered for the next launch: its projects' tabs, in order, which
+/// one was in front, and where the window was.
+struct WindowState {
+    QStringList roots;
+    int active = 0;
+    QByteArray geometry;
 };
 
 // Typed access to user preferences. Production code passes QSettings("GitEase", "GitEase").
@@ -33,11 +42,15 @@ public:
     QString projectsFolder() const;
     void setProjectsFolder(const QString &folder);
 
-    // Which panel layout the person chose, and where they dragged the panels afterwards
-    // (docs/07). The state is Qt's own QMainWindow::saveState() blob.
-    int panelLayoutPreset() const;
-    QByteArray panelLayoutState() const;
-    void setPanelLayout(int preset, const QByteArray &state);
+    /// How one screen's regions are arranged ("changes", "history", ...), as written by
+    /// core::writeArrangement. Empty until the person moves something.
+    QString regionArrangement(const QString &screen) const;
+    void setRegionArrangement(const QString &screen, const QString &arrangement);
+    /// Puts every screen back to its default arrangement ("Reset the layout").
+    void forgetRegionArrangements();
+    /// Deletes what the old docking system saved (layout/preset, layout/state): it could describe
+    /// floating or stacked panels, which no longer exist. Run once at startup.
+    void forgetOldPanelLayout();
 
     // How the Studio frame is split between the rail and the workspace (docs/ui/03 §3). One shape
     // for every project, so every tab looks the same.
@@ -51,12 +64,10 @@ public:
     void setRailShowsPutAside(bool show);
     void setStudioSplitter(const QByteArray &state);
 
-    // The projects that were open in tabs, in the order their tabs were in, and which one was in
-    // front. Restored on the next launch (docs/07).
-    QStringList openProjects() const;
-    void setOpenProjects(const QStringList &roots);
-    int activeProject() const;
-    void setActiveProject(int index);
+    /// Every window that was open, with its tabs, restored on the next launch (docs/07). A list
+    /// saved before windows existed (tabs/open) reads as one window.
+    QList<WindowState> openWindows() const;
+    void setOpenWindows(const QList<WindowState> &windows);
 
     // Advanced mode (docs/01): shows what GitEase is doing underneath -- the Git console, short
     // snapshot ids, the exact commands. It changes what you can SEE.

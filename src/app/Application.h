@@ -19,8 +19,8 @@ struct GitInstallation;
 }
 namespace gitease::ui {
 class GitHubSession;
-class MainWindow;
 class ThemeController;
+class WindowManager;
 }
 
 namespace gitease::app {
@@ -48,7 +48,7 @@ private:
     ui::ThemeController *m_theme;
     core::GitLocator *m_locator;
     core::GitService *m_gitService = nullptr;
-    std::unique_ptr<ui::MainWindow> m_window;
+    std::unique_ptr<ui::WindowManager> m_windows;
 };
 
 } // namespace gitease::app

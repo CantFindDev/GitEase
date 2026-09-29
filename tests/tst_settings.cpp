@@ -71,26 +71,6 @@ private slots:
         QVERIFY(store.existingEntries().isEmpty());
     }
 
-    void panelLayoutAndOpenProjectsAreRemembered()
-    {
-        AppSettings settings(*m_settings);
-        // Nothing chosen yet: the first arrangement is the simple one, and no project was open.
-        QCOMPARE(settings.panelLayoutPreset(), 0);
-        QVERIFY(settings.panelLayoutState().isEmpty());
-        QVERIFY(settings.openProjects().isEmpty());
-
-        settings.setPanelLayout(2, QByteArray("state-blob"));
-        QCOMPARE(settings.panelLayoutPreset(), 2);
-        QCOMPARE(settings.panelLayoutState(), QByteArray("state-blob"));
-
-        // The tabs come back in the order they were in, with the same one in front.
-        const QStringList open{QStringLiteral("C:/one"), QStringLiteral("C:/two")};
-        settings.setOpenProjects(open);
-        settings.setActiveProject(1);
-        QCOMPARE(AppSettings(*m_settings).openProjects(), open);
-        QCOMPARE(AppSettings(*m_settings).activeProject(), 1);
-    }
-
     void advancedModeGatesWhatItGates()
     {
         AppSettings settings(*m_settings);

@@ -9,6 +9,7 @@
 #include "ui/OperationFeedback.h"
 #include "ui/components/Inputs.h"
 #include "ui/components/Labels.h"
+#include "ui/components/RegionSplit.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
@@ -138,12 +139,8 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     leftLayout->addWidget(m_summary);
     leftLayout->addWidget(m_stack, 1);
 
-    auto *split = new QSplitter(Qt::Horizontal, this);
-    split->setChildrenCollapsible(false);
-    split->addWidget(left);
-    split->addWidget(m_preview);
-    split->setStretchFactor(0, 2);
-    split->setStretchFactor(1, 3);
+    auto *split = new RegionSplit(QStringLiteral("files"), left, m_preview, core::L(QStringLiteral("layout.viewerName")),
+                                  settings, this);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     layout->addWidget(split);

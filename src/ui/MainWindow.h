@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/errors/UserFacingError.h"
+#include "app/settings/AppSettings.h"
 #include "core/model/FolderInspection.h"
 
 #include <QMainWindow>
@@ -15,7 +16,6 @@ namespace gitease::platform {
 class IPlatform;
 }
 namespace gitease::app {
-class AppSettings;
 class RecentReposStore;
 }
 namespace gitease::core {
@@ -51,8 +51,26 @@ public:
     // Opens a project folder with the usual checks (not a project yet, part of a bigger one, ...).
     void openFolder(const QString &folder) { inspectAndOpen(folder); }
 
+    /// Opens the projects a window had last time, in their order, with `active` in front.
+    void restoreProjects(const QStringList &roots, int active);
+    /// This window's tabs, the one in front and where the window is, for the next launch.
+    app::WindowState windowState() const;
+    /// The project tabs, once git is available; null before.
+    RepositoryTabs *projects() const { return m_projects; }
+
 signals:
     void checkForGitRequested();
+    /// A tab was dragged away from every window: it wants a window of its own at `globalPosition`.
+    void tearOffRequested(gitease::ui::MainWindow *source, int index, const QPoint &globalPosition);
+    /// The last tab was dragged into another window, leaving this one with nothing.
+    void emptied(gitease::ui::MainWindow *window);
+    /// Which projects this window holds, or their order, changed.
+    void openProjectsChanged();
+    /// The window is closing.
+    void closing(gitease::ui::MainWindow *window);
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
 private:
     void createMenus();
@@ -100,7 +118,7 @@ private:
     QAction *m_closeAction = nullptr;
     QAction *m_refreshAction = nullptr;
     QMenu *m_recentMenu = nullptr;
-    QList<QAction *> m_layoutActions;
+    QMenu *m_layoutMenu = nullptr;
     QAction *m_nextProjectAction = nullptr;
     QAction *m_previousProjectAction = nullptr;
 };

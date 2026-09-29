@@ -24,6 +24,7 @@
 #include "ui/online/GitHubSession.h"
 #include "ui/pages/RepositoryTabs.h"
 #include "ui/pages/WelcomePage.h"
+#include "ui/components/RegionSplit.h"
 #include "ui/widgets/AppStatusBar.h"
 
 #include <QApplication>
@@ -115,27 +116,19 @@ void MainWindow::createMenus()
     QMenu *viewMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.viewMenu")));
     m_refreshAction = viewMenu->addAction(core::L(QStringLiteral("menu.refreshMenu")), QKeySequence::Refresh, this,
                                           [this] { refreshStatus(true); });
-    // How the panels are arranged: one at a time, two side by side, or everything at once
-    // (docs/07). The choice applies to every open project, so they do not drift apart.
-    QMenu *layoutMenu = viewMenu->addMenu(core::L(QStringLiteral("menu.layoutMenu")));
-    auto *layoutGroup = new QActionGroup(this);
-    const auto addLayout = [this, layoutMenu, layoutGroup](const QString &label, int preset) {
-        QAction *action = layoutMenu->addAction(label);
-        action->setCheckable(true);
-        layoutGroup->addAction(action);
-        connect(action, &QAction::triggered, this, [this, preset] {
-            if (m_projects)
-                m_projects->applyLayout(preset);
-        });
-        m_layoutActions.append(action);
+    // The layout only ever moves what a screen already has (docs/07, strict layout): these put the
+    // Content Viewer on one side of every screen that has one, or put everything back.
+    m_layoutMenu = viewMenu->addMenu(core::L(QStringLiteral("menu.layoutMenu")));
+    const auto placeViewers = [this](const QString &label, core::RegionSlot slot) {
+        m_layoutMenu->addAction(label, this, [slot] { emit RegionLayouts::instance().placeAll(slot); });
     };
-    addLayout(core::L(QStringLiteral("menu.layoutSimpleMenu")), 0);
-    addLayout(core::L(QStringLiteral("menu.layoutReviewMenu")), 1);
-    addLayout(core::L(QStringLiteral("menu.layoutAdvancedMenu")), 2);
-    layoutMenu->addSeparator();
-    layoutMenu->addAction(core::L(QStringLiteral("menu.resetLayoutMenu")), this, [this] {
-        if (m_projects)
-            m_projects->resetLayout();
+    placeViewers(core::L(QStringLiteral("menu.viewerRightMenu")), core::RegionSlot::Right);
+    placeViewers(core::L(QStringLiteral("menu.viewerBottomMenu")), core::RegionSlot::Bottom);
+    placeViewers(core::L(QStringLiteral("menu.viewerLeftMenu")), core::RegionSlot::Left);
+    m_layoutMenu->addSeparator();
+    m_layoutMenu->addAction(core::L(QStringLiteral("menu.resetLayoutMenu")), this, [this] {
+        m_settings.forgetRegionArrangements();
+        emit RegionLayouts::instance().resetAll();
     });
 
     viewMenu->addSeparator();
@@ -190,12 +183,7 @@ void MainWindow::updateActions()
     m_recentMenu->setEnabled(haveGit);
     m_closeAction->setEnabled(repoOpen);
     m_refreshAction->setEnabled(repoOpen);
-    // The layout menu ticks whichever arrangement the project in front is using.
-    const int layout = m_projects ? m_projects->currentLayout() : 0;
-    for (int i = 0; i < m_layoutActions.size(); ++i) {
-        m_layoutActions.at(i)->setEnabled(repoOpen);
-        m_layoutActions.at(i)->setChecked(i == layout);
-    }
+    m_layoutMenu->setEnabled(repoOpen);
 
     const bool severalProjects = m_projects && m_projects->count() > 1;
     if (m_nextProjectAction)
@@ -253,6 +241,10 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
         m_pages->setCurrentWidget(m_projects);
         updateActions();
     });
+    connect(m_projects, &RepositoryTabs::emptied, this, [this] { emit emptied(this); });
+    connect(m_projects, &RepositoryTabs::tearOffRequested, this, [this](int index, const QPoint &where) {
+        emit tearOffRequested(this, index, where);
+    });
     connect(m_projects, &RepositoryTabs::lastTabClosed, this, [this] {
         m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
         m_pages->setCurrentWidget(m_welcomePage);
@@ -276,9 +268,29 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
     m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
     m_pages->setCurrentWidget(m_welcomePage);
     updateActions();
+}
 
-    // The projects that were open last time come back, in the order their tabs were in.
-    m_projects->restore(m_settings.openProjects(), m_settings.activeProject());
+void MainWindow::restoreProjects(const QStringList &roots, int active)
+{
+    if (m_projects)
+        m_projects->restore(roots, active);
+}
+
+app::WindowState MainWindow::windowState() const
+{
+    app::WindowState state;
+    if (m_projects) {
+        state.roots = m_projects->openRoots();
+        state.active = m_projects->activeIndex();
+    }
+    state.geometry = saveGeometry();
+    return state;
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    emit closing(this);
+    QMainWindow::closeEvent(event);
 }
 
 void MainWindow::followCurrentProject(core::IGitBackend *backend)
@@ -332,8 +344,7 @@ void MainWindow::rememberOpenProjects()
 {
     if (!m_projects)
         return;
-    m_settings.setOpenProjects(m_projects->openRoots());
-    m_settings.setActiveProject(m_projects->activeIndex());
+    emit openProjectsChanged();
 }
 
 void MainWindow::rebuildRepositoryPage()

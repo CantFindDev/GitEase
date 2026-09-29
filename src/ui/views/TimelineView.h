@@ -35,7 +35,11 @@ namespace gitease::ui {
 
 class DiffView;
 class FloatingPanel;
+class Avatar;
+class Chip;
 class GraphView;
+class SearchField;
+class SegmentedToggle;
 class TimelineModel;
 
 // A list of snapshots; selecting one shows what it changed, with buttons for what you can do with it
@@ -76,7 +80,26 @@ private:
         QString toolTip;
         std::function<void()> run;
         QString icon; // the logical icon name shown on the button
+        /// Bring back is the one thing a put-aside entry is looked at for; Forget cannot be undone.
+        enum class Weight { Normal, Primary, Danger } weight = Weight::Normal;
     };
+
+    /// What the header over the files says about the chosen snapshot, kept work or online snapshot
+    /// (docs/ui/05 §2-3): the title, who and when, and anything worth knowing about it.
+    struct Header {
+        QString title;
+        bool kept = false;          ///< drawn with the put-aside glyph in the kept-work colour
+        QString author;
+        QString email;
+        QString meta;               ///< "Mat Newman · Tue 14:02 · 3 days ago · on main"
+        bool notUploaded = false;
+        QString shortId;            ///< Advanced mode only
+        QString description;        ///< everything after the title; the card is hidden when empty
+        QString facts;              ///< how its version relates to others, or where it came from
+    };
+    void showHeader(const Header &header);
+    /// "6 files" over the file table, once the files are in.
+    void updateFileCount();
 
     void onOpened();
     void onStatusChanged();
@@ -125,7 +148,16 @@ private:
     QList<core::VersionInfo> m_versions;
     QLabel *m_emptyState;
     QLabel *m_snapshotTitle;
-    QLabel *m_snapshotDetails;
+    QLabel *m_kindIcon;          ///< the put-aside glyph beside kept work's title
+    Avatar *m_avatar;
+    QLabel *m_meta;
+    Chip *m_notUploaded;
+    QLabel *m_shortId;
+    QWidget *m_descriptionCard;
+    QLabel *m_description;
+    QLabel *m_facts;
+    SearchField *m_fileSearch;
+    SegmentedToggle *m_fileArrangement;
     QWidget *m_actions;
     QHBoxLayout *m_actionsLayout;
     QLabel *m_filesLabel;

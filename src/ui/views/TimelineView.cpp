@@ -16,7 +16,12 @@
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/models/TimelineModel.h"
+#include "ui/components/Buttons.h"
 #include "ui/components/FloatingPanel.h"
+#include "ui/components/Inputs.h"
+#include "ui/components/Labels.h"
+#include "ui/components/Paint.h"
+#include "ui/components/RegionSplit.h"
 #include "ui/widgets/GraphView.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
@@ -87,7 +92,16 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_list(new QListView(m_stack))
     , m_emptyState(new QLabel(m_stack))
     , m_snapshotTitle(new QLabel(this))
-    , m_snapshotDetails(new QLabel(this))
+    , m_kindIcon(new QLabel(this))
+    , m_avatar(new Avatar(QString(), QString(), QStringLiteral("sm"), this))
+    , m_meta(new QLabel(this))
+    , m_notUploaded(new Chip(core::L(QStringLiteral("rail.notUploaded")), ChipStyle::Neutral, this))
+    , m_shortId(new QLabel(this))
+    , m_descriptionCard(new QWidget(this))
+    , m_description(new QLabel(m_descriptionCard))
+    , m_facts(new QLabel(this))
+    , m_fileSearch(new SearchField(core::L(QStringLiteral("history.filterFiles")), this))
+    , m_fileArrangement(new SegmentedToggle(this))
     , m_actions(new QWidget(this))
     , m_actionsLayout(new QHBoxLayout(m_actions))
     , m_filesLabel(new QLabel(this))
@@ -167,15 +181,58 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     titleFont.setBold(true);
     m_snapshotTitle->setFont(titleFont);
     m_snapshotTitle->setWordWrap(true);
-    m_snapshotDetails->setWordWrap(true);
-    m_snapshotDetails->setForegroundRole(QPalette::PlaceholderText);
-    m_snapshotDetails->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_snapshotTitle->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_snapshotTitle->setMaximumHeight(QFontMetrics(titleFont).lineSpacing() * 2 + 2);
+    const int glyph = Theme::instance().size(QStringLiteral("icon.md"), 20);
+    m_kindIcon->setPixmap(themeIconPixmap(QStringLiteral("put-aside"), glyph, QStringLiteral("color.keptWork")));
+    m_kindIcon->hide();
+    const QFont small = themeFont(QStringLiteral("sm"));
+    m_meta->setFont(small);
+    m_meta->setForegroundRole(QPalette::PlaceholderText);
+    m_meta->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_notUploaded->hide();
+    m_notUploaded->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    m_meta->setWordWrap(true);
+    m_shortId->setFont(themeMonoFont(QStringLiteral("sm")));
+    m_shortId->setForegroundRole(QPalette::PlaceholderText);
+    m_shortId->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_description->setWordWrap(true);
+    m_description->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_descriptionCard->setObjectName(QStringLiteral("descriptionCard"));
+    m_descriptionCard->setAttribute(Qt::WA_StyledBackground);
+    m_descriptionCard->setStyleSheet(QStringLiteral("#descriptionCard { background: %1; border-radius: %2px; }")
+                                         .arg(themeColor(QStringLiteral("color.bg.raised")).name())
+                                         .arg(themeRadius(QStringLiteral("md"))));
+    auto *descriptionLayout = new QVBoxLayout(m_descriptionCard);
+    const int cardPad = themeSpace(QStringLiteral("md"));
+    descriptionLayout->setContentsMargins(cardPad, themeSpace(QStringLiteral("sm")), cardPad, themeSpace(QStringLiteral("sm")));
+    descriptionLayout->addWidget(m_description);
+    m_descriptionCard->hide();
+    m_facts->setFont(small);
+    m_facts->setForegroundRole(QPalette::PlaceholderText);
+    m_facts->setWordWrap(true);
+    m_facts->hide();
+
+    m_fileArrangement->addOption(QStringLiteral("tree-view"), core::L(QStringLiteral("changes.arrangeFolders")));
+    m_fileArrangement->addOption(QStringLiteral("list-view"), core::L(QStringLiteral("changes.arrangeList")));
+    m_fileArrangement->addOption(QStringLiteral("filter"), core::L(QStringLiteral("changes.arrangeByState")));
+    m_fileArrangement->setAccessibleName(core::L(QStringLiteral("changes.showAsHint")));
+    connect(m_fileArrangement, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
+        m_files->setGrouping(index == 1 ? core::FileTreeModel::Grouping::Flat
+                             : index == 2 ? core::FileTreeModel::Grouping::ByChange
+                                          : core::FileTreeModel::Grouping::Folders);
+        m_fileTree->expandAll();
+    });
+    connect(m_fileSearch, &SearchField::searchChanged, this, [this](const QString &text) {
+        m_files->setFilter(text);
+        m_fileSearch->setMatchCount(text.isEmpty() ? -1 : m_files->visibleFileCount());
+        m_fileTree->expandAll();
+    });
     m_actionsLayout->setContentsMargins(0, themeSpace(QStringLiteral("xs")), 0,
                                         themeSpace(QStringLiteral("xs")));
 
-    QFont filesFont = m_filesLabel->font();
-    filesFont.setBold(true);
-    m_filesLabel->setFont(filesFont);
+    m_filesLabel->setFont(small);
+    m_filesLabel->setForegroundRole(QPalette::PlaceholderText);
 
     m_fileTree->setModel(m_files);
     m_fileTree->setItemDelegate(new FileTreeDelegate(m_fileTree));
@@ -220,22 +277,49 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     auto *details = new QWidget(this);
     auto *detailsLayout = new QVBoxLayout(details);
     detailsLayout->setContentsMargins(0, 0, 0, 0);
-    detailsLayout->addWidget(m_snapshotTitle);
-    detailsLayout->addWidget(m_snapshotDetails);
+    detailsLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    auto *titleRow = new QHBoxLayout;
+    titleRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    titleRow->addWidget(m_kindIcon, 0, Qt::AlignTop);
+    titleRow->addWidget(m_snapshotTitle, 1);
+    auto *metaRow = new QHBoxLayout;
+    metaRow->setSpacing(themeSpace(QStringLiteral("xs")));
+    metaRow->addWidget(m_avatar);
+    metaRow->addWidget(m_meta);
+    metaRow->addWidget(m_notUploaded);
+    metaRow->addStretch(1);
+    metaRow->addWidget(m_shortId);
+    auto *filesRow = new QHBoxLayout;
+    filesRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    filesRow->addWidget(m_filesLabel);
+    filesRow->addStretch(1);
+    filesRow->addWidget(m_fileSearch, 2);
+    filesRow->addWidget(m_fileArrangement);
+    detailsLayout->addLayout(titleRow);
+    detailsLayout->addLayout(metaRow);
+    detailsLayout->addWidget(m_descriptionCard);
     detailsLayout->addWidget(m_actions);
+    detailsLayout->addWidget(m_facts);
     detailsLayout->addWidget(m_noteBox);
-    detailsLayout->addWidget(m_filesLabel);
+    detailsLayout->addLayout(filesRow);
     detailsLayout->addWidget(m_fileTree, 1);
     detailsLayout->addLayout(restoreRow);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
-    auto *right = new QSplitter(Qt::Vertical, this);
-    right->addWidget(details);
-    right->addWidget(m_preview);
-    right->setStretchFactor(0, 2);
-    right->setStretchFactor(1, 3);
-    right->setChildrenCollapsible(false);
+    QWidget *right = nullptr;
+    if (m_mode == Mode::AllVersions) {
+        auto *stacked = new QSplitter(Qt::Vertical, this);
+        stacked->addWidget(details);
+        stacked->addWidget(m_preview);
+        stacked->setStretchFactor(0, 2);
+        stacked->setStretchFactor(1, 3);
+        stacked->setChildrenCollapsible(false);
+        right = stacked;
+    } else {
+        right = new RegionSplit(QStringLiteral("history"), details, m_preview, core::L(QStringLiteral("layout.viewerName")),
+                                m_settings, this);
+    }
 
     if (m_mode == Mode::AllVersions) {
         // The whole panel is the canvas, like a node-graph editor; a card's details float over it
@@ -358,21 +442,24 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
         m_list->selectionModel()->setCurrentIndex({}, QItemSelectionModel::NoUpdate);
     }
     rebuildActionButtons(-1);
-    m_snapshotTitle->setText(snapshot.subject);
-    QString details = core::L(QStringLiteral("history.savedByPersonSnapshot"),
-                              {{QStringLiteral("person"), snapshot.authorName},
-                               {QStringLiteral("snapshot"), QLocale().toString(snapshot.when, QLocale::LongFormat)}});
-    const QString rest = snapshot.description.section(QLatin1Char('\n'), 1).trimmed();
-    if (!rest.isEmpty())
-        details += QStringLiteral("\n\n") + rest;
-    details += QStringLiteral("\n\n") + core::L(QStringLiteral("rail.incoming.hint"));
-    if (m_settings.advancedMode())
-        details += QLatin1Char('\n') + core::L(QStringLiteral("history.commitId"), {{QStringLiteral("id"), snapshot.shortId()}});
-    m_snapshotDetails->setText(details);
-    m_filesLabel->setText(core::L(QStringLiteral("history.filesChangedSnapshot")));
+    Header header;
+    header.title = snapshot.subject;
+    header.author = snapshot.authorName;
+    header.email = snapshot.authorEmail;
+    header.meta = core::L(QStringLiteral("history.metaOnline"),
+                          {{QStringLiteral("person"), snapshot.authorName},
+                           {QStringLiteral("when"), QLocale().toString(snapshot.when, QLocale::ShortFormat)},
+                           {QStringLiteral("ago"), TimelineDelegate::friendlyTime(snapshot.when, QDateTime::currentDateTime())}});
+    header.shortId = m_settings.advancedMode() ? snapshot.shortId() : QString();
+    header.description = snapshot.description.section(QLatin1Char('\n'), 1).trimmed();
+    header.facts = core::L(QStringLiteral("rail.incoming.hint"));
+    showHeader(header);
     updateRestoreButton();
-    if (sameSnapshot && !m_files->files().isEmpty())
+    if (sameSnapshot && !m_files->files().isEmpty()) {
+        updateFileCount();
         return;
+    }
+    m_filesLabel->clear();
 
     const int request = ++m_request;
     m_files->setFiles({});
@@ -382,6 +469,7 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
         if (!self || request != self->m_request)
             return;
         self->m_files->setFiles(files);
+        self->updateFileCount();
         const QModelIndex first = firstFile(*self->m_files);
         if (first.isValid())
             self->m_fileTree->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
@@ -432,8 +520,7 @@ void TimelineView::onOpened()
     ++m_request;
     m_model->setTimeline({});
     m_files->setFiles({});
-    m_snapshotTitle->clear();
-    m_snapshotDetails->clear();
+    showHeader({});
     m_filesLabel->clear();
     rebuildActionButtons(-1);
     m_preview->showMessage(core::L(QStringLiteral("history.clickSnapshotSeeWhatChanged")));
@@ -482,8 +569,7 @@ void TimelineView::reload()
             self->m_showingKept = false;
             self->updateNoteBox();
             self->m_files->setFiles({});
-            self->m_snapshotTitle->clear();
-            self->m_snapshotDetails->clear();
+            self->showHeader({});
             self->m_filesLabel->clear();
             self->rebuildActionButtons(-1);
             self->m_preview->showMessage(core::L(QStringLiteral("history.nothingShowYet")));
@@ -509,6 +595,9 @@ void TimelineView::reload()
         self->m_wantedKeptRef.clear();
         if (row < 0)
             row = std::max(0, timeline.headRow);
+        while (row + 1 < timeline.rows.size() && !timeline.rows.at(row).isKept
+               && core::isNoteSnapshot(timeline.rows.at(row).snapshot))
+            ++row;
         self->selectRow(row);
     });
     onFinished(this, operation,
@@ -705,12 +794,20 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         m_showingKept = true;
         m_kept = row->kept;
         m_snapshot = {};
-        m_snapshotTitle->setText(KeptWorkText::title(m_kept));
-        m_snapshotDetails->setText(core::L(QStringLiteral("history.reasonWhenTheseChangesNeverSaved"), {{QStringLiteral("reason"), KeptWorkText::reason(m_kept)}, {QStringLiteral("when"), QLocale().toString(m_kept.when, QLocale::LongFormat)}}));
-        m_filesLabel->setText(core::L(QStringLiteral("history.filesKeptWork")));
+        Header header;
+        header.title = KeptWorkText::title(m_kept);
+        header.kept = true;
+        header.meta = core::L(QStringLiteral("history.metaKept"),
+                              {{QStringLiteral("ago"), TimelineDelegate::friendlyTime(m_kept.when, QDateTime::currentDateTime())},
+                               {QStringLiteral("reason"), KeptWorkText::reason(m_kept)}});
+        header.shortId = m_settings.advancedMode() ? m_kept.id.left(7) : QString();
+        showHeader(header);
         updateRestoreButton();
-        if (sameEntry && !m_files->files().isEmpty())
+        if (sameEntry && !m_files->files().isEmpty()) {
+            updateFileCount();
             return;
+        }
+        m_filesLabel->clear();
         const int request = ++m_request;
         m_files->setFiles({});
         m_preview->showLoading();
@@ -719,6 +816,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
             if (!self || request != self->m_request)
                 return;
             self->m_files->setFiles(files);
+            self->updateFileCount();
             const QModelIndex first = firstFile(*self->m_files);
             if (first.isValid())
                 self->m_fileTree->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
@@ -732,26 +830,33 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     m_showingKept = false;
     m_snapshot = row->snapshot;
 
-    m_snapshotTitle->setText(m_snapshot.subject);
-    QString details = core::L(QStringLiteral("history.savedByPersonSnapshot"), {{QStringLiteral("person"), m_snapshot.authorName}, {QStringLiteral("snapshot"), QLocale().toString(m_snapshot.when, QLocale::LongFormat)}});
+    const core::Timeline &timeline = m_model->timeline();
+    const QString version = row->lane >= 0 && row->lane < timeline.lanes.size() ? timeline.lanes.at(row->lane).name : QString();
+    Header header;
+    header.title = m_snapshot.subject;
+    header.author = m_snapshot.authorName;
+    header.email = m_snapshot.authorEmail;
+    header.meta = core::L(version.isEmpty() ? QStringLiteral("history.metaNoVersion") : QStringLiteral("history.meta"),
+                          {{QStringLiteral("person"), m_snapshot.authorName},
+                           {QStringLiteral("when"), QLocale().toString(m_snapshot.when, QLocale::ShortFormat)},
+                           {QStringLiteral("ago"), TimelineDelegate::friendlyTime(m_snapshot.when, QDateTime::currentDateTime())},
+                           {QStringLiteral("version"), version}});
+    header.notUploaded = row->notUploaded;
+    header.shortId = m_settings.advancedMode() ? m_snapshot.shortId() : QString();
+    header.description = m_snapshot.description.section(QLatin1Char('\n'), 1).trimmed();
+    QStringList facts;
     if (!row->cameFrom.isEmpty())
-        details += QLatin1Char('\n') + core::L(QStringLiteral("history.madeVersionVersionBroughtLater"), {{QStringLiteral("version"), row->cameFrom}});
-    const QString rest = m_snapshot.description.section(QLatin1Char('\n'), 1).trimmed();
-    if (!rest.isEmpty())
-        details += QStringLiteral("\n\n") + rest;
-    if (const QString facts = versionFacts(index.row()); !facts.isEmpty())
-        details += QLatin1Char('\n') + facts;
-    // Advanced mode shows what a Git user looks for and Simple mode never needs: the snapshot's
-    // own id (docs/01).
-    if (m_settings.advancedMode()) {
-        details += QLatin1Char(0x0a)
-            + core::L(QStringLiteral("history.commitId"), {{QStringLiteral("id"), m_snapshot.shortId()}});
-    }
-    m_snapshotDetails->setText(details);
-    m_filesLabel->setText(core::L(QStringLiteral("history.filesChangedSnapshot")));
+        facts << core::L(QStringLiteral("history.madeVersionVersionBroughtLater"), {{QStringLiteral("version"), row->cameFrom}});
+    if (const QString more = versionFacts(index.row()); !more.isEmpty())
+        facts << more;
+    header.facts = facts.join(QLatin1Char('\n'));
+    showHeader(header);
     updateRestoreButton();
-    if (sameSnapshot && !m_files->files().isEmpty())
+    if (sameSnapshot && !m_files->files().isEmpty()) {
+        updateFileCount();
         return;
+    }
+    m_filesLabel->clear();
 
     const int request = ++m_request;
     m_files->setFiles({});
@@ -761,6 +866,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         if (!self || request != self->m_request)
             return;
         self->m_files->setFiles(files);
+        self->updateFileCount();
         QModelIndex target = self->m_files->indexForPath(self->m_selectedFilePath);
         if (!target.isValid())
             target = firstFile(*self->m_files);
@@ -775,6 +881,36 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         if (error.isError() && request == m_request)
             m_preview->showMessage(error.title(), error.message());
     });
+}
+
+void TimelineView::showHeader(const Header &header)
+{
+    m_snapshotTitle->setText(header.title);
+    m_kindIcon->setVisible(header.kept);
+    const bool person = !header.kept && !header.author.isEmpty();
+    m_avatar->setVisible(person);
+    if (person)
+        m_avatar->setPerson(header.author, header.email);
+    m_meta->setText(header.meta);
+    m_notUploaded->setVisible(header.notUploaded);
+    m_shortId->setText(header.shortId);
+    m_shortId->setVisible(!header.shortId.isEmpty());
+    m_description->setText(header.description);
+    m_descriptionCard->setVisible(!header.description.isEmpty());
+    m_facts->setText(header.facts);
+    m_facts->setVisible(!header.facts.isEmpty());
+}
+
+void TimelineView::updateFileCount()
+{
+    const int count = int(m_files->files().size());
+    m_filesLabel->setText(core::Ln(QStringLiteral("history.fileCount"), count, {{QStringLiteral("count"), count}}));
+    if (m_showingKept) {
+        m_meta->setText(core::L(QStringLiteral("history.metaKeptFiles"),
+                                {{QStringLiteral("files"), m_filesLabel->text()},
+                                 {QStringLiteral("ago"), TimelineDelegate::friendlyTime(m_kept.when, QDateTime::currentDateTime())},
+                                 {QStringLiteral("reason"), KeptWorkText::reason(m_kept)}}));
+    }
 }
 
 void TimelineView::showFilePreview(const QModelIndex &index)
@@ -887,14 +1023,14 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
         if (entry.canBringBack()) {
             actions.append({core::L(QStringLiteral("history.bringBack")), core::L(QStringLiteral("history.putTheseChangesBackIntoProject")),
                             [this, entry] { whenSucceeded(this, m_backend.bringBack(entry), [] {}); },
-                            QStringLiteral("bring-back")});
+                            QStringLiteral("bring-back"), RowAction::Weight::Primary});
         }
         // Forgetting kept work cannot be undone, so it waits behind the destructive switch
         // (docs/01). Bringing it back never does.
         if (m_settings.destructiveActionsEnabled()) {
             actions.append({core::L(QStringLiteral("history.forgetMore")), core::L(QStringLiteral("history.throwKeptWorkAwayGood")),
                             [this, entry] { PutAsideView::confirmAndForget(this, m_backend, entry); },
-                            QStringLiteral("discard")});
+                            QStringLiteral("discard"), RowAction::Weight::Danger});
         }
         return actions;
     }
@@ -969,9 +1105,12 @@ void TimelineView::rebuildActionButtons(int row)
         m_actionsLayout->addWidget(here, 1);
     }
     for (const RowAction &action : actionsForRow(row)) {
-        auto *button = new QPushButton(action.text, m_actions);
+        const PillButton::Variant variant = action.weight == RowAction::Weight::Primary  ? PillButton::Variant::Primary
+                                            : action.weight == RowAction::Weight::Danger ? PillButton::Variant::Danger
+                                                                                         : PillButton::Variant::Secondary;
+        auto *button = new PillButton(action.text, variant, m_actions);
         if (!action.icon.isEmpty())
-            button->setIcon(themeIcon(action.icon));
+            button->setIconName(action.icon);
         button->setToolTip(action.toolTip);
         connect(button, &QPushButton::clicked, this, action.run);
         m_actionsLayout->addWidget(button);

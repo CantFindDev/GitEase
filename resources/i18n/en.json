@@ -44,10 +44,10 @@
     "nextProjectMenu": "&Next Project",
     "previousProjectMenu": "&Previous Project",
     "layoutMenu": "&Layout",
-    "layoutSimpleMenu": "&Simple — one panel at a time",
-    "layoutReviewMenu": "&Review — changes and history side by side",
-    "layoutAdvancedMenu": "&Everything — all panels at once",
-    "resetLayoutMenu": "Reset the &layout"
+    "resetLayoutMenu": "Reset the &layout",
+    "viewerRightMenu": "Content Viewer on the right",
+    "viewerBottomMenu": "Content Viewer at the bottom",
+    "viewerLeftMenu": "Content Viewer on the left"
   },
   "welcome": {
     "title": "Welcome to GitEase",
@@ -458,7 +458,17 @@
     "searchPlaceholder": "Search these snapshots…",
     "searchHint": "Show only the snapshots whose words or author match what you type.",
     "nothingMatchesSearch": "No snapshot matches \"{text}\".",
-    "commitId": "Commit {id}"
+    "commitId": "Commit {id}",
+    "filterFiles": "Filter these files…",
+    "meta": "{person} · {when} · {ago} · on {version}",
+    "metaNoVersion": "{person} · {when} · {ago}",
+    "metaOnline": "{person} · {when} · {ago} · online, not on this computer yet",
+    "metaKept": "{ago} · {reason}",
+    "metaKeptFiles": "{files} · {ago} · {reason}",
+    "fileCount": {
+      "one": "{count} file",
+      "other": "{count} files"
+    }
   },
   "historyRow": {
     "countHAgo": "{count} h ago",
@@ -1665,5 +1675,33 @@
     "emptyTitle": "No files yet",
     "emptyBody": "Files you put in the project folder show here.",
     "pickFile": "Choose a file to see it."
+  },
+  "layout": {
+    "viewerName": "Content Viewer",
+    "slot": {
+      "right": "the right",
+      "bottom": "the bottom",
+      "left": "the left",
+      "top": "the top"
+    },
+    "dropHere": "Put it on {side}",
+    "putOn": "Put it on {side}",
+    "gripHint": "Drag to put it on another side of this screen, or click to choose a side.",
+    "gripName": "Move the {region}"
+  },
+  "incoming": {
+    "title": {
+      "one": "{count} new snapshot from {person}",
+      "other": "{count} new snapshots from {person}"
+    },
+    "meta": "Online, not on this computer yet · the newest is from {ago}",
+    "hint": "Getting them keeps your unsaved work: GitEase puts it aside first and brings it back.",
+    "listName": "The snapshots waiting online",
+    "openHint": "Double-click to look at this snapshot on its own.",
+    "loadingFiles": "Reading what they change…",
+    "fileCount": {
+      "one": "{count} file changes",
+      "other": "{count} files change"
+    }
   }
 }

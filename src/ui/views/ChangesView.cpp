@@ -21,6 +21,7 @@
 #include "ui/components/Buttons.h"
 #include "ui/components/Inputs.h"
 #include "ui/components/Labels.h"
+#include "ui/components/RegionSplit.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/SnapshotComposer.h"
@@ -290,7 +291,6 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(m_reserveButton, &QPushButton::clicked, this, &ChangesView::reserveOrGiveBack);
     m_reserveBar->hide();
 
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
     auto *right = new QWidget(this);
     // The preview is its own raised pane, like the inspector it becomes (docs/ui/06).
     right->setObjectName(QStringLiteral("previewPane"));
@@ -305,18 +305,14 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     rightLayout->addWidget(m_reserveBar);
     rightLayout->addWidget(m_preview, 1);
 
-    splitter->addWidget(left);
-    splitter->addWidget(right);
-    splitter->setStretchFactor(0, 2);
-    splitter->setStretchFactor(1, 3);
-    splitter->setHandleWidth(themeSpace(QStringLiteral("lg")));
-    splitter->setChildrenCollapsible(false);
+    auto *regions = new RegionSplit(QStringLiteral("changes"), left, right, core::L(QStringLiteral("layout.viewerName")),
+                                    settings, this);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_collisionWarning);
     layout->addWidget(m_renameBanner);
-    layout->addWidget(splitter, 1);
+    layout->addWidget(regions, 1);
 
     // ---- State ----
     connect(&m_state, &core::RepositoryState::opened, this, &ChangesView::onOpened);

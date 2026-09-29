@@ -14,7 +14,14 @@
 #include "ui/widgets/AccountButton.h"
 #include "ui/widgets/TimelineDelegate.h"
 
+#include <QApplication>
+#include <QCursor>
+#include <QDrag>
+#include <QDragEnterEvent>
 #include <QFileInfo>
+#include <QMimeData>
+#include <QMouseEvent>
+#include <QPointer>
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QPainter>
@@ -23,6 +30,98 @@
 #include <QVBoxLayout>
 
 namespace gitease::ui {
+namespace {
+
+/// What a dragged project tab carries: which strip it came from and which tab it was.
+constexpr QLatin1StringView kTabMime{"application/x-gitease-project-tab"};
+
+/// How far the pointer may stray above or below the strip while reordering before the drag turns
+/// into taking the tab out.
+constexpr int kTearOffDistance = 30;
+
+/// Every tab strip that exists, so a drop can find the strip a tab came from without trusting a
+/// pointer that might be stale.
+QList<RepositoryTabs *> &allStrips()
+{
+    static QList<RepositoryTabs *> strips;
+    return strips;
+}
+
+/// The project strip's own tab bar: reordering works as always, dragging a tab well above or below
+/// the strip takes it out, and tabs from other windows can be dropped on it.
+class ProjectTabBar final : public QTabBar {
+public:
+    ProjectTabBar(RepositoryTabs *owner, QWidget *parent)
+        : QTabBar(parent)
+        , m_owner(owner)
+    {
+        setAcceptDrops(true);
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        m_dragged = event->button() == Qt::LeftButton ? tabAt(event->position().toPoint()) : -1;
+        QTabBar::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        const QPoint at = event->position().toPoint();
+        if (m_dragged >= 0 && (event->buttons() & Qt::LeftButton)
+            && !rect().adjusted(-kTearOffDistance, -kTearOffDistance, kTearOffDistance, kTearOffDistance).contains(at)) {
+            const int index = m_dragged;
+            m_dragged = -1;
+            QMouseEvent release(QEvent::MouseButtonRelease, event->position(), event->globalPosition(), Qt::LeftButton,
+                                Qt::NoButton, event->modifiers());
+            QTabBar::mouseReleaseEvent(&release);
+            m_owner->startTabDrag(index);
+            return;
+        }
+        QTabBar::mouseMoveEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        m_dragged = -1;
+        QTabBar::mouseReleaseEvent(event);
+    }
+
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (RepositoryTabs::carriesTab(event->mimeData()))
+            event->acceptProposedAction();
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (RepositoryTabs::carriesTab(event->mimeData()))
+            event->acceptProposedAction();
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        const int at = tabAt(event->position().toPoint());
+        if (m_owner->acceptTabDrop(event->mimeData(), at < 0 ? count() : at))
+            event->acceptProposedAction();
+    }
+
+private:
+    RepositoryTabs *m_owner;
+    int m_dragged = -1;
+};
+
+/// A tab widget whose strip is a ProjectTabBar.
+class ProjectTabWidget final : public QTabWidget {
+public:
+    ProjectTabWidget(RepositoryTabs *owner, QWidget *parent)
+        : QTabWidget(parent)
+    {
+        setTabBar(new ProjectTabBar(owner, this));
+    }
+};
+
+} // namespace
 
 RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlatform &platform,
                                GitHubSession &session, app::AppSettings &settings, QWidget *parent)
@@ -31,8 +130,9 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     , m_platform(platform)
     , m_session(session)
     , m_settings(settings)
-    , m_tabs(new QTabWidget(this))
+    , m_tabs(new ProjectTabWidget(this, this))
 {
+    allStrips().append(this);
     m_tabs->setMovable(true);        // drag one project's tab into another order
     m_tabs->setTabsClosable(true);
     m_tabs->setDocumentMode(true);
@@ -70,6 +170,11 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_tabs);
+}
+
+RepositoryTabs::~RepositoryTabs()
+{
+    allStrips().removeAll(this);
 }
 
 void RepositoryTabs::updateTabVersion(core::IGitBackend *backend)
@@ -242,24 +347,108 @@ void RepositoryTabs::stepThrough(int step)
     m_tabs->setCurrentIndex(next);
 }
 
-void RepositoryTabs::applyLayout(int preset)
+RepositoryTabs::Detached RepositoryTabs::detachTab(int index)
 {
-    for (Tab &tab : m_open) {
-        tab.page->applyLayout(RepositoryPage::Layout(preset));
-        tab.page->saveLayout();
+    if (index < 0 || index >= m_open.size())
+        return {};
+    Detached tab = m_open.takeAt(index);
+    m_tabs->removeTab(index);
+    disconnect(tab.backend->state(), nullptr, this, nullptr);
+    tab.page->setParent(nullptr);
+    emit openProjectsChanged();
+    if (m_tabs->count() == 0) {
+        emit currentProjectChanged(nullptr);
+        emit emptied();
+    }
+    return tab;
+}
+
+void RepositoryTabs::adoptTab(const Detached &tab, int index)
+{
+    if (!tab.isValid())
+        return;
+    tab.backend->setParent(this);
+    const int at = index < 0 || index > m_open.size() ? int(m_open.size()) : index;
+    m_open.insert(at, tab);
+    m_tabs->insertTab(at, tab.page, QFileInfo(tab.root).fileName());
+    m_tabs->setTabToolTip(at, core::PathUtils::displayPath(tab.root));
+    m_tabs->setCurrentIndex(at);
+    watchTab(tab.backend);
+    updateTabVersion(tab.backend);
+    emit openProjectsChanged();
+    if (tab.backend->state()->isOpen())
+        emit projectOpened(tab.root);
+    emit currentProjectChanged(tab.backend);
+}
+
+void RepositoryTabs::watchTab(core::IGitBackend *backend)
+{
+    connect(backend->state(), &core::RepositoryState::statusChanged, this, [this, backend] { updateTabVersion(backend); });
+    if (!backend->state()->isOpen()) {
+        connect(backend->state(), &core::RepositoryState::opened, this, [this, backend] {
+            for (int i = 0; i < m_open.size(); ++i) {
+                if (m_open.at(i).backend != backend)
+                    continue;
+                m_open[i].root = backend->state()->root();
+                updateTabText(i);
+                emit projectOpened(m_open.at(i).root);
+                emit openProjectsChanged();
+            }
+        }, Qt::SingleShotConnection);
     }
 }
 
-void RepositoryTabs::resetLayout()
+bool RepositoryTabs::carriesTab(const QMimeData *payload)
 {
-    for (Tab &tab : m_open)
-        tab.page->resetLayout();
+    return payload && payload->hasFormat(QString(kTabMime));
 }
 
-int RepositoryTabs::currentLayout() const
+void RepositoryTabs::startTabDrag(int index)
 {
-    const int index = m_tabs->currentIndex();
-    return index >= 0 && index < m_open.size() ? int(m_open.at(index).page->layout()) : 0;
+    if (index < 0 || index >= m_open.size())
+        return;
+    auto *payload = new QMimeData;
+    payload->setData(QString(kTabMime), QByteArray::number(quintptr(this)) + ':' + QByteArray::number(index));
+    auto *drag = new QDrag(this);
+    drag->setMimeData(payload);
+    const QRect tabRect = m_tabs->tabBar()->tabRect(index);
+    const QPixmap picture = m_tabs->tabBar()->grab(tabRect);
+    drag->setPixmap(picture);
+    drag->setHotSpot(QPoint(picture.width() / 2, picture.height() / 2));
+    const QPointer<RepositoryTabs> self(this);
+    const Qt::DropAction done = drag->exec(Qt::MoveAction);
+    if (!self || done == Qt::MoveAction)
+        return;
+    // Dropped away from every strip: the tab becomes a window of its own, unless it is the only
+    // tab here, whose window already is exactly that.
+    if (index < m_open.size() && m_open.size() > 1)
+        emit tearOffRequested(index, QCursor::pos());
+}
+
+bool RepositoryTabs::acceptTabDrop(const QMimeData *payload, int index)
+{
+    if (!carriesTab(payload))
+        return false;
+    const QList<QByteArray> parts = payload->data(QString(kTabMime)).split(':');
+    if (parts.size() != 2)
+        return false;
+    const quintptr sourceId = parts.at(0).toULongLong();
+    const int sourceIndex = parts.at(1).toInt();
+    RepositoryTabs *source = nullptr;
+    for (RepositoryTabs *strip : std::as_const(allStrips())) {
+        if (quintptr(strip) == sourceId)
+            source = strip;
+    }
+    if (!source || sourceIndex < 0 || sourceIndex >= source->m_open.size())
+        return false;
+    if (source == this) {
+        const int to = std::clamp(index, 0, int(m_open.size()) - 1);
+        m_tabs->tabBar()->moveTab(sourceIndex, to);
+        m_tabs->setCurrentIndex(to);
+        return true;
+    }
+    adoptTab(source->detachTab(sourceIndex), index);
+    return true;
 }
 
 void RepositoryTabs::setAdvancedMode(bool advanced)

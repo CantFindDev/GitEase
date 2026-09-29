@@ -64,14 +64,25 @@ void AppSettings::setProjectsFolder(const QString &folder)
     m_settings.setValue(kProjectsFolderKey, folder);
 }
 
-int AppSettings::panelLayoutPreset() const
+QString AppSettings::regionArrangement(const QString &screen) const
 {
-    return m_settings.value(QStringLiteral("layout/preset"), 0).toInt();
+    return m_settings.value(QStringLiteral("layout/v2/") + screen).toString();
 }
 
-QByteArray AppSettings::panelLayoutState() const
+void AppSettings::setRegionArrangement(const QString &screen, const QString &arrangement)
 {
-    return m_settings.value(QStringLiteral("layout/state")).toByteArray();
+    m_settings.setValue(QStringLiteral("layout/v2/") + screen, arrangement);
+}
+
+void AppSettings::forgetRegionArrangements()
+{
+    m_settings.remove(QStringLiteral("layout/v2"));
+}
+
+void AppSettings::forgetOldPanelLayout()
+{
+    m_settings.remove(QStringLiteral("layout/preset"));
+    m_settings.remove(QStringLiteral("layout/state"));
 }
 
 QByteArray AppSettings::studioSplitter() const
@@ -104,30 +115,40 @@ void AppSettings::setStudioSplitter(const QByteArray &state)
     m_settings.setValue(QStringLiteral("studio/splitter"), state);
 }
 
-void AppSettings::setPanelLayout(int preset, const QByteArray &state)
+QList<WindowState> AppSettings::openWindows() const
 {
-    m_settings.setValue(QStringLiteral("layout/preset"), preset);
-    m_settings.setValue(QStringLiteral("layout/state"), state);
+    QList<WindowState> windows;
+    const int count = m_settings.beginReadArray(QStringLiteral("windows"));
+    for (int i = 0; i < count; ++i) {
+        m_settings.setArrayIndex(i);
+        WindowState window;
+        window.roots = m_settings.value(QStringLiteral("roots")).toStringList();
+        window.active = m_settings.value(QStringLiteral("active"), 0).toInt();
+        window.geometry = m_settings.value(QStringLiteral("geometry")).toByteArray();
+        if (!window.roots.isEmpty())
+            windows.append(window);
+    }
+    m_settings.endArray();
+    if (count == 0) {
+        const QStringList roots = m_settings.value(QStringLiteral("tabs/open")).toStringList();
+        if (!roots.isEmpty())
+            windows.append({roots, m_settings.value(QStringLiteral("tabs/active"), 0).toInt(), {}});
+    }
+    return windows;
 }
 
-QStringList AppSettings::openProjects() const
+void AppSettings::setOpenWindows(const QList<WindowState> &windows)
 {
-    return m_settings.value(QStringLiteral("tabs/open")).toStringList();
-}
-
-void AppSettings::setOpenProjects(const QStringList &roots)
-{
-    m_settings.setValue(QStringLiteral("tabs/open"), roots);
-}
-
-int AppSettings::activeProject() const
-{
-    return m_settings.value(QStringLiteral("tabs/active"), 0).toInt();
-}
-
-void AppSettings::setActiveProject(int index)
-{
-    m_settings.setValue(QStringLiteral("tabs/active"), index);
+    m_settings.remove(QStringLiteral("windows"));
+    m_settings.remove(QStringLiteral("tabs"));
+    m_settings.beginWriteArray(QStringLiteral("windows"), int(windows.size()));
+    for (int i = 0; i < windows.size(); ++i) {
+        m_settings.setArrayIndex(i);
+        m_settings.setValue(QStringLiteral("roots"), windows.at(i).roots);
+        m_settings.setValue(QStringLiteral("active"), windows.at(i).active);
+        m_settings.setValue(QStringLiteral("geometry"), windows.at(i).geometry);
+    }
+    m_settings.endArray();
 }
 
 bool AppSettings::advancedMode() const

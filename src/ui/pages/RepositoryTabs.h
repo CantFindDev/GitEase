@@ -6,6 +6,7 @@
 
 #include <functional>
 
+class QMimeData;
 class QTabWidget;
 
 namespace gitease::core {
@@ -27,15 +28,27 @@ class RepositoryPage;
 // projects never share an operation queue and a slow sync in one leaves the other usable.
 //
 // Tabs can be dragged into another order and closed, and the ones that were open come back the
-// next time GitEase starts.
+// next time GitEase starts. A tab dragged out of the strip becomes a window of its own, and one
+// dropped on another window's strip joins it, like a browser's tabs (docs/07).
 class RepositoryTabs final : public QWidget {
     Q_OBJECT
 public:
     // `makeBackend` builds a backend for one project; the tab owns what it returns.
     using BackendFactory = std::function<core::IGitBackend *(QObject *parent)>;
 
+    /// A project taken out of its tab strip on its way to another window: its screen and its
+    /// backend travel together, so nothing is reloaded and a sync still running carries on.
+    struct Detached {
+        core::IGitBackend *backend = nullptr;
+        RepositoryPage *page = nullptr;
+        QString root;
+
+        bool isValid() const { return backend && page; }
+    };
+
     RepositoryTabs(BackendFactory makeBackend, const platform::IPlatform &platform, GitHubSession &session,
                    app::AppSettings &settings, QWidget *parent = nullptr);
+    ~RepositoryTabs() override;
 
     // Opens `root` in a tab, or brings its tab to the front when it is already open.
     void openProject(const QString &root);
@@ -55,11 +68,19 @@ public:
     // Moves `step` tabs along, wrapping round at either end.
     void stepThrough(int step);
 
-    // The panel layout, applied to every open project so they look alike (docs/07).
-    void applyLayout(int preset);
-    void resetLayout();
-    // The layout the project in front is using, for ticking the right menu item.
-    int currentLayout() const;
+    /// Takes a project out of this strip without closing it. Emits emptied() when none is left.
+    Detached detachTab(int index);
+    /// Puts a project taken out of another strip in at `index` (the end when out of range) and
+    /// brings it to the front.
+    void adoptTab(const Detached &tab, int index);
+
+    /// Starts dragging tab `index` out of the strip: onto another window's strip it moves there,
+    /// anywhere else it asks for a window of its own (tearOffRequested).
+    void startTabDrag(int index);
+    /// Takes a tab dropped on this strip from any window, at `index`. Returns whether it was one.
+    bool acceptTabDrop(const QMimeData *payload, int index);
+    /// Whether a drag carries a GitEase project tab.
+    static bool carriesTab(const QMimeData *payload);
 
     void setAdvancedMode(bool advanced);
     // Builds every page again, which is how a change of wording reaches every sentence.
@@ -71,6 +92,11 @@ signals:
     void currentProjectChanged(gitease::core::IGitBackend *backend);
     void projectOpened(const QString &root);
     void lastTabClosed();
+    /// The last tab was dragged into another window: this strip, and its window, have nothing left.
+    void emptied();
+    /// Tab `index` was dropped away from every GitEase window: it wants a window of its own at
+    /// `globalPosition`.
+    void tearOffRequested(int index, const QPoint &globalPosition);
     // A tab was opened, closed or dragged somewhere else, so what to restore next time has changed.
     void openProjectsChanged();
     // The "+" at the end of the tabs was used: the window opens or downloads a project.
@@ -78,11 +104,10 @@ signals:
     void downloadRequested();
 
 private:
-    struct Tab {
-        core::IGitBackend *backend = nullptr;
-        RepositoryPage *page = nullptr;
-        QString root;
-    };
+    using Tab = Detached;
+
+    /// Follows a project's state for its tab's dot and for telling the window it is open.
+    void watchTab(core::IGitBackend *backend);
 
     // The tab showing `root`, or -1.
     int indexOfRoot(const QString &root) const;

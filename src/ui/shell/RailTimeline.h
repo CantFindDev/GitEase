@@ -129,6 +129,8 @@ signals:
     void keptChosen(const gitease::core::PutAsideEntry &entry);
     /// An online snapshot that Sync would bring in was picked.
     void incomingChosen(const gitease::core::Snapshot &snapshot);
+    /// A "New online" group was picked: its snapshots, newest first, for the Incoming screen.
+    void incomingRunChosen(const QList<gitease::core::Snapshot> &snapshots);
     /// A note was picked: the Notes view shows it among all the others.
     void noteChosen(const QString &snapshotId, int noteIndex);
     /// Notes were read again (after a note was added, or the history moved).
@@ -151,6 +153,8 @@ private:
     /// Says which row the person picked. `activated` is a click or a key press, which is what
     /// opens or closes a "New online" summary; moving onto one does not.
     void announce(const QModelIndex &index, bool activated);
+    /// The snapshots of the "New online" group that starts at `runKey`, newest first.
+    QList<core::Snapshot> incomingRun(const QString &runKey) const;
     /// Opens a closed "New online" summary, or closes an open one, keeping it chosen.
     void toggleIncoming(const QString &runKey);
     /// Hides a snapshot's notes, or shows them again.
