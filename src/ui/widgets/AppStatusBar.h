@@ -6,7 +6,6 @@
 #include <QStatusBar>
 
 class QLabel;
-class QProgressBar;
 
 namespace gitease::ui {
 
@@ -27,7 +26,7 @@ private:
     QLabel *m_syncLabel;
     QLabel *m_lockLabel;
     QLabel *m_activityLabel;
-    QProgressBar *m_activityBar;
+    QWidget *m_activityBar; // a small spinner beside the words: what is running, not how far
 };
 
 } // namespace gitease::ui

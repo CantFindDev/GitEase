@@ -318,6 +318,13 @@ void TimelineView::showKeptByRef(const QString &ref)
     m_wantedKeptRef = ref;
 }
 
+void TimelineView::showMenuForSelection(const QPoint &globalPosition)
+{
+    const QModelIndex current = m_list->currentIndex();
+    if (current.isValid())
+        showRowMenu(current.row(), globalPosition);
+}
+
 void TimelineView::setActive(bool active)
 {
     m_active = active;

@@ -62,6 +62,8 @@ public:
     // the timeline has loaded: the choice is kept until it has.
     void showSnapshotById(const QString &snapshotId);
     void showKeptByRef(const QString &ref);
+    // Opens the chosen row's menu at `globalPosition`: the same actions its buttons offer.
+    void showMenuForSelection(const QPoint &globalPosition);
 
 private:
     struct RowAction {

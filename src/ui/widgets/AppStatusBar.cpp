@@ -2,7 +2,8 @@
 #include "core/i18n/Localization.h"
 
 #include <QLabel>
-#include <QProgressBar>
+#include "ui/components/Feedback.h"
+#include "ui/theme/Theme.h"
 
 namespace gitease::ui {
 
@@ -12,19 +13,17 @@ AppStatusBar::AppStatusBar(QWidget *parent)
     , m_syncLabel(new QLabel(this))
     , m_lockLabel(new QLabel(this))
     , m_activityLabel(new QLabel(this))
-    , m_activityBar(new QProgressBar(this))
+    , m_activityBar(new InlineSpinner(Theme::instance().size(QStringLiteral("icon.sm"), 16), this))
 {
     m_versionLabel->setToolTip(core::L(QStringLiteral("statusBar.versionProjectYoureWorkingBranchGit")));
-    m_activityBar->setRange(0, 0); // indeterminate
-    m_activityBar->setMaximumWidth(120);
-    m_activityBar->setMaximumHeight(fontMetrics().height());
-    m_activityBar->setTextVisible(false);
+    m_activityLabel->setFont(themeFont(QStringLiteral("sm")));
+    m_activityLabel->setForegroundRole(QPalette::PlaceholderText);
 
     addWidget(m_versionLabel);
     addWidget(m_syncLabel);
     addWidget(m_lockLabel);
-    addPermanentWidget(m_activityLabel);
     addPermanentWidget(m_activityBar);
+    addPermanentWidget(m_activityLabel);
 
     clearRepository();
     setBusy(false);

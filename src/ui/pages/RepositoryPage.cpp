@@ -31,6 +31,7 @@
 #include "ui/components/Inputs.h"
 #include "ui/shell/RailNav.h"
 #include "ui/shell/RailTimeline.h"
+#include "ui/shell/VersionPicker.h"
 #include "ui/widgets/NoticeBar.h"
 #include "ui/widgets/TimelineDelegate.h"
 
@@ -52,6 +53,7 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSplitter>
+#include <QToolTip>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -61,8 +63,6 @@
 namespace gitease::ui {
 namespace {
 
-constexpr int kVersionRole = Qt::UserRole + 1;   // version name to switch to
-constexpr int kNewVersionRole = Qt::UserRole + 2; // the "Start a new version…" entry
 
 QIcon colorDot(const QColor &color, bool hollow = false)
 {
@@ -87,11 +87,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_session(session)
     , m_sync(new PillButton(QString(), PillButton::Variant::Primary, this))
     , m_checkTimer(new QTimer(this))
-    , m_versionPicker(new QComboBox(this))
-    , m_newVersion(new QPushButton(core::L(QStringLiteral("project.newVersionMore")), this))
-    , m_bringIn(new QPushButton(core::L(QStringLiteral("project.bringChangesMore")), this))
+    , m_versionPicker(new VersionPicker(this))
     , m_bringInMenu(new QMenu(this))
-    , m_more(new QPushButton(core::L(QStringLiteral("project.more")), this))
     , m_moreMenu(new QMenu(this))
     , m_versionHint(new QLabel(this))
     , m_visitNotice(new NoticeBar(NoticeBar::Tone::Info, this))
@@ -116,34 +113,12 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     connect(showFolder, &QToolButton::clicked, this, [this, &platform] { platform.revealInFileManager(m_state.root()); });
 
     // ---- The rail: which version you're on, what you can do with versions, and Sync ----
-    auto *workingOn = new QLabel(core::L(QStringLiteral("project.youreWorking")), this);
-    workingOn->setFont(themeFont(QStringLiteral("sm")));
-    workingOn->setForegroundRole(QPalette::PlaceholderText);
-
-    QFont pickerFont = themeFont(QStringLiteral("md"));
-    pickerFont.setBold(true);
-    m_versionPicker->setFont(pickerFont);
-    m_versionPicker->setIconSize(QSize(12, 12));
-    m_versionPicker->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_versionPicker->setMinimumContentsLength(8);
-    m_versionPicker->setMinimumHeight(Theme::instance().size(QStringLiteral("row.picker"), 32));
-    m_versionPicker->setToolTip(core::L(QStringLiteral("project.pickVersionSwitchUnsavedWorkKept")));
-    m_versionPicker->setAccessibleName(core::L(QStringLiteral("project.youreWorking")));
-    connect(m_versionPicker, &QComboBox::activated, this, &RepositoryPage::onVersionPicked);
-
-    m_newVersion->setIcon(themeIcon(QStringLiteral("new-version")));
-    m_newVersion->setFlat(true);
-    m_newVersion->setToolTip(core::L(QStringLiteral("project.tryIdeaWithoutChangingVersionYoure")));
-    connect(m_newVersion, &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
-
-    m_bringIn->setIcon(themeIcon(QStringLiteral("bring-in")));
-    m_bringIn->setFlat(true);
-    m_bringIn->setMenu(m_bringInMenu);
-    m_bringIn->setToolTip(core::L(QStringLiteral("project.copySnapshotsAnotherVersionIntoOne")));
+    // One control for "which version, and what to do with versions" (docs/ui/04 §3): the list, a
+    // search, and New version / Bring in / Rename, remove in its footer.
+    m_versionPicker->setMenus(m_bringInMenu, m_moreMenu);
+    connect(m_versionPicker, &VersionPicker::versionPicked, this, &RepositoryPage::onVersionPicked);
+    connect(m_versionPicker, &VersionPicker::newVersionRequested, this, &RepositoryPage::startNewVersion);
     connect(m_bringInMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildBringInMenu);
-
-    m_more->setFlat(true);
-    m_more->setMenu(m_moreMenu);
     m_moreMenu->setToolTipsVisible(true);
     connect(m_moreMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildMoreMenu);
 
@@ -156,11 +131,6 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *checkNow = new IconButton(QStringLiteral("refresh"), core::L(QStringLiteral("rail.checkNow")), this, false);
     connect(checkNow, &QToolButton::clicked, this, &RepositoryPage::checkOnline);
 
-    auto *versionActions = new QHBoxLayout;
-    versionActions->setSpacing(themeSpace(QStringLiteral("xs")));
-    versionActions->addWidget(m_newVersion);
-    versionActions->addWidget(m_more);
-    versionActions->addStretch(1);
     auto *syncRow = new QHBoxLayout;
     syncRow->setSpacing(themeSpace(QStringLiteral("xs")));
     syncRow->addWidget(m_sync, 1);
@@ -238,6 +208,26 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
             m_timeline->selectChangedFiles();
         }
     });
+    auto *railSearch = new SearchField(core::L(QStringLiteral("rail.search.placeholder")), this);
+    connect(railSearch, &SearchField::searchChanged, m_timeline, &RailTimeline::setFilter);
+    connect(m_timeline, &RailTimeline::matchCountChanged, railSearch, [railSearch](int count) {
+        railSearch->setMatchCount(railSearch->text().isEmpty() ? -1 : count);
+    });
+    connect(new QShortcut(QKeySequence::Find, this), &QShortcut::activated, railSearch, [railSearch] {
+        railSearch->setFocus(Qt::ShortcutFocusReason);
+        railSearch->selectAll();
+    });
+    connect(m_timeline, &RailTimeline::rowMenuRequested, this, [this](const QPoint &where) {
+        // The rail chose the row a moment ago; the History panel now has it and owns its actions.
+        m_history->showMenuForSelection(where);
+    });
+    auto *legend = new IconButton(QStringLiteral("info"), core::L(QStringLiteral("rail.legend.title")), this, false);
+    connect(legend, &QToolButton::clicked, this, [legend] {
+        QToolTip::showText(legend->mapToGlobal(QPoint(0, 0)),
+                           QStringLiteral("<b>%1</b><br>%2").arg(core::L(QStringLiteral("rail.legend.title")).toHtmlEscaped(),
+                                                                 core::L(QStringLiteral("rail.legend.body")).toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>"))),
+                           legend);
+    });
     connect(m_timeline, &RailTimeline::changedFilesChosen, this, [this] { m_tabBar->setCurrentIndex(ChangesTab); });
     connect(m_timeline, &RailTimeline::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
         m_history->showSnapshotById(snapshot.id);
@@ -269,19 +259,18 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *railLayout = new QVBoxLayout(rail);
     railLayout->setContentsMargins(gutter, gutter, themeSpace(QStringLiteral("sm")), gutter);
     railLayout->setSpacing(themeSpace(QStringLiteral("sm")));
-    railLayout->addWidget(workingOn);
     railLayout->addWidget(m_versionPicker);
-    railLayout->addLayout(versionActions);
-    railLayout->addWidget(m_bringIn, 0, Qt::AlignLeft);
     railLayout->addLayout(syncRow);
     railLayout->addWidget(m_versionHint);
     railLayout->addSpacing(themeSpace(QStringLiteral("sm")));
     railLayout->addWidget(m_viewToggle);
+    railLayout->addWidget(railSearch);
     railLayout->addWidget(m_timeline, 1);
     railLayout->addWidget(m_tabBar);
     auto *footer = new QHBoxLayout;
     footer->setSpacing(themeSpace(QStringLiteral("xs")));
     footer->addWidget(showPutAside, 1);
+    footer->addWidget(legend);
     footer->addWidget(showFolder);
     railLayout->addLayout(footer);
     rail->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.railMin"), 260));
@@ -665,15 +654,9 @@ void RepositoryPage::loadVersionList()
 void RepositoryPage::rebuildVersionPicker()
 {
     const core::RepoStatus &status = m_state.status();
-    const QSignalBlocker blocker(m_versionPicker);
-    m_versionPicker->clear();
-
     if (!status.hasFirstSnapshot()) {
-        m_versionPicker->addItem(core::L(QStringLiteral("project.nothingSavedYet")));
+        m_versionPicker->setPlaceholder(core::L(QStringLiteral("project.nothingSavedYet")));
         m_versionPicker->setEnabled(false);
-        m_newVersion->setEnabled(false);
-        m_bringIn->setEnabled(false);
-        m_more->setEnabled(false);
         updateVersionHint();
         return;
     }
@@ -685,41 +668,32 @@ void RepositoryPage::rebuildVersionPicker()
         names.append(status.versionName); // the list is still loading
     const QHash<QString, int> colors = core::versionColors(names);
 
-    if (status.isVisiting()) {
-        m_versionPicker->addItem(colorDot(palette().color(QPalette::PlaceholderText), true), core::L(QStringLiteral("project.oldSnapshotLookingBack")));
-        m_versionPicker->setItemData(0, core::L(QStringLiteral("project.filesLookLikeOldSnapshotRight")), Qt::ToolTipRole);
-    }
+    QList<VersionPicker::Entry> entries;
     for (const QString &name : std::as_const(names)) {
-        m_versionPicker->addItem(colorDot(TimelineDelegate::laneColor(colors.value(name))), name);
-        m_versionPicker->setItemData(m_versionPicker->count() - 1, name, kVersionRole);
-        if (name == status.versionName && !status.detached)
-            m_versionPicker->setCurrentIndex(m_versionPicker->count() - 1);
+        VersionPicker::Entry entry;
+        entry.name = name;
+        entry.color = TimelineDelegate::laneColor(colors.value(name));
+        entry.current = name == status.versionName && !status.detached;
+        entry.isDefault = name == QLatin1String("main") || name == QLatin1String("master");
+        const auto info = std::find_if(m_versions.cbegin(), m_versions.cend(),
+                                       [&name](const core::VersionInfo &version) { return version.name == name; });
+        entry.online = !status.hasOnlineCopy() || (info != m_versions.cend() && !info->upstream.isEmpty());
+        // The current one first, so it is where the eye lands.
+        if (entry.current)
+            entries.prepend(entry);
+        else
+            entries.append(entry);
     }
-    m_versionPicker->insertSeparator(m_versionPicker->count());
-    m_versionPicker->addItem(core::L(QStringLiteral("project.startNewVersionMore")));
-    m_versionPicker->setItemData(m_versionPicker->count() - 1, true, kNewVersionRole);
-    if (status.isVisiting())
-        m_versionPicker->setCurrentIndex(0);
+    m_versionPicker->setVersions(entries, status.isVisiting(), core::L(QStringLiteral("project.oldSnapshotLookingBack")));
 
     const bool deciding = status.needsDecisions();
     m_versionPicker->setEnabled(!deciding);
-    m_newVersion->setEnabled(!deciding);
-    m_bringIn->setEnabled(!deciding && !status.isVisiting() && names.size() > 1);
-    m_bringIn->setToolTip(names.size() > 1 ? core::L(QStringLiteral("project.copySnapshotsAnotherVersionIntoOne"))
-                                           : core::L(QStringLiteral("project.onlyOneVersionFarTheresNothing")));
-    m_more->setEnabled(!deciding);
+    m_versionPicker->setFooterEnabled(!deciding, !deciding && !status.isVisiting() && names.size() > 1, !deciding);
     updateVersionHint();
 }
 
-void RepositoryPage::onVersionPicked(int index)
+void RepositoryPage::onVersionPicked(const QString &name)
 {
-    const bool wantsNew = m_versionPicker->itemData(index, kNewVersionRole).toBool();
-    const QString name = m_versionPicker->itemData(index, kVersionRole).toString();
-    rebuildVersionPicker(); // show where you really are until the switch has happened
-    if (wantsNew) {
-        startNewVersion();
-        return;
-    }
     const core::RepoStatus &status = m_state.status();
     if (!name.isEmpty() && (status.detached || name != status.versionName))
         switchVersion(name);

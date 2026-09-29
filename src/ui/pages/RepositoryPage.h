@@ -32,6 +32,8 @@ namespace gitease::ui {
 class PillButton;
 class RailNav;
 class RailTimeline;
+class SearchField;
+class VersionPicker;
 class SegmentedToggle;
 class ChangesView;
 class GitHubSession;
@@ -87,7 +89,7 @@ private:
     void updateNotices();
     void loadVersionList();
     void rebuildVersionPicker();
-    void onVersionPicked(int index);
+    void onVersionPicked(const QString &name);
     void updateVersionHint();
     void rebuildBringInMenu();
     void rebuildMoreMenu();
@@ -110,11 +112,8 @@ private:
     PillButton *m_sync;
     QTimer *m_checkTimer;
     QString m_lastCheckProblem;
-    QComboBox *m_versionPicker;
-    QPushButton *m_newVersion;
-    QPushButton *m_bringIn;
+    VersionPicker *m_versionPicker;
     QMenu *m_bringInMenu;
-    QPushButton *m_more;
     QMenu *m_moreMenu;
     QLabel *m_versionHint;
     NoticeBar *m_visitNotice;

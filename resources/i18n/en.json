@@ -1502,7 +1502,23 @@
     "youAreHere": "You are here",
     "fromVersion": "from \"{version}\"",
     "showPutAside": "Show put-aside work",
-    "showPutAsideHint": "Work GitEase kept safe for you appears in the timeline where it happened."
+    "showPutAsideHint": "Work GitEase kept safe for you appears in the timeline where it happened.",
+    "version": {
+      "label": "You're working on",
+      "find": "Find a version…",
+      "tagDefault": "default",
+      "tagNotOnline": "not online yet",
+      "footerNew": "Start a new version…",
+      "footerBringIn": "Bring in changes from…",
+      "footerMore": "Rename, remove…"
+    },
+    "search": {
+      "placeholder": "Search snapshots, people…"
+    },
+    "legend": {
+      "title": "What the marks mean",
+      "body": "Filled diamond: saved and online.\nHollow diamond: saved here, not uploaded yet.\nRinged diamond: where your project folder is right now.\nBox: work GitEase put aside for you."
+    }
   },
   "shell": {
     "openProject": "Open a project",

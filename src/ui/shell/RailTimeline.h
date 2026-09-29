@@ -82,11 +82,17 @@ public:
     void selectKept(const QString &ref);
     // Clears the selection, for when a section that is not in the list is on screen.
     void clearChoice();
+    // Keeps only snapshots whose title, description or author contain `text`; empty shows all.
+    void setFilter(const QString &text);
 
 signals:
     void changedFilesChosen();
     void snapshotChosen(const gitease::core::Snapshot &snapshot);
     void keptChosen(const gitease::core::PutAsideEntry &entry);
+    // How many snapshots the search left, for the search box's count.
+    void matchCountChanged(int count);
+    // A row was right-clicked and chosen: the page shows the same actions its buttons offer.
+    void rowMenuRequested(const QPoint &globalPosition);
 
 private:
     void reload();
@@ -101,6 +107,7 @@ private:
     RailModel *m_model;
     core::Timeline m_history;
     bool m_showPutAside = true;
+    QString m_filter;
     bool m_loading = false;
     bool m_reloadAgain = false;
     bool m_quiet = false;

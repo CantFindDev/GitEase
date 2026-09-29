@@ -154,6 +154,7 @@ add_library(gitease_ui STATIC
     ui/components/PopupPanel.h       ui/components/PopupPanel.cpp
     ui/shell/RailNav.h               ui/shell/RailNav.cpp
     ui/shell/RailTimeline.h          ui/shell/RailTimeline.cpp
+    ui/shell/VersionPicker.h         ui/shell/VersionPicker.cpp
     ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp
     ui/models/TimelineModel.h        ui/models/TimelineModel.cpp
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp

@@ -1,12 +1,14 @@
 #include "ui/theme/StudioStyle.h"
 
 #include "ui/theme/Icons.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleFactory>
 #include <QStyleOption>
+#include <QTime>
 
 #include <algorithm>
 
@@ -54,6 +56,17 @@ void focusRing(QPainter *painter, const QRectF &rect, qreal radius)
     painter->setBrush(Qt::NoBrush);
     painter->drawRoundedRect(rect.adjusted(width / 2, width / 2, -width / 2, -width / 2), radius, radius);
     painter->restore();
+}
+
+// How long one pass of a busy progress bar's gliding segment takes. A steady loop, not a transition,
+// so it is not a motion token.
+constexpr int kSweepMs = 1400;
+
+// The thin rounded track a progress bar is drawn as, centred in the space the bar was given.
+QRectF progressTrack(const QRect &rect)
+{
+    const qreal height = 4;
+    return QRectF(rect.left(), rect.center().y() - height / 2 + 1, rect.width(), height);
 }
 
 // Whether a push button is the dialog's default, which GitEase draws as the primary action.
@@ -261,9 +274,48 @@ void StudioStyle::drawControl(ControlElement element, const QStyleOption *option
     case CE_MenuBarEmptyArea:
         painter->fillRect(option->rect, option->palette.color(QPalette::Window));
         return;
-    case CE_ProgressBarGroove:
-        roundedBox(painter, option->rect, controlRadius(), token("color.bg.panel"), QColor());
+    case CE_ProgressBarGroove: {
+        const QRectF track = progressTrack(option->rect);
+        roundedBox(painter, track, track.height() / 2, token("color.bg.hover"), QColor());
         return;
+    }
+    case CE_ProgressBarContents: {
+        const auto *bar = qstyleoption_cast<const QStyleOptionProgressBar *>(option);
+        if (!bar)
+            break;
+        const QRectF track = progressTrack(option->rect);
+        const bool busy = bar->minimum == 0 && bar->maximum == 0;
+        if (busy) {
+            // Fusion's own drawing starts the animation that keeps a busy bar repainting; it is
+            // asked to draw into nothing, and the segment below is what is seen.
+            painter->save();
+            painter->setClipRect(QRect(0, 0, 0, 0));
+            QProxyStyle::drawControl(element, option, painter, widget);
+            painter->restore();
+            // With animations off the segment rests in one place, still saying "working".
+            const double phase = Motion::enabled()
+                ? double(QTime::currentTime().msecsSinceStartOfDay() % kSweepMs) / kSweepMs
+                : 0.35;
+            const qreal segment = track.width() * 0.3;
+            const qreal left = track.left() - segment + (track.width() + segment) * phase;
+            painter->save();
+            painter->setClipRect(track);
+            roundedBox(painter, QRectF(left, track.top(), segment, track.height()), track.height() / 2,
+                       token("color.accent.base"), QColor());
+            painter->restore();
+            return;
+        }
+        const qint64 range = qint64(bar->maximum) - bar->minimum;
+        const double fraction = range > 0 ? double(qint64(bar->progress) - bar->minimum) / double(range) : 0.0;
+        if (fraction > 0) {
+            QRectF done = track;
+            done.setWidth(std::max(track.height(), track.width() * std::min(1.0, fraction)));
+            roundedBox(painter, done, track.height() / 2, token("color.accent.base"), QColor());
+        }
+        return;
+    }
+    case CE_ProgressBarLabel:
+        return; // the dialogs say in words what is happening; a percentage on the bar is noise
     default:
         break;
     }

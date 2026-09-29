@@ -405,6 +405,17 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     });
     // Clicking the row that is already chosen still means "show me that", e.g. after another section.
     connect(this, &QAbstractItemView::clicked, this, [this](const QModelIndex &index) { announce(index); });
+    // Right-click offers the same actions as the buttons for that snapshot, never something only
+    // reachable this way (CLAUDE.md §3.6).
+    setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(this, &QWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        const QModelIndex index = indexAt(position);
+        const core::TimelineRow *entry = m_model->timelineRow(index.row());
+        if (!entry)
+            return;
+        setCurrentIndex(index); // chooses it, which shows it
+        emit rowMenuRequested(viewport()->mapToGlobal(position));
+    });
     connect(&m_state, &core::RepositoryState::opened, this, [this] {
         m_loadedFor.clear();
         reload();
@@ -439,7 +450,30 @@ void RailTimeline::refreshCounts()
     const QString keptRef = entry && entry->isKept ? entry->kept.ref : QString();
     const QString snapshotId = entry && !entry->isKept ? entry->snapshot.id : QString();
     const bool wasCard = current.isValid() && current.row() == 0;
-    m_model->setContent(m_history, int(status.files.size()), decide, m_showPutAside);
+    // A search keeps the snapshots that match and drops kept work, which has no title to match.
+    core::Timeline shown = m_history;
+    int matches = 0;
+    if (!m_filter.isEmpty()) {
+        shown.rows.clear();
+        shown.headRow = -1;
+        for (int i = 0; i < m_history.rows.size(); ++i) {
+            const core::TimelineRow &candidate = m_history.rows.at(i);
+            if (candidate.isKept)
+                continue;
+            const core::Snapshot &snapshot = candidate.snapshot;
+            if (!snapshot.subject.contains(m_filter, Qt::CaseInsensitive)
+                && !snapshot.description.contains(m_filter, Qt::CaseInsensitive)
+                && !snapshot.authorName.contains(m_filter, Qt::CaseInsensitive))
+                continue;
+            if (i == m_history.headRow)
+                shown.headRow = int(shown.rows.size());
+            shown.rows.append(candidate);
+        }
+    }
+    for (const core::TimelineRow &row : std::as_const(shown.rows))
+        matches += row.isKept ? 0 : 1;
+    m_model->setContent(shown, int(status.files.size()), decide, m_showPutAside && m_filter.isEmpty());
+    emit matchCountChanged(matches);
     if (!keptRef.isEmpty())
         selectQuietly(m_model->rowForKept(keptRef));
     else if (!snapshotId.isEmpty())
@@ -522,6 +556,12 @@ void RailTimeline::selectSnapshot(const QString &snapshotId)
 void RailTimeline::selectKept(const QString &ref)
 {
     selectQuietly(m_model->rowForKept(ref));
+}
+
+void RailTimeline::setFilter(const QString &text)
+{
+    m_filter = text.trimmed();
+    refreshCounts();
 }
 
 void RailTimeline::clearChoice()
