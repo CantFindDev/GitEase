@@ -255,7 +255,15 @@
     "arrangeList": "List",
     "arrangeByState": "What happened",
     "emptyTitle": "Everything is saved",
-    "emptyBody": "Change a file in the project folder and it will show up here."
+    "emptyBody": "Change a file in the project folder and it will show up here.",
+    "bulkSelected": {
+      "one": "{count} selected",
+      "other": "{count} selected"
+    },
+    "bulkTick": "Tick",
+    "bulkUntick": "Untick",
+    "bulkDiscard": "Discard…",
+    "discardSelectedHint": "Throw away the changes to the selected files. A backup is kept first, and you can undo it."
   },
   "composer": {
     "allCountFilesSaved": "All {count} files will be saved",

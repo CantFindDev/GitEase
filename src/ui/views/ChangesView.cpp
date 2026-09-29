@@ -84,6 +84,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_search(new SearchField(core::L(QStringLiteral("changes.searchPlaceholder")), this))
     , m_arrangement(new SegmentedToggle(this))
     , m_summary(new QLabel(this))
+    , m_bulkBar(new QWidget(this))
+    , m_bulkText(new QLabel(m_bulkBar))
+    , m_discardSelected(new IconButton(QStringLiteral("discard"), core::L(QStringLiteral("changes.discardSelectedHint")), this, false))
     , m_files(new QTreeView(this))
     , m_emptyState(new EmptyState(QStringLiteral("check"), core::L(QStringLiteral("changes.emptyTitle")),
                                   core::L(QStringLiteral("changes.emptyBody")), this))
@@ -152,6 +155,29 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_summary->setFont(themeFont(QStringLiteral("sm")));
     m_summary->setForegroundRole(QPalette::PlaceholderText);
 
+    // Several files selected: what can be done to all of them, as buttons rather than only a
+    // right-click menu (docs/ui/05 §1c).
+    m_bulkText->setFont(themeFont(QStringLiteral("sm")));
+    auto *bulkTick = new PillButton(core::L(QStringLiteral("changes.bulkTick")), PillButton::Variant::Ghost, m_bulkBar);
+    bulkTick->setIconName(QStringLiteral("check"));
+    auto *bulkUntick = new PillButton(core::L(QStringLiteral("changes.bulkUntick")), PillButton::Variant::Ghost, m_bulkBar);
+    bulkUntick->setIconName(QStringLiteral("close"));
+    auto *bulkDiscard = new PillButton(core::L(QStringLiteral("changes.bulkDiscard")), PillButton::Variant::Danger, m_bulkBar);
+    bulkDiscard->setIconName(QStringLiteral("discard"));
+    connect(bulkTick, &QPushButton::clicked, this, [this] { setChecked(selectedFiles(), true); });
+    connect(bulkUntick, &QPushButton::clicked, this, [this] { setChecked(selectedFiles(), false); });
+    connect(bulkDiscard, &QPushButton::clicked, this, [this] { confirmAndDiscard(selectedFiles()); });
+    connect(m_discardSelected, &QToolButton::clicked, this, [this] { confirmAndDiscard(selectedFiles()); });
+    auto *bulkLayout = new QHBoxLayout(m_bulkBar);
+    bulkLayout->setContentsMargins(themeSpace(QStringLiteral("sm")), 0, 0, 0);
+    bulkLayout->setSpacing(themeSpace(QStringLiteral("xs")));
+    bulkLayout->addWidget(m_bulkText);
+    bulkLayout->addStretch(1);
+    bulkLayout->addWidget(bulkTick);
+    bulkLayout->addWidget(bulkUntick);
+    bulkLayout->addWidget(bulkDiscard);
+    m_bulkBar->hide();
+
     m_files->setModel(&m_model);
     auto *fileDelegate = new FileTreeDelegate(m_files);
     m_files->setItemDelegate(fileDelegate);
@@ -167,6 +193,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_files->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_files, &QTreeView::customContextMenuRequested, this, &ChangesView::showContextMenu);
     connect(m_files->selectionModel(), &QItemSelectionModel::currentChanged, this, &ChangesView::onCurrentChanged);
+    connect(m_files->selectionModel(), &QItemSelectionModel::selectionChanged, this, &ChangesView::updateSelectionActions);
     connect(m_files, &QTreeView::collapsed, this, [this](const QModelIndex &index) {
         m_collapsedFolders.insert(index.data(core::FileTreeModel::PathRole).toString());
     });
@@ -233,7 +260,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     listHeader->addStretch();
     listHeader->addWidget(m_search, 2);
     listHeader->addWidget(m_arrangement);
+    listHeader->addWidget(m_discardSelected);
     leftLayout->addLayout(listHeader);
+    leftLayout->addWidget(m_bulkBar);
     leftLayout->addWidget(m_files, 1);
     leftLayout->addWidget(m_emptyState, 1);
 
@@ -382,10 +411,26 @@ void ChangesView::updateCounts()
         m_emptyState->setText(core::L(QStringLiteral("changes.emptyTitle")), core::L(QStringLiteral("changes.emptyBody")));
     }
     m_selectAll->setVisible(total > 0);
+    updateSelectionActions();
     m_files->setVisible(total > 0 && !nothingMatches);
     m_emptyState->setVisible(total == 0 || nothingMatches);
     m_search->setVisible(total > 0 || searching);
     m_arrangement->setVisible(total > 0 || searching);
+}
+
+void ChangesView::updateSelectionActions()
+{
+    const QList<core::FileChange> files = selectedFiles();
+    const bool anyConflicted = std::any_of(files.cbegin(), files.cend(), [](const core::FileChange &file) {
+        return file.kind == core::ChangeKind::Conflicted;
+    });
+    const bool idle = m_runningActions == 0;
+    m_bulkBar->setVisible(files.size() >= 2);
+    m_bulkText->setText(core::Ln(QStringLiteral("changes.bulkSelected"), int(files.size()), {{QStringLiteral("count"), files.size()}}));
+    m_bulkBar->setEnabled(idle);
+    // Deciding happens with the decision buttons, never by throwing one side away here.
+    m_discardSelected->setEnabled(idle && !files.isEmpty() && !anyConflicted);
+    m_discardSelected->setVisible(!m_model.files().isEmpty());
 }
 
 void ChangesView::onListRebuilt()

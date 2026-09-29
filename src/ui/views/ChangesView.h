@@ -32,6 +32,7 @@ namespace gitease::ui {
 class EmptyState;
 class SearchField;
 class SegmentedToggle;
+class IconButton;
 
 class DiffView;
 class SnapshotComposer;
@@ -52,6 +53,8 @@ private:
     void onStatusChanged();
     void updateWarnings();
     void updateCounts();
+    // Shows the bulk bar and enables Discard for what is selected right now.
+    void updateSelectionActions();
     void onListRebuilt();
     void onCurrentChanged(const QModelIndex &current);
     void loadPreview(bool pathChanged);
@@ -97,6 +100,9 @@ private:
     SearchField *m_search;
     SegmentedToggle *m_arrangement;
     QLabel *m_summary;
+    QWidget *m_bulkBar;             // shown while several files are selected
+    QLabel *m_bulkText;
+    IconButton *m_discardSelected;  // Discard… for the selection, always visible beside the search
     QTreeView *m_files;
     EmptyState *m_emptyState;
     bool m_syncAfterSave = false;
