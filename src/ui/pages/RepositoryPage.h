@@ -39,6 +39,8 @@ class ChangesView;
 class GitHubSession;
 class HelpView;
 class NoticeBar;
+class NotesView;
+class ProjectFilesView;
 class PutAsideView;
 class TimelineView;
 
@@ -67,7 +69,7 @@ public:
     void restoreLayout();
 
 private:
-    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab };
+    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab };
 
     void onOpened();
     void onStatusChanged();
@@ -122,7 +124,7 @@ private:
     bool m_undoRunning = false;
     RailNav *m_tabBar; // the rail's sections; the page drives it the way it drove the big tabs
     RailTimeline *m_timeline;       // the rail's list: Changed files, then this version's history
-    SegmentedToggle *m_viewToggle;  // Timeline | All versions, always on screen (docs/ui/04 §2)
+    SegmentedToggle *m_viewToggle;  // Timeline | All versions | File tree, always on screen (docs/ui/04 §2)
     // The panels live in a QMainWindow of their own, which is what makes them dockable: they can be
     // dragged into another place, floated, stacked or hidden (docs/07).
     QMainWindow *m_panelArea;
@@ -133,6 +135,8 @@ private:
     TimelineView *m_allVersions;
     PutAsideView *m_putAside;
     HelpView *m_help;
+    ProjectFilesView *m_files; ///< File tree: the whole project, here or online, full width like the graph
+    NotesView *m_notes;        ///< every note on this version's snapshots, grouped under each snapshot
 
     QList<core::VersionInfo> m_versions;
     QString m_versionsLoadedFor; // version + snapshot the list was loaded for

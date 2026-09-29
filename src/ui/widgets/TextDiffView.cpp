@@ -22,7 +22,7 @@ TextDiffView::TextDiffView(QWidget *parent)
     setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
 }
 
-void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks)
+void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks, bool asFile)
 {
     // Translucent colors blend with whatever the theme's background is.
     const QColor addedColor(46, 160, 67, 60);
@@ -43,6 +43,10 @@ void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks)
             lines.append(hunk.header.isEmpty() ? QStringLiteral("  ⋯") : QStringLiteral("  ⋯  %1").arg(hunk.header));
         }
         for (const core::DiffLine &line : hunk.lines) {
+            if (asFile) {
+                lines.append(QStringLiteral("%1  %2").arg(number(std::max(line.newNumber, line.oldNumber)), line.text));
+                continue;
+            }
             QChar marker = QLatin1Char(' ');
             if (line.type == core::DiffLine::Type::Added) {
                 marker = QLatin1Char('+');

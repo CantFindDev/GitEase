@@ -16,6 +16,9 @@ private slots:
     void runsSplitByAuthor();
     void runsSplitByADaysGap();
     void keptWorkInterruptsARunAndCanBeHidden();
+    void incomingIsGroupedAndClosedUntilOpened();
+    void noIncomingSectionWhenNothingIsOnline();
+    void notesFollowTheirSnapshotAndNoteSnapshotsAreHidden();
     void aLongHistoryIsQuick();
 
 private:
@@ -108,6 +111,86 @@ void TestRailLayout::keptWorkInterruptsARunAndCanBeHidden()
     const QList<RailRow> hidden = buildRail(input);
     // Hidden kept work still ends the run, so the header after it is not a surprise when it is shown.
     QCOMPARE(kinds(hidden), (QList<K>{K::ChangedFiles, K::AuthorHeader, K::Snapshot, K::AuthorHeader, K::Snapshot}));
+}
+
+void TestRailLayout::incomingIsGroupedAndClosedUntilOpened()
+{
+    const QDateTime now(QDate(2026, 9, 29), QTime(12, 0));
+    RailInput input;
+    input.incoming = {snapshot(QStringLiteral("Ada"), now, QStringLiteral("x")).snapshot,
+                      snapshot(QStringLiteral("Ada"), now.addSecs(-600), QStringLiteral("y")).snapshot,
+                      snapshot(QStringLiteral("Mat"), now.addSecs(-1200), QStringLiteral("z")).snapshot};
+    input.history.rows = {snapshot(QStringLiteral("Mat"), now.addDays(-1), QStringLiteral("a"))};
+    using K = RailRow::Kind;
+
+    const QList<RailRow> closed = buildRail(input);
+    QCOMPARE(kinds(closed), (QList<K>{K::ChangedFiles, K::SectionLabel, K::IncomingSummary, K::IncomingSummary,
+                                      K::AuthorHeader, K::Snapshot}));
+    QVERIFY(!closed.at(1).selectable());
+    QCOMPARE(closed.at(2).author, QStringLiteral("Ada"));
+    QCOMPARE(closed.at(2).runLength, 2);
+    QCOMPARE(closed.at(2).runKey, QStringLiteral("x"));
+    QVERIFY(!closed.at(2).expanded);
+    QVERIFY(closed.at(2).selectable());
+    QCOMPARE(closed.at(3).runLength, 1);
+    QCOMPARE(closed.at(5).timelineRow, 0);
+
+    input.expandedIncoming = {QStringLiteral("x")};
+    const QList<RailRow> open = buildRail(input);
+    QCOMPARE(kinds(open), (QList<K>{K::ChangedFiles, K::SectionLabel, K::IncomingSummary, K::IncomingSnapshot,
+                                    K::IncomingSnapshot, K::IncomingSummary, K::AuthorHeader, K::Snapshot}));
+    QVERIFY(open.at(2).expanded);
+    QCOMPARE(open.at(3).incomingIndex, 0);
+    QCOMPARE(open.at(4).incomingIndex, 1);
+    QCOMPARE(open.at(4).runKey, QStringLiteral("x"));
+    QCOMPARE(open.at(4).timelineRow, -1);
+}
+
+void TestRailLayout::noIncomingSectionWhenNothingIsOnline()
+{
+    RailInput input;
+    input.history.rows = {snapshot(QStringLiteral("Mat"), QDateTime(QDate(2026, 9, 29), QTime(12, 0)), QStringLiteral("a"))};
+    for (const RailRow &row : buildRail(input)) {
+        QVERIFY(row.kind != RailRow::Kind::SectionLabel);
+        QVERIFY(row.kind != RailRow::Kind::IncomingSummary);
+    }
+}
+
+void TestRailLayout::notesFollowTheirSnapshotAndNoteSnapshotsAreHidden()
+{
+    const QDateTime now(QDate(2026, 9, 29), QTime(12, 0));
+    RailInput input;
+    TimelineRow noteCarrier = snapshot(QStringLiteral("Mat"), now, QStringLiteral("n"));
+    noteCarrier.snapshot.description = noteSnapshotMessage(QStringLiteral("Note on \"b\""));
+    input.history.rows = {noteCarrier, snapshot(QStringLiteral("Mat"), now.addSecs(-60), QStringLiteral("b")),
+                          snapshot(QStringLiteral("Mat"), now.addSecs(-120), QStringLiteral("c"))};
+    input.history.headRow = 0;
+    Note first;
+    first.text = QStringLiteral("looks off");
+    Note second = first;
+    second.text = QStringLiteral("fixed in the next one");
+    input.notes.insert(QStringLiteral("b"), {first, second});
+
+    const QList<RailRow> rows = buildRail(input);
+    using K = RailRow::Kind;
+    QCOMPARE(kinds(rows), (QList<K>{K::ChangedFiles, K::AuthorHeader, K::Snapshot, K::Note, K::Note, K::Snapshot}));
+    QCOMPARE(rows.at(2).timelineRow, 1);
+    QVERIFY(rows.at(2).here);
+    QVERIFY(!rows.at(5).here);
+    QCOMPARE(rows.at(1).runLength, 2);
+    QCOMPARE(rows.at(3).noteSnapshot, QStringLiteral("b"));
+    QCOMPARE(rows.at(4).noteIndex, 1);
+    QCOMPARE(rows.at(4).timelineRow, 1);
+    QVERIFY(rows.at(3).laneThrough);
+    QVERIFY(rows.at(5).lastInRun);
+    QCOMPARE(rows.at(2).noteCount, 2);
+    QVERIFY(rows.at(2).notesOpen);
+
+    input.collapsedNotes = {QStringLiteral("b")};
+    const QList<RailRow> folded = buildRail(input);
+    QCOMPARE(kinds(folded), (QList<K>{K::ChangedFiles, K::AuthorHeader, K::Snapshot, K::Snapshot}));
+    QCOMPARE(folded.at(2).noteCount, 2);
+    QVERIFY(!folded.at(2).notesOpen);
 }
 
 void TestRailLayout::aLongHistoryIsQuick()

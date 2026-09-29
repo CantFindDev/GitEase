@@ -24,6 +24,7 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QPainter>
 #include <QHBoxLayout>
@@ -37,6 +38,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTreeView>
@@ -194,12 +196,34 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     restoreRow->addStretch();
     restoreRow->addWidget(m_restore);
 
+    m_noteBox = new QWidget(this);
+    m_noteText = new QLineEdit(m_noteBox);
+    m_noteText->setPlaceholderText(core::L(QStringLiteral("notes.placeholder")));
+    m_noteText->setAccessibleName(core::L(QStringLiteral("notes.boxName")));
+    m_noteText->setClearButtonEnabled(true);
+    m_noteAboutFile = new QCheckBox(m_noteBox);
+    m_noteAboutFile->setToolTip(core::L(QStringLiteral("notes.aboutFileHint")));
+    m_notePost = new QPushButton(core::L(QStringLiteral("notes.post")), m_noteBox);
+    m_notePost->setIcon(themeIcon(QStringLiteral("edit-file")));
+    m_notePost->setEnabled(false);
+    connect(m_noteText, &QLineEdit::textChanged, this, [this](const QString &text) { m_notePost->setEnabled(!text.trimmed().isEmpty()); });
+    connect(m_noteText, &QLineEdit::returnPressed, this, &TimelineView::postNote);
+    connect(m_notePost, &QPushButton::clicked, this, &TimelineView::postNote);
+    auto *noteLayout = new QHBoxLayout(m_noteBox);
+    noteLayout->setContentsMargins(0, themeSpace(QStringLiteral("xs")), 0, themeSpace(QStringLiteral("xs")));
+    noteLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    noteLayout->addWidget(m_noteText, 1);
+    noteLayout->addWidget(m_noteAboutFile);
+    noteLayout->addWidget(m_notePost);
+    m_noteBox->setVisible(false);
+
     auto *details = new QWidget(this);
     auto *detailsLayout = new QVBoxLayout(details);
     detailsLayout->setContentsMargins(0, 0, 0, 0);
     detailsLayout->addWidget(m_snapshotTitle);
     detailsLayout->addWidget(m_snapshotDetails);
     detailsLayout->addWidget(m_actions);
+    detailsLayout->addWidget(m_noteBox);
     detailsLayout->addWidget(m_filesLabel);
     detailsLayout->addWidget(m_fileTree, 1);
     detailsLayout->addLayout(restoreRow);
@@ -308,6 +332,7 @@ void TimelineView::setListVisible(bool visible)
 
 void TimelineView::showSnapshotById(const QString &snapshotId)
 {
+    m_showingIncoming = false;
     m_wantedKeptRef.clear();
     const int row = m_model->rowForSnapshot(snapshotId);
     if (row >= 0) {
@@ -320,8 +345,60 @@ void TimelineView::showSnapshotById(const QString &snapshotId)
     m_snapshot.id = snapshotId;
 }
 
+void TimelineView::showIncoming(const core::Snapshot &snapshot)
+{
+    m_wantedKeptRef.clear();
+    const bool sameSnapshot = m_showingIncoming && snapshot.id == m_snapshot.id;
+    m_showingIncoming = true;
+    m_showingKept = false;
+    m_snapshot = snapshot;
+    {
+        const QSignalBlocker blocker(m_list->selectionModel());
+        m_list->selectionModel()->clearSelection();
+        m_list->selectionModel()->setCurrentIndex({}, QItemSelectionModel::NoUpdate);
+    }
+    rebuildActionButtons(-1);
+    m_snapshotTitle->setText(snapshot.subject);
+    QString details = core::L(QStringLiteral("history.savedByPersonSnapshot"),
+                              {{QStringLiteral("person"), snapshot.authorName},
+                               {QStringLiteral("snapshot"), QLocale().toString(snapshot.when, QLocale::LongFormat)}});
+    const QString rest = snapshot.description.section(QLatin1Char('\n'), 1).trimmed();
+    if (!rest.isEmpty())
+        details += QStringLiteral("\n\n") + rest;
+    details += QStringLiteral("\n\n") + core::L(QStringLiteral("rail.incoming.hint"));
+    if (m_settings.advancedMode())
+        details += QLatin1Char('\n') + core::L(QStringLiteral("history.commitId"), {{QStringLiteral("id"), snapshot.shortId()}});
+    m_snapshotDetails->setText(details);
+    m_filesLabel->setText(core::L(QStringLiteral("history.filesChangedSnapshot")));
+    updateRestoreButton();
+    if (sameSnapshot && !m_files->files().isEmpty())
+        return;
+
+    const int request = ++m_request;
+    m_files->setFiles({});
+    m_preview->showLoading();
+    QPointer<TimelineView> self(this);
+    const auto operation = m_backend.loadSnapshotFiles(m_snapshot, [self, request](const QList<core::FileChange> &files) {
+        if (!self || request != self->m_request)
+            return;
+        self->m_files->setFiles(files);
+        const QModelIndex first = firstFile(*self->m_files);
+        if (first.isValid())
+            self->m_fileTree->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
+        else {
+            self->m_preview->setPath({});
+            self->m_preview->showMessage(core::L(QStringLiteral("history.snapshotDidntChangeAnyFiles")));
+        }
+    });
+    onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
+        if (error.isError() && request == m_request)
+            m_preview->showMessage(error.title(), error.message());
+    });
+}
+
 void TimelineView::showKeptByRef(const QString &ref)
 {
+    m_showingIncoming = false;
     const int row = m_model->rowForKept(ref);
     if (row >= 0) {
         m_wantedKeptRef.clear();
@@ -403,6 +480,7 @@ void TimelineView::reload()
             self->m_stack->setCurrentWidget(self->m_emptyState);
             self->m_snapshot = {};
             self->m_showingKept = false;
+            self->updateNoteBox();
             self->m_files->setFiles({});
             self->m_snapshotTitle->clear();
             self->m_snapshotDetails->clear();
@@ -424,6 +502,8 @@ void TimelineView::reload()
             });
         }
         // Keep the selection; otherwise start where the project folder is right now.
+        if (self->m_showingIncoming)
+            return;
         int row = self->m_wantedKeptRef.isEmpty() ? self->m_model->rowForSnapshot(selected)
                                                    : self->m_model->rowForKept(self->m_wantedKeptRef);
         self->m_wantedKeptRef.clear();
@@ -618,6 +698,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     const core::TimelineRow *row = m_model->rowAt(index.row());
     if (!row)
         return;
+    m_showingIncoming = false;
     rebuildActionButtons(index.row());
     if (row->isKept) {
         const bool sameEntry = m_showingKept && row->kept.ref == m_kept.ref;
@@ -685,8 +766,10 @@ void TimelineView::showSnapshot(const QModelIndex &index)
             target = firstFile(*self->m_files);
         if (target.isValid())
             self->m_fileTree->selectionModel()->setCurrentIndex(target, QItemSelectionModel::ClearAndSelect);
-        else
+        else {
+            self->m_preview->setPath({});
             self->m_preview->showMessage(core::L(QStringLiteral("history.snapshotDidntChangeAnyFiles")));
+        }
     });
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
@@ -724,17 +807,49 @@ void TimelineView::showFilePreview(const QModelIndex &index)
     });
 }
 
+void TimelineView::updateNoteBox()
+{
+    const bool onSnapshot = m_mode == Mode::CurrentVersion && !m_showingKept && !m_showingIncoming && !m_snapshot.id.isEmpty();
+    m_noteBox->setVisible(onSnapshot);
+    const core::FileChange *file = m_files->fileAt(m_fileTree->currentIndex());
+    m_noteAboutFile->setVisible(file != nullptr);
+    if (file) {
+        m_noteAboutFile->setText(core::L(QStringLiteral("notes.aboutFile"),
+                                         {{QStringLiteral("file"), file->path.section(QLatin1Char('/'), -1)}}));
+    } else {
+        m_noteAboutFile->setChecked(false);
+    }
+}
+
+void TimelineView::postNote()
+{
+    const QString text = m_noteText->text().trimmed();
+    if (text.isEmpty() || m_snapshot.id.isEmpty() || m_showingKept || m_showingIncoming)
+        return;
+    const core::FileChange *file = m_files->fileAt(m_fileTree->currentIndex());
+    const QString about = file && m_noteAboutFile->isChecked() ? file->path : QString();
+    m_notePost->setEnabled(false);
+    QPointer<TimelineView> self(this);
+    whenSucceeded(this, m_backend.addNote(m_snapshot, about, text), [self] {
+        if (!self)
+            return;
+        self->m_noteText->clear();
+        self->m_noteAboutFile->setChecked(false);
+    });
+}
+
 void TimelineView::updateRestoreButton()
 {
+    updateNoteBox();
     const core::FileChange *file = m_files->fileAt(m_fileTree->currentIndex());
-    m_restore->setVisible(!m_showingKept);
-    m_restore->setEnabled(file && !m_showingKept && file->kind != core::ChangeKind::Deleted);
+    m_restore->setVisible(!m_showingKept && !m_showingIncoming);
+    m_restore->setEnabled(file && !m_showingKept && !m_showingIncoming && file->kind != core::ChangeKind::Deleted);
 }
 
 void TimelineView::showFileContextMenu(const QPoint &position)
 {
     const core::FileChange *file = m_files->fileAt(m_fileTree->indexAt(position));
-    if (!file || m_showingKept)
+    if (!file || m_showingKept || m_showingIncoming)
         return;
     QMenu menu(this);
     QAction *restore = menu.addAction(core::L(QStringLiteral("history.restoreFileHowHereMore")));

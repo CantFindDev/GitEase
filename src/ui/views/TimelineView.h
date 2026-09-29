@@ -10,6 +10,7 @@
 
 class QComboBox;
 class QHBoxLayout;
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QListView;
@@ -63,6 +64,9 @@ public:
     // the timeline has loaded: the choice is kept until it has.
     void showSnapshotById(const QString &snapshotId);
     void showKeptByRef(const QString &ref);
+    /// Shows a snapshot the online copy has and this computer hasn't got yet: what it changed,
+    /// read-only, with no actions, because Sync is what brings it in.
+    void showIncoming(const core::Snapshot &snapshot);
     // Opens the chosen row's menu at `globalPosition`: the same actions its buttons offer.
     void showMenuForSelection(const QPoint &globalPosition);
 
@@ -97,6 +101,11 @@ private:
     void bringIn(const QString &version);
     void confirmAndRestore(const core::FileChange &file);
     QList<RowAction> actionsForRow(int row);
+    /// Shows the "Leave a note" box only for a saved snapshot of the version being worked on, and
+    /// names the chosen file in its "about this file" switch.
+    void updateNoteBox();
+    /// Saves what is written in the note box as a note on the shown snapshot.
+    void postNote();
     void rebuildActionButtons(int row);
 
     app::AppSettings &m_settings;
@@ -122,6 +131,10 @@ private:
     QLabel *m_filesLabel;
     QTreeView *m_fileTree;
     QPushButton *m_restore;
+    QWidget *m_noteBox;         ///< "Leave a note" under the snapshot's details (docs/06)
+    QLineEdit *m_noteText;
+    QCheckBox *m_noteAboutFile; ///< ticked: the note is about the chosen file, not the whole snapshot
+    QPushButton *m_notePost;
     DiffView *m_preview;
 
     QWidget *m_left = nullptr; // the heading, search and list; hidden when the rail is the list
@@ -134,6 +147,7 @@ private:
     core::Snapshot m_snapshot;   // the selected snapshot
     core::PutAsideEntry m_kept;  // the selected kept work, when a red row is selected
     bool m_showingKept = false;
+    bool m_showingIncoming = false; ///< an online snapshot from the rail is on screen, not a history row
     QString m_selectedFilePath;  // survives switching between snapshots
     int m_request = 0;
 };

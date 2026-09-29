@@ -95,7 +95,25 @@ GraphView::GraphView(QWidget *parent)
     setCacheMode(QGraphicsView::CacheNone);
     setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
 
-    connect(&Theme::instance(), &Theme::changed, viewport(), QOverload<>::of(&QWidget::update));
+    connect(&Theme::instance(), &Theme::changed, this, [this] {
+        clearDrawingCaches();
+        viewport()->update();
+    });
+}
+
+const core::TimelineLane &GraphView::laneAt(int index) const
+{
+    static const core::TimelineLane none;
+    return index >= 0 && index < m_timeline.lanes.size() ? m_timeline.lanes.at(index) : none;
+}
+
+void GraphView::clearDrawingCaches()
+{
+    m_cardText = QList<CardText>(m_timeline.rows.size());
+    m_labelText.clear();
+    m_labelRoom = -1;
+    m_cardRadius = -1;
+    m_gridTileSide = 0;
 }
 
 void GraphView::setTimeline(const core::Timeline &timeline)
@@ -121,6 +139,7 @@ void GraphView::rebuild()
         if (!entry.isKept)
             m_rowOfSnapshot.insert(entry.snapshot.id, row);
     }
+    clearDrawingCaches();
 
     const qreal width = kMargin * 2 + std::max(1, m_timeline.columnCount) * kLaneWidth;
     const qreal height = kMargin * 2 + std::max(1, int(m_timeline.rows.size())) * kRowHeight;
@@ -148,7 +167,7 @@ QRectF GraphView::cardRect(int row) const
 {
     if (row < 0 || row >= m_timeline.rows.size())
         return {};
-    const int column = m_timeline.lanes.value(m_timeline.rows[row].lane).column;
+    const int column = laneAt(m_timeline.rows[row].lane).column;
     const qreal centre = laneCentre(column);
     return QRectF(centre - kCardWidth / 2, kMargin + row * kRowHeight, kCardWidth, kCardHeight);
 }
@@ -201,10 +220,10 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
             const qreal y = kMargin + arrow.row * kRowHeight + kCardHeight / 2;
             if (y < rect.top() - kRowHeight || y > rect.bottom() + kRowHeight)
                 continue;
-            const int fromColumn = m_timeline.lanes.value(arrow.fromLane).column;
-            const int toColumn = m_timeline.lanes.value(arrow.toLane).column;
+            const int fromColumn = laneAt(arrow.fromLane).column;
+            const int toColumn = laneAt(arrow.toLane).column;
             const int sourceLane = arrow.kind == core::TimelineArrow::Kind::Started ? arrow.toLane : arrow.fromLane;
-            QColor color = theme.versionColor(m_timeline.lanes.value(sourceLane).colorIndex);
+            QColor color = theme.versionColor(laneAt(sourceLane).colorIndex);
             if (faded(arrow.fromLane) && faded(arrow.toLane))
                 color = fadedColor(color, kFadedOpacity);
             painter->setPen(QPen(color, 2.0 * pixel, Qt::SolidLine, Qt::RoundCap));
@@ -238,11 +257,15 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
         const QFontMetrics labelMetrics(labelFont);
         painter->setFont(labelFont);
         const qreal laneRoom = kLaneWidth * zoom - radius * 2 - 10;
+        if (int(laneRoom) != m_labelRoom) {
+            m_labelRoom = int(laneRoom);
+            m_labelText = QList<QString>(m_timeline.rows.size());
+        }
+        const QColor keptColor = theme.color(QStringLiteral("color.keptWork"));
         for (int row = firstRow; row <= lastRow; ++row) {
             const core::TimelineRow &entry = m_timeline.rows[row];
             const bool pushedBack = faded(entry.lane);
-            QColor color = entry.isKept ? theme.color(QStringLiteral("color.keptWork"))
-                                        : theme.versionColor(m_timeline.lanes.value(entry.lane).colorIndex);
+            QColor color = entry.isKept ? keptColor : theme.versionColor(laneAt(entry.lane).colorIndex);
             if (pushedBack)
                 color = fadedColor(color, kFadedOpacity);
             const QRectF card = cardRect(row);
@@ -258,85 +281,100 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
             }
             if (!labels || laneRoom < 40)
                 continue;
-            const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
+            QString &label = m_labelText[row];
+            if (label.isNull()) {
+                const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
+                label = labelMetrics.elidedText(title, Qt::ElideRight, m_labelRoom);
+                if (label.isNull())
+                    label = QStringLiteral("");
+            }
             painter->setPen(pushedBack ? fadedColor(muted, 0.6) : (chosen ? ink : muted));
             const QRectF textRect(centre.x() + radius + 8, centre.y() - rowPixels / 2, laneRoom, rowPixels);
-            painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
-                              labelMetrics.elidedText(title, Qt::ElideRight, int(laneRoom)));
+            painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, label);
         }
         painter->restore();
         return;
     }
 
+    const qreal radius = theme.radius(QStringLiteral("md"));
+    if (radius != m_cardRadius) {
+        m_cardRadius = radius;
+        m_cardBody = QPainterPath();
+        m_cardBody.addRoundedRect(QRectF(0, 0, kCardWidth, kCardHeight), radius, radius);
+        QPainterPath strip;
+        strip.addRect(QRectF(0, 0, kCardWidth, 4));
+        m_cardBar = m_cardBody.intersected(strip);
+    }
+    const QColor raised = theme.color(QStringLiteral("color.bg.raised"));
+    const QColor selectedFill = theme.color(QStringLiteral("color.bg.selected"));
+    const QColor outline = theme.color(QStringLiteral("color.line.subtle"));
+    const QColor keptColor = theme.color(QStringLiteral("color.keptWork"));
+    QFont titleFont = font();
+    titleFont.setBold(true);
+    const QFontMetrics titleMetrics(titleFont);
+    const QFont smallFont = themeFont(QStringLiteral("sm"));
+    const QFontMetrics smallMetrics(smallFont);
+    const QRectF textArea = QRectF(0, 0, kCardWidth, kCardHeight).adjusted(12, 10, -10, -6);
+
     for (int row = firstRow; row <= lastRow; ++row) {
         const core::TimelineRow &entry = m_timeline.rows[row];
-        const core::TimelineLane &lane = m_timeline.lanes.value(entry.lane);
         const bool pushedBack = faded(entry.lane);
-        const QColor laneColor = entry.isKept ? theme.color(QStringLiteral("color.keptWork"))
-                                              : theme.versionColor(lane.colorIndex);
+        const QColor laneColor = entry.isKept ? keptColor : theme.versionColor(laneAt(entry.lane).colorIndex);
         const QRectF card = cardRect(row);
+        const QString when = entry.isKept ? TimelineDelegate::friendlyTime(entry.kept.when, now)
+                                          : TimelineDelegate::friendlyTime(entry.snapshot.when, now);
+        const int whenWidth = smallMetrics.horizontalAdvance(when) + 8;
 
-        painter->save();
+        CardText &text = m_cardText[row];
+        if (!text.ready) {
+            const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
+            const QString who = entry.isKept ? KeptWorkText::reason(entry.kept) : entry.snapshot.authorName;
+            text.title = titleMetrics.elidedText(title, Qt::ElideRight, int(textArea.width()));
+            text.who = smallMetrics.elidedText(who, Qt::ElideRight, int(textArea.width()) - whenWidth - 24);
+            text.ready = true;
+        }
+
         if (pushedBack)
             painter->setOpacity(kFadedOpacity + 0.12);
+        painter->translate(card.topLeft());
 
         // A card reads like a node on a graph editor's canvas: a raised body, a quiet outline, and a
         // header bar in the version's colour so it belongs to its lane at a glance.
         const bool chosen = !entry.isKept && entry.snapshot.id == m_selectedId;
-        const qreal radius = theme.radius(QStringLiteral("md"));
-        QPainterPath body;
-        body.addRoundedRect(card, radius, radius);
-        painter->fillPath(body, theme.color(chosen ? QStringLiteral("color.bg.selected")
-                                                   : QStringLiteral("color.bg.raised")));
-
-        painter->save();
-        painter->setClipPath(body);
-        painter->fillRect(QRectF(card.left(), card.top(), card.width(), 4), laneColor);
-        painter->restore();
-
+        painter->fillPath(m_cardBody, chosen ? selectedFill : raised);
+        painter->fillPath(m_cardBar, laneColor);
         painter->setBrush(Qt::NoBrush);
-        painter->setPen(QPen(chosen ? laneColor : theme.color(QStringLiteral("color.line.subtle")),
-                             chosen ? 2.0 : 1.0));
-        painter->drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+        painter->setPen(QPen(chosen ? laneColor : outline, chosen ? 2.0 : 1.0));
+        painter->drawPath(m_cardBody);
 
-        const QRectF text = card.adjusted(12, 10, -10, -6);
-        QFont titleFont = font();
-        titleFont.setBold(true);
         painter->setFont(titleFont);
         painter->setPen(ink);
-        const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
-        painter->drawText(QRectF(text.left(), text.top(), text.width(), text.height() / 2),
-                          Qt::AlignLeft | Qt::AlignVCenter,
-                          QFontMetrics(titleFont).elidedText(title, Qt::ElideRight, int(text.width())));
+        painter->drawText(QRectF(textArea.left(), textArea.top(), textArea.width(), textArea.height() / 2),
+                          Qt::AlignLeft | Qt::AlignVCenter, text.title);
 
         // Who saved it and when, which is what tells two similar-looking snapshots apart (docs/07).
-        painter->setFont(themeFont(QStringLiteral("sm")));
+        painter->setFont(smallFont);
         painter->setPen(muted);
-        const QFontMetrics smallMetrics(themeFont(QStringLiteral("sm")));
-        const QRectF detailRect(text.left(), text.center().y(), text.width(), text.height() / 2);
-        const QString when = entry.isKept
-            ? TimelineDelegate::friendlyTime(entry.kept.when, now)
-            : TimelineDelegate::friendlyTime(entry.snapshot.when, now);
-        const QString who = entry.isKept ? KeptWorkText::reason(entry.kept) : entry.snapshot.authorName;
-        const int whenWidth = smallMetrics.horizontalAdvance(when) + 8;
-        painter->drawText(detailRect.adjusted(0, 0, -whenWidth, 0), Qt::AlignLeft | Qt::AlignVCenter,
-                          smallMetrics.elidedText(who, Qt::ElideRight, int(detailRect.width()) - whenWidth));
+        const QRectF detailRect(textArea.left(), textArea.center().y(), textArea.width(), textArea.height() / 2);
+        painter->drawText(detailRect.adjusted(0, 0, -whenWidth, 0), Qt::AlignLeft | Qt::AlignVCenter, text.who);
         painter->drawText(detailRect, Qt::AlignRight | Qt::AlignVCenter, when);
 
         // Where the project folder is right now.
         if (row == m_timeline.headRow) {
             painter->setPen(Qt::NoPen);
             painter->setBrush(laneColor);
-            painter->drawEllipse(QPointF(card.left() - 12, card.center().y()), kDotRadius, kDotRadius);
+            painter->drawEllipse(QPointF(-12, kCardHeight / 2), kDotRadius, kDotRadius);
         }
-        painter->restore();
+        painter->translate(-card.topLeft());
+        if (pushedBack)
+            painter->setOpacity(1.0);
     }
 }
 
 // Whether a lane is drawn pushed back, because another version is in focus.
 bool GraphView::faded(int lane) const
 {
-    return !m_focusVersion.isEmpty() && m_timeline.lanes.value(lane).name != m_focusVersion;
+    return !m_focusVersion.isEmpty() && laneAt(lane).name != m_focusVersion;
 }
 
 // Every version with a line on the canvas, left to right, each name once.
@@ -504,20 +542,35 @@ void GraphView::mouseReleaseEvent(QMouseEvent *event)
 
 void GraphView::drawGrid(QPainter *painter, const QRectF &rect) const
 {
-    if (transform().m11() < kGridVisibleScale)
+    const qreal zoom = transform().m11();
+    if (zoom < kGridVisibleScale)
         return;
-    const qreal left = std::floor(rect.left() / kGridStep) * kGridStep;
-    const qreal top = std::floor(rect.top() / kGridStep) * kGridStep;
-    QList<QPointF> dots;
-    dots.reserve(int((rect.width() / kGridStep + 2) * (rect.height() / kGridStep + 2)));
-    for (qreal y = top; y <= rect.bottom(); y += kGridStep) {
-        for (qreal x = left; x <= rect.right(); x += kGridStep)
-            dots.append(QPointF(x, y));
+    const qreal dpr = viewport()->devicePixelRatioF();
+    const int side = std::max(4, int(std::lround(kGridStep * zoom * dpr)));
+    const QColor color = Theme::instance().color(QStringLiteral("color.line.subtle"));
+    if (side != m_gridTileSide || color.rgba() != m_gridTileColor) {
+        m_gridTileSide = side;
+        m_gridTileColor = color.rgba();
+        m_gridTile = QPixmap(side, side);
+        m_gridTile.fill(Qt::transparent);
+        QPainter tile(&m_gridTile);
+        tile.setRenderHint(QPainter::Antialiasing);
+        tile.setPen(Qt::NoPen);
+        tile.setBrush(color);
+        tile.drawEllipse(QPointF(side / 2.0, side / 2.0), dpr, dpr);
+        tile.end();
+        m_gridTile.setDevicePixelRatio(dpr);
     }
+    // One cell drawn once and tiled in screen pixels, pinned to the scene's origin so it pans with
+    // the drawing. Thousands of separate dots per frame were most of what made dragging stutter.
+    const QPointF origin = painter->worldTransform().map(QPointF(0, 0));
+    const qreal cell = side / dpr;
     painter->save();
-    painter->setPen(QPen(Theme::instance().color(QStringLiteral("color.line.subtle")), 2.0 / transform().m11(),
-                         Qt::SolidLine, Qt::RoundCap));
-    painter->drawPoints(dots.constData(), int(dots.size()));
+    const QRectF target = painter->worldTransform().mapRect(rect);
+    painter->resetTransform();
+    QBrush brush(m_gridTile);
+    brush.setTransform(QTransform::fromTranslate(std::fmod(origin.x() - cell / 2, cell), std::fmod(origin.y() - cell / 2, cell)));
+    painter->fillRect(target, brush);
     painter->restore();
 }
 

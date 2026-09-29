@@ -226,7 +226,7 @@ void DiffView::showChosenView()
             showMessage(core::L(QStringLiteral("preview.fileEmpty")));
             return;
         }
-        m_text->showHunks(diff.hunks);
+        m_text->showHunks(diff.hunks, diff.asFile);
         releaseMedia(m_text);
         m_stack->setCurrentWidget(m_text);
         showCaption();

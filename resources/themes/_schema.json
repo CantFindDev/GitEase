@@ -83,6 +83,8 @@
     "size.row.authorHeader": "number",
     "size.row.picker": "number",
     "size.rowGap": "number",
+    "size.column.size": "number",
+    "size.column.reserved": "number",
     "size.thumb.row": "number",
     "size.thumb.rowWide": "number",
     "size.thumb.card": "number",
@@ -108,6 +110,9 @@
     "size.splitterHandle": "number",
     "elevation.popup.shadowBlur": "number",
     "elevation.popup.shadowOffsetY": "number",
-    "elevation.popup.shadowAlpha": "number"
+    "elevation.popup.shadowAlpha": "number",
+    "size.note.accent": "number",
+    "size.note.indent": "number",
+    "size.note.avatar": "number"
   }
 }

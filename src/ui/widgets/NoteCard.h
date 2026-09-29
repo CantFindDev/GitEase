@@ -1,0 +1,33 @@
+#pragma once
+
+#include "core/notes/Notes.h"
+
+#include <QColor>
+#include <QRect>
+
+class QPainter;
+
+namespace gitease::ui::NoteCard {
+
+/// How big a note card is drawn: small under a snapshot in the rail, roomy in the Notes view.
+struct Style {
+    QString fontToken;   ///< the type-scale step for the message and the name
+    int avatar = 16;     ///< avatar diameter in pixels
+    int padding = 4;     ///< space inside the card around its content
+};
+
+/// The rail's child rows under a snapshot.
+Style compact();
+/// The Notes view, where the notes are what is being read.
+Style roomy();
+
+/// How tall a card is at `cardWidth` pixels with its message wrapped.
+int height(const core::Note &note, int cardWidth, const Style &style);
+
+/// Draws one note as a message card inside `card`: a coloured edge in `accent`, the avatar
+/// (coloured from `email` when known, so it matches the person's snapshots), name, time, what it
+/// is about, and the whole message wrapped.
+void paint(QPainter &painter, const QRect &card, const core::Note &note, const QString &email, const QColor &accent,
+           const Style &style, bool selected, bool hovered, bool focused);
+
+} // namespace gitease::ui::NoteCard

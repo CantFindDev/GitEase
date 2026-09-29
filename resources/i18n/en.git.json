@@ -60,9 +60,7 @@
     "deleted": "Deleted",
     "renamed": "Renamed",
     "bothChanged": "Conflicted",
-    "storedSeparately": "tracked by Git LFS",
-    "reservedBy": "locked by you",
-    "reservedByPerson": "locked by {person}"
+    "storedSeparately": "tracked by Git LFS"
   },
   "welcome": {
     "title": "GitEase",

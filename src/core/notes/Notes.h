@@ -1,0 +1,87 @@
+#pragma once
+
+#include "core/model/Snapshot.h"
+
+#include <QByteArray>
+#include <QDateTime>
+#include <QHash>
+#include <QList>
+#include <QString>
+
+#include <optional>
+
+namespace gitease::core {
+
+/// One message inside a note file (docs/06). Deleted entries keep their place and lose their text.
+struct NoteEntry {
+    QString id;
+    QString file;          ///< the project file the message is about; empty for the snapshot as a whole
+    QString text;
+    QDateTime createdAt;
+    QDateTime editedAt;    ///< invalid until the entry is edited
+    bool deleted = false;
+};
+
+/// A note file under .gitease/notes/<userId>/<uuid>.json, in docs/06's schema version 1.
+struct NoteFile {
+    int schemaVersion = 1;
+    QString author;
+    QString userId;
+    QDateTime createdAt;
+    QString targetCommit;  ///< the snapshot it is about; empty = the snapshot that added the file
+    /// The target's title and time, so the note still finds it after Sync replayed it under a new id.
+    QString targetSubject;
+    QDateTime targetTime;
+    QList<NoteEntry> entries;
+};
+
+/// A note as the timeline shows it: who wrote what about which snapshot.
+struct Note {
+    QString snapshotId;
+    QString author;
+    QString userId;
+    QString file;
+    QString text;
+    QDateTime when;
+    bool edited = false;
+    QString notePath;      ///< the repository path of the note file it came from
+    QString entryId;
+};
+
+/// Notes grouped by the snapshot they are about, each list oldest first.
+using NotesBySnapshot = QHash<QString, QList<Note>>;
+
+/// Every note file in the current snapshot, and which snapshot added each (for groupNotes).
+struct NoteSources {
+    QList<std::pair<QString, NoteFile>> files;
+    QHash<QString, QString> addedIn;
+};
+
+/// The folder every note file lives under, relative to the project root.
+inline constexpr QLatin1StringView kNotesFolder{".gitease/notes"};
+
+/// Whether `path` (repository-relative, '/' separators) is a note file, which GitEase never lists as a file.
+bool isNotePath(const QString &path);
+
+/// A short, stable id for a person, from their email: what names their folder of note files.
+QString noteUserId(const QString &email);
+
+/// Reads a note file; nullopt when it is not valid JSON or not schema version 1.
+std::optional<NoteFile> parseNoteFile(const QByteArray &json);
+
+/// Writes a note file the way parseNoteFile reads it back, indented for people reading the repository.
+QByteArray serializeNoteFile(const NoteFile &file);
+
+/// The description of a snapshot that only carries a note: a title, then GitEase's marker line.
+QString noteSnapshotMessage(const QString &title);
+
+/// Whether a snapshot only carries a note, so the timeline shows the note under its target instead.
+bool isNoteSnapshot(const Snapshot &snapshot);
+
+/// Turns note files into the notes each snapshot shows. `addedIn` maps a note file's path to the
+/// snapshot that added it, which is its target when the file names none. A target missing from
+/// `history` is looked up by its title and time instead (a replayed snapshot). Deleted entries are left out.
+NotesBySnapshot groupNotes(const QList<std::pair<QString, NoteFile>> &files, const QHash<QString, QString> &addedIn,
+                           const QList<Snapshot> &history);
+
+} // namespace gitease::core

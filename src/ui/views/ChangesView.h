@@ -83,6 +83,13 @@ private:
     // Which files this project stores alongside itself, so the list can mark them.
     void updateStoredSeparately();
 
+    /// Reads how big each changed file is on disk for the Size column. Skipped for very long lists,
+    /// where the column is left out rather than stat every file on each refresh.
+    void updateSizes();
+    /// Chooses a file both sides changed and opens its choices as a menu at `globalPosition`, for
+    /// the row's Decide… button. The menu offers exactly what the decision bar does.
+    void showDecisionFor(const QModelIndex &index, const QPoint &globalPosition);
+
     QList<core::FileChange> selectedFiles() const;
     // Ticks or unticks every file in `files` at once, for the right-click menu on a selection.
     void setChecked(const QList<core::FileChange> &files, bool checked);
@@ -114,6 +121,8 @@ private:
     QPushButton *m_keepBoth;
     QPushButton *m_combine;
     QPushButton *m_keepBothFiles;
+    /// The decision bar's buttons in the order Decide… lists them; null marks a separator.
+    QList<QPushButton *> m_decisionChoices;
     QWidget *m_reserveBar;
     QLabel *m_reserveText;
     QPushButton *m_reserveButton;

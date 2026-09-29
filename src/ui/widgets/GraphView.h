@@ -4,6 +4,8 @@
 
 #include <QGraphicsView>
 #include <QHash>
+#include <QPainterPath>
+#include <QPixmap>
 
 class QGraphicsScene;
 class QVariantAnimation;
@@ -98,7 +100,29 @@ private:
     // The row whose card is under a viewport position, or -1.
     int rowAt(const QPoint &viewportPos) const;
 
+    /// A lane by index, or an empty one. By reference: painting asks for lanes once per row per frame.
+    const core::TimelineLane &laneAt(int index) const;
+    /// Drops everything worked out for drawing, after the timeline or the theme changed.
+    void clearDrawingCaches();
+
+    /// A card's title and "who" line already shortened to fit. A card is the same width in scene
+    /// units at every zoom, so this is worked out once per row rather than once per frame.
+    struct CardText {
+        QString title;
+        QString who;
+        bool ready = false;
+    };
+
     core::Timeline m_timeline;
+    QList<CardText> m_cardText;
+    QList<QString> m_labelText;    ///< zoomed-out labels, shortened for m_labelRoom pixels
+    int m_labelRoom = -1;
+    QPainterPath m_cardBody;       ///< a card's outline at the origin, built once per radius
+    QPainterPath m_cardBar;        ///< the coloured strip along a card's top, clipped to its corners
+    qreal m_cardRadius = -1;
+    mutable QPixmap m_gridTile;    ///< one grid cell with its dot, tiled across the canvas
+    mutable int m_gridTileSide = 0;
+    mutable QRgb m_gridTileColor = 0;
     QGraphicsScene *m_scene;
     QHash<QString, int> m_rowOfSnapshot;
     QString m_selectedId;

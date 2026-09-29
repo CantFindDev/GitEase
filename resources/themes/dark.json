@@ -155,6 +155,10 @@
       "picker": 32
     },
     "rowGap": 2,
+    "column": {
+      "size": 96,
+      "reserved": 64
+    },
     "thumb": {
       "row": 22,
       "rowWide": 32,
@@ -187,7 +191,12 @@
       "node": 9,
       "indent": 40
     },
-    "splitterHandle": 6
+    "splitterHandle": 6,
+    "note": {
+      "accent": 3,
+      "indent": 24,
+      "avatar": 16
+    }
   },
   "elevation": {
     "popup": {

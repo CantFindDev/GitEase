@@ -24,6 +24,8 @@
 #include "ui/online/GitHubSession.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/ChangesView.h"
+#include "ui/views/NotesView.h"
+#include "ui/views/ProjectFilesView.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/views/HelpView.h"
 #include "ui/views/TimelineView.h"
@@ -105,6 +107,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, settings, m_panelArea))
     , m_putAside(new PutAsideView(backend, settings, m_panelArea))
     , m_help(new HelpView(backend, m_panelArea))
+    , m_files(new ProjectFilesView(backend, settings, m_panelArea))
+    , m_notes(new NotesView(backend, m_panelArea))
 {
     // The project's name lives on its tab and its folder in the tab's tooltip; the rail footer opens
     // the folder. Nothing that used to be in the header is gone, only moved (docs/ui/03 §3).
@@ -155,6 +159,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->addTab(core::L(QStringLiteral("project.allVersions")), core::L(QStringLiteral("project.everyVersionSideBySide")), QStringLiteral("versions"));
     m_tabBar->addTab(core::L(QStringLiteral("project.putAside")), core::L(QStringLiteral("project.workKeptSafeLater")), QStringLiteral("put-aside"));
     m_tabBar->addTab(core::L(QStringLiteral("project.help")), core::L(QStringLiteral("project.guideErrorCodesGitCommands")), QStringLiteral("help"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.fileTree")), core::L(QStringLiteral("project.fileTreeHint")), QStringLiteral("folder"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.notes")), core::L(QStringLiteral("project.notesHint")), QStringLiteral("edit-file"));
     // Each panel is a dock widget, so it can be dragged somewhere else, floated or hidden. In the
     // Simple layout they are stacked on top of each other and the big tabs choose between them,
     // which is how GitEase looked before docking existed (docs/07).
@@ -190,20 +196,27 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     addPanel(m_allVersions, core::L(QStringLiteral("project.allVersions")), QStringLiteral("panel.versions"));
     addPanel(m_putAside, core::L(QStringLiteral("project.putAside")), QStringLiteral("panel.putAside"));
     addPanel(m_help, core::L(QStringLiteral("project.help")), QStringLiteral("panel.help"));
+    addPanel(m_files, core::L(QStringLiteral("project.fileTree")), QStringLiteral("panel.files"));
+    addPanel(m_notes, core::L(QStringLiteral("project.notes")), QStringLiteral("panel.notes"));
     connect(m_tabBar, &RailNav::currentChanged, this, &RepositoryPage::showTab);
     // The rail's list and switch are the other ways to reach the first three sections.
     m_tabBar->setCardVisible(ChangesTab, false);
     m_tabBar->setCardVisible(HistoryTab, false);
     m_tabBar->setCardVisible(AllVersionsTab, false);
+    m_tabBar->setCardVisible(FilesTab, false);
+    m_tabBar->setCardVisible(NotesTab, false);
     m_tabBar->setCompact(true);
     m_history->setListVisible(false); // the rail is the list; the History panel shows the chosen snapshot
     m_viewToggle->addOption(QStringLiteral("history"), core::L(QStringLiteral("rail.sections.timeline")));
     m_viewToggle->addOption(QStringLiteral("versions"), core::L(QStringLiteral("rail.sections.allVersions")));
+    m_viewToggle->addOption(QStringLiteral("folder"), core::L(QStringLiteral("rail.sections.fileTree")));
     m_viewToggle->setAccessibleName(core::L(QStringLiteral("rail.sections.switcherName")));
     connect(m_viewToggle, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
         if (index == 1) {
             m_tabBar->setCurrentIndex(AllVersionsTab);
-        } else if (m_tabBar->currentIndex() == AllVersionsTab) {
+        } else if (index == 2) {
+            m_tabBar->setCurrentIndex(FilesTab);
+        } else if (m_tabBar->currentIndex() == AllVersionsTab || m_tabBar->currentIndex() == FilesTab) {
             m_tabBar->setCurrentIndex(ChangesTab);
             m_timeline->selectChangedFiles();
         }
@@ -231,6 +244,23 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     connect(m_changes, &ChangesView::syncRequested, this, &RepositoryPage::onSyncClicked);
     connect(m_timeline, &RailTimeline::changedFilesChosen, this, [this] { m_tabBar->setCurrentIndex(ChangesTab); });
     connect(m_timeline, &RailTimeline::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
+        m_history->showSnapshotById(snapshot.id);
+        m_tabBar->setCurrentIndex(HistoryTab);
+    });
+    connect(m_timeline, &RailTimeline::incomingChosen, this, [this](const core::Snapshot &snapshot) {
+        m_history->showIncoming(snapshot);
+        m_tabBar->setCurrentIndex(HistoryTab);
+    });
+    connect(m_timeline, &RailTimeline::noteChosen, this, [this](const QString &snapshotId, int noteIndex) {
+        m_notes->setGroups(m_timeline->noteGroups(), [this](const QString &userId) { return m_timeline->emailForUserId(userId); });
+        m_notes->showNote(snapshotId, noteIndex);
+        m_tabBar->setCurrentIndex(NotesTab);
+    });
+    connect(m_timeline, &RailTimeline::notesChanged, this, [this] {
+        m_notes->setGroups(m_timeline->noteGroups(), [this](const QString &userId) { return m_timeline->emailForUserId(userId); });
+    });
+    connect(m_notes, &NotesView::snapshotRequested, this, [this](const core::Snapshot &snapshot) {
+        m_timeline->selectSnapshot(snapshot.id);
         m_history->showSnapshotById(snapshot.id);
         m_tabBar->setCurrentIndex(HistoryTab);
     });
@@ -371,14 +401,14 @@ void RepositoryPage::showTab(int index)
     // up, and the list keeps its choice only while it is what is on screen.
     {
         const QSignalBlocker blocker(m_viewToggle);
-        m_viewToggle->setCurrentIndex(index == AllVersionsTab ? 1 : 0);
+        m_viewToggle->setCurrentIndex(index == AllVersionsTab ? 1 : index == FilesTab ? 2 : 0);
     }
     // Changing section dissolves from the old screen to the new one rather than cutting.
     if (m_layout == Layout::Simple && index >= 0 && index < m_docks.size() && !m_docks.at(index)->isVisible())
         Motion::crossFade(m_panelArea);
     if (index == ChangesTab)
         m_timeline->selectChangedFiles();
-    else if (index != HistoryTab)
+    else if (index != HistoryTab && index != NotesTab)
         m_timeline->clearChoice();
     // Whatever the layout, choosing a tab means "show me that panel": it is raised if it shares a
     // place with others, and comes back if it was closed.
@@ -401,6 +431,7 @@ void RepositoryPage::showTab(int index)
     };
     m_history->setActive(beingLooked(HistoryTab));
     m_allVersions->setActive(beingLooked(AllVersionsTab));
+    m_files->setActive(beingLooked(FilesTab));
 }
 
 void RepositoryPage::applyLayout(Layout layout)
@@ -411,7 +442,9 @@ void RepositoryPage::applyLayout(Layout layout)
     QDockWidget *versions = m_docks.value(AllVersionsTab);
     QDockWidget *putAside = m_docks.value(PutAsideTab);
     QDockWidget *help = m_docks.value(HelpTab);
-    if (!changes || !history || !versions || !putAside || !help)
+    QDockWidget *files = m_docks.value(FilesTab);
+    QDockWidget *notes = m_docks.value(NotesTab);
+    if (!changes || !history || !versions || !putAside || !help || !files || !notes)
         return;
 
     for (QDockWidget *dock : std::as_const(m_docks)) {
@@ -432,6 +465,8 @@ void RepositoryPage::applyLayout(Layout layout)
         m_panelArea->addDockWidget(Qt::RightDockWidgetArea, history);
         m_panelArea->tabifyDockWidget(history, versions);
         m_panelArea->tabifyDockWidget(history, putAside);
+        m_panelArea->tabifyDockWidget(history, files);
+        m_panelArea->tabifyDockWidget(history, notes);
         history->raise(); // the timeline is what this arrangement is for
         help->hide();
         break;
@@ -442,6 +477,8 @@ void RepositoryPage::applyLayout(Layout layout)
         m_panelArea->addDockWidget(Qt::BottomDockWidgetArea, versions);
         m_panelArea->tabifyDockWidget(versions, putAside);
         m_panelArea->tabifyDockWidget(versions, help);
+        m_panelArea->tabifyDockWidget(versions, files);
+        m_panelArea->tabifyDockWidget(versions, notes);
         versions->raise();
         break;
     }

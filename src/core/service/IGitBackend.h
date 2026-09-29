@@ -8,8 +8,10 @@
 #include "core/model/FolderInspection.h"
 #include "core/model/Identity.h"
 #include "core/model/LargeFileSetup.h"
+#include "core/model/ProjectFiles.h"
 #include "core/model/Snapshot.h"
 #include "core/model/Timeline.h"
+#include "core/notes/Notes.h"
 #include "core/process/GitCommand.h"
 
 #include <QObject>
@@ -187,6 +189,27 @@ public:
     // The name the online service knows the person by, so GitEase can tell their own
     // reservations from other people's. Empty while signed out.
     virtual void setOnlineAccount(const QString &login) = 0;
+
+    // ---- Notes on snapshots (docs/06) ----
+
+    /// Reads every note file in the current snapshot. Nothing to read is an empty result, not a failure.
+    virtual GitOperation *loadNotes(std::function<void(const NoteSources &)> onResult) = 0;
+    /// Writes a note about `target` (and `file` in it, when not empty) and saves only that note as a
+    /// snapshot of its own, which the timeline shows under `target` instead of as a row.
+    virtual GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text) = 0;
+
+    // ---- The whole project (File tree) ----
+
+    /// Lists every file of the project on `side`. Note files are left out, as everywhere.
+    virtual GitOperation *loadProjectFiles(ProjectSide side, std::function<void(const ProjectFiles &)> onResult) = 0;
+    /// What differs between the project folder and the online copy of this version: New = only on
+    /// this computer, Deleted = only online, Modified = different. Empty when nothing is online.
+    virtual GitOperation *loadOnlineDifferences(std::function<void(const QList<FileChange> &)> onResult) = 0;
+    /// Previews `file` as `side` has it, or, with `compare`, the online copy against this computer's.
+    /// `requester` is the screen asking: a newer preview replaces only its own waiting one.
+    virtual GitOperation *loadProjectFilePreview(const FileChange &file, ProjectSide side, bool compare,
+                                                 std::function<void(const FileDiff &)> onResult,
+                                                 const QObject *requester = nullptr) = 0;
 
     // ---- Git console (Help tab) ----
 

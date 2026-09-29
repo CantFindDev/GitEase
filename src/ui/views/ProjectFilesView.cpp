@@ -1,0 +1,334 @@
+#include "ui/views/ProjectFilesView.h"
+
+#include "core/fs/PathUtils.h"
+#include "core/i18n/Localization.h"
+#include "core/model/FileTreeModel.h"
+#include "core/service/GitOperation.h"
+#include "core/service/IGitBackend.h"
+#include "core/service/RepositoryState.h"
+#include "ui/OperationFeedback.h"
+#include "ui/components/Inputs.h"
+#include "ui/components/Labels.h"
+#include "ui/theme/Theme.h"
+#include "ui/widgets/DiffView.h"
+#include "ui/widgets/FileTreeDelegate.h"
+
+#include <QCheckBox>
+#include <QFileInfo>
+#include <QFutureWatcher>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLocale>
+#include <QPainter>
+#include <QPointer>
+#include <QSet>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QTreeView>
+#include <QVBoxLayout>
+#include <QtConcurrent/QtConcurrentRun>
+
+namespace gitease::ui {
+namespace {
+
+/// A tree that draws a faint line down each folder's column, so depth reads at a glance the way
+/// a file browser's hierarchy does.
+class GuidedTree final : public QTreeView {
+public:
+    using QTreeView::QTreeView;
+
+protected:
+    void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override
+    {
+        int depth = 0;
+        for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent())
+            ++depth;
+        if (depth > 0) {
+            const int step = indentation();
+            painter->save();
+            painter->setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), 1));
+            for (int level = 0; level < depth; ++level) {
+                const qreal x = rect.left() + level * step + step / 2.0 + 0.5;
+                painter->drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom() + 1));
+            }
+            painter->restore();
+        }
+        QTreeView::drawBranches(painter, rect, index);
+    }
+};
+
+/// Reads each file's size in the project folder; runs on a worker thread.
+QHash<QString, qint64> sizesOnDisk(const QString &root, const QStringList &paths)
+{
+    QHash<QString, qint64> sizes;
+    sizes.reserve(paths.size());
+    for (const QString &path : paths) {
+        const QFileInfo info(core::PathUtils::absolutePath(root, path));
+        if (info.isFile())
+            sizes.insert(path, info.size());
+    }
+    return sizes;
+}
+
+} // namespace
+
+ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent)
+    : QWidget(parent)
+    , m_backend(backend)
+    , m_state(*backend.state())
+    , m_model(new core::FileTreeModel(false, this))
+    , m_delegate(nullptr)
+    , m_side(new SegmentedToggle(this))
+    , m_differences(new QCheckBox(core::L(QStringLiteral("files.differences")), this))
+    , m_search(new SearchField(core::L(QStringLiteral("files.search")), this))
+    , m_summary(new QLabel(this))
+    , m_stack(new QStackedWidget(this))
+    , m_tree(new GuidedTree(m_stack))
+    , m_empty(new EmptyState(QStringLiteral("folder"), QString(), QString(), m_stack))
+    , m_preview(new DiffView(&settings, this))
+    , m_sizeWatcher(new QFutureWatcher<QHash<QString, qint64>>(this))
+{
+    m_side->addOption(QStringLiteral("folder"), core::L(QStringLiteral("files.sideLocal")));
+    m_side->addOption(QStringLiteral("sync"), core::L(QStringLiteral("files.sideOnline")));
+    m_side->setAccessibleName(core::L(QStringLiteral("files.sideName")));
+    m_side->setToolTip(core::L(QStringLiteral("files.sideName")));
+    connect(m_side, &SegmentedToggle::currentIndexChanged, this, [this] { reload(); });
+
+    m_differences->setToolTip(core::L(QStringLiteral("files.differencesHint")));
+    connect(m_differences, &QCheckBox::toggled, this, [this] { reload(); });
+    connect(m_search, &SearchField::searchChanged, this, [this](const QString &text) {
+        m_model->setFilter(text);
+        m_search->setMatchCount(text.isEmpty() ? -1 : m_model->visibleFileCount());
+        if (!text.isEmpty())
+            m_tree->expandAll();
+        updateSummary();
+    });
+    m_summary->setFont(themeFont(QStringLiteral("sm")));
+    m_summary->setForegroundRole(QPalette::PlaceholderText);
+
+    m_delegate = new FileTreeDelegate(m_tree);
+    m_delegate->setPlainRows(true);
+    m_tree->setModel(m_model);
+    m_tree->setItemDelegate(m_delegate);
+    m_tree->setHeaderHidden(true);
+    m_tree->setUniformRowHeights(true);
+    m_tree->setFrameShape(QFrame::NoFrame);
+    m_tree->setMouseTracking(true);
+    m_tree->setAccessibleName(core::L(QStringLiteral("files.title")));
+    connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this, &ProjectFilesView::showPreview);
+    connect(m_sizeWatcher, &QFutureWatcher<QHash<QString, qint64>>::finished, this, [this] {
+        m_diskSizes = m_sizeWatcher->result();
+        if (m_files.side == core::ProjectSide::ThisComputer)
+            m_model->setSizes(m_diskSizes);
+    });
+
+    m_stack->addWidget(m_tree);
+    m_stack->addWidget(m_empty);
+
+    auto *toolbar = new QHBoxLayout;
+    toolbar->setSpacing(themeSpace(QStringLiteral("sm")));
+    toolbar->addWidget(m_side);
+    toolbar->addWidget(m_differences);
+    toolbar->addWidget(m_search, 1);
+    auto *left = new QWidget(this);
+    auto *leftLayout = new QVBoxLayout(left);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    leftLayout->addLayout(toolbar);
+    leftLayout->addWidget(m_summary);
+    leftLayout->addWidget(m_stack, 1);
+
+    auto *split = new QSplitter(Qt::Horizontal, this);
+    split->setChildrenCollapsible(false);
+    split->addWidget(left);
+    split->addWidget(m_preview);
+    split->setStretchFactor(0, 2);
+    split->setStretchFactor(1, 3);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
+    layout->addWidget(split);
+
+    m_preview->showMessage(core::L(QStringLiteral("files.pickFile")));
+    connect(&m_state, &core::RepositoryState::opened, this, [this] {
+        m_loadedFor.clear();
+        if (m_active)
+            reload();
+    });
+    connect(&m_state, &core::RepositoryState::statusChanged, this, [this] {
+        if (m_active && stateKey() != m_loadedFor)
+            reload();
+    });
+}
+
+ProjectFilesView::~ProjectFilesView()
+{
+    m_sizeWatcher->waitForFinished();
+}
+
+void ProjectFilesView::setActive(bool active)
+{
+    m_active = active;
+    if (active && stateKey() != m_loadedFor)
+        reload();
+}
+
+QString ProjectFilesView::stateKey() const
+{
+    const core::RepoStatus &status = m_state.status();
+    return QStringList{status.versionName, status.headCommit, status.upstream, QString::number(status.behindCount),
+                       QString::number(status.files.size()), QString::number(m_side->currentIndex()),
+                       m_differences->isChecked() ? QStringLiteral("1") : QStringLiteral("0")}
+        .join(QLatin1Char('|'));
+}
+
+void ProjectFilesView::reload()
+{
+    if (!m_state.isOpen() || !m_state.hasStatus())
+        return;
+    if (m_loading) {
+        m_reloadAgain = true;
+        return;
+    }
+    m_loading = true;
+    m_loadedFor = stateKey();
+    const core::ProjectSide side = m_side->currentIndex() == 1 ? core::ProjectSide::Online : core::ProjectSide::ThisComputer;
+    const bool differences = m_differences->isChecked();
+    auto files = std::make_shared<core::ProjectFiles>();
+    auto differing = std::make_shared<QList<core::FileChange>>();
+    QPointer<ProjectFilesView> self(this);
+
+    const auto finish = [this, self, files, differing] {
+        if (!self)
+            return;
+        m_loading = false;
+        m_files = *files;
+        m_differing = *differing;
+        rebuildList();
+        if (m_reloadAgain) {
+            m_reloadAgain = false;
+            reload();
+        }
+    };
+    const auto failed = [this](const core::UserFacingError &error) {
+        m_loading = false;
+        m_empty->setText(error.title(), error.message());
+        m_stack->setCurrentWidget(m_empty);
+    };
+    onFinished(this, m_backend.loadProjectFiles(side, [files](const core::ProjectFiles &loaded) { *files = loaded; }),
+               [this, self, differences, differing, finish, failed] {
+                   if (!self)
+                       return;
+                   if (!differences) {
+                       finish();
+                       return;
+                   }
+                   onFinished(this, m_backend.loadOnlineDifferences([differing](const QList<core::FileChange> &loaded) {
+                       *differing = loaded;
+                   }), finish, failed);
+               },
+               failed);
+}
+
+void ProjectFilesView::rebuildList()
+{
+    const bool online = m_files.side == core::ProjectSide::Online;
+    m_delegate->setRepositoryRoot(online ? QString() : m_state.root());
+
+    if (!m_files.available) {
+        m_empty->setText(core::L(QStringLiteral("files.notOnlineTitle")), core::L(QStringLiteral("files.notOnlineBody")));
+        m_stack->setCurrentWidget(m_empty);
+        m_model->setFiles({});
+        m_differences->setEnabled(false);
+        updateSummary();
+        return;
+    }
+    m_differences->setEnabled(!m_state.status().remoteUrl.isEmpty());
+
+    QHash<QString, core::ChangeKind> marks;
+    for (const core::FileChange &change : std::as_const(m_differing))
+        marks.insert(change.path, change.kind);
+    const core::ChangeKind onlyOnOtherSide = online ? core::ChangeKind::New : core::ChangeKind::Deleted;
+
+    QList<core::FileChange> list;
+    list.reserve(m_files.files.size() + m_differing.size());
+    QSet<QString> unmarked;
+    QSet<QString> listed;
+    QHash<QString, qint64> sizes;
+    for (const core::ProjectFile &file : std::as_const(m_files.files)) {
+        const auto mark = marks.constFind(file.path);
+        list.append({file.path, {}, mark != marks.constEnd() ? *mark : core::ChangeKind::Modified, '.', '.'});
+        if (mark == marks.constEnd())
+            unmarked.insert(file.path);
+        listed.insert(file.path);
+        if (file.size >= 0)
+            sizes.insert(file.path, file.size);
+    }
+    for (const core::FileChange &change : std::as_const(m_differing)) {
+        if (change.kind == onlyOnOtherSide && !listed.contains(change.path))
+            list.append(change);
+    }
+    m_model->setFiles(list);
+    m_model->setUnmarked(unmarked);
+    if (online) {
+        m_model->setSizes(sizes);
+    } else {
+        m_model->setSizes(m_diskSizes);
+        readSizes();
+    }
+    m_tree->expandToDepth(0);
+    if (list.isEmpty()) {
+        m_empty->setText(core::L(QStringLiteral("files.emptyTitle")), core::L(QStringLiteral("files.emptyBody")));
+        m_stack->setCurrentWidget(m_empty);
+    } else {
+        m_stack->setCurrentWidget(m_tree);
+    }
+    updateSummary();
+}
+
+void ProjectFilesView::readSizes()
+{
+    if (m_sizeWatcher->isRunning())
+        return;
+    QStringList paths;
+    paths.reserve(m_files.files.size());
+    for (const core::ProjectFile &file : std::as_const(m_files.files))
+        paths.append(file.path);
+    m_sizeWatcher->setFuture(QtConcurrent::run(sizesOnDisk, m_state.root(), paths));
+}
+
+void ProjectFilesView::showPreview(const QModelIndex &index)
+{
+    const core::FileChange *file = m_model->fileAt(index);
+    if (!file) {
+        m_preview->setPath({});
+        m_preview->showMessage(core::L(QStringLiteral("files.pickFile")));
+        return;
+    }
+    const bool marked = index.data(core::FileTreeModel::KindRole).isValid();
+    const core::ProjectSide side = m_files.side;
+    const bool compare = m_differences->isChecked() && marked;
+    m_preview->setPath(file->path);
+    m_preview->showLoading();
+    const int request = ++m_request;
+    QPointer<ProjectFilesView> self(this);
+    onFinished(this, m_backend.loadProjectFilePreview(*file, side, compare, [self, request](const core::FileDiff &diff) {
+        if (self && request == self->m_request)
+            self->m_preview->showDiff(diff);
+    }, this), [] {}, [this, request](const core::UserFacingError &error) {
+        if (error.isError() && request == m_request)
+            m_preview->showMessage(error.title(), error.message());
+    });
+}
+
+void ProjectFilesView::updateSummary()
+{
+    const int count = int(m_model->files().size());
+    QString text = core::Ln(QStringLiteral("files.count"), count, {{QStringLiteral("count"), QLocale().toString(count)}});
+    if (m_differences->isChecked() && m_files.available) {
+        const int differing = int(m_differing.size());
+        text += QStringLiteral(" · ") + core::Ln(QStringLiteral("files.differ"), differing, {{QStringLiteral("count"), differing}});
+    }
+    m_summary->setText(text);
+}
+
+} // namespace gitease::ui

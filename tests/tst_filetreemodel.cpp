@@ -219,6 +219,51 @@ private slots:
         QVERIFY(!model.indexForPath(QStringLiteral("README.md")).data(Role::StoredSeparatelyRole).toBool());
     }
 
+    void filesSomebodyElseReservedCannotBeTicked()
+    {
+        FileTreeModel model(true);
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        model.setFiles(sampleFiles());
+        QSignalSpy countChanged(&model, &FileTreeModel::checkedCountChanged);
+        model.setLocks({{QStringLiteral("art/characters/hero.png"), QStringLiteral("Ada")},
+                        {QStringLiteral("README.md"), QStringLiteral("Me")}},
+                       {QStringLiteral("README.md")});
+        QCOMPARE(countChanged.size(), 1);
+        QVERIFY(model.hasLocks());
+
+        const QModelIndex hero = model.indexForPath(QStringLiteral("art/characters/hero.png"));
+        QVERIFY(!model.isTickable(QStringLiteral("art/characters/hero.png")));
+        QVERIFY(model.isTickable(QStringLiteral("README.md")));
+        QVERIFY(!hero.data(Role::TickableRole).toBool());
+        QVERIFY(!model.flags(hero).testFlag(Qt::ItemIsUserCheckable));
+        QCOMPARE(checkState(hero), Qt::Unchecked);
+        QVERIFY(!model.setData(hero, Qt::Checked, Qt::CheckStateRole));
+        QCOMPARE(model.checkedCount(), 5);
+        QVERIFY(!paths(model.checkedFiles()).contains(QStringLiteral("art/characters/hero.png")));
+
+        // The folder counts only what can be ticked: its other file ticked reads as fully ticked.
+        const QModelIndex art = model.index(0, 0);
+        QCOMPARE(checkState(art), Qt::Checked);
+        model.setAllChecked(true);
+        QCOMPARE(model.checkedCount(), 5);
+
+        model.setLocks({}, {});
+        QVERIFY(model.isTickable(QStringLiteral("art/characters/hero.png")));
+        QCOMPARE(model.checkedCount(), 6);
+    }
+
+    void sizesAreReportedPerFile()
+    {
+        FileTreeModel model(true);
+        model.setFiles(sampleFiles());
+        QVERIFY(!model.hasSizes());
+        model.setSizes({{QStringLiteral("README.md"), 4096}});
+        QVERIFY(model.hasSizes());
+        QCOMPARE(model.indexForPath(QStringLiteral("README.md")).data(Role::SizeRole).toLongLong(), 4096);
+        QVERIFY(!model.indexForPath(QStringLiteral("old-draft.txt")).data(Role::SizeRole).isValid());
+        QVERIFY(!model.index(0, 0).data(Role::SizeRole).isValid());
+    }
+
     void readOnlyTreeHasNoCheckboxes()
     {
         FileTreeModel model(false);

@@ -14,6 +14,9 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QImageReader>
+#include <QLocale>
+#include <QMouseEvent>
+#include <QStyleOptionButton>
 #include <QPainter>
 #include <QToolTip>
 
@@ -27,6 +30,10 @@ constexpr int kPadding = 6;
 // Above this, a picture is left to the preview pane: decoding it for a 16-pixel row is not worth
 // the wait in a list that repaints while the person scrolls.
 constexpr qint64 kMaxThumbnailBytes = 20 * 1024 * 1024;
+
+/// Below this row width the Size column is left out, so the name keeps its room. The row is what
+/// the delegate can measure; 420 px of row is about the 640 px of workspace docs/ui/05 §1c names.
+constexpr int kSizeColumnMinRowWidth = 420;
 
 core::ChangeKind kindOf(const QModelIndex &index)
 {
@@ -105,7 +112,22 @@ QString iconForPath(const QString &path)
     return bySuffix.value(suffix, QStringLiteral("file"));
 }
 
+/// The model behind `index` when it is a FileTreeModel, for what it knows about every row at once.
+const core::FileTreeModel *treeModel(const QModelIndex &index)
+{
+    return qobject_cast<const core::FileTreeModel *>(index.model());
+}
+
 } // namespace
+
+QRect FileTreeDelegate::decideButtonRect(const QRect &rowRect, const QFont &font)
+{
+    const QFontMetrics metrics(font);
+    const int padding = themeSpace(QStringLiteral("sm"));
+    const int width = metrics.horizontalAdvance(core::L(QStringLiteral("changes.decideButton"))) + 2 * padding;
+    const int height = std::min(rowRect.height() - 6, metrics.height() + themeSpace(QStringLiteral("xs")) * 2);
+    return {rowRect.right() - kPadding - width, rowRect.center().y() - height / 2, width, height};
+}
 
 void FileTreeDelegate::setRepositoryRoot(const QString &root)
 {
@@ -195,7 +217,7 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     // row is a quiet heading on the page, not a card.
     const int gap = theme.size(QStringLiteral("rowGap"), 2);
     const QRect card = opt.rect.adjusted(0, gap / 2, 0, -(gap - gap / 2));
-    if (!folder || selected || hovered) {
+    if ((!folder && !m_plainRows) || selected || hovered) {
         CardStyle cardStyle;
         cardStyle.radiusToken = QStringLiteral("sm");
         cardStyle.fillToken = folder ? QStringLiteral("color.bg.hover") : QStringLiteral("color.bg.raised");
@@ -208,6 +230,8 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     opt.text.clear();
     opt.icon = QIcon();
     opt.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver);
+    if (!index.data(core::FileTreeModel::TickableRole).toBool())
+        opt.state &= ~QStyle::State_Enabled;
     opt.backgroundBrush = Qt::NoBrush;
     style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
 
@@ -249,10 +273,12 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
                           opt.fontMetrics.elidedText(leaf, Qt::ElideMiddle, textRect.width()));
     } else {
         const core::ChangeKind kind = kindOf(index);
+        const bool marked = index.data(core::FileTreeModel::KindRole).isValid();
         // The kind of change as a shape in its colour; the word is in the tooltip and read out by a
         // screen reader, so colour is never the only cue (docs/07).
         const int glyph = theme.size(QStringLiteral("glyph"), 12) + 2;
-        paintStatusGlyph(*painter, QRectF(content.left(), content.center().y() - glyph / 2.0, glyph, glyph), kind);
+        if (marked)
+            paintStatusGlyph(*painter, QRectF(content.left(), content.center().y() - glyph / 2.0, glyph, glyph), kind);
         QRect textRect = content.adjusted(glyph + kPadding, 0, 0, 0);
 
         // What kind of file this is, so a folder of artwork does not read as a wall of identical
@@ -279,24 +305,48 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
             textRect.setLeft(textRect.left() + iconSize + kPadding);
         }
 
-        // Somebody reserved this file: say who, right after the name.
+        const core::FileTreeModel *model = treeModel(index);
         const QString owner = index.data(core::FileTreeModel::LockOwnerRole).toString();
-        if (!owner.isEmpty()) {
-            const bool mine = index.data(core::FileTreeModel::LockIsMineRole).toBool();
-            const QString mark = mine ? core::L(QStringLiteral("fileTree.reservedBy"))
-                                      : core::L(QStringLiteral("fileTree.reservedByPerson"), {{QStringLiteral("person"), owner}});
-            const int markWidth = std::min(opt.fontMetrics.horizontalAdvance(mark) + kPadding,
-                                           textRect.width() / 2);
-            painter->setPen(muted);
-            painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignRight,
-                              opt.fontMetrics.elidedText(mark, Qt::ElideRight, markWidth));
-            textRect.setRight(textRect.right() - markWidth);
-            // Reserved by me is information, not a warning; by someone else it is the thing to notice.
-            painter->drawPixmap(QRect(textRect.right() - iconSize, content.top() + 1, iconSize, iconSize),
-                                Icons::instance().pixmap(QStringLiteral("lock"), iconSize,
-                                                         themeColor(mine ? QStringLiteral("color.state.reservedMine")
-                                                                         : QStringLiteral("color.state.reserved"))));
-            textRect.setRight(textRect.right() - iconSize - kPadding);
+        const bool conflicted = marked && kind == core::ChangeKind::Conflicted;
+        if (!conflicted && model && model->hasLocks()) {
+            const int column = theme.size(QStringLiteral("column.reserved"), 64);
+            const QRect cell(textRect.right() - column, content.top(), column, content.height());
+            textRect.setRight(cell.left() - kPadding);
+            if (!owner.isEmpty()) {
+                const bool mine = index.data(core::FileTreeModel::LockIsMineRole).toBool();
+                const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
+                int x = cell.left();
+                painter->drawPixmap(QRect(x, cell.center().y() - glyph / 2, glyph, glyph),
+                                    Icons::instance().pixmap(QStringLiteral("lock"), glyph,
+                                                             themeColor(mine ? QStringLiteral("color.state.reservedMine")
+                                                                             : QStringLiteral("color.state.reserved"))));
+                x += glyph + themeSpace(QStringLiteral("xs"));
+                if (!mine)
+                    paintAvatar(*painter, QRectF(x, cell.center().y() - avatar / 2.0, avatar, avatar), owner, QString());
+            }
+        }
+
+        if (conflicted) {
+            const QRect button = decideButtonRect(card, opt.font);
+            QStyleOptionButton buttonOption;
+            buttonOption.rect = button;
+            buttonOption.text = core::L(QStringLiteral("changes.decideButton"));
+            buttonOption.state = QStyle::State_Enabled | QStyle::State_Raised;
+            buttonOption.fontMetrics = opt.fontMetrics;
+            style->drawControl(QStyle::CE_PushButton, &buttonOption, painter, widget);
+            textRect.setRight(std::min(textRect.right(), button.left() - kPadding));
+        } else if (model && model->hasSizes() && opt.rect.width() >= kSizeColumnMinRowWidth) {
+            const int column = theme.size(QStringLiteral("column.size"), 96);
+            const QRect cell(textRect.right() - column, content.top(), column, content.height());
+            textRect.setRight(cell.left() - kPadding);
+            const QVariant bytes = index.data(core::FileTreeModel::SizeRole);
+            if (bytes.isValid()) {
+                painter->setFont(themeFont(QStringLiteral("sm")));
+                painter->setPen(muted);
+                painter->drawText(cell, Qt::AlignVCenter | Qt::AlignRight,
+                                  QLocale().formattedDataSize(bytes.toLongLong(), 1, QLocale::DataSizeTraditionalFormat));
+                painter->setFont(opt.font);
+            }
         }
 
         // The name brightly, its ending and any folder quietly, so the eye finds the name first
@@ -317,6 +367,14 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         int after = textRect.left() + stemWidth;
         painter->drawText(QRect(after, textRect.top(), endingWidth + 1, textRect.height()), Qt::AlignVCenter | Qt::AlignLeft, ending);
         after += endingWidth + kPadding;
+        if (conflicted && after < textRect.right()) {
+            painter->setFont(themeFont(QStringLiteral("sm")));
+            const QFontMetrics small(painter->font());
+            const QString note = core::L(QStringLiteral("changes.decideNote"));
+            painter->drawText(QRect(after, textRect.top(), textRect.right() - after, textRect.height()), Qt::AlignVCenter | Qt::AlignLeft,
+                              small.elidedText(note, Qt::ElideRight, textRect.right() - after));
+            after = textRect.right();
+        }
         if (!folderPart.isEmpty() && after < textRect.right()) {
             painter->setFont(themeFont(QStringLiteral("sm")));
             const QFontMetrics small(painter->font());
@@ -337,13 +395,35 @@ QSize FileTreeDelegate::sizeHint(const QStyleOptionViewItem &option, const QMode
     return size;
 }
 
+bool FileTreeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option,
+                                   const QModelIndex &index)
+{
+    const bool release = event->type() == QEvent::MouseButtonRelease;
+    if ((release || event->type() == QEvent::MouseButtonPress) && index.isValid() && !isFolder(index)
+        && kindOf(index) == core::ChangeKind::Conflicted) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        const int gap = Theme::instance().size(QStringLiteral("rowGap"), 2);
+        const QRect card = option.rect.adjusted(0, gap / 2, 0, -(gap - gap / 2));
+        const QRect button = decideButtonRect(card, option.font);
+        if (mouse->button() == Qt::LeftButton && button.contains(mouse->position().toPoint())) {
+            const auto *view = qobject_cast<const QAbstractItemView *>(option.widget);
+            if (release && view)
+                emit decideRequested(index, view->viewport()->mapToGlobal(button.bottomLeft()));
+            return true;
+        }
+    }
+    return QStyledItemDelegate::editorEvent(event, model, option, index);
+}
+
 bool FileTreeDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option,
                                  const QModelIndex &index)
 {
     if (event->type() != QEvent::ToolTip || !index.isValid() || isFolder(index))
         return QStyledItemDelegate::helpEvent(event, view, option, index);
 
-    QString tip = index.data(Qt::ToolTipRole).toString() + QLatin1Char('\n') + longDescription(kindOf(index));
+    QString tip = index.data(Qt::ToolTipRole).toString();
+    if (index.data(core::FileTreeModel::KindRole).isValid())
+        tip += QLatin1Char('\n') + longDescription(kindOf(index));
     const QString lockOwner = index.data(core::FileTreeModel::LockOwnerRole).toString();
     if (!lockOwner.isEmpty()) {
         tip += QLatin1Char('\n');

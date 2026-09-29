@@ -34,6 +34,8 @@ constexpr qsizetype kMaxCaseScanFiles = 50000;
 
 // The timeline shows at most this many of the newest snapshots.
 constexpr int kMaxTimelineSnapshots = 2000;
+/// The most "New online" snapshots the rail lists; Sync brings in all of them regardless.
+constexpr int kMaxIncomingSnapshots = 500;
 
 QStringList outputLines(const QByteArray &output)
 {
@@ -527,6 +529,7 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
         QSet<QString> notUploaded;
         QList<PutAsideEntry> kept;
         QSet<QString> inHistory; // only for the current version's history
+        QList<Snapshot> incoming;
     };
     auto collected = std::make_shared<Collected>();
 
@@ -611,13 +614,33 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
         });
     });
 
+    if (!allVersions) {
+        operation->addAction([collected, root](ScriptedGitOperation &self) {
+            if (!collected->hasRemote || collected->currentVersion.isEmpty())
+                return;
+            QStringList args{QStringLiteral("log"), QStringLiteral("--no-merges"),
+                             QStringLiteral("--max-count=%1").arg(kMaxIncomingSnapshots)};
+            args += logFormatArguments();
+            args << QStringLiteral("HEAD..refs/remotes/origin/") + collected->currentVersion << QStringLiteral("--");
+            self.addCommand(GitCommand{args, root}, [collected](ScriptedGitOperation &, const GitResult &result) {
+                if (!result.succeeded())
+                    return;
+                if (std::optional<QList<Snapshot>> snapshots = parseLog(result.standardOutput))
+                    collected->incoming = std::move(*snapshots);
+            });
+        });
+    }
+
     operation->addAction([collected, allVersions, onResult](ScriptedGitOperation &) {
         if (allVersions) {
             onResult(buildTimeline(collected->snapshots, collected->versions, collected->currentVersion,
                                    collected->notUploaded, collected->kept, collected->head));
         } else {
-            onResult(buildVersionHistory(collected->snapshots, collected->versions, collected->currentVersion,
-                                         collected->notUploaded, collected->kept, collected->head, collected->inHistory));
+            Timeline history = buildVersionHistory(collected->snapshots, collected->versions, collected->currentVersion,
+                                                   collected->notUploaded, collected->kept, collected->head,
+                                                   collected->inHistory);
+            history.incoming = std::move(collected->incoming);
+            onResult(history);
         }
     });
     return enqueue(operation);
@@ -644,6 +667,7 @@ GitOperation *GitService::loadSnapshotFiles(const Snapshot &snapshot,
             self.failWith(GitErrorTranslator::unexpectedOutput(command, result));
             return;
         }
+        files->removeIf([](const FileChange &file) { return isNotePath(file.path); });
         onResult(*files);
     });
     return enqueue(operation);

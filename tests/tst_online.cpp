@@ -14,6 +14,7 @@
 #include <QTest>
 #include <QTimer>
 
+#include <algorithm>
 #include <memory>
 
 using namespace gitease;
@@ -275,6 +276,77 @@ private slots:
         QVERIFY(state().syncVersion.isEmpty());
     }
 
+    void syncClearsWhatTheCheckShowedAsNewOnline()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        QVERIFY(loadHistory().incoming.isEmpty());
+
+        teammateSaves(QStringLiteral("notes.txt"), "from the teammate\n", QStringLiteral("Teammate notes"));
+        QVERIFY(loadHistory().incoming.isEmpty());
+        runOk(m_service->checkOnline());
+        const Timeline before = loadHistory();
+        QCOMPARE(before.incoming.size(), 1);
+        QCOMPARE(before.incoming.first().subject, QStringLiteral("Teammate notes"));
+        QCOMPARE(QByteArray(before.incoming.first().id.toLatin1()), onlineHead());
+        QVERIFY(std::none_of(before.rows.cbegin(), before.rows.cend(), [&before](const TimelineRow &row) {
+            return row.snapshot.id == before.incoming.first().id;
+        }));
+
+        runOk(m_service->sync());
+        QVERIFY(loadHistory().incoming.isEmpty());
+    }
+
+    void publishThenCompareTheProjectFiles()
+    {
+        ProjectFiles online;
+        runOk(m_service->loadProjectFiles(ProjectSide::Online, [&online](const ProjectFiles &files) { online = files; }));
+        QVERIFY(!online.available);
+
+        runOk(m_service->publishProject(m_onlineUrl));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nchanged here\nline three\n");
+        m_repo->writeFile(QStringLiteral("yeni dosya.txt"), "new\n");
+        refresh();
+        teammateSaves(QStringLiteral("only online.txt"), "theirs\n", QStringLiteral("Teammate file"));
+        runOk(m_service->checkOnline());
+
+        runOk(m_service->loadProjectFiles(ProjectSide::Online, [&online](const ProjectFiles &files) { online = files; }));
+        QVERIFY(online.available);
+        QStringList onlinePaths;
+        for (const ProjectFile &file : online.files)
+            onlinePaths.append(file.path);
+        onlinePaths.sort();
+        QCOMPARE(onlinePaths, (QStringList{QStringLiteral("only online.txt"), QStringLiteral("story.txt")}));
+        QCOMPARE(online.files.at(online.files.at(0).path == QStringLiteral("story.txt") ? 0 : 1).size, 29);
+
+        ProjectFiles here;
+        runOk(m_service->loadProjectFiles(ProjectSide::ThisComputer, [&here](const ProjectFiles &files) { here = files; }));
+        QStringList herePaths;
+        for (const ProjectFile &file : here.files)
+            herePaths.append(file.path);
+        herePaths.sort();
+        QCOMPARE(herePaths, (QStringList{QStringLiteral("story.txt"), QStringLiteral("yeni dosya.txt")}));
+
+        QList<FileChange> differences;
+        runOk(m_service->loadOnlineDifferences([&differences](const QList<FileChange> &files) { differences = files; }));
+        QHash<QString, ChangeKind> kinds;
+        for (const FileChange &file : differences)
+            kinds.insert(file.path, file.kind);
+        QCOMPARE(kinds.size(), 3);
+        QCOMPARE(kinds.value(QStringLiteral("story.txt")), ChangeKind::Modified);
+        QCOMPARE(kinds.value(QStringLiteral("yeni dosya.txt")), ChangeKind::New);
+        QCOMPARE(kinds.value(QStringLiteral("only online.txt")), ChangeKind::Deleted);
+
+        FileDiff preview;
+        const FileChange story{QStringLiteral("story.txt"), {}, ChangeKind::Modified, '.', 'M'};
+        runOk(m_service->loadProjectFilePreview(story, ProjectSide::Online, false, [&preview](const FileDiff &diff) { preview = diff; }));
+        QVERIFY(preview.asFile);
+        QCOMPARE(preview.kind, FileDiff::Kind::Text);
+        runOk(m_service->loadProjectFilePreview(story, ProjectSide::ThisComputer, true, [&preview](const FileDiff &diff) { preview = diff; }));
+        QVERIFY(!preview.asFile);
+        QCOMPARE(preview.kind, FileDiff::Kind::Text);
+        QVERIFY(!preview.hunks.isEmpty());
+    }
+
     void syncReplaysUnpublishedSnapshotsAfterTheOnlineOnes()
     {
         runOk(m_service->publishProject(m_onlineUrl));
@@ -407,6 +479,14 @@ private:
     }
 
     void refresh() { runOk(m_service->refreshStatus()); }
+
+    /// The current version's history, as the Timeline rail loads it.
+    Timeline loadHistory()
+    {
+        Timeline loaded;
+        runOk(m_service->loadTimeline(false, [&loaded](const Timeline &timeline) { loaded = timeline; }));
+        return loaded;
+    }
 
     void runOk(GitOperation *operation)
     {

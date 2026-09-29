@@ -174,7 +174,11 @@
     "workKeptSafeLater": "Work kept safe for later",
     "youreLookingOldSnapshotReturnLatest": "You're looking at an old snapshot. Return to the latest first.",
     "youreNowWorkingNameUnsavedWork": "You're now working on \"{name}\". Your unsaved work from \"{previousVersion}\" is kept for when you come back.",
-    "youreWorking": "You're working on:"
+    "youreWorking": "You're working on:",
+    "fileTree": "File tree",
+    "fileTreeHint": "Every file of the project, here or online",
+    "notes": "Notes",
+    "notesHint": "Every note left on this version's snapshots"
   },
   "changes": {
     "changedFile": "1 changed file",
@@ -263,7 +267,9 @@
     "bulkTick": "Tick",
     "bulkUntick": "Untick",
     "bulkDiscard": "Discard…",
-    "discardSelectedHint": "Throw away the changes to the selected files. A backup is kept first, and you can undo it."
+    "discardSelectedHint": "Throw away the changes to the selected files. A backup is kept first, and you can undo it.",
+    "decideButton": "Decide…",
+    "decideNote": "You and someone else changed this"
   },
   "composer": {
     "allCountFilesSaved": "All {count} files will be saved",
@@ -303,8 +309,6 @@
     "newFile": "A new file.",
     "personReservedFileChangesCantSaved": "{person} reserved this file, so your changes to it can't be saved yet.",
     "renamed": "Renamed",
-    "reservedBy": "reserved by you",
-    "reservedByPerson": "reserved by {person}",
     "reservedFileNobodyElseChangeUntil": "You reserved this file, so nobody else can change it until you give it back.",
     "twoPeopleChangedSameFile": "Two people changed the same file.",
     "groupNew": "New files",
@@ -905,7 +909,11 @@
     "storingBigFiles": "Storing big files separately",
     "switchingVersion": "Switching version",
     "syncing": "Syncing",
-    "visitingSnapshot": "Opening an old snapshot"
+    "visitingSnapshot": "Opening an old snapshot",
+    "loadingNotes": "Reading notes…",
+    "savingNote": "Saving your note…",
+    "loadingProjectFiles": "Listing the project's files…",
+    "comparingWithOnline": "Comparing with the online copy…"
   },
   "snapshotMessage": {
     "bigFileSetup": "Set up how big files are stored",
@@ -1457,6 +1465,26 @@
       "title": "This work is already back",
       "message": "It was brought back or forgotten a moment ago, so there is nothing left to do with it.",
       "suggestion": "Look in Changed files: the work is there if it was brought back."
+    },
+    "guard_noteNeedsSnapshot": {
+      "title": "Nothing to leave a note on yet",
+      "message": "Notes go on a saved snapshot, and this project has none yet.",
+      "suggestion": "Save a snapshot first."
+    },
+    "guard_returnToAddNote": {
+      "title": "Return to latest to leave a note",
+      "message": "You're looking at an old snapshot. A note is saved as a small snapshot of its own, which only a version can hold.",
+      "suggestion": "Press Return to latest, then write the note."
+    },
+    "guard_noteEmpty": {
+      "title": "The note is empty",
+      "message": "There is nothing to save yet.",
+      "suggestion": "Write something first."
+    },
+    "guard_noteNotWritten": {
+      "title": "The note couldn't be written",
+      "message": "GitEase couldn't create the note's file in the project folder.",
+      "suggestion": "Check that the project folder isn't read-only, then try again."
     }
   },
   "iconGallery": {
@@ -1518,7 +1546,8 @@
     "sections": {
       "timeline": "Timeline",
       "allVersions": "All versions",
-      "switcherName": "Timeline or all versions"
+      "switcherName": "Timeline or all versions",
+      "fileTree": "File tree"
     },
     "changed": {
       "title": "Changed files",
@@ -1543,6 +1572,21 @@
     "notUploaded": "Not uploaded yet",
     "youAreHere": "You are here",
     "fromVersion": "from \"{version}\"",
+    "incoming": {
+      "label": "New online",
+      "count": {
+        "one": "{count} snapshot",
+        "other": "{count} snapshots"
+      },
+      "summaryName": {
+        "one": "{author}, {count} snapshot online, {time}",
+        "other": "{author}, {count} snapshots online, {time}"
+      },
+      "open": "shown",
+      "closed": "press Enter to show them",
+      "notGotYet": "online, not on this computer yet",
+      "hint": "Online, not on this computer yet. Sync brings it in."
+    },
     "showPutAside": "Show put-aside work",
     "showPutAsideHint": "Work GitEase kept safe for you appears in the timeline where it happened.",
     "version": {
@@ -1559,7 +1603,20 @@
     },
     "legend": {
       "title": "What the marks mean",
-      "body": "Filled diamond: saved and online.\nHollow diamond: saved here, not uploaded yet.\nRinged diamond: where your project folder is right now.\nBox: work GitEase put aside for you."
+      "body": "Filled diamond: saved and online.\nHollow diamond: saved here, not uploaded yet.\nRinged diamond: where your project folder is right now.\nBox: work GitEase put aside for you.\nDownload arrow: online, not on this computer yet."
+    },
+    "note": {
+      "accessible": "Note from {author}, {time}: {text}",
+      "onFile": "on {file}",
+      "edited": "(edited)",
+      "countShown": {
+        "one": "{count} note, shown",
+        "other": "{count} notes, shown"
+      },
+      "countHidden": {
+        "one": "{count} note, hidden",
+        "other": "{count} notes, hidden"
+      }
     }
   },
   "shell": {
@@ -1567,5 +1624,46 @@
     "openFolder": "Open a project folder…",
     "download": "Download a project…",
     "onVersion": "On version {version}"
+  },
+  "notes": {
+    "snapshotTitle": "Note on \"{title}\"",
+    "placeholder": "Leave a note on this snapshot…",
+    "boxName": "Note on this snapshot",
+    "aboutFile": "About {file}",
+    "aboutFileHint": "Tick to attach the note to the file chosen below instead of the whole snapshot.",
+    "post": "Leave note",
+    "viewTitle": "Notes",
+    "countAll": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "groupMeta": "Saved by {person} · {time}",
+    "target": "Your note goes on \"{title}\"",
+    "pickOne": "Choose a snapshot's heading or one of its notes to write another.",
+    "showSnapshot": "Show the snapshot",
+    "emptyTitle": "No notes yet",
+    "emptyBody": "Choose a snapshot and leave a note on it; everyone sees it after the next Sync."
+  },
+  "files": {
+    "title": "File tree",
+    "sideLocal": "This computer",
+    "sideOnline": "Online",
+    "sideName": "Show the files on this computer or in the online copy",
+    "differences": "Show differences",
+    "differencesHint": "Marks what differs between this computer and the online copy: a plus for files only here, a minus for files only online, a pencil for files that are different.",
+    "search": "Find a file…",
+    "count": {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    "differ": {
+      "one": "{count} differs",
+      "other": "{count} differ"
+    },
+    "notOnlineTitle": "No online copy of this version yet",
+    "notOnlineBody": "Sync publishes it, and then its files show here.",
+    "emptyTitle": "No files yet",
+    "emptyBody": "Files you put in the project folder show here.",
+    "pickFile": "Choose a file to see it."
   }
 }

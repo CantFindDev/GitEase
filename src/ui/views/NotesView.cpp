@@ -1,0 +1,312 @@
+#include "ui/views/NotesView.h"
+
+#include "core/i18n/Localization.h"
+#include "core/service/GitOperation.h"
+#include "core/service/IGitBackend.h"
+#include "ui/OperationFeedback.h"
+#include "ui/components/Labels.h"
+#include "ui/components/Paint.h"
+#include "ui/theme/Icons.h"
+#include "ui/theme/Theme.h"
+#include "ui/widgets/NoteCard.h"
+#include "ui/widgets/TimelineDelegate.h"
+
+#include <QAbstractListModel>
+#include <QDateTime>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListView>
+#include <QPainter>
+#include <QPointer>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QStackedWidget>
+#include <QStyledItemDelegate>
+#include <QVBoxLayout>
+
+namespace gitease::ui {
+
+/// The Notes view's rows: a heading per snapshot, then its notes.
+class NotesListModel final : public QAbstractListModel {
+public:
+    using QAbstractListModel::QAbstractListModel;
+
+    /// One row: the group it belongs to, and which of its notes (-1 for the heading).
+    struct Row {
+        int group = -1;
+        int note = -1;
+    };
+
+    void setGroups(const QList<NoteGroup> &groups, std::function<QString(const QString &)> emailFor)
+    {
+        beginResetModel();
+        m_groups = groups;
+        m_emailFor = std::move(emailFor);
+        m_rows.clear();
+        for (int g = 0; g < m_groups.size(); ++g) {
+            m_rows.append({g, -1});
+            for (int n = 0; n < m_groups.at(g).notes.size(); ++n)
+                m_rows.append({g, n});
+        }
+        endResetModel();
+    }
+
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(m_rows.size()); }
+
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        const NoteGroup *group = groupAt(index.row());
+        if (!group || (role != Qt::AccessibleTextRole && role != Qt::ToolTipRole))
+            return {};
+        const core::Note *note = noteAt(index.row());
+        if (!note)
+            return group->snapshot.subject;
+        return core::L(QStringLiteral("rail.note.accessible"),
+                       {{QStringLiteral("author"), note->author},
+                        {QStringLiteral("time"), TimelineDelegate::friendlyTime(note->when, QDateTime::currentDateTime())},
+                        {QStringLiteral("text"), note->text}});
+    }
+
+    const NoteGroup *groupAt(int row) const
+    {
+        if (row < 0 || row >= m_rows.size())
+            return nullptr;
+        return &m_groups.at(m_rows.at(row).group);
+    }
+
+    const core::Note *noteAt(int row) const
+    {
+        const NoteGroup *group = groupAt(row);
+        const int note = group ? m_rows.at(row).note : -1;
+        return note >= 0 ? &group->notes.at(note) : nullptr;
+    }
+
+    int rowFor(const QString &snapshotId, int noteIndex) const
+    {
+        for (int i = 0; i < m_rows.size(); ++i) {
+            const Row &row = m_rows.at(i);
+            if (m_groups.at(row.group).snapshot.id == snapshotId && row.note == noteIndex)
+                return i;
+        }
+        return -1;
+    }
+
+    QString emailFor(const QString &userId) const { return m_emailFor ? m_emailFor(userId) : QString(); }
+    bool isEmpty() const { return m_groups.isEmpty(); }
+    int noteCount() const { return int(m_rows.size() - m_groups.size()); }
+
+private:
+    QList<NoteGroup> m_groups;
+    QList<Row> m_rows;
+    std::function<QString(const QString &)> m_emailFor;
+};
+
+namespace {
+
+/// Paints the Notes view: a snapshot's title as a heading, then its notes as roomy message cards
+/// set in from the heading, the way children sit under their parent.
+class NotesDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        const auto *model = static_cast<const NotesListModel *>(index.model());
+        const int width = rowWidth(option);
+        const Theme &theme = Theme::instance();
+        if (const core::Note *note = model->noteAt(index.row()))
+            return {width, NoteCard::height(*note, width - childIndent(), NoteCard::roomy()) + theme.size(QStringLiteral("rowGap"), 2) * 2};
+        QFont title = themeFont(QStringLiteral("lg"));
+        title.setBold(true);
+        const int top = model->groupAt(index.row()) && index.row() > 0 ? themeSpace(QStringLiteral("lg")) : 0;
+        return {width, top + QFontMetrics(title).height() + QFontMetrics(themeFont(QStringLiteral("sm"))).height()
+                           + themeSpace(QStringLiteral("sm"))};
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        const auto *model = static_cast<const NotesListModel *>(index.model());
+        const NoteGroup *group = model->groupAt(index.row());
+        if (!group)
+            return;
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+        const bool focused = option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange);
+        if (const core::Note *note = model->noteAt(index.row())) {
+            const int gap = Theme::instance().size(QStringLiteral("rowGap"), 2);
+            const QRect card = option.rect.adjusted(childIndent(), gap, 0, -gap);
+            NoteCard::paint(*painter, card, *note, model->emailFor(note->userId), group->accent, NoteCard::roomy(),
+                            selected, hovered, focused);
+            return;
+        }
+        paintHeading(painter, option, *group, selected || hovered);
+    }
+
+private:
+    /// How far notes sit in from their snapshot's heading.
+    static int childIndent() { return Theme::instance().size(QStringLiteral("note.indent"), 24); }
+
+    /// The row width to lay out against, the same before and after the scroll bar appears.
+    static int rowWidth(const QStyleOptionViewItem &option)
+    {
+        const auto *view = qobject_cast<const QAbstractItemView *>(option.widget);
+        if (!view)
+            return option.rect.width();
+        const QScrollBar *bar = view->verticalScrollBar();
+        return view->viewport()->width()
+            - (bar->isVisible() ? 0 : view->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, bar));
+    }
+
+    static void paintHeading(QPainter *painter, const QStyleOptionViewItem &option, const NoteGroup &group, bool lit)
+    {
+        const Theme &theme = Theme::instance();
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        QFont title = themeFont(QStringLiteral("lg"));
+        title.setBold(true);
+        const QFontMetrics titleMetrics(title);
+        const QFont small = themeFont(QStringLiteral("sm"));
+        const int top = option.rect.bottom() + 1 - titleMetrics.height() - QFontMetrics(small).height() - themeSpace(QStringLiteral("sm"));
+        const int dot = theme.size(QStringLiteral("lane.node"), 9);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(group.accent);
+        painter->drawEllipse(QPointF(option.rect.left() + dot / 2.0 + 1, top + titleMetrics.height() / 2.0), dot / 2.0, dot / 2.0);
+        const int left = option.rect.left() + dot + themeSpace(QStringLiteral("sm"));
+        const int width = option.rect.right() - left;
+        painter->setFont(title);
+        painter->setPen(theme.color(lit ? QStringLiteral("color.accent.base") : QStringLiteral("color.text.primary")));
+        painter->drawText(QRect(left, top, width, titleMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                          titleMetrics.elidedText(group.snapshot.subject, Qt::ElideRight, width));
+        painter->setFont(small);
+        painter->setPen(theme.color(QStringLiteral("color.text.muted")));
+        const QString meta = core::L(QStringLiteral("notes.groupMeta"),
+                                     {{QStringLiteral("person"), group.snapshot.authorName},
+                                      {QStringLiteral("time"), TimelineDelegate::friendlyTime(group.snapshot.when, QDateTime::currentDateTime())},
+                                      {QStringLiteral("count"), group.notes.size()}});
+        painter->drawText(QRect(left, top + titleMetrics.height(), width, QFontMetrics(small).height()), Qt::AlignLeft | Qt::AlignVCenter, meta);
+        painter->restore();
+    }
+};
+
+} // namespace
+
+NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
+    : QWidget(parent)
+    , m_backend(backend)
+    , m_model(new NotesListModel(this))
+    , m_stack(new QStackedWidget(this))
+    , m_list(new QListView(m_stack))
+    , m_empty(new EmptyState(QStringLiteral("edit-file"), core::L(QStringLiteral("notes.emptyTitle")),
+                             core::L(QStringLiteral("notes.emptyBody")), m_stack))
+    , m_count(new QLabel(this))
+    , m_target(new QLabel(this))
+    , m_text(new QLineEdit(this))
+    , m_post(new QPushButton(core::L(QStringLiteral("notes.post")), this))
+    , m_showSnapshot(new QPushButton(core::L(QStringLiteral("notes.showSnapshot")), this))
+{
+    auto *title = new QLabel(core::L(QStringLiteral("notes.viewTitle")), this);
+    QFont titleFont = themeFont(QStringLiteral("title"));
+    titleFont.setBold(true);
+    title->setFont(titleFont);
+    m_count->setFont(themeFont(QStringLiteral("sm")));
+    m_count->setForegroundRole(QPalette::PlaceholderText);
+
+    m_list->setModel(m_model);
+    m_list->setItemDelegate(new NotesDelegate(m_list));
+    m_list->setFrameShape(QFrame::NoFrame);
+    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->setResizeMode(QListView::Adjust);
+    m_list->setMouseTracking(true);
+    m_list->setAttribute(Qt::WA_Hover);
+    m_list->viewport()->setAutoFillBackground(false);
+    m_list->setAccessibleName(core::L(QStringLiteral("notes.viewTitle")));
+    connect(m_list->selectionModel(), &QItemSelectionModel::currentChanged, this, &NotesView::updateTarget);
+    m_stack->addWidget(m_list);
+    m_stack->addWidget(m_empty);
+
+    m_target->setFont(themeFont(QStringLiteral("sm")));
+    m_target->setForegroundRole(QPalette::PlaceholderText);
+    m_text->setPlaceholderText(core::L(QStringLiteral("notes.placeholder")));
+    m_text->setAccessibleName(core::L(QStringLiteral("notes.boxName")));
+    m_text->setClearButtonEnabled(true);
+    m_post->setIcon(themeIcon(QStringLiteral("edit-file")));
+    m_post->setEnabled(false);
+    m_showSnapshot->setIcon(themeIcon(QStringLiteral("snapshot")));
+    connect(m_text, &QLineEdit::textChanged, this, [this](const QString &text) { m_post->setEnabled(!text.trimmed().isEmpty()); });
+    connect(m_text, &QLineEdit::returnPressed, this, &NotesView::postNote);
+    connect(m_post, &QPushButton::clicked, this, &NotesView::postNote);
+    connect(m_showSnapshot, &QPushButton::clicked, this, [this] {
+        if (const NoteGroup *group = m_model->groupAt(m_list->currentIndex().row()))
+            emit snapshotRequested(group->snapshot);
+    });
+
+    auto *header = new QHBoxLayout;
+    header->addWidget(title);
+    header->addWidget(m_count, 1, Qt::AlignBottom);
+    auto *box = new QHBoxLayout;
+    box->setSpacing(themeSpace(QStringLiteral("sm")));
+    box->addWidget(m_text, 1);
+    box->addWidget(m_post);
+    box->addWidget(m_showSnapshot);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
+    layout->setSpacing(themeSpace(QStringLiteral("sm")));
+    layout->addLayout(header);
+    layout->addWidget(m_stack, 1);
+    layout->addWidget(m_target);
+    layout->addLayout(box);
+    updateTarget();
+}
+
+void NotesView::setGroups(const QList<NoteGroup> &groups, std::function<QString(const QString &)> emailFor)
+{
+    const NoteGroup *was = m_model->groupAt(m_list->currentIndex().row());
+    const QString snapshotId = was ? was->snapshot.id : QString();
+    const int noteRow = m_list->currentIndex().row();
+    const int noteIndex = m_model->noteAt(noteRow) ? int(m_model->noteAt(noteRow) - was->notes.constData()) : -1;
+    m_model->setGroups(groups, std::move(emailFor));
+    m_stack->setCurrentWidget(m_model->isEmpty() ? static_cast<QWidget *>(m_empty) : m_list);
+    m_count->setText(core::Ln(QStringLiteral("notes.countAll"), m_model->noteCount(), {{QStringLiteral("count"), m_model->noteCount()}}));
+    if (!snapshotId.isEmpty())
+        showNote(snapshotId, noteIndex);
+    updateTarget();
+}
+
+void NotesView::showNote(const QString &snapshotId, int noteIndex)
+{
+    int row = m_model->rowFor(snapshotId, noteIndex);
+    if (row < 0)
+        row = m_model->rowFor(snapshotId, -1);
+    if (row < 0)
+        return;
+    const QModelIndex index = m_model->index(row);
+    m_list->setCurrentIndex(index);
+    m_list->scrollTo(index, QAbstractItemView::PositionAtCenter);
+}
+
+void NotesView::updateTarget()
+{
+    const NoteGroup *group = m_model->groupAt(m_list->currentIndex().row());
+    m_text->setEnabled(group != nullptr);
+    m_showSnapshot->setEnabled(group != nullptr);
+    m_target->setText(group ? core::L(QStringLiteral("notes.target"), {{QStringLiteral("title"), group->snapshot.subject}})
+                            : core::L(QStringLiteral("notes.pickOne")));
+}
+
+void NotesView::postNote()
+{
+    const NoteGroup *group = m_model->groupAt(m_list->currentIndex().row());
+    const QString text = m_text->text().trimmed();
+    if (!group || text.isEmpty())
+        return;
+    m_post->setEnabled(false);
+    QPointer<NotesView> self(this);
+    whenSucceeded(this, m_backend.addNote(group->snapshot, {}, text), [self] {
+        if (self)
+            self->m_text->clear();
+    });
+}
+
+} // namespace gitease::ui

@@ -13,7 +13,8 @@ class TextDiffView final : public QPlainTextEdit {
 public:
     explicit TextDiffView(QWidget *parent = nullptr);
 
-    void showHunks(const QList<core::DiffHunk> &hunks);
+    /// Shows `hunks` as changes; with `asFile`, as one file as it is: numbered lines, no colouring.
+    void showHunks(const QList<core::DiffHunk> &hunks, bool asFile = false);
 };
 
 } // namespace gitease::ui

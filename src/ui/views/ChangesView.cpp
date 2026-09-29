@@ -48,6 +48,10 @@
 namespace gitease::ui {
 namespace {
 
+/// Above this many changed files the Size column is left out: reading every file's size on each
+/// refresh would cost more than the column is worth.
+constexpr qsizetype kMaxSizedFiles = 2000;
+
 // Translucent amber reads well on both light and dark backgrounds.
 QString warningStyle()
 {
@@ -183,6 +187,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_files->setItemDelegate(fileDelegate);
     connect(&m_state, &core::RepositoryState::opened, fileDelegate,
             [this, fileDelegate] { fileDelegate->setRepositoryRoot(m_state.root()); });
+    connect(fileDelegate, &FileTreeDelegate::decideRequested, this, &ChangesView::showDecisionFor);
     m_files->setHeaderHidden(true);
     m_files->setUniformRowHeights(true);
     m_files->setFrameShape(QFrame::NoFrame);
@@ -221,6 +226,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(m_keepBothFiles, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::BothFiles); });
     auto *openInEditor = new QPushButton(core::L(QStringLiteral("changes.openEditor")), m_decisionButtons);
     auto *editedByHand = new QPushButton(core::L(QStringLiteral("changes.iFixedByHand")), m_decisionButtons);
+    m_decisionChoices = {m_keepMine, m_keepTheirs, m_combine, nullptr, m_keepBothFiles, m_keepBoth, openInEditor, editedByHand};
     editedByHand->setToolTip(core::L(QStringLiteral("changes.useAfterEditingFileYourselfContains")));
     connect(m_keepMine, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Mine); });
     connect(m_keepTheirs, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Theirs); });
@@ -347,6 +353,7 @@ void ChangesView::onStatusChanged()
     // Which of the list and the message is on screen is decided in updateCounts(), because a search
     // that matches nothing is a third case and has its own sentence.
     updateStoredSeparately();
+    updateSizes();
     // While deciding about clashing files, finishing happens from the bar at the top instead.
     m_composer->setVisible(hasFiles && !m_state.status().needsDecisions());
     updateWarnings();
@@ -513,6 +520,45 @@ void ChangesView::updateStoredSeparately()
             stored.insert(file.path);
     }
     m_model.setStoredSeparately(std::move(stored));
+}
+
+void ChangesView::updateSizes()
+{
+    const QList<core::FileChange> &files = m_model.files();
+    QHash<QString, qint64> sizes;
+    if (files.size() <= kMaxSizedFiles) {
+        sizes.reserve(files.size());
+        const QString root = m_state.root();
+        for (const core::FileChange &file : files) {
+            if (file.kind == core::ChangeKind::Deleted)
+                continue;
+            const QFileInfo info(core::PathUtils::absolutePath(root, file.path));
+            if (info.isFile())
+                sizes.insert(file.path, info.size());
+        }
+    }
+    m_model.setSizes(std::move(sizes));
+}
+
+void ChangesView::showDecisionFor(const QModelIndex &index, const QPoint &globalPosition)
+{
+    m_files->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+    if (!m_decisionButtons->isVisible())
+        return;
+    auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setToolTipsVisible(true);
+    for (QPushButton *choice : std::as_const(m_decisionChoices)) {
+        if (!choice) {
+            menu->addSeparator();
+            continue;
+        }
+        QAction *action = menu->addAction(choice->text());
+        action->setToolTip(choice->toolTip());
+        action->setEnabled(choice->isEnabled());
+        connect(action, &QAction::triggered, choice, &QPushButton::click);
+    }
+    menu->popup(globalPosition);
 }
 
 void ChangesView::updateReserveBar()

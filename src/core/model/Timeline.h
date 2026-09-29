@@ -53,6 +53,9 @@ struct Timeline {
     QList<TimelineArrow> arrows;
     int columnCount = 0;
     int headRow = -1;          // where the project folder is right now
+    /// History of one version only: snapshots its online copy has and this computer has not got
+    /// yet, newest first, merge snapshots left out. Empty in "All versions" and when not online.
+    QList<Snapshot> incoming;
 
     bool isEmpty() const { return rows.isEmpty(); }
 };

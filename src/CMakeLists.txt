@@ -36,6 +36,7 @@ add_library(gitease_core STATIC
     core/model/People.h                core/model/People.cpp
     core/model/LargeFileSetup.h
     core/model/FileDiff.h
+    core/model/ProjectFiles.h
     core/model/Identity.h
     core/model/BringIn.h
     core/model/PutAsideEntry.h
@@ -52,6 +53,7 @@ add_library(gitease_core STATIC
     core/history/RailLayout.h         core/history/RailLayout.cpp
     core/history/VersionCards.h        core/history/VersionCards.cpp
     core/merge/MergeDocument.h         core/merge/MergeDocument.cpp
+    core/notes/Notes.h                 core/notes/Notes.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
     core/parsing/LockParser.h          core/parsing/LockParser.cpp
     core/parsing/LogParser.h           core/parsing/LogParser.cpp
@@ -78,6 +80,8 @@ add_library(gitease_core STATIC
     core/service/GitServiceConflicts.cpp
     core/service/GitServiceConsole.cpp
     core/service/GitServiceLargeFiles.cpp
+    core/service/GitServiceNotes.cpp
+    core/service/GitServiceFiles.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
     core/service/ServiceSteps.h        core/service/ServiceSteps.cpp
 )
@@ -139,8 +143,11 @@ add_library(gitease_ui STATIC
     ui/views/ErrorLibraryView.h      ui/views/ErrorLibraryView.cpp
     ui/views/GitConsoleView.h        ui/views/GitConsoleView.cpp
     ui/views/HelpView.h              ui/views/HelpView.cpp
+    ui/views/NotesView.h             ui/views/NotesView.cpp
+    ui/views/ProjectFilesView.h      ui/views/ProjectFilesView.cpp
     ui/views/PutAsideView.h          ui/views/PutAsideView.cpp
     ui/views/TimelineView.h          ui/views/TimelineView.cpp
+    ui/widgets/NoteCard.h            ui/widgets/NoteCard.cpp
     ui/widgets/NoticeBar.h           ui/widgets/NoticeBar.cpp
     ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp

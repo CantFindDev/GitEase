@@ -1,0 +1,80 @@
+#pragma once
+
+#include "core/model/FileChange.h"
+#include "core/model/ProjectFiles.h"
+
+#include <QHash>
+#include <QWidget>
+
+class QCheckBox;
+class QLabel;
+class QStackedWidget;
+class QTreeView;
+template <typename T> class QFutureWatcher;
+
+namespace gitease::core {
+class FileTreeModel;
+class IGitBackend;
+class RepositoryState;
+}
+namespace gitease::app {
+class AppSettings;
+}
+
+namespace gitease::ui {
+
+class DiffView;
+class EmptyState;
+class FileTreeDelegate;
+class SearchField;
+class SegmentedToggle;
+
+/// The File tree section: every file of the project, on this computer or in the online copy of
+/// the version being worked on, with a preview of the chosen one. "Show differences" marks what
+/// differs between the two copies and previews those as changes.
+class ProjectFilesView final : public QWidget {
+    Q_OBJECT
+public:
+    ProjectFilesView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent = nullptr);
+    ~ProjectFilesView() override;
+
+    /// Loads only while on screen, and again when the project changed while it was not.
+    void setActive(bool active);
+
+private:
+    /// Reads the chosen side's files, and the differences when they are shown.
+    void reload();
+    /// Rebuilds the list from what was read: every file of the side, marks on the ones that differ.
+    void rebuildList();
+    /// Reads the project folder's file sizes on a worker thread; the list shows them when they arrive.
+    void readSizes();
+    void showPreview(const QModelIndex &index);
+    void updateSummary();
+    /// What the list was loaded for; a different answer means it is out of date.
+    QString stateKey() const;
+
+    core::IGitBackend &m_backend;
+    core::RepositoryState &m_state;
+    core::FileTreeModel *m_model;
+    FileTreeDelegate *m_delegate;
+    SegmentedToggle *m_side;
+    QCheckBox *m_differences;
+    SearchField *m_search;
+    QLabel *m_summary;
+    QStackedWidget *m_stack;
+    QTreeView *m_tree;
+    EmptyState *m_empty;
+    DiffView *m_preview;
+    QFutureWatcher<QHash<QString, qint64>> *m_sizeWatcher;
+
+    core::ProjectFiles m_files;
+    QList<core::FileChange> m_differing;  ///< this computer against the online copy
+    QHash<QString, qint64> m_diskSizes;   ///< the project folder's sizes, once read
+    bool m_active = false;
+    bool m_loading = false;
+    bool m_reloadAgain = false;
+    QString m_loadedFor;
+    int m_request = 0;
+};
+
+} // namespace gitease::ui

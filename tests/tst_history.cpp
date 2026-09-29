@@ -280,6 +280,51 @@ private slots:
         QCOMPARE(restored->error.kind, UserFacingError::Kind::NotAllowed);
     }
 
+    void aNoteIsItsOwnSnapshotAndListedUnderItsTarget()
+    {
+        const Timeline before = loadTimeline(false);
+        const Snapshot *story = findSnapshot(before, QStringLiteral("Story edit"));
+        QVERIFY(story);
+        m_repo->writeFile(QStringLiteral("story.txt"), "one\ntwo\nunsaved\n");
+        refresh();
+
+        const auto added = track(m_service->addNote(*story, QStringLiteral("story.txt"), QStringLiteral("  Needs a third line  ")));
+        QTRY_VERIFY_WITH_TIMEOUT(added->finished, 30000);
+        QVERIFY2(added->succeeded(), qPrintable(added->error.details));
+
+        const Timeline after = loadTimeline(false);
+        QVERIFY(isNoteSnapshot(after.rows.first().snapshot));
+        QVERIFY(loadFiles(after.rows.first().snapshot).isEmpty());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("one\ntwo\nunsaved\n"));
+        QVERIFY(findFile(m_service->state()->status().files, QStringLiteral("story.txt")));
+
+        NoteSources sources;
+        const auto loaded = track(m_service->loadNotes([&sources](const NoteSources &result) { sources = result; }));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded->finished, 30000);
+        QVERIFY(loaded->succeeded());
+        QCOMPARE(sources.files.size(), 1);
+        QVERIFY(isNotePath(sources.files.first().first));
+        QCOMPARE(sources.addedIn.value(sources.files.first().first), after.rows.first().snapshot.id);
+
+        QList<Snapshot> history;
+        for (const TimelineRow &row : after.rows)
+            history.append(row.snapshot);
+        const QList<Note> notes = groupNotes(sources.files, sources.addedIn, history).value(story->id);
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.first().text, QStringLiteral("Needs a third line"));
+        QCOMPARE(notes.first().file, QStringLiteral("story.txt"));
+    }
+
+    void anEmptyNoteIsRefused()
+    {
+        const Timeline timeline = loadTimeline(false);
+        const Snapshot *story = findSnapshot(timeline, QStringLiteral("Story edit"));
+        QVERIFY(story);
+        const auto added = track(m_service->addNote(*story, {}, QStringLiteral("   ")));
+        QTRY_VERIFY_WITH_TIMEOUT(added->finished, 30000);
+        QVERIFY(!added->succeeded());
+    }
+
 private:
     Timeline loadTimeline(bool allVersions)
     {

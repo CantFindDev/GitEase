@@ -26,6 +26,8 @@ public:
         LockOwnerRole,               // files: who reserved this file, empty when nobody did
         LockIsMineRole,              // files: true when the reservation is the user's own
         StoredSeparatelyRole,        // files: kept alongside the project rather than in its history
+        TickableRole,                ///< false for a file somebody else reserved, and a folder of only those
+        SizeRole,                    ///< files: bytes on disk as qint64, invalid when not known
     };
 
     // How the rows are arranged. Folders is the default; the other two are what the toggle above
@@ -52,6 +54,19 @@ public:
 
     // Which files are stored alongside the project (Git LFS), so the list can say so.
     void setStoredSeparately(QSet<QString> paths);
+
+    /// Files listed without a change mark, by path: the File tree shows every file of the project and
+    /// marks only the ones that differ.
+    void setUnmarked(QSet<QString> paths);
+
+    /// How big each file is on disk, by path. Files left out show no size.
+    void setSizes(QHash<QString, qint64> bytesByPath);
+    bool hasSizes() const { return !m_sizes.isEmpty(); }
+    /// Whether any file in the list is reserved, so a view can give reservations their own column.
+    bool hasLocks() const { return !m_lockOwners.isEmpty(); }
+    /// False for a file somebody else reserved: it cannot be ticked, so it is never saved by accident.
+    /// The save itself still refuses it (lockedByOthers); this only says so before Save is pressed.
+    bool isTickable(const QString &path) const;
 
     void setGrouping(Grouping grouping);
     Grouping grouping() const { return m_grouping; }
@@ -101,6 +116,8 @@ private:
     QSet<QString> m_storedSeparately;
     QHash<QString, QString> m_lockOwners;
     QSet<QString> m_myLocks;
+    QHash<QString, qint64> m_sizes;
+    QSet<QString> m_unmarked;
     std::unique_ptr<Node> m_root;
 };
 

@@ -38,6 +38,7 @@ struct FileTreeModel::Node {
     int row = 0;
     int fileCount = 0;    // files in this subtree
     int checkedCount = 0; // checked files in this subtree
+    int tickableCount = 0; ///< files in this subtree that may be ticked at all
     int groupKind = -1;   // a heading row in the ByChange shape: the ChangeKind it gathers
     std::vector<std::unique_ptr<Node>> children;
 
@@ -59,6 +60,32 @@ void FileTreeModel::setLocks(QHash<QString, QString> ownerByPath, QSet<QString> 
         return;
     m_lockOwners = std::move(ownerByPath);
     m_myLocks = std::move(mine);
+    if (!m_root)
+        return;
+    updateCounts(m_root.get());
+    emitChangedRecursively(m_root.get());
+    emit checkedCountChanged();
+}
+
+bool FileTreeModel::isTickable(const QString &path) const
+{
+    return !m_lockOwners.contains(path) || m_myLocks.contains(path);
+}
+
+void FileTreeModel::setUnmarked(QSet<QString> paths)
+{
+    if (paths == m_unmarked)
+        return;
+    m_unmarked = std::move(paths);
+    if (m_root)
+        emitChangedRecursively(m_root.get());
+}
+
+void FileTreeModel::setSizes(QHash<QString, qint64> bytesByPath)
+{
+    if (bytesByPath == m_sizes)
+        return;
+    m_sizes = std::move(bytesByPath);
     if (m_root)
         emitChangedRecursively(m_root.get());
 }
@@ -256,15 +283,18 @@ void FileTreeModel::updateCounts(Node *node)
 {
     if (!node->isFolder()) {
         node->fileCount = 1;
-        node->checkedCount = m_unchecked.contains(node->path) ? 0 : 1;
+        node->tickableCount = isTickable(node->path) ? 1 : 0;
+        node->checkedCount = node->tickableCount > 0 && !m_unchecked.contains(node->path) ? 1 : 0;
         return;
     }
     node->fileCount = 0;
     node->checkedCount = 0;
+    node->tickableCount = 0;
     for (auto &child : node->children) {
         updateCounts(child.get());
         node->fileCount += child->fileCount;
         node->checkedCount += child->checkedCount;
+        node->tickableCount += child->tickableCount;
     }
 }
 
@@ -326,7 +356,7 @@ QList<FileChange> FileTreeModel::checkedFiles() const
 {
     QList<FileChange> checked;
     for (const FileChange &file : m_files) {
-        if (!m_unchecked.contains(file.path))
+        if (!m_unchecked.contains(file.path) && isTickable(file.path))
             checked.append(file);
     }
     return checked;
@@ -335,7 +365,9 @@ QList<FileChange> FileTreeModel::checkedFiles() const
 int FileTreeModel::checkedCount() const
 {
     return int(std::count_if(m_files.cbegin(), m_files.cend(),
-                             [this](const FileChange &file) { return !m_unchecked.contains(file.path); }));
+                             [this](const FileChange &file) {
+                                 return !m_unchecked.contains(file.path) && isTickable(file.path);
+                             }));
 }
 
 void FileTreeModel::setAllChecked(bool checked)
@@ -409,13 +441,13 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
             return {};
         if (node->checkedCount == 0)
             return Qt::Unchecked;
-        return node->checkedCount == node->fileCount ? Qt::Checked : Qt::PartiallyChecked;
+        return node->checkedCount == node->tickableCount ? Qt::Checked : Qt::PartiallyChecked;
     case PathRole:
         return node->path;
     case OriginalPathRole:
         return file ? file->originalPath : QString();
     case KindRole:
-        return file ? QVariant(int(file->kind)) : QVariant();
+        return file && !m_unmarked.contains(file->path) ? QVariant(int(file->kind)) : QVariant();
     case IsFolderRole:
         return node->isFolder();
     case FileCountRole:
@@ -426,6 +458,12 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
         return file && m_storedSeparately.contains(file->path);
     case LockIsMineRole:
         return file && m_myLocks.contains(file->path);
+    case TickableRole:
+        return node->tickableCount > 0;
+    case SizeRole: {
+        const auto size = file ? m_sizes.constFind(file->path) : m_sizes.constEnd();
+        return size != m_sizes.constEnd() ? QVariant(*size) : QVariant();
+    }
     default:
         return {};
     }
@@ -433,7 +471,7 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
 
 bool FileTreeModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
-    if (!m_checkable || role != Qt::CheckStateRole || !index.isValid())
+    if (!m_checkable || role != Qt::CheckStateRole || !index.isValid() || nodeFor(index)->tickableCount == 0)
         return false;
 
     // A partially ticked folder becomes fully ticked when clicked.
@@ -459,7 +497,7 @@ bool FileTreeModel::setData(const QModelIndex &index, const QVariant &value, int
 Qt::ItemFlags FileTreeModel::flags(const QModelIndex &index) const
 {
     Qt::ItemFlags result = QAbstractItemModel::flags(index);
-    if (m_checkable && index.isValid())
+    if (m_checkable && index.isValid() && nodeFor(index)->tickableCount > 0)
         result |= Qt::ItemIsUserCheckable;
     return result;
 }

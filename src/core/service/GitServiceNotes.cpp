@@ -1,0 +1,187 @@
+#include "core/service/GitService.h"
+// GitService: notes people leave on snapshots (docs/06), stored as files under .gitease/notes/.
+
+#include "core/errors/UserFacingError.h"
+#include "core/fs/PathUtils.h"
+#include "core/i18n/Localization.h"
+#include "core/service/GitOperation.h"
+#include "core/service/RepositoryState.h"
+#include "core/service/ServiceSteps.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QUuid>
+
+#include <memory>
+
+namespace gitease::core {
+namespace {
+
+using namespace ServiceSteps;
+
+/// Splits `git cat-file --batch` output into the contents of each object, in the order asked for.
+/// A missing object contributes an empty entry, so the list lines up with the request.
+QList<QByteArray> splitBatch(const QByteArray &output, qsizetype expected)
+{
+    QList<QByteArray> contents;
+    contents.reserve(expected);
+    qsizetype at = 0;
+    while (at < output.size() && contents.size() < expected) {
+        const qsizetype headerEnd = output.indexOf('\n', at);
+        if (headerEnd < 0)
+            break;
+        const QList<QByteArray> header = output.mid(at, headerEnd - at).split(' ');
+        at = headerEnd + 1;
+        if (header.size() < 3) {
+            contents.append(QByteArray());
+            continue;
+        }
+        bool ok = false;
+        const qsizetype size = header.at(2).toLongLong(&ok);
+        if (!ok || at + size > output.size())
+            break;
+        contents.append(output.mid(at, size));
+        at += size + 1;
+    }
+    return contents;
+}
+
+/// Reads `git log --format=%x01%H --name-only` output into "note file -> the snapshot that added it".
+QHash<QString, QString> parseAddedIn(const QByteArray &output)
+{
+    QHash<QString, QString> addedIn;
+    QString commit;
+    for (const QByteArray &raw : output.split('\n')) {
+        const QByteArray line = raw.trimmed();
+        if (line.isEmpty())
+            continue;
+        if (line.startsWith('\x01')) {
+            commit = QString::fromLatin1(line.mid(1));
+            continue;
+        }
+        const QString path = QString::fromUtf8(line);
+        if (!commit.isEmpty() && isNotePath(path))
+            addedIn.insert(path, commit);
+    }
+    return addedIn;
+}
+
+} // namespace
+
+GitOperation *GitService::loadNotes(std::function<void(const NoteSources &)> onResult)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.loadingNotes")));
+    if (!m_state->status().hasFirstSnapshot()) {
+        operation->addAction([onResult](ScriptedGitOperation &) { onResult({}); });
+        return enqueue(operation);
+    }
+    const QString root = m_state->root();
+    auto sources = std::make_shared<NoteSources>();
+    auto paths = std::make_shared<QStringList>();
+
+    const GitCommand list{{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QStringLiteral("--name-only"),
+                           QStringLiteral("HEAD"), QStringLiteral("--"), QString(kNotesFolder)}, root};
+    operation->addCommand(list, [paths](ScriptedGitOperation &, const GitResult &result) {
+        if (!result.succeeded())
+            return;
+        for (const QByteArray &entry : result.standardOutput.split('\0')) {
+            const QString path = QString::fromUtf8(entry);
+            if (isNotePath(path) && path.endsWith(QLatin1StringView(".json")))
+                paths->append(path);
+        }
+    });
+
+    operation->addAction([root, paths, sources](ScriptedGitOperation &self) {
+        if (paths->isEmpty())
+            return;
+        const GitCommand addedIn{{QStringLiteral("-c"), QStringLiteral("core.quotePath=false"), QStringLiteral("log"),
+                                  QStringLiteral("--diff-filter=A"), QStringLiteral("--format=%x01%H"), QStringLiteral("--name-only"),
+                                  QStringLiteral("HEAD"), QStringLiteral("--"), QString(kNotesFolder)}, root};
+        self.addCommand(addedIn, [sources](ScriptedGitOperation &, const GitResult &result) {
+            if (result.succeeded())
+                sources->addedIn = parseAddedIn(result.standardOutput);
+        });
+        GitCommand read{{QStringLiteral("cat-file"), QStringLiteral("--batch")}, root};
+        for (const QString &path : std::as_const(*paths))
+            read.standardInput += "HEAD:" + path.toUtf8() + '\n';
+        self.addCommand(read, [paths, sources](ScriptedGitOperation &, const GitResult &result) {
+            if (!result.succeeded())
+                return;
+            const QList<QByteArray> contents = splitBatch(result.standardOutput, paths->size());
+            for (qsizetype i = 0; i < contents.size(); ++i) {
+                if (std::optional<NoteFile> file = parseNoteFile(contents.at(i)))
+                    sources->files.append({paths->at(i), std::move(*file)});
+            }
+        });
+    });
+
+    operation->addAction([sources, onResult](ScriptedGitOperation &) { onResult(*sources); });
+    return enqueue(operation);
+}
+
+GitOperation *GitService::addNote(const Snapshot &target, const QString &file, const QString &text)
+{
+    const QString description = L(QStringLiteral("operation.savingNote"));
+    const RepoStatus &status = m_state->status();
+    if (!m_state->isOpen() || !status.hasFirstSnapshot())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteNeedsSnapshot"))));
+    if (status.isVisiting())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnToAddNote"))));
+    if (status.needsDecisions())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decideBeforeSaving"))));
+    if (text.trimmed().isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteEmpty"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    addIdentityCheckSteps(*operation, root);
+
+    auto name = std::make_shared<QString>();
+    auto email = std::make_shared<QString>();
+    for (const auto &[key, into] : {std::pair{QStringLiteral("user.name"), name}, std::pair{QStringLiteral("user.email"), email}}) {
+        operation->addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), key}, root},
+                              [into](ScriptedGitOperation &, const GitResult &result) {
+                                  if (result.succeeded())
+                                      *into = QString::fromUtf8(result.standardOutput).trimmed();
+                              });
+    }
+
+    const QString noteId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    operation->addAction([root, target, file, text, name, email, noteId](ScriptedGitOperation &self) {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        NoteFile note;
+        note.author = *name;
+        note.userId = noteUserId(*email);
+        note.createdAt = now;
+        note.targetCommit = target.id;
+        note.targetSubject = target.subject;
+        note.targetTime = target.when;
+        NoteEntry entry;
+        entry.id = QStringLiteral("e1");
+        entry.file = file;
+        entry.text = text.trimmed();
+        entry.createdAt = now;
+        note.entries = {entry};
+
+        const QString path = QString(kNotesFolder) + QLatin1Char('/') + note.userId + QLatin1Char('/') + noteId
+            + QStringLiteral(".json");
+        const QString absolute = PathUtils::absolutePath(root, path);
+        QFile out(absolute);
+        if (!QDir().mkpath(QFileInfo(absolute).absolutePath()) || !out.open(QIODevice::WriteOnly)
+            || out.write(serializeNoteFile(note)) < 0) {
+            self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+            return;
+        }
+        out.close();
+        self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+        addCommitSteps(self, root,
+                       noteSnapshotMessage(L(QStringLiteral("notes.snapshotTitle"), {{QStringLiteral("title"), target.subject}})),
+                       {path});
+    });
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+} // namespace gitease::core

@@ -91,6 +91,15 @@ public:
     GitOperation *unlockFile(const QString &path) override;
     void setOnlineAccount(const QString &login) override { m_onlineAccount = login; }
 
+    GitOperation *loadProjectFiles(ProjectSide side, std::function<void(const ProjectFiles &)> onResult) override;
+    GitOperation *loadOnlineDifferences(std::function<void(const QList<FileChange> &)> onResult) override;
+    GitOperation *loadProjectFilePreview(const FileChange &file, ProjectSide side, bool compare,
+                                         std::function<void(const FileDiff &)> onResult,
+                                         const QObject *requester = nullptr) override;
+
+    GitOperation *loadNotes(std::function<void(const NoteSources &)> onResult) override;
+    GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text) override;
+
     GitOperation *runConsoleCommand(const QStringList &arguments, bool lookOnly,
                                     std::function<void(const GitResult &)> onResult,
                                     std::function<void(const QString &backupRef)> onBackup = {}) override;
@@ -142,6 +151,10 @@ private:
 
     // Reads locks from the online copy into the state. Never fails the operation it is part of.
     void addLockSteps(ScriptedGitOperation &operation, const QString &root);
+
+    /// The online copy of the version being worked on (refs/remotes/origin/<version>), or empty
+    /// while visiting, before the first snapshot or when the project isn't online.
+    QString onlineRefForCurrentVersion() const;
 
     GitExecutable m_executable;
     QString m_onlineAccount;

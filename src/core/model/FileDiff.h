@@ -57,6 +57,8 @@ struct FileDiff {
     // Set when the two sides aren't "before/now" (e.g. "Yours" / "Theirs" for a file both sides changed).
     QString beforeLabel;
     QString afterLabel;
+    /// One file shown as it is rather than as a change (the File tree): no added-line colouring.
+    bool asFile = false;
 };
 
 } // namespace gitease::core
