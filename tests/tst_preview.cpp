@@ -1,4 +1,5 @@
 #include "app/settings/AppSettings.h"
+#include "core/i18n/Localization.h"
 #include "core/model/FileDiff.h"
 #include "core/resources/ResourcePaths.h"
 #include "ui/theme/Theme.h"
@@ -16,6 +17,7 @@
 #include <QFile>
 #include <QImage>
 #include <QImageReader>
+#include <QLabel>
 #include <QtEndian>
 #include <QPainter>
 #include <QSettings>
@@ -340,6 +342,18 @@ void TestPreview::modelsOpenAgainAndAgainWithoutTrouble()
     }
     view.showModels(chair, taller, QStringLiteral("before"), QStringLiteral("now"));
     QTest::qWait(1500); // every import and measurement has run
+
+    // The line above the scene says how many triangles, vertices and parts each side has, so a
+    // lighter model is seen to be lighter.
+    QString summary;
+    for (const QLabel *label : view.findChildren<QLabel *>()) {
+        if (label->text().contains(core::L(QStringLiteral("modelCompare.stat.triangles"))))
+            summary = label->text();
+    }
+    QVERIFY2(!summary.isEmpty(), "no stats line");
+    QVERIFY(summary.contains(core::L(QStringLiteral("modelCompare.stat.vertices"))));
+    QVERIFY(summary.contains(core::L(QStringLiteral("modelCompare.stat.parts"))));
+    QVERIFY2(summary.contains(QStringLiteral("<b>6</b>")), qPrintable(summary)); // six triangles each side
 }
 
 QTEST_MAIN(TestPreview)

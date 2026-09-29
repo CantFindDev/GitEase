@@ -367,12 +367,18 @@ void GraphView::mouseDoubleClickEvent(QMouseEvent *event)
 
 void GraphView::wheelEvent(QWheelEvent *event)
 {
-    // Ctrl is the usual "zoom" modifier; without it the wheel scrolls, as anywhere else.
-    if (!event->modifiers().testFlag(Qt::ControlModifier)) {
-        QGraphicsView::wheelEvent(event);
+    // On the canvas the wheel zooms, as in a node-graph editor, under the pointer; Ctrl+wheel moves
+    // up and down and Shift+wheel sideways (the owner's choice, 2026-09-29).
+    const Qt::KeyboardModifiers modifiers = event->modifiers();
+    if (modifiers.testFlag(Qt::ControlModifier) || modifiers.testFlag(Qt::ShiftModifier)) {
+        const int delta = event->angleDelta().y() != 0 ? event->angleDelta().y() : event->angleDelta().x();
+        QScrollBar *bar = modifiers.testFlag(Qt::ShiftModifier) ? horizontalScrollBar() : verticalScrollBar();
+        bar->setValue(bar->value() - delta);
+        event->accept();
         return;
     }
-    applyZoom(event->angleDelta().y() > 0 ? 1.15 : 1 / 1.15);
+    if (event->angleDelta().y() != 0)
+        applyZoom(event->angleDelta().y() > 0 ? 1.15 : 1 / 1.15);
     event->accept();
 }
 

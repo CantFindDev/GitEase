@@ -17,7 +17,6 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <limits>
 
 namespace gitease::ui {
 namespace {
@@ -32,12 +31,6 @@ QString dimensions(const ModelFacts &facts)
                    {{QStringLiteral("x"), number(size.x())},
                     {QStringLiteral("y"), number(size.y())},
                     {QStringLiteral("z"), number(size.z())}});
-}
-
-// A count small enough for choosing between "1 triangle" and "2 triangles".
-int countForPlural(qint64 count)
-{
-    return int(std::min<qint64>(count, std::numeric_limits<int>::max()));
 }
 
 // "12,400": a count grouped the way the person's language groups it.
@@ -69,6 +62,8 @@ ModelCompareView::ModelCompareView(QWidget *parent)
     }
     m_summary->setForegroundRole(QPalette::PlaceholderText);
     m_summary->setWordWrap(true);
+    m_summary->setTextFormat(Qt::RichText);
+    m_summary->setToolTip(core::L(QStringLiteral("modelCompare.stat.hint")));
     m_unavailable->setAlignment(Qt::AlignCenter);
     m_unavailable->setWordWrap(true);
     m_unavailable->setForegroundRole(QPalette::PlaceholderText);
@@ -183,28 +178,56 @@ void ModelCompareView::onSideLoaded(bool after, bool ok, const QString &error)
 
 void ModelCompareView::updateSummary()
 {
+    // What a person optimising a model wants to see at a glance: how many triangles, vertices and
+    // parts each side has, and by how much that moved. Fewer reads in the "added" colour, more in
+    // the "changed" one, with the words carrying it too (docs/07: never colour alone).
     const bool before = m_before.exists && m_before.measured && m_before.facts.ok;
     const bool after = m_after.exists && m_after.measured && m_after.facts.ok;
-    QStringList parts;
-    if (before && after) {
-        const QString was = dimensions(m_before.facts);
-        const QString now = dimensions(m_after.facts);
-        parts << (was == now ? core::L(QStringLiteral("modelCompare.sizeSame"), {{QStringLiteral("size"), now}})
-                             : core::L(QStringLiteral("modelCompare.sizeWasNow"),
-                                       {{QStringLiteral("before"), was}, {QStringLiteral("after"), now}}));
-        parts << (m_before.facts.triangles == m_after.facts.triangles
-                      ? core::Ln(QStringLiteral("modelCompare.trianglesSame"), countForPlural(m_after.facts.triangles),
-                                 {{QStringLiteral("number"), grouped(m_after.facts.triangles)}})
-                      : core::L(QStringLiteral("modelCompare.trianglesWasNow"),
-                                {{QStringLiteral("before"), grouped(m_before.facts.triangles)},
-                                 {QStringLiteral("after"), grouped(m_after.facts.triangles)}}));
-    } else if (before || after) {
-        const ModelFacts &facts = after ? m_after.facts : m_before.facts;
-        parts << core::L(QStringLiteral("modelCompare.sizeOne"), {{QStringLiteral("size"), dimensions(facts)}});
-        parts << core::Ln(QStringLiteral("modelCompare.trianglesSame"), countForPlural(facts.triangles),
-                          {{QStringLiteral("number"), grouped(facts.triangles)}});
+    if (!before && !after) {
+        m_summary->clear();
+        return;
     }
-    m_summary->setText(parts.join(QStringLiteral("   ·   ")));
+    const auto stat = [before, after, this](const QString &labelKey, qint64 ModelFacts::*field) {
+        const QString label = core::L(QStringLiteral("modelCompare.stat.") + labelKey).toHtmlEscaped();
+        if (!(before && after)) {
+            const qint64 value = (after ? m_after.facts : m_before.facts).*field;
+            return core::L(QStringLiteral("modelCompare.stat.same"),
+                           {{QStringLiteral("label"), label}, {QStringLiteral("value"), QStringLiteral("<b>%1</b>").arg(grouped(value))}});
+        }
+        const qint64 was = m_before.facts.*field;
+        const qint64 now = m_after.facts.*field;
+        if (was == now) {
+            return core::L(QStringLiteral("modelCompare.stat.same"),
+                           {{QStringLiteral("label"), label}, {QStringLiteral("value"), QStringLiteral("<b>%1</b>").arg(grouped(now))}});
+        }
+        QString text = core::L(QStringLiteral("modelCompare.stat.changed"),
+                               {{QStringLiteral("label"), label}, {QStringLiteral("before"), grouped(was)},
+                                {QStringLiteral("after"), QStringLiteral("<b>%1</b>").arg(grouped(now))}});
+        if (was > 0) {
+            const double percent = (double(now) - double(was)) * 100.0 / double(was);
+            const QString change = (percent > 0 ? QStringLiteral("+") : QString()) + QLocale().toString(percent, 'f', 0)
+                + QLocale().percent();
+            const QColor color = themeColor(now < was ? QStringLiteral("color.state.added") : QStringLiteral("color.state.modified"));
+            text += QStringLiteral(" <span style=\"color:%1\">%2</span>")
+                        .arg(color.name(), core::L(QStringLiteral("modelCompare.stat.change"), {{QStringLiteral("change"), change}}));
+        }
+        return text;
+    };
+
+    QStringList parts;
+    parts << stat(QStringLiteral("triangles"), &ModelFacts::triangles);
+    parts << stat(QStringLiteral("vertices"), &ModelFacts::vertices);
+    parts << stat(QStringLiteral("parts"), &ModelFacts::parts);
+    const QString size = core::L(QStringLiteral("modelCompare.stat.size")).toHtmlEscaped();
+    if (before && after && dimensions(m_before.facts) != dimensions(m_after.facts)) {
+        parts << core::L(QStringLiteral("modelCompare.stat.changed"),
+                         {{QStringLiteral("label"), size}, {QStringLiteral("before"), dimensions(m_before.facts)},
+                          {QStringLiteral("after"), QStringLiteral("<b>%1</b>").arg(dimensions(m_after.facts))}});
+    } else {
+        parts << core::L(QStringLiteral("modelCompare.stat.same"),
+                         {{QStringLiteral("label"), size}, {QStringLiteral("value"), dimensions(after ? m_after.facts : m_before.facts)}});
+    }
+    m_summary->setText(parts.join(QStringLiteral(" &nbsp;&middot;&nbsp; ")));
 }
 
 void ModelCompareView::applyTheme()

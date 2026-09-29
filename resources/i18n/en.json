@@ -355,13 +355,15 @@
     "wireframe": "Wireframe",
     "wireframeHint": "Show the lines the models are built from, so a change in their shape stands out.",
     "dimensions": "{x} × {y} × {z}",
-    "sizeWasNow": "Size was {before}, now {after}",
-    "sizeSame": "Same size: {size}",
-    "sizeOne": "Size: {size}",
-    "trianglesWasNow": "Triangles: was {before}, now {after}",
-    "trianglesSame": {
-      "one": "{number} triangle",
-      "other": "{number} triangles"
+    "stat": {
+      "triangles": "Triangles",
+      "vertices": "Vertices",
+      "parts": "Parts",
+      "size": "Size",
+      "same": "{label} {value}",
+      "changed": "{label} {before} → {after}",
+      "change": "({change})",
+      "hint": "Triangles and vertices are what a 3D program has to draw; fewer usually means a lighter, faster model. Parts are the separate pieces the file is made of."
     }
   },
   "history": {
@@ -1426,9 +1428,9 @@
     "closeDetails": "Close (Esc)",
     "detailsName": "Snapshot details",
     "fit": "Fit the whole graph",
-    "zoomIn": "Zoom in (Ctrl + wheel)",
-    "zoomOut": "Zoom out (Ctrl + wheel)",
-    "clickHint": "Click a card to see what it changed. Click empty space to close it. Drag to move around."
+    "zoomIn": "Zoom in (mouse wheel)",
+    "zoomOut": "Zoom out (mouse wheel)",
+    "clickHint": "Click a card to see what it changed; click empty space to close it. Drag to move around, turn the wheel to zoom, Ctrl + wheel to scroll up and down."
   },
   "gallery": {
     "title": "Components",

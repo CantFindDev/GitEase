@@ -75,6 +75,7 @@ void visit(const QSSGSceneDesc::Node &node, const QMatrix4x4 &parent, const QSSG
             if (vertices.stride > 0)
                 facts.vertices += vertices.data.size() / vertices.stride;
             for (const QSSGMesh::Mesh::Subset &subset : mesh->subsets()) {
+                ++facts.parts;
                 if (mesh->drawMode() == QSSGMesh::Mesh::DrawMode::Triangles)
                     facts.triangles += subset.count / 3;
                 const QVector3D lo = subset.bounds.min;
