@@ -1,83 +1,178 @@
 #include "ui/widgets/SnapshotComposer.h"
 
 #include "core/i18n/Localization.h"
+#include "ui/components/Buttons.h"
+#include "ui/components/Paint.h"
+#include "ui/theme/Theme.h"
 
+#include <QActionGroup>
+#include <QApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QPainter>
 #include <QPlainTextEdit>
-#include <QPushButton>
+#include <QTextDocument>
 #include <QVBoxLayout>
 
 namespace gitease::ui {
+namespace {
+
+// The description is two lines tall at rest and grows to six before it scrolls (docs/ui/05 §1a).
+constexpr int kDescriptionMinLines = 2;
+constexpr int kDescriptionMaxLines = 6;
+
+// Lets a text field sit on the card's surface instead of drawing a box of its own.
+void makeFrameless(QWidget *field)
+{
+    QPalette palette = field->palette();
+    palette.setColor(QPalette::Base, Qt::transparent);
+    field->setPalette(palette);
+    field->setAutoFillBackground(false);
+}
+
+} // namespace
 
 SnapshotComposer::SnapshotComposer(QWidget *parent)
     : QWidget(parent)
-    , m_counts(new QLabel(this))
     , m_title(new QLineEdit(this))
     , m_description(new QPlainTextEdit(this))
-    , m_save(new QPushButton(core::L(QStringLiteral("composer.saveSnapshot")), this))
-    , m_putAside(new QPushButton(core::L(QStringLiteral("composer.putAside")), this))
+    , m_hint(new QLabel(this))
+    , m_save(new SplitButton(core::L(QStringLiteral("composer.saveSnapshot")), core::L(QStringLiteral("composer.menuName")), this))
 {
+    QFont titleFont = themeFont(QStringLiteral("lg"));
+    titleFont.setBold(true);
+    m_title->setFont(titleFont);
+    m_title->setFrame(false);
+    makeFrameless(m_title);
     m_title->setPlaceholderText(core::L(QStringLiteral("composer.titlePlaceholder")));
+    m_title->setAccessibleName(core::L(QStringLiteral("composer.titlePlaceholder")));
     m_title->installEventFilter(this);
 
+    m_description->setFont(themeFont(QStringLiteral("md")));
+    m_description->setFrameShape(QFrame::NoFrame);
+    makeFrameless(m_description);
+    m_description->viewport()->setAutoFillBackground(false);
     m_description->setPlaceholderText(core::L(QStringLiteral("composer.descriptionPlaceholder")));
+    m_description->setAccessibleName(core::L(QStringLiteral("composer.descriptionPlaceholder")));
     m_description->setTabChangesFocus(true);
-    m_description->setMaximumHeight(m_description->fontMetrics().lineSpacing() * 4);
+    m_description->document()->setDocumentMargin(0);
     m_description->installEventFilter(this);
 
-    m_save->setDefault(true);
-    // Ctrl+Enter on Windows/Linux, Cmd+Return on macOS (Qt maps Ctrl to Cmd there).
+    m_hint->setFont(themeFont(QStringLiteral("sm")));
+    m_hint->setForegroundRole(QPalette::PlaceholderText);
+    m_hint->setWordWrap(true);
+
+    // The main part saves (and syncs, when that was chosen); the menu part holds the other ways.
+    m_save->setIconName(QStringLiteral("snapshot"));
     m_save->setToolTip(core::L(QStringLiteral("composer.saveTickedFilesSnapshotShortcut"),
                                {{QStringLiteral("shortcut"),
                                  QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)}}));
-
-    connect(m_title, &QLineEdit::textChanged, this, &SnapshotComposer::updateButton);
-    connect(m_description, &QPlainTextEdit::textChanged, this, &SnapshotComposer::updateButton);
+    auto *modes = new QActionGroup(this);
+    m_saveOnly = m_save->menu()->addAction(core::L(QStringLiteral("composer.saveOnly")));
+    m_saveSync = m_save->menu()->addAction(core::L(QStringLiteral("composer.saveAndSync")));
+    for (QAction *mode : {m_saveOnly, m_saveSync}) {
+        mode->setCheckable(true);
+        modes->addAction(mode);
+    }
+    m_saveOnly->setChecked(true);
+    m_save->menu()->addSeparator();
+    m_putAside = m_save->menu()->addAction(core::L(QStringLiteral("composer.putAsideInstead")));
     m_putAside->setToolTip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")));
-    connect(m_putAside, &QPushButton::clicked, this, &SnapshotComposer::putAsideRequested);
-    connect(m_save, &QPushButton::clicked, this, [this] {
-        if (m_save->isEnabled())
-            emit saveRequested(message());
+    m_save->menu()->setToolTipsVisible(true);
+    connect(m_putAside, &QAction::triggered, this, &SnapshotComposer::putAsideRequested);
+    connect(modes, &QActionGroup::triggered, this, [this] {
+        updateButton();
+        emit saveAndSyncChanged(saveAndSync());
     });
 
+    connect(m_title, &QLineEdit::textChanged, this, &SnapshotComposer::updateButton);
+    connect(m_description, &QPlainTextEdit::textChanged, this, [this] {
+        fitDescription();
+        updateButton();
+    });
+    connect(m_save, &QPushButton::clicked, this, [this] {
+        if (m_save->isEnabled())
+            emit saveRequested(message(), saveAndSync());
+    });
+    // The card outlines itself while you write in it, like a text field does.
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
+        const bool inside = now && isAncestorOf(now);
+        if (inside != m_focused) {
+            m_focused = inside;
+            update();
+        }
+    });
+    connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
+
+    auto *bottom = new QHBoxLayout;
+    bottom->setSpacing(themeSpace(QStringLiteral("sm")));
+    bottom->addWidget(m_hint, 1, Qt::AlignVCenter);
+    bottom->addWidget(m_save, 0, Qt::AlignVCenter);
+
+    const int padding = themeSpace(QStringLiteral("md"));
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(m_counts);
+    layout->setContentsMargins(padding, padding, padding, padding);
+    layout->setSpacing(themeSpace(QStringLiteral("xs")));
     layout->addWidget(m_title);
     layout->addWidget(m_description);
-    auto *buttons = new QHBoxLayout;
-    buttons->addWidget(m_putAside);
-    buttons->addWidget(m_save, 1);
-    layout->addLayout(buttons);
+    layout->addSpacing(themeSpace(QStringLiteral("xs")));
+    layout->addLayout(bottom);
 
+    fitDescription();
     setFileCounts(0, 0);
+}
+
+void SnapshotComposer::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    CardStyle style;
+    style.fillToken = QStringLiteral("color.bg.raised");
+    style.selected = false;
+    paintCard(painter, rect(), style);
+    if (m_focused) {
+        // A thin outline in the selection colour while writing, not a glow.
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(themeColor(QStringLiteral("color.line.selected")), 1.0));
+        painter.setBrush(Qt::NoBrush);
+        const qreal radius = themeRadius(QStringLiteral("md"));
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+    }
+}
+
+void SnapshotComposer::fitDescription()
+{
+    const int line = m_description->fontMetrics().lineSpacing();
+    const int lines = std::clamp(int(m_description->document()->size().height()), kDescriptionMinLines, kDescriptionMaxLines);
+    m_description->setFixedHeight(lines * line + 4);
 }
 
 void SnapshotComposer::setFileCounts(int chosen, int total)
 {
     m_chosen = chosen;
     m_total = total;
-    if (total == 0)
-        m_counts->clear();
-    else if (chosen == total)
-        m_counts->setText(total == 1 ? core::L(QStringLiteral("composer.fileSaved"))
-                                     : core::L(QStringLiteral("composer.allCountFilesSaved"),
-                                               {{QStringLiteral("count"), total}}));
-    else
-        m_counts->setText(core::L(QStringLiteral("composer.countCountFilesSaved"),
-                                  {{QStringLiteral("count"), chosen}, {QStringLiteral("count2"), total}}));
     updateButton();
 }
 
 void SnapshotComposer::setSaving(bool saving)
 {
     m_saving = saving;
-    m_save->setText(saving ? core::L(QStringLiteral("composer.savingMore"))
-                           : core::L(QStringLiteral("composer.saveSnapshot")));
+    m_title->setReadOnly(saving);
+    m_description->setReadOnly(saving);
     updateButton();
+}
+
+void SnapshotComposer::setSaveAndSync(bool on)
+{
+    (on ? m_saveSync : m_saveOnly)->setChecked(true);
+    updateButton();
+}
+
+bool SnapshotComposer::saveAndSync() const
+{
+    return m_saveSync->isChecked();
 }
 
 void SnapshotComposer::clearMessage()
@@ -129,8 +224,28 @@ bool SnapshotComposer::eventFilter(QObject *watched, QEvent *event)
 void SnapshotComposer::updateButton()
 {
     // The description is optional; only the title decides whether there is something to save.
+    const bool ready = !m_saving && m_chosen > 0 && !title().isEmpty();
     m_save->setEnabled(!m_saving && m_chosen > 0 && !title().isEmpty());
     m_putAside->setEnabled(!m_saving && m_total > 0);
+
+    if (m_saving) {
+        m_save->setText(core::L(QStringLiteral("composer.savingMore")));
+    } else {
+        const QString count = core::Ln(QStringLiteral("composer.saveCount"), m_chosen, {{QStringLiteral("count"), m_chosen}});
+        m_save->setText(saveAndSync() ? core::Ln(QStringLiteral("composer.saveSyncCount"), m_chosen, {{QStringLiteral("count"), m_chosen}})
+                                      : count);
+    }
+    m_save->updateGeometry();
+
+    // The line beside the button says how to save, or why saving can't happen yet (docs/ui/08 §4).
+    if (m_chosen == 0 && m_total > 0)
+        m_hint->setText(core::L(QStringLiteral("composer.needFiles")));
+    else if (title().isEmpty() && m_total > 0)
+        m_hint->setText(core::L(QStringLiteral("composer.needTitle")));
+    else
+        m_hint->setText(core::L(QStringLiteral("composer.hint"),
+                                {{QStringLiteral("shortcut"), QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)}}));
+    m_hint->setVisible(width() > 420 || !ready);
 }
 
 } // namespace gitease::ui

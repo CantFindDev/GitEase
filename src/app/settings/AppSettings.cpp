@@ -79,6 +79,16 @@ QByteArray AppSettings::studioSplitter() const
     return m_settings.value(QStringLiteral("studio/splitter")).toByteArray();
 }
 
+bool AppSettings::saveAndSync() const
+{
+    return m_settings.value(QStringLiteral("composer/saveAndSync"), false).toBool();
+}
+
+void AppSettings::setSaveAndSync(bool on)
+{
+    m_settings.setValue(QStringLiteral("composer/saveAndSync"), on);
+}
+
 bool AppSettings::railShowsPutAside() const
 {
     return m_settings.value(QStringLiteral("rail/showPutAside"), true).toBool();

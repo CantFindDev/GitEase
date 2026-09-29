@@ -29,6 +29,10 @@ class AppSettings;
 
 namespace gitease::ui {
 
+class EmptyState;
+class SearchField;
+class SegmentedToggle;
+
 class DiffView;
 class SnapshotComposer;
 
@@ -39,6 +43,10 @@ public:
     ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform,
                 app::AppSettings &settings, UndoPresenter undo, QWidget *parent = nullptr);
 
+signals:
+    // A snapshot was saved with "Save and sync": the page runs the one Sync.
+    void syncRequested();
+
 private:
     void onOpened();
     void onStatusChanged();
@@ -48,7 +56,7 @@ private:
     void onCurrentChanged(const QModelIndex &current);
     void loadPreview(bool pathChanged);
 
-    void save(const QString &message);
+    void save(const QString &message, bool andSync);
     void saveFiles(const QString &message, const QList<core::FileChange> &files);
     void offerBigFileStorage(const QList<core::FileChange> &files);
     void putAside();
@@ -86,10 +94,12 @@ private:
     QWidget *m_renameBanner;
     QLabel *m_renameText;
     QCheckBox *m_selectAll;
-    QLineEdit *m_search;
-    QToolButton *m_arrangement;
+    SearchField *m_search;
+    SegmentedToggle *m_arrangement;
+    QLabel *m_summary;
     QTreeView *m_files;
-    QLabel *m_emptyState;
+    EmptyState *m_emptyState;
+    bool m_syncAfterSave = false;
     SnapshotComposer *m_composer;
     QWidget *m_decisionButtons; // shown above the preview for a file both sides changed
     QLabel *m_decisionText;

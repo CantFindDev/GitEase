@@ -1,4 +1,5 @@
 #include "ui/widgets/FileTreeDelegate.h"
+#include "ui/components/Paint.h"
 #include "ui/theme/Icons.h"
 #include "core/i18n/Localization.h"
 #include "ui/theme/Theme.h"
@@ -35,23 +36,6 @@ core::ChangeKind kindOf(const QModelIndex &index)
 bool isFolder(const QModelIndex &index)
 {
     return index.data(core::FileTreeModel::IsFolderRole).toBool();
-}
-
-QColor badgeColor(core::ChangeKind kind)
-{
-    switch (kind) {
-    case core::ChangeKind::New:
-        return themeColor(QStringLiteral("color.state.added"));
-    case core::ChangeKind::Modified:
-        return themeColor(QStringLiteral("color.state.modified"));
-    case core::ChangeKind::Deleted:
-        return themeColor(QStringLiteral("color.state.deleted"));
-    case core::ChangeKind::Renamed:
-        return themeColor(QStringLiteral("color.state.renamed"));
-    case core::ChangeKind::Conflicted:
-        return themeColor(QStringLiteral("color.state.conflict"));
-    }
-    return themeColor(QStringLiteral("color.state.other"));
 }
 
 // Which picture a file gets from its name. The kinds match the big-file presets, so a project full
@@ -119,15 +103,6 @@ QString iconForPath(const QString &path)
         {QStringLiteral("sh"), QStringLiteral("file-code")},
     };
     return bySuffix.value(suffix, QStringLiteral("file"));
-}
-
-int badgeWidth(const QFontMetrics &metrics)
-{
-    int widest = 0;
-    for (auto kind : {core::ChangeKind::New, core::ChangeKind::Modified, core::ChangeKind::Deleted,
-                      core::ChangeKind::Renamed, core::ChangeKind::Conflicted})
-        widest = std::max(widest, metrics.horizontalAdvance(FileTreeDelegate::badgeText(kind)));
-    return widest + 2 * kPadding;
 }
 
 } // namespace
@@ -209,10 +184,31 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     initStyleOption(&opt, index);
     const QWidget *widget = opt.widget;
     QStyle *style = widget ? widget->style() : QApplication::style();
+    const Theme &theme = Theme::instance();
+    const bool folder = isFolder(index);
+    const bool selected = opt.state.testFlag(QStyle::State_Selected);
+    const bool hovered = opt.state.testFlag(QStyle::State_MouseOver);
 
-    // Background, selection highlight and the checkbox come from the platform style.
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    // A file row is a card of its own, a couple of pixels from the next (docs/ui/05 §1c); a folder
+    // row is a quiet heading on the page, not a card.
+    const int gap = theme.size(QStringLiteral("rowGap"), 2);
+    const QRect card = opt.rect.adjusted(0, gap / 2, 0, -(gap - gap / 2));
+    if (!folder || selected || hovered) {
+        CardStyle cardStyle;
+        cardStyle.radiusToken = QStringLiteral("sm");
+        cardStyle.fillToken = folder ? QStringLiteral("color.bg.hover") : QStringLiteral("color.bg.raised");
+        cardStyle.selected = selected;
+        cardStyle.hovered = hovered && !selected;
+        paintCard(*painter, card, cardStyle);
+    }
+
+    // The checkbox comes from the style; the card above is the row's background and selection.
     opt.text.clear();
     opt.icon = QIcon();
+    opt.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver);
+    opt.backgroundBrush = Qt::NoBrush;
     style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
 
     const QRect checkRect = style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &opt, widget);
@@ -220,43 +216,44 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
                           ? checkRect.right()
                           : opt.rect.left())
                      + kPadding;
-    QRect content(left, opt.rect.top() + 3, opt.rect.right() - kPadding - left, opt.rect.height() - 6);
-    const QPalette::ColorRole textRole =
-        opt.state.testFlag(QStyle::State_Selected) ? QPalette::HighlightedText : QPalette::Text;
+    QRect content(left, card.top() + 3, card.right() - kPadding - left, card.height() - 6);
+    const QColor primary = theme.color(QStringLiteral("color.text.primary"));
+    const QColor muted = theme.color(QStringLiteral("color.text.muted"));
     QString text = index.data(Qt::DisplayRole).toString();
 
-    painter->save();
-    if (isFolder(index)) {
-        const int iconSize = content.height() - 2;
+    if (folder) {
+        const int iconSize = theme.size(QStringLiteral("icon.sm"), 16);
         const QPixmap folderIcon = Icons::instance().pixmap(
-            index.data(core::FileTreeModel::FileCountRole).toInt() >= 0 && opt.state.testFlag(QStyle::State_Open)
-                ? QStringLiteral("folder-open")
-                : QStringLiteral("folder"),
-            iconSize, opt.palette.color(textRole));
-        painter->drawPixmap(QRect(content.left(), content.top() + 1, iconSize, iconSize), folderIcon);
+            opt.state.testFlag(QStyle::State_Open) ? QStringLiteral("folder-open") : QStringLiteral("folder"),
+            iconSize, muted);
+        painter->drawPixmap(QRect(content.left(), content.center().y() - iconSize / 2, iconSize, iconSize), folderIcon);
         content.setLeft(content.left() + iconSize + kPadding);
-        const QString count = QStringLiteral("  %1").arg(index.data(core::FileTreeModel::FileCountRole).toInt());
-        const int countWidth = opt.fontMetrics.horizontalAdvance(count);
-        painter->setPen(opt.palette.color(textRole));
-        painter->drawText(content.adjusted(0, 0, -countWidth, 0), Qt::AlignVCenter | Qt::AlignLeft,
-                          opt.fontMetrics.elidedText(text, Qt::ElideMiddle, content.width() - countWidth));
-        painter->setPen(opt.palette.color(QPalette::PlaceholderText));
+        const QString count = QString::number(index.data(core::FileTreeModel::FileCountRole).toInt());
+        const int countWidth = opt.fontMetrics.horizontalAdvance(count) + kPadding;
+        painter->setPen(muted);
         painter->drawText(content, Qt::AlignVCenter | Qt::AlignRight, count);
+        // "Characters/" quietly, "Belly" plainly: where it is, then which one (docs/ui/05 §1c).
+        const QString normalized = QString(text).replace(QLatin1Char('\\'), QLatin1Char('/'));
+        const int split = normalized.lastIndexOf(QLatin1Char('/'));
+        const QString parent = split >= 0 ? normalized.left(split + 1) : QString();
+        const QString leaf = split >= 0 ? normalized.mid(split + 1) : normalized;
+        QRect textRect = content.adjusted(0, 0, -countWidth, 0);
+        const int parentWidth = std::min(opt.fontMetrics.horizontalAdvance(parent), textRect.width() / 2);
+        if (!parent.isEmpty()) {
+            painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft,
+                              opt.fontMetrics.elidedText(parent, Qt::ElideLeft, parentWidth));
+            textRect.setLeft(textRect.left() + parentWidth);
+        }
+        painter->setPen(primary);
+        painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft,
+                          opt.fontMetrics.elidedText(leaf, Qt::ElideMiddle, textRect.width()));
     } else {
         const core::ChangeKind kind = kindOf(index);
-        const QRect badge(content.left(), content.top(), badgeWidth(opt.fontMetrics), content.height());
-        painter->setRenderHint(QPainter::Antialiasing);
-        // A quiet tint with the word in the state's own colour: status colours are for small marks,
-        // never large fills (docs/ui/01 principle 2), and the word stays readable in both themes.
-        QColor fill = badgeColor(kind);
-        fill.setAlphaF(float(Theme::instance().alpha(QStringLiteral("alpha.noticeFill"), 0.18)));
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(fill);
-        painter->drawRoundedRect(badge, themeRadius(QStringLiteral("sm")), themeRadius(QStringLiteral("sm")));
-        painter->setPen(badgeColor(kind));
-        painter->drawText(badge, Qt::AlignCenter, badgeText(kind));
-
-        QRect textRect = content.adjusted(badge.width() + kPadding, 0, 0, 0);
+        // The kind of change as a shape in its colour; the word is in the tooltip and read out by a
+        // screen reader, so colour is never the only cue (docs/07).
+        const int glyph = theme.size(QStringLiteral("glyph"), 12) + 2;
+        paintStatusGlyph(*painter, QRectF(content.left(), content.center().y() - glyph / 2.0, glyph, glyph), kind);
+        QRect textRect = content.adjusted(glyph + kPadding, 0, 0, 0);
 
         // What kind of file this is, so a folder of artwork does not read as a wall of identical
         // rows. The picture is drawn in the row's own text colour.
@@ -270,8 +267,7 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
             fitted.moveCenter(iconRect.center());
             painter->drawPixmap(fitted, picture);
         } else {
-            painter->drawPixmap(iconRect, Icons::instance().pixmap(iconForPath(path), iconSize,
-                                                                   opt.palette.color(textRole)));
+            painter->drawPixmap(iconRect, Icons::instance().pixmap(iconForPath(path), iconSize, muted));
         }
         textRect.setLeft(textRect.left() + iconSize + kPadding);
 
@@ -291,21 +287,42 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
                                       : core::L(QStringLiteral("fileTree.reservedByPerson"), {{QStringLiteral("person"), owner}});
             const int markWidth = std::min(opt.fontMetrics.horizontalAdvance(mark) + kPadding,
                                            textRect.width() / 2);
-            painter->setPen(opt.palette.color(opt.state.testFlag(QStyle::State_Selected)
-                                                  ? QPalette::HighlightedText
-                                                  : QPalette::PlaceholderText));
+            painter->setPen(muted);
             painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignRight,
                               opt.fontMetrics.elidedText(mark, Qt::ElideRight, markWidth));
             textRect.setRight(textRect.right() - markWidth);
+            // Reserved by me is information, not a warning; by someone else it is the thing to notice.
             painter->drawPixmap(QRect(textRect.right() - iconSize, content.top() + 1, iconSize, iconSize),
                                 Icons::instance().pixmap(QStringLiteral("lock"), iconSize,
-                                                         themeColor(QStringLiteral("color.attention"))));
+                                                         themeColor(mine ? QStringLiteral("color.state.reservedMine")
+                                                                         : QStringLiteral("color.state.reserved"))));
             textRect.setRight(textRect.right() - iconSize - kPadding);
         }
 
-        painter->setPen(opt.palette.color(textRole));
-        painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft,
-                          opt.fontMetrics.elidedText(text, Qt::ElideMiddle, textRect.width()));
+        // The name brightly, its ending and any folder quietly, so the eye finds the name first
+        // (docs/ui/01 principle 3).
+        const QString normalized = QString(text).replace(QLatin1Char('\\'), QLatin1Char('/'));
+        const int slash = normalized.lastIndexOf(QLatin1Char('/'));
+        const QString folderPart = slash >= 0 ? normalized.left(slash + 1) : QString();
+        const QString file = slash >= 0 ? normalized.mid(slash + 1) : normalized;
+        const int dot = file.lastIndexOf(QLatin1Char('.'));
+        const QString stem = dot > 0 ? file.left(dot) : file; // ".gitignore" keeps its whole name
+        const QString ending = dot > 0 ? file.mid(dot) : QString();
+        const int endingWidth = opt.fontMetrics.horizontalAdvance(ending);
+        const int stemWidth = std::min(opt.fontMetrics.horizontalAdvance(stem), std::max(0, textRect.width() - endingWidth));
+        painter->setPen(primary);
+        painter->drawText(QRect(textRect.left(), textRect.top(), stemWidth, textRect.height()), Qt::AlignVCenter | Qt::AlignLeft,
+                          opt.fontMetrics.elidedText(stem, Qt::ElideMiddle, stemWidth));
+        painter->setPen(muted);
+        int after = textRect.left() + stemWidth;
+        painter->drawText(QRect(after, textRect.top(), endingWidth + 1, textRect.height()), Qt::AlignVCenter | Qt::AlignLeft, ending);
+        after += endingWidth + kPadding;
+        if (!folderPart.isEmpty() && after < textRect.right()) {
+            painter->setFont(themeFont(QStringLiteral("sm")));
+            const QFontMetrics small(painter->font());
+            painter->drawText(QRect(after, textRect.top(), textRect.right() - after, textRect.height()), Qt::AlignVCenter | Qt::AlignLeft,
+                              small.elidedText(folderPart, Qt::ElideLeft, textRect.right() - after));
+        }
     }
     painter->restore();
 }
@@ -313,7 +330,10 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
 QSize FileTreeDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     QSize size = QStyledItemDelegate::sizeHint(option, index);
-    size.setHeight(std::max(size.height(), option.fontMetrics.height() + 12));
+    const Theme &theme = Theme::instance();
+    const QString token = isFolder(index) ? QStringLiteral("row.group") : QStringLiteral("row.file");
+    size.setHeight(std::max(size.height(), theme.rowHeight(token, option.font, 6))
+                   + theme.size(QStringLiteral("rowGap"), 2));
     return size;
 }
 

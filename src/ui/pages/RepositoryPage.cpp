@@ -228,6 +228,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
                                                                  core::L(QStringLiteral("rail.legend.body")).toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>"))),
                            legend);
     });
+    connect(m_changes, &ChangesView::syncRequested, this, &RepositoryPage::onSyncClicked);
     connect(m_timeline, &RailTimeline::changedFilesChosen, this, [this] { m_tabBar->setCurrentIndex(ChangesTab); });
     connect(m_timeline, &RailTimeline::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
         m_history->showSnapshotById(snapshot.id);

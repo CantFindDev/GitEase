@@ -42,6 +42,9 @@ public:
     // Whether the Timeline rail shows put-aside work; on unless the person turned it off, because
     // nothing kept for them should be out of sight by default (docs/ui/04 §9).
     bool railShowsPutAside() const;
+    // Whether the composer's main button saves and then syncs; "Save" alone unless chosen (Q-UI-4).
+    bool saveAndSync() const;
+    void setSaveAndSync(bool on);
     void setRailShowsPutAside(bool show);
     void setStudioSplitter(const QByteArray &state);
 

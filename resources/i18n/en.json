@@ -246,7 +246,16 @@
     "nothingMatchesSearch": "No changed file matches \"{text}\".",
     "tickSelected": "Save these in the next snapshot",
     "untickSelected": "Leave these out of the next snapshot",
-    "openSelectedFile": "Open in the usual program"
+    "openSelectedFile": "Open in the usual program",
+    "summary": {
+      "one": "{count} file · {ticked} ticked",
+      "other": "{count} files · {ticked} ticked"
+    },
+    "arrangeFolders": "Folders",
+    "arrangeList": "List",
+    "arrangeByState": "What happened",
+    "emptyTitle": "Everything is saved",
+    "emptyBody": "Change a file in the project folder and it will show up here."
   },
   "composer": {
     "allCountFilesSaved": "All {count} files will be saved",
@@ -258,7 +267,22 @@
     "saveSnapshot": "Save snapshot",
     "saveTickedFilesSnapshotShortcut": "Save the ticked files as a snapshot ({shortcut})",
     "savingMore": "Saving…",
-    "titlePlaceholder": "What changed? (required)"
+    "titlePlaceholder": "What changed? (required)",
+    "menuName": "More ways to save",
+    "saveOnly": "Save",
+    "saveAndSync": "Save and sync",
+    "putAsideInstead": "Put these aside instead",
+    "saveCount": {
+      "one": "Save {count} file",
+      "other": "Save {count} files"
+    },
+    "saveSyncCount": {
+      "one": "Save {count} file and sync",
+      "other": "Save {count} files and sync"
+    },
+    "needTitle": "Write a title first",
+    "needFiles": "Tick at least one file",
+    "hint": "Enter moves to the description · {shortcut} saves"
   },
   "fileTree": {
     "bothChanged": "Both changed",
