@@ -67,6 +67,7 @@ private:
     int m_chosen = 0;
     int m_total = 0;
     bool m_saving = false;
+    int m_descriptionHeight = 0; // the height the description is growing or shrinking to
     bool m_focused = false; // a field inside has focus: the card shows its outline
 };
 

@@ -6,6 +6,7 @@
 #include <QHash>
 
 class QGraphicsScene;
+class QVariantAnimation;
 
 namespace gitease::ui {
 
@@ -74,7 +75,13 @@ private:
     // The middle of a lane's column, in scene coordinates.
     qreal laneCentre(int column) const;
 
-    void applyZoom(qreal factor);
+    // Glides the zoom towards `factor` times where it is heading, keeping the scene point under
+    // `anchor` (a viewport position) where it is.
+    void glideZoom(qreal factor, const QPoint &anchor);
+    // Sets the zoom to exactly `zoom`, keeping the scene point under `anchor` still.
+    void zoomAround(qreal zoom, const QPointF &anchor);
+    // Glides the view so `scenePoint` ends up in the middle.
+    void glideTo(const QPointF &scenePoint);
     // How far out the view may zoom: far enough to see the whole graph, however long it is.
     qreal minZoom() const;
     // Whether a lane is pushed back because another version is in focus.
@@ -101,6 +108,10 @@ private:
     bool m_panning = false;     // the middle button is moving the canvas
     QPoint m_panLast;
     QString m_focusVersion;
+    QVariantAnimation *m_zoomGlide;   // the zoom easing towards m_zoomTarget
+    QVariantAnimation *m_panGlide;    // the view easing towards a point
+    qreal m_zoomTarget = 1.0;
+    QPointF m_zoomAnchor;
 };
 
 } // namespace gitease::ui

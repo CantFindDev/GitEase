@@ -57,8 +57,11 @@ void Application::start(const QString &folderToOpen)
     // Which picture each logical icon name draws (docs/09). A registry that can't be read leaves
     // magenta squares on screen rather than stopping the program.
     ui::Icons::instance().load();
-    // How much GitEase is allowed to move: the person's computer first, then their own switch.
-    ui::Motion::setEnabled(!m_platform->prefersReducedMotion() && !m_settings.reduceAnimations());
+    // How much GitEase is allowed to move: the person's own choice, or their computer's.
+    const AnimationMode animations = m_settings.animationMode();
+    ui::Motion::installSmoothScrolling();
+    ui::Motion::setEnabled(animations == AnimationMode::Always
+                           || (animations == AnimationMode::System && !m_platform->prefersReducedMotion()));
 #ifndef NDEBUG
     // Debug builds watch the theme and icon files: edit a colour or drop in a new SVG, save, and the
     // window repaints.

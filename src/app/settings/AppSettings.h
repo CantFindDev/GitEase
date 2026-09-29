@@ -8,6 +8,9 @@ class QString;
 
 namespace gitease::app {
 
+// Whether animations play: as the computer says, always, or never.
+enum class AnimationMode { System, Always, Never };
+
 enum class ThemeMode {
     System,
     Light,
@@ -70,11 +73,12 @@ public:
     bool gitWording() const;
     void setGitWording(bool gitWords);
 
-    // Whether GitEase plays its own animations. The operating system's own "reduce motion"
-    // setting turns them off whatever this says; this is the switch for someone whose computer
-    // has no such setting, or who wants GitEase quieter than the rest of it.
-    bool reduceAnimations() const;
-    void setReduceAnimations(bool reduce);
+    // Whether GitEase plays its own animations: as the operating system says (the default, so a
+    // "reduce motion" setting is respected), always, or never. "Always" exists because Windows'
+    // "Show animations" is often switched off for speed rather than for comfort, and then
+    // following it would leave GitEase with no movement at all.
+    AnimationMode animationMode() const;
+    void setAnimationMode(AnimationMode mode);
 
     // Whether a file of this kind ("md") is shown rendered rather than as its source. Remembered
     // per file type, because the answer is about the kind of file and not about one file.

@@ -142,10 +142,10 @@ void StudioStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *op
         return;
     case PE_PanelLineEdit: {
         const auto *frame = qstyleoption_cast<const QStyleOptionFrame *>(option);
-        if (frame && frame->lineWidth <= 0) {
-            painter->fillRect(rect, option->palette.color(QPalette::Base));
+        // A frameless field sits on whatever surface holds it (the composer's card, a combo box),
+        // so it paints nothing of its own; a filled bar there reads as a box inside a box.
+        if (frame && frame->lineWidth <= 0)
             return;
-        }
         const bool focused = option->state.testFlag(State_HasFocus);
         roundedBox(painter, rect, radius, enabled ? option->palette.color(QPalette::Base) : token("color.bg.panel"),
                    focused ? token("color.focus") : token("color.line.subtle"));

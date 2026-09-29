@@ -1,4 +1,6 @@
 #include "ui/components/FloatingPanel.h"
+#include <QPropertyAnimation>
+#include "ui/theme/Motion.h"
 
 #include "core/i18n/Localization.h"
 #include "ui/theme/Icons.h"
@@ -45,8 +47,7 @@ FloatingPanel::FloatingPanel(const QString &title, QWidget *parent)
     m_close->setToolTip(core::L(QStringLiteral("graph.closeDetails")));
     m_close->setAccessibleName(core::L(QStringLiteral("graph.closeDetails")));
     connect(m_close, &QToolButton::clicked, this, [this] {
-        hide();
-        emit closed();
+        hidePanel();
     });
 
     auto *top = new QHBoxLayout;
@@ -75,9 +76,50 @@ int FloatingPanel::shadowMargin() const
 
 void FloatingPanel::showPanel()
 {
+    const bool wasHidden = !isVisible() || (m_slide && m_slide->endValue().toPoint().x() > x());
     place();
+    const int home = x();
     show();
     raise();
+    // Opening glides in from the right edge; choosing another card while it is open just updates.
+    if (wasHidden && parentWidget() && Motion::enabled())
+        slide(parentWidget()->width(), home, {});
+}
+
+void FloatingPanel::hidePanel()
+{
+    if (!isVisible())
+        return;
+    const QPointer<FloatingPanel> self(this);
+    const auto finish = [self] {
+        if (!self)
+            return;
+        self->hide();
+        self->place();
+        emit self->closed();
+    };
+    if (!parentWidget() || !Motion::enabled()) {
+        finish();
+        return;
+    }
+    slide(x(), parentWidget()->width(), finish);
+}
+
+void FloatingPanel::slide(int from, int to, std::function<void()> done)
+{
+    if (m_slide)
+        m_slide->stop();
+    auto *animation = new QPropertyAnimation(this, "pos", this);
+    animation->setDuration(Motion::duration(QStringLiteral("normal")));
+    animation->setStartValue(QPoint(from, y()));
+    animation->setEndValue(QPoint(to, y()));
+    animation->setEasingCurve(to > from ? QEasingCurve::InCubic : QEasingCurve::OutCubic);
+    connect(animation, &QPropertyAnimation::finished, this, [done] {
+        if (done)
+            done();
+    });
+    m_slide = animation;
+    animation->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
 void FloatingPanel::place()
@@ -101,8 +143,7 @@ bool FloatingPanel::eventFilter(QObject *watched, QEvent *event)
 void FloatingPanel::keyPressEvent(QKeyEvent *event)
 {
     if (event->key() == Qt::Key_Escape) {
-        hide();
-        emit closed();
+        hidePanel();
         return;
     }
     QFrame::keyPressEvent(event);

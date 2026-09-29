@@ -13,6 +13,9 @@
 #include <QHelpEvent>
 #include <QPainterPath>
 #include <QToolTip>
+#include <QVariantAnimation>
+
+#include "ui/theme/Motion.h"
 #include <QScrollBar>
 #include <QWheelEvent>
 
@@ -68,7 +71,15 @@ QColor fadedColor(QColor color, qreal opacity)
 GraphView::GraphView(QWidget *parent)
     : QGraphicsView(parent)
     , m_scene(new QGraphicsScene(this))
+    , m_zoomGlide(new QVariantAnimation(this))
+    , m_panGlide(new QVariantAnimation(this))
 {
+    m_zoomGlide->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_zoomGlide, &QVariantAnimation::valueChanged, this,
+            [this](const QVariant &value) { zoomAround(value.toReal(), m_zoomAnchor); });
+    m_panGlide->setEasingCurve(QEasingCurve::InOutCubic);
+    connect(m_panGlide, &QVariantAnimation::valueChanged, this,
+            [this](const QVariant &value) { centerOn(value.toPointF()); });
     setScene(m_scene);
     setRenderHint(QPainter::Antialiasing, true);
     setRenderHint(QPainter::TextAntialiasing, true);
@@ -369,7 +380,7 @@ void GraphView::setFocusVersion(const QString &name)
             continue;
         const int row = lane.tipRow >= 0 ? lane.tipRow : lane.topRow;
         if (row >= 0)
-            centerOn(cardRect(row).center().x(), cardRect(row).top() + viewport()->height() / (3 * transform().m11()));
+            glideTo(QPointF(cardRect(row).center().x(), cardRect(row).top() + viewport()->height() / (3 * transform().m11())));
         return;
     }
 }
@@ -402,8 +413,12 @@ void GraphView::selectSnapshot(const QString &snapshotId)
 {
     m_selectedId = snapshotId;
     const auto at = m_rowOfSnapshot.constFind(snapshotId);
-    if (at != m_rowOfSnapshot.constEnd())
-        ensureVisible(cardRect(*at), 60, 60);
+    if (at != m_rowOfSnapshot.constEnd()) {
+        const QRectF card = cardRect(*at);
+        const QRectF seen = mapToScene(viewport()->rect()).boundingRect().adjusted(40, 40, -40, -40);
+        if (!seen.contains(card))
+            glideTo(card.center());
+    }
     viewport()->update();
 }
 
@@ -527,20 +542,13 @@ void GraphView::wheelEvent(QWheelEvent *event)
         event->accept();
         return;
     }
-    if (event->angleDelta().y() != 0)
-        applyZoom(event->angleDelta().y() > 0 ? 1.15 : 1 / 1.15);
+    if (event->angleDelta().y() != 0) {
+        // A notch is a fixed step, however far the mouse's own notch is; touchpads send many
+        // small ones, which the glide turns into one smooth movement.
+        const qreal notches = event->angleDelta().y() / 120.0;
+        glideZoom(std::pow(1.2, notches), event->position().toPoint());
+    }
     event->accept();
-}
-
-void GraphView::applyZoom(qreal factor)
-{
-    const qreal wanted = qBound(minZoom(), m_zoom * factor, kMaxZoom);
-    if (qFuzzyCompare(wanted, m_zoom))
-        return;
-    const qreal step = wanted / m_zoom;
-    m_zoom = wanted;
-    scale(step, step);
-    updateRoam();
 }
 
 qreal GraphView::minZoom() const
@@ -553,16 +561,65 @@ qreal GraphView::minZoom() const
 
 void GraphView::zoomBy(qreal factor)
 {
-    const ViewportAnchor anchor = transformationAnchor();
-    setTransformationAnchor(QGraphicsView::AnchorViewCenter);
-    applyZoom(factor);
-    setTransformationAnchor(anchor);
+    glideZoom(factor, viewport()->rect().center());
+}
+
+void GraphView::glideZoom(qreal factor, const QPoint &anchor)
+{
+    const bool gliding = m_zoomGlide->state() == QAbstractAnimation::Running;
+    const qreal target = qBound(minZoom(), (gliding ? m_zoomTarget : m_zoom) * factor, kMaxZoom);
+    m_zoomAnchor = anchor;
+    const int ms = Motion::duration(QStringLiteral("normal"));
+    if (ms <= 0) {
+        zoomAround(target, anchor);
+        return;
+    }
+    m_zoomTarget = target;
+    m_zoomGlide->stop();
+    m_zoomGlide->setDuration(ms);
+    m_zoomGlide->setStartValue(m_zoom);
+    m_zoomGlide->setEndValue(target);
+    m_zoomGlide->start();
+}
+
+void GraphView::zoomAround(qreal zoom, const QPointF &anchor)
+{
+    if (zoom <= 0 || qFuzzyCompare(zoom, m_zoom))
+        return;
+    const QPointF held = mapToScene(anchor.toPoint());
+    const ViewportAnchor previous = transformationAnchor();
+    setTransformationAnchor(QGraphicsView::NoAnchor);
+    const qreal step = zoom / m_zoom;
+    m_zoom = zoom;
+    scale(step, step);
+    updateRoam();
+    setTransformationAnchor(previous);
+    // Put the held scene point back under the anchor.
+    const QPointF drift = QPointF(mapFromScene(held)) - anchor;
+    horizontalScrollBar()->setValue(horizontalScrollBar()->value() + int(std::lround(drift.x())));
+    verticalScrollBar()->setValue(verticalScrollBar()->value() + int(std::lround(drift.y())));
+}
+
+void GraphView::glideTo(const QPointF &scenePoint)
+{
+    const int ms = Motion::duration(QStringLiteral("slow"));
+    m_panGlide->stop();
+    if (ms <= 0) {
+        centerOn(scenePoint);
+        return;
+    }
+    m_panGlide->setDuration(ms * 2); // a longer way to travel than a hover; still under half a second
+    m_panGlide->setStartValue(mapToScene(viewport()->rect().center()));
+    m_panGlide->setEndValue(scenePoint);
+    m_panGlide->start();
 }
 
 void GraphView::fitGraph()
 {
     if (m_timeline.rows.isEmpty())
         return;
+    m_zoomGlide->stop();
+    m_panGlide->stop();
     resetTransform();
     m_zoom = 1.0;
     const QRectF whole = m_content;

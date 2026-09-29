@@ -3,6 +3,7 @@
 #include "core/i18n/Localization.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Paint.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
 #include <QActionGroup>
@@ -15,6 +16,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QTextDocument>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 namespace gitease::ui {
@@ -58,7 +60,8 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_description->setPlaceholderText(core::L(QStringLiteral("composer.descriptionPlaceholder")));
     m_description->setAccessibleName(core::L(QStringLiteral("composer.descriptionPlaceholder")));
     m_description->setTabChangesFocus(true);
-    m_description->document()->setDocumentMargin(0);
+    // A line edit keeps its text 2 px in from its edge; the same margin here lines the two up.
+    m_description->document()->setDocumentMargin(2);
     m_description->installEventFilter(this);
 
     m_hint->setFont(themeFont(QStringLiteral("sm")));
@@ -112,13 +115,17 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     bottom->addWidget(m_hint, 1, Qt::AlignVCenter);
     bottom->addWidget(m_save, 0, Qt::AlignVCenter);
 
-    const int padding = themeSpace(QStringLiteral("md"));
+    // Roomier at the sides than top and bottom, like a card's text; the title, the rule under it
+    // and the description share one left edge, and the button row sits a clear step below.
+    const int side = themeSpace(QStringLiteral("lg"));
+    const int end = themeSpace(QStringLiteral("md"));
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(padding, padding, padding, padding);
-    layout->setSpacing(themeSpace(QStringLiteral("xs")));
+    layout->setContentsMargins(side, end, side, end);
+    layout->setSpacing(0);
     layout->addWidget(m_title);
+    layout->addSpacing(themeSpace(QStringLiteral("sm"))); // the rule is drawn in the middle of this
     layout->addWidget(m_description);
-    layout->addSpacing(themeSpace(QStringLiteral("xs")));
+    layout->addSpacing(themeSpace(QStringLiteral("sm")));
     layout->addLayout(bottom);
 
     fitDescription();
@@ -132,6 +139,12 @@ void SnapshotComposer::paintEvent(QPaintEvent *)
     style.fillToken = QStringLiteral("color.bg.raised");
     style.selected = false;
     paintCard(painter, rect(), style);
+    // A hairline under the title, so the two fields read as a heading and its text rather than
+    // as two loose lines of type.
+    const int inset = themeSpace(QStringLiteral("lg"));
+    const qreal ruleY = (m_title->geometry().bottom() + m_description->geometry().top()) / 2.0 + 0.5;
+    painter.setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), 1.0));
+    painter.drawLine(QPointF(inset, ruleY), QPointF(width() - inset, ruleY));
     if (m_focused) {
         // A thin outline in the selection colour while writing, not a glow.
         painter.setRenderHint(QPainter::Antialiasing);
@@ -146,7 +159,26 @@ void SnapshotComposer::fitDescription()
 {
     const int line = m_description->fontMetrics().lineSpacing();
     const int lines = std::clamp(int(m_description->document()->size().height()), kDescriptionMinLines, kDescriptionMaxLines);
-    m_description->setFixedHeight(lines * line + 4);
+    const int wanted = lines * line + 4;
+    if (wanted == m_descriptionHeight)
+        return;
+    // The box grows (or shrinks) a line at a time with a short glide, so the files above it
+    // don't jump.
+    const int ms = isVisible() && m_descriptionHeight > 0 ? Motion::duration(QStringLiteral("fast")) : 0;
+    const int from = m_descriptionHeight > 0 ? m_descriptionHeight : wanted;
+    m_descriptionHeight = wanted;
+    if (ms <= 0) {
+        m_description->setFixedHeight(wanted);
+        return;
+    }
+    auto *grow = new QVariantAnimation(this);
+    grow->setDuration(ms);
+    grow->setStartValue(from);
+    grow->setEndValue(wanted);
+    grow->setEasingCurve(QEasingCurve::OutCubic);
+    connect(grow, &QVariantAnimation::valueChanged, m_description,
+            [this](const QVariant &value) { m_description->setFixedHeight(value.toInt()); });
+    grow->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
 void SnapshotComposer::setFileCounts(int chosen, int total)

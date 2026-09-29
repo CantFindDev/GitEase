@@ -14,7 +14,7 @@ public:
 
 signals:
     void themeModeChanged(gitease::app::ThemeMode mode);
-    void reduceAnimationsChanged(bool reduce);
+    void animationModeChanged(app::AnimationMode mode);
     // Advanced mode changed what is on screen, so the window rebuilds the parts that differ.
     void advancedModeChanged(bool advanced);
     // The wording set changed; every sentence has to be read again.

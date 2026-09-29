@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/theme/Motion.h"
+
 #include <QLineEdit>
 #include <QWidget>
 
@@ -76,9 +78,15 @@ private:
     // The width one option needs with its words.
     int segmentWidthWithWords(int index) const;
 
+    // Where the chosen option's highlight is drawn right now: sliding from where it was towards
+    // the chosen option.
+    QRectF highlightRect() const;
+
     QList<Option> m_options;
     int m_current = -1;
     int m_hovered = -1;
+    Motion::Tween *m_slide;  // 0 = at m_slideFrom, 1 = on the chosen option
+    QRectF m_slideFrom;
 };
 
 } // namespace gitease::ui

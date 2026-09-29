@@ -1,14 +1,17 @@
 #include "ui/components/PopupPanel.h"
 
 #include "ui/components/Inputs.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
 #include <QPainter>
 #include <QPainterPath>
 #include <QScreen>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gitease::ui {
 
@@ -63,8 +66,29 @@ void PopupPanel::popup(QWidget *anchor, int width)
         if (where.y() + height() > room.bottom())
             where.setY(anchor->mapToGlobal(QPoint(0, 0)).y() - height() + margin);
     }
-    move(where);
-    show();
+    // Opens with a short fade and a small drop towards its place, like a menu, not a pop.
+    const int ms = Motion::duration(QStringLiteral("fast"));
+    if (ms > 0) {
+        const int drop = themeSpace(QStringLiteral("xs"));
+        setWindowOpacity(0.0);
+        move(where - QPoint(0, drop));
+        show();
+        auto *fade = new QVariantAnimation(this);
+        fade->setDuration(ms);
+        fade->setStartValue(0.0);
+        fade->setEndValue(1.0);
+        fade->setEasingCurve(QEasingCurve::OutCubic);
+        connect(fade, &QVariantAnimation::valueChanged, this, [this, where, drop](const QVariant &value) {
+            const qreal t = value.toReal();
+            setWindowOpacity(t);
+            move(where - QPoint(0, int(std::lround(drop * (1.0 - t)))));
+        });
+        fade->start(QAbstractAnimation::DeleteWhenStopped);
+    } else {
+        setWindowOpacity(1.0);
+        move(where);
+        show();
+    }
     if (m_search)
         m_search->setFocus(Qt::PopupFocusReason);
     else

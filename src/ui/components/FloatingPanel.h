@@ -2,6 +2,11 @@
 
 #include <QFrame>
 
+#include <functional>
+#include <QPointer>
+
+class QPropertyAnimation;
+
 class QToolButton;
 class QVBoxLayout;
 
@@ -21,6 +26,8 @@ public:
 
     // Shows the panel on its side of the parent, on top of everything else there.
     void showPanel();
+    // Slides the panel back out of view, hides it and reports closed(). Does nothing while hidden.
+    void hidePanel();
 
 signals:
     // The close button or Esc was pressed; the panel has already hidden itself.
@@ -34,6 +41,10 @@ protected:
 private:
     // Puts the panel against the parent's right edge at the width the parent's size allows.
     void place();
+    // Moves the panel from `from` to `to` along the top edge, then runs `done`.
+    void slide(int from, int to, std::function<void()> done);
+
+    QPointer<QPropertyAnimation> m_slide;
 
     // How much room around the body is kept for the painted shadow.
     int shadowMargin() const;

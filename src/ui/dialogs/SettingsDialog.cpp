@@ -26,14 +26,20 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         emit themeModeChanged(app::ThemeMode(theme->currentData().toInt()));
     });
 
-    auto *motion = new QCheckBox(core::L(QStringLiteral("settings.reduceAnimations")), this);
-    motion->setToolTip(core::L(QStringLiteral("settings.reduceAnimationsHint")));
-    motion->setChecked(settings.reduceAnimations());
-    connect(motion, &QCheckBox::toggled, this, &SettingsDialog::reduceAnimationsChanged);
+    auto *motion = new QComboBox(this);
+    motion->addItem(core::L(QStringLiteral("settings.animationsSystem")), int(app::AnimationMode::System));
+    motion->addItem(core::L(QStringLiteral("settings.animationsAlways")), int(app::AnimationMode::Always));
+    motion->addItem(core::L(QStringLiteral("settings.animationsNever")), int(app::AnimationMode::Never));
+    motion->setToolTip(core::L(QStringLiteral("settings.animationsHint")));
+    motion->setAccessibleName(core::L(QStringLiteral("settings.animations")));
+    motion->setCurrentIndex(motion->findData(int(settings.animationMode())));
+    connect(motion, &QComboBox::currentIndexChanged, this, [this, motion] {
+        emit animationModeChanged(app::AnimationMode(motion->currentData().toInt()));
+    });
 
     auto *form = new QFormLayout;
     form->addRow(core::L(QStringLiteral("settings.appearance")), theme);
-    form->addRow(QString(), motion);
+    form->addRow(core::L(QStringLiteral("settings.animations")), motion);
 
     // ---- Advanced (docs/01) ----
     // Two switches that do different things: one changes what you can see, the other what you can

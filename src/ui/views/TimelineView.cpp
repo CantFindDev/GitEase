@@ -263,11 +263,11 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         const auto open = [this] { m_inspector->showPanel(); };
         connect(m_graph, &GraphView::snapshotChosen, this, open);
         connect(m_graph, &GraphView::keptWorkChosen, this, open);
-        connect(m_graph, &GraphView::emptySpaceClicked, m_inspector, &QWidget::hide);
+        connect(m_graph, &GraphView::emptySpaceClicked, m_inspector, &FloatingPanel::hidePanel);
         // Esc closes the details wherever focus is on the canvas, not only inside the panel.
         auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), canvas);
         escape->setContext(Qt::WidgetWithChildrenShortcut);
-        connect(escape, &QShortcut::activated, m_inspector, &QWidget::hide);
+        connect(escape, &QShortcut::activated, m_inspector, &FloatingPanel::hidePanel);
 
         layout->addLayout(toolbar);
         layout->addWidget(canvas, 1);

@@ -30,6 +30,7 @@ int buttonIconSize()
 PillButton::PillButton(const QString &text, Variant variant, QWidget *parent)
     : QPushButton(text, parent)
     , m_variant(variant)
+    , m_hover(new Motion::Tween(this))
 {
     setAttribute(Qt::WA_Hover);
     setCursor(Qt::PointingHandCursor);
@@ -95,45 +96,66 @@ QString PillButton::inkToken() const
     return QStringLiteral("color.text.primary");
 }
 
+bool PillButton::event(QEvent *event)
+{
+    // The hover surface fades in and out instead of switching, so moving across a row of
+    // buttons feels smooth rather than flickery.
+    if (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter)
+        m_hover->animateTo(isEnabled() ? 1.0 : 0.0);
+    else if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave)
+        m_hover->animateTo(0.0);
+    else if (event->type() == QEvent::EnabledChange && !isEnabled())
+        m_hover->jumpTo(0.0);
+    return QPushButton::event(event);
+}
+
 void PillButton::paintEvent(QPaintEvent *)
 {
     const Theme &theme = Theme::instance();
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF area = rect();
-    const bool hovered = underMouse() && isEnabled();
+    const qreal hover = isEnabled() ? m_hover->value() : 0.0;
     const bool pressed = isDown();
     const QString radiusToken = m_variant == Variant::Primary ? QStringLiteral("md") : QStringLiteral("sm");
     const qreal radius = theme.radius(radiusToken);
 
     // The surface.
     if (m_variant == Variant::Primary && isEnabled()) {
-        QString fill = QStringLiteral("color.accent.base");
-        if (pressed)
-            fill = QStringLiteral("color.accent.pressed");
-        else if (hovered)
-            fill = QStringLiteral("color.accent.hover");
+        const QColor fill = pressed ? theme.color(QStringLiteral("color.accent.pressed"))
+                                    : Motion::mix(theme.color(QStringLiteral("color.accent.base")),
+                                                  theme.color(QStringLiteral("color.accent.hover")), hover);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(theme.color(fill));
+        painter.setBrush(fill);
         painter.drawRoundedRect(area, radius, radius);
     } else if (m_variant == Variant::Ghost) {
-        if (hovered || pressed || isChecked()) {
+        if (hover > 0 || pressed || isChecked()) {
             CardStyle style;
             style.radiusToken = radiusToken;
-            style.hovered = hovered && !pressed;
+            style.hovered = !pressed;
             style.selected = pressed || isChecked();
             style.fillToken = QStringLiteral("color.bg.hover");
+            painter.save();
+            painter.setOpacity(pressed || isChecked() ? 1.0 : hover);
             paintCard(painter, area, style);
+            painter.restore();
         }
     } else {
         CardStyle style;
         style.radiusToken = radiusToken;
         style.outlined = true;
-        style.hovered = hovered;
         style.fillToken = isEnabled() ? QStringLiteral("color.bg.raised") : QStringLiteral("color.bg.panel");
         if (pressed || isChecked())
             style.fillToken = QStringLiteral("color.bg.selected");
         paintCard(painter, area, style);
+        if (hover > 0 && !pressed && !isChecked()) {
+            // The hover surface laid over the resting one, as far as the fade has got.
+            style.hovered = true;
+            painter.save();
+            painter.setOpacity(hover);
+            paintCard(painter, area, style);
+            painter.restore();
+        }
     }
 
     // The icon and the words, centred together in the label area.
@@ -229,6 +251,7 @@ IconButton::IconButton(const QString &iconName, const QString &toolTip, QWidget 
     : QToolButton(parent)
     , m_iconName(iconName)
     , m_small(small)
+    , m_hover(new Motion::Tween(this))
 {
     setAttribute(Qt::WA_Hover);
     setToolTip(toolTip);
@@ -251,18 +274,34 @@ QSize IconButton::sizeHint() const
     return {side, side};
 }
 
+bool IconButton::event(QEvent *event)
+{
+    // Same fade as the pill buttons.
+    if (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter)
+        m_hover->animateTo(isEnabled() ? 1.0 : 0.0);
+    else if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave)
+        m_hover->animateTo(0.0);
+    else if (event->type() == QEvent::EnabledChange && !isEnabled())
+        m_hover->jumpTo(0.0);
+    return QToolButton::event(event);
+}
+
 void IconButton::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
+    const qreal hover = isEnabled() ? m_hover->value() : 0.0;
     const bool hovered = underMouse() && isEnabled();
-    if (hovered || isDown() || isChecked()) {
+    if (hover > 0 || isDown() || isChecked()) {
         CardStyle style;
         style.radiusToken = QStringLiteral("sm");
         style.fillToken = QStringLiteral("color.bg.hover");
-        style.hovered = hovered;
+        style.hovered = true;
         style.selected = isChecked() || isDown();
+        painter.save();
+        painter.setOpacity(isChecked() || isDown() ? 1.0 : hover);
         paintCard(painter, rect(), style);
+        painter.restore();
     }
     QString ink = QStringLiteral("color.text.muted");
     if (!isEnabled())

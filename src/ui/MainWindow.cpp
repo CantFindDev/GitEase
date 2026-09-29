@@ -474,10 +474,10 @@ void MainWindow::showSettings()
         m_settings.setThemeMode(mode);
         m_theme.apply(mode);
     });
-    connect(&dialog, &SettingsDialog::reduceAnimationsChanged, this, [this](bool reduce) {
-        m_settings.setReduceAnimations(reduce);
-        // The operating system's own setting still wins: this can only ask for less movement.
-        Motion::setEnabled(!reduce && !m_platform.prefersReducedMotion());
+    connect(&dialog, &SettingsDialog::animationModeChanged, this, [this](app::AnimationMode mode) {
+        m_settings.setAnimationMode(mode);
+        Motion::setEnabled(mode == app::AnimationMode::Always
+                           || (mode == app::AnimationMode::System && !m_platform.prefersReducedMotion()));
     });
     connect(&dialog, &SettingsDialog::wordingChanged, this, [this] {
         // Reloading the wording makes every screen re-read its sentences, because they all listen

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/theme/Motion.h"
+
 #include <QPushButton>
 #include <QToolButton>
 
@@ -29,6 +31,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    bool event(QEvent *event) override;
 
     // The part of the button the label is drawn in; SplitButton keeps room for its menu part.
     virtual QRect labelRect() const;
@@ -39,6 +42,7 @@ protected:
 private:
     Variant m_variant;
     QString m_iconName;
+    Motion::Tween *m_hover; // fades the hover surface in and out
 };
 
 // A primary button with a second part that opens a menu of other ways to do the same thing
@@ -82,10 +86,12 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    bool event(QEvent *event) override;
 
 private:
     QString m_iconName;
     bool m_small;
+    Motion::Tween *m_hover; // fades the hover surface in and out
 };
 
 } // namespace gitease::ui

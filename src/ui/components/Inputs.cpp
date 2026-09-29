@@ -82,7 +82,9 @@ void SearchField::keyPressEvent(QKeyEvent *event)
 
 SegmentedToggle::SegmentedToggle(QWidget *parent)
     : QWidget(parent)
+    , m_slide(new Motion::Tween(this, QStringLiteral("normal")))
 {
+    m_slide->jumpTo(1.0);
     setAttribute(Qt::WA_Hover);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
@@ -104,7 +106,11 @@ void SegmentedToggle::setCurrentIndex(int index)
 {
     if (index < 0 || index >= m_options.size() || index == m_current)
         return;
+    // The highlight slides over from wherever it is, even mid-slide.
+    m_slideFrom = highlightRect();
     m_current = index;
+    m_slide->jumpTo(0.0);
+    m_slide->animateTo(1.0);
     setAccessibleDescription(m_options[index].text);
     update();
     emit currentIndexChanged(index);
@@ -151,6 +157,17 @@ QRect SegmentedToggle::segmentRect(int index) const
     return QRect(left, inner.top(), segmentWidthWithWords(index), inner.height());
 }
 
+QRectF SegmentedToggle::highlightRect() const
+{
+    const QRectF to = QRectF(segmentRect(m_current)).adjusted(1, 1, -1, -1);
+    const qreal t = m_slide->value();
+    if (t >= 1.0 || m_slideFrom.isNull())
+        return to;
+    const auto lerp = [t](qreal a, qreal b) { return a + (b - a) * t; };
+    return QRectF(QPointF(lerp(m_slideFrom.left(), to.left()), lerp(m_slideFrom.top(), to.top())),
+                  QPointF(lerp(m_slideFrom.right(), to.right()), lerp(m_slideFrom.bottom(), to.bottom())));
+}
+
 int SegmentedToggle::segmentAt(const QPoint &point) const
 {
     for (int i = 0; i < m_options.size(); ++i) {
@@ -174,15 +191,21 @@ void SegmentedToggle::paintEvent(QPaintEvent *)
 
     const bool words = showsWords();
     const int iconSize = theme.size(QStringLiteral("icon.sm"), 16);
+    if (m_hovered >= 0 && m_hovered != m_current) {
+        CardStyle hover;
+        hover.radiusToken = QStringLiteral("sm");
+        hover.fillToken = QStringLiteral("color.bg.hover");
+        paintCard(painter, QRectF(segmentRect(m_hovered)).adjusted(1, 1, -1, -1), hover);
+    }
+    if (m_current >= 0) {
+        CardStyle chosenStyle;
+        chosenStyle.radiusToken = QStringLiteral("sm");
+        chosenStyle.fillToken = QStringLiteral("color.bg.raised");
+        paintCard(painter, highlightRect(), chosenStyle);
+    }
     for (int i = 0; i < m_options.size(); ++i) {
         const QRect segment = segmentRect(i);
         const bool chosen = i == m_current;
-        if (chosen || i == m_hovered) {
-            CardStyle style;
-            style.radiusToken = QStringLiteral("sm");
-            style.fillToken = chosen ? QStringLiteral("color.bg.raised") : QStringLiteral("color.bg.hover");
-            paintCard(painter, segment.adjusted(1, 1, -1, -1), style);
-        }
         const QColor ink = theme.color(chosen ? QStringLiteral("color.accent.text") : QStringLiteral("color.text.muted"));
         const int textWidth = words ? fontMetrics().horizontalAdvance(m_options[i].text) : 0;
         const int gap = words ? themeSpace(QStringLiteral("xs")) : 0;

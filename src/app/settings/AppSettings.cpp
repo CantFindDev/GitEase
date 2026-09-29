@@ -161,14 +161,26 @@ void AppSettings::setGitWording(bool gitWords)
     m_settings.setValue(QStringLiteral("advanced/gitWording"), gitWords);
 }
 
-bool AppSettings::reduceAnimations() const
+AnimationMode AppSettings::animationMode() const
 {
-    return m_settings.value(QStringLiteral("appearance/reduceAnimations"), false).toBool();
+    const QString mode = m_settings.value(QStringLiteral("appearance/animations")).toString();
+    if (mode == QLatin1StringView("always"))
+        return AnimationMode::Always;
+    if (mode == QLatin1StringView("never"))
+        return AnimationMode::Never;
+    // The older switch only ever asked for less.
+    if (mode.isEmpty() && m_settings.value(QStringLiteral("appearance/reduceAnimations"), false).toBool())
+        return AnimationMode::Never;
+    return AnimationMode::System;
 }
 
-void AppSettings::setReduceAnimations(bool reduce)
+void AppSettings::setAnimationMode(AnimationMode mode)
 {
-    m_settings.setValue(QStringLiteral("appearance/reduceAnimations"), reduce);
+    m_settings.setValue(QStringLiteral("appearance/animations"),
+                        mode == AnimationMode::Always  ? QStringLiteral("always")
+                        : mode == AnimationMode::Never ? QStringLiteral("never")
+                                                       : QStringLiteral("system"));
+    m_settings.remove(QStringLiteral("appearance/reduceAnimations"));
 }
 
 bool AppSettings::showsRendered(const QString &fileType, bool byDefault) const

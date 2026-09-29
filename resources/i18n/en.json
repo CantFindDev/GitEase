@@ -652,8 +652,6 @@
     "light": "Light",
     "sameMyComputer": "Same as my computer",
     "settings": "Settings",
-    "reduceAnimations": "Reduce animations",
-    "reduceAnimationsHint": "Stop GitEase moving things on screen. Your computer's own setting for this is followed as well.",
     "advanced": "Advanced",
     "advancedMode": "Advanced mode",
     "advancedModeHint": "Show what GitEase is doing underneath: the Git console, snapshot ids, and the commands it runs.",
@@ -662,7 +660,12 @@
     "wording": "Wording",
     "giteaseWords": "GitEase words",
     "gitWords": "Original Git words",
-    "wordingHint": "Use Git's own vocabulary — commit, branch, stash — instead of GitEase's plain words."
+    "wordingHint": "Use Git's own vocabulary — commit, branch, stash — instead of GitEase's plain words.",
+    "animations": "Animations",
+    "animationsSystem": "Same as my computer",
+    "animationsAlways": "Always",
+    "animationsNever": "Off",
+    "animationsHint": "Whether things glide and fade in GitEase. \"Same as my computer\" follows your system's setting for animations; choose Always if your computer has them switched off but you want them here."
   },
   "download": {
     "address": "From an address",

@@ -373,6 +373,9 @@ void RepositoryPage::showTab(int index)
         const QSignalBlocker blocker(m_viewToggle);
         m_viewToggle->setCurrentIndex(index == AllVersionsTab ? 1 : 0);
     }
+    // Changing section dissolves from the old screen to the new one rather than cutting.
+    if (m_layout == Layout::Simple && index >= 0 && index < m_docks.size() && !m_docks.at(index)->isVisible())
+        Motion::crossFade(m_panelArea);
     if (index == ChangesTab)
         m_timeline->selectChangedFiles();
     else if (index != HistoryTab)
