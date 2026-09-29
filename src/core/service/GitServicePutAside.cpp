@@ -37,6 +37,45 @@ QStringList nulSeparatedPaths(const QByteArray &output)
     return paths;
 }
 
+// Stops the operation when the entry is no longer kept (it was brought back or forgotten from
+// another screen, or by a second click before the list caught up), instead of applying it twice.
+void addStillKeptCheck(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry)
+{
+    const GitCommand check{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), entry.ref}, root};
+    operation.addCommand(check, [entry](ScriptedGitOperation &step, const GitResult &result) {
+        if (!result.succeeded() || firstLine(result.standardOutput) != entry.id)
+            step.failWith(blocked(QStringLiteral("guard_keptWorkGone")));
+    });
+}
+
+// Bringing work back parks whatever was unsaved first, so the two can't collide. Once the kept work
+// is in cleanly, the parked work goes back on top: the person ends up with both, rather than a new
+// "unsaved work" row that makes it look as if nothing happened. When they clash (files to decide,
+// or the same file changed in both), the parked work simply stays in the list, whole.
+void addReturnParkedSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QString> parked)
+{
+    operation.addAction([root, parked](ScriptedGitOperation &step) {
+        if (parked->isEmpty())
+            return;
+        const GitCommand unmerged{{QStringLiteral("ls-files"), QStringLiteral("-u"), QStringLiteral("-z")}, root};
+        step.addCommand(unmerged, [root, parked](ScriptedGitOperation &next, const GitResult &result) {
+            if (!result.succeeded() || !result.standardOutput.isEmpty())
+                return; // decisions are open: the parked work waits in the list
+            const GitCommand resolve{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), *parked}, root};
+            next.addCommand(resolve, [root, parked](ScriptedGitOperation &then, const GitResult &resolved) {
+                if (!resolved.succeeded())
+                    return;
+                const QString id = firstLine(resolved.standardOutput);
+                then.addCommand(writeCommand(root, {QStringLiteral("stash"), QStringLiteral("apply"), id}),
+                                [root, parked, id](ScriptedGitOperation &last, const GitResult &applied) {
+                                    if (applied.succeeded())
+                                        last.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), *parked, id}));
+                                });
+            });
+        });
+    });
+}
+
 } // namespace
 
 void GitService::addApplyEntrySteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry)
@@ -134,9 +173,12 @@ GitOperation *GitService::bringBack(const PutAsideEntry &entry)
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
+    addStillKeptCheck(*operation, root, entry);
     // Whatever is unsaved right now is kept too, so bringing work back never overwrites anything.
-    SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("bring-back"), currentVersionForKeeping());
+    auto parked = std::make_shared<QString>();
+    SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("bring-back"), currentVersionForKeeping(), parked);
     addApplyEntrySteps(*operation, root, entry);
+    addReturnParkedSteps(*operation, root, parked);
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -144,6 +186,7 @@ GitOperation *GitService::bringBack(const PutAsideEntry &entry)
 GitOperation *GitService::forgetPutAside(const PutAsideEntry &entry)
 {
     auto *operation = newOperation(L(QStringLiteral("operation.forgettingKeptWork")));
+    addStillKeptCheck(*operation, m_state->root(), entry);
     operation->addCommand(writeCommand(m_state->root(), {QStringLiteral("update-ref"), QStringLiteral("-d"), entry.ref, entry.id}));
     addStatusSteps(*operation);
     return enqueue(operation);

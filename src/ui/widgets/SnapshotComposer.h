@@ -12,7 +12,7 @@ namespace gitease::ui {
 
 class SplitButton;
 
-// What you write about a snapshot, and the Save button, above the changed files (docs/ui/05 §1a):
+// What you write about a snapshot, and the Save button, under the changed files (docs/ui/05 §1a):
 // one raised card holding a title, a description that grows as you write, a line that says how to
 // save or why you can't yet, and a split button whose menu offers "Save and sync" and putting the
 // files aside instead.

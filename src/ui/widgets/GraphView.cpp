@@ -31,9 +31,18 @@ constexpr qreal kRowHeight = 86;
 constexpr qreal kMargin = 28;
 constexpr qreal kDotRadius = 5;
 
-// Below this scale a card is too small to read, so it is drawn as a dot instead. That is what keeps
-// a very long history quick to move around: no text is laid out until it could actually be read.
+// Below this scale a card is too small to read, so the graph changes how it draws rather than
+// shrinking everything into hairlines. Three levels, chosen by how many pixels a row gets:
+//   cards   - the full node-style card, scaled with the canvas;
+//   labels  - a dot per snapshot and its title beside it in normal-sized text, so a long history
+//             can be read as an overview at a zoom where cards would be a blur;
+//   dots    - only the dots, for a history too long for any text;
+// and below that, only the version lines. Lines and dots keep their size on screen at every zoom.
 constexpr qreal kReadableScale = 0.55;
+constexpr qreal kLabelRowPixels = 15;
+constexpr qreal kDotRowPixels = 2.5;
+// A faded version (another one is in focus) keeps this much of its colour.
+constexpr qreal kFadedOpacity = 0.18;
 
 // The canvas grid, in scene units, and the scale below which it is left out.
 constexpr qreal kGridStep = 24;
@@ -41,8 +50,18 @@ constexpr qreal kGridVisibleScale = 0.45;
 // How far a press may move and still count as a click rather than the start of a pan.
 constexpr int kClickSlop = 4;
 
+// Zooming out stops at whatever shows the whole graph (never before this), and never goes past
+// the floor, where even the lines would merge.
 constexpr qreal kMinZoom = 0.15;
-constexpr qreal kMaxZoom = 2.0;
+constexpr qreal kZoomFloor = 0.002;
+constexpr qreal kMaxZoom = 4.0;
+
+// A colour pushed back by `opacity`.
+QColor fadedColor(QColor color, qreal opacity)
+{
+    color.setAlphaF(color.alphaF() * opacity);
+    return color;
+}
 
 } // namespace
 
@@ -103,7 +122,7 @@ void GraphView::updateRoam()
 {
     // Two viewports of room on every side at the current zoom: enough to drag any card to any
     // corner, and recomputed as the zoom changes so zooming out never walls the canvas in.
-    const qreal scale = std::max(transform().m11(), kMinZoom);
+    const qreal scale = std::max(transform().m11(), kZoomFloor);
     const qreal roomX = 2 * viewport()->width() / scale;
     const qreal roomY = 2 * viewport()->height() / scale;
     m_scene->setSceneRect(m_content.adjusted(-roomX, -roomY, roomX, roomY));
@@ -131,7 +150,13 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
     if (m_timeline.rows.isEmpty())
         return;
 
-    const bool readable = transform().m11() >= kReadableScale;
+    const qreal zoom = transform().m11();
+    const qreal rowPixels = kRowHeight * zoom;
+    const bool readable = zoom >= kReadableScale;
+    const bool labels = !readable && rowPixels >= kLabelRowPixels;
+    const bool dots = !readable && rowPixels >= kDotRowPixels;
+    // One screen pixel in scene units once zoomed out, so lines never thin into nothing.
+    const qreal pixel = std::max(1.0, 1.0 / zoom);
     const QColor ink = theme.color(QStringLiteral("color.text.primary"));
     const QColor muted = theme.color(QStringLiteral("color.text.muted"));
     const QDateTime now = QDateTime::currentDateTime(); // "2 h ago" is worked out once per repaint
@@ -142,7 +167,8 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
                                  int((rect.bottom() - kMargin) / kRowHeight) + 1);
 
     // ---- The lines each version runs along ----
-    for (const core::TimelineLane &lane : m_timeline.lanes) {
+    for (int laneIndex = 0; laneIndex < m_timeline.lanes.size(); ++laneIndex) {
+        const core::TimelineLane &lane = m_timeline.lanes[laneIndex];
         if (lane.topRow < 0 || lane.bottomRow < 0)
             continue;
         const qreal x = laneCentre(lane.column);
@@ -150,52 +176,98 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
         const qreal bottom = kMargin + lane.bottomRow * kRowHeight + kCardHeight / 2;
         if (bottom < rect.top() || top > rect.bottom())
             continue;
-        QPen pen(theme.versionColor(lane.colorIndex), lane.isCurrent ? 3.0 : 2.0);
-        painter->setPen(pen);
-        painter->drawLine(QPointF(x, top), QPointF(x, bottom));
+        QColor color = theme.versionColor(lane.colorIndex);
+        if (faded(laneIndex))
+            color = fadedColor(color, kFadedOpacity);
+        painter->setPen(QPen(color, (lane.isCurrent ? 3.0 : 2.0) * pixel));
+        painter->drawLine(QPointF(x, std::max(top, rect.top() - kRowHeight)),
+                          QPointF(x, std::min(bottom, rect.bottom() + kRowHeight)));
     }
 
     // ---- Where a version began, and where its work was brought in ----
-    for (const core::TimelineArrow &arrow : m_timeline.arrows) {
-        const qreal y = kMargin + arrow.row * kRowHeight + kCardHeight / 2;
-        if (y < rect.top() - kRowHeight || y > rect.bottom() + kRowHeight)
-            continue;
-        const int fromColumn = m_timeline.lanes.value(arrow.fromLane).column;
-        const int toColumn = m_timeline.lanes.value(arrow.toLane).column;
-        const core::TimelineLane &source = m_timeline.lanes.value(
-            arrow.kind == core::TimelineArrow::Kind::Started ? arrow.toLane : arrow.fromLane);
-        QPen pen(theme.versionColor(source.colorIndex), 2.0, Qt::SolidLine, Qt::RoundCap);
-        painter->setPen(pen);
+    if (rowPixels >= kDotRowPixels) {
+        for (const core::TimelineArrow &arrow : m_timeline.arrows) {
+            const qreal y = kMargin + arrow.row * kRowHeight + kCardHeight / 2;
+            if (y < rect.top() - kRowHeight || y > rect.bottom() + kRowHeight)
+                continue;
+            const int fromColumn = m_timeline.lanes.value(arrow.fromLane).column;
+            const int toColumn = m_timeline.lanes.value(arrow.toLane).column;
+            const int sourceLane = arrow.kind == core::TimelineArrow::Kind::Started ? arrow.toLane : arrow.fromLane;
+            QColor color = theme.versionColor(m_timeline.lanes.value(sourceLane).colorIndex);
+            if (faded(arrow.fromLane) && faded(arrow.toLane))
+                color = fadedColor(color, kFadedOpacity);
+            painter->setPen(QPen(color, 2.0 * pixel, Qt::SolidLine, Qt::RoundCap));
+            painter->setBrush(Qt::NoBrush);
 
-        const qreal fromX = laneCentre(fromColumn);
-        const qreal toX = laneCentre(toColumn);
-        QPainterPath path;
-        path.moveTo(fromX, y);
-        path.cubicTo((fromX + toX) / 2, y, (fromX + toX) / 2, y, toX, y);
-        painter->drawPath(path);
+            const qreal fromX = laneCentre(fromColumn);
+            const qreal toX = laneCentre(toColumn);
+            QPainterPath path;
+            path.moveTo(fromX, y);
+            path.cubicTo((fromX + toX) / 2, y, (fromX + toX) / 2, y, toX, y);
+            painter->drawPath(path);
 
-        // A small head so the direction is readable without a legend.
-        const qreal direction = toX > fromX ? -1.0 : 1.0;
-        painter->drawLine(QPointF(toX, y), QPointF(toX + direction * 7, y - 5));
-        painter->drawLine(QPointF(toX, y), QPointF(toX + direction * 7, y + 5));
+            // A small head so the direction is readable without a legend.
+            const qreal direction = toX > fromX ? -1.0 : 1.0;
+            painter->drawLine(QPointF(toX, y), QPointF(toX + direction * 7 * pixel, y - 5 * pixel));
+            painter->drawLine(QPointF(toX, y), QPointF(toX + direction * 7 * pixel, y + 5 * pixel));
+        }
     }
 
     // ---- The snapshots themselves ----
+    if (!readable) {
+        if (!dots)
+            return; // too far out for anything but the lines
+        // Dots and labels are drawn in screen pixels, so they stay crisp and the same size at any
+        // zoom; the canvas only decides where they go.
+        const QTransform toScreen = painter->worldTransform();
+        painter->save();
+        painter->resetTransform();
+        const qreal radius = std::clamp(rowPixels * 0.3, 1.5, 5.0);
+        const QFont labelFont = themeFont(QStringLiteral("sm"));
+        const QFontMetrics labelMetrics(labelFont);
+        painter->setFont(labelFont);
+        const qreal laneRoom = kLaneWidth * zoom - radius * 2 - 10;
+        for (int row = firstRow; row <= lastRow; ++row) {
+            const core::TimelineRow &entry = m_timeline.rows[row];
+            const bool pushedBack = faded(entry.lane);
+            QColor color = entry.isKept ? theme.color(QStringLiteral("color.keptWork"))
+                                        : theme.versionColor(m_timeline.lanes.value(entry.lane).colorIndex);
+            if (pushedBack)
+                color = fadedColor(color, kFadedOpacity);
+            const QRectF card = cardRect(row);
+            const QPointF centre = toScreen.map(QPointF(card.center().x(), card.top() + kCardHeight / 2));
+            const bool chosen = !entry.isKept && entry.snapshot.id == m_selectedId;
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(color);
+            painter->drawEllipse(centre, radius, radius);
+            if (chosen || row == m_timeline.headRow) {
+                painter->setBrush(Qt::NoBrush);
+                painter->setPen(QPen(chosen ? ink : color, 1.5));
+                painter->drawEllipse(centre, radius + 3, radius + 3);
+            }
+            if (!labels || laneRoom < 40)
+                continue;
+            const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
+            painter->setPen(pushedBack ? fadedColor(muted, 0.6) : (chosen ? ink : muted));
+            const QRectF textRect(centre.x() + radius + 8, centre.y() - rowPixels / 2, laneRoom, rowPixels);
+            painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
+                              labelMetrics.elidedText(title, Qt::ElideRight, int(laneRoom)));
+        }
+        painter->restore();
+        return;
+    }
+
     for (int row = firstRow; row <= lastRow; ++row) {
         const core::TimelineRow &entry = m_timeline.rows[row];
         const core::TimelineLane &lane = m_timeline.lanes.value(entry.lane);
+        const bool pushedBack = faded(entry.lane);
         const QColor laneColor = entry.isKept ? theme.color(QStringLiteral("color.keptWork"))
                                               : theme.versionColor(lane.colorIndex);
         const QRectF card = cardRect(row);
 
-        if (!readable) {
-            // Far out: a dot per snapshot, so the shape of the history still reads.
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(laneColor);
-            painter->drawEllipse(QPointF(card.center().x(), card.top() + kCardHeight / 2),
-                                 kDotRadius, kDotRadius);
-            continue;
-        }
+        painter->save();
+        if (pushedBack)
+            painter->setOpacity(kFadedOpacity + 0.12);
 
         // A card reads like a node on a graph editor's canvas: a raised body, a quiet outline, and a
         // header bar in the version's colour so it belongs to its lane at a glance.
@@ -224,7 +296,7 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
         const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
         painter->drawText(QRectF(text.left(), text.top(), text.width(), text.height() / 2),
                           Qt::AlignLeft | Qt::AlignVCenter,
-                          fontMetrics().elidedText(title, Qt::ElideRight, int(text.width())));
+                          QFontMetrics(titleFont).elidedText(title, Qt::ElideRight, int(text.width())));
 
         // Who saved it and when, which is what tells two similar-looking snapshots apart (docs/07).
         painter->setFont(themeFont(QStringLiteral("sm")));
@@ -246,6 +318,59 @@ void GraphView::drawBackground(QPainter *painter, const QRectF &rect)
             painter->setBrush(laneColor);
             painter->drawEllipse(QPointF(card.left() - 12, card.center().y()), kDotRadius, kDotRadius);
         }
+        painter->restore();
+    }
+}
+
+// Whether a lane is drawn pushed back, because another version is in focus.
+bool GraphView::faded(int lane) const
+{
+    return !m_focusVersion.isEmpty() && m_timeline.lanes.value(lane).name != m_focusVersion;
+}
+
+// Every version with a line on the canvas, left to right, each name once.
+QStringList GraphView::versionNames() const
+{
+    QList<const core::TimelineLane *> ordered;
+    for (const core::TimelineLane &lane : m_timeline.lanes) {
+        if (lane.nameKnown && !lane.name.isEmpty())
+            ordered.append(&lane);
+    }
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const core::TimelineLane *a, const core::TimelineLane *b) { return a->column < b->column; });
+    QStringList names;
+    for (const core::TimelineLane *lane : std::as_const(ordered)) {
+        if (!names.contains(lane->name))
+            names.append(lane->name);
+    }
+    return names;
+}
+
+// The colour a version's line is drawn in; the first lane with that name decides.
+QColor GraphView::versionColor(const QString &name) const
+{
+    for (const core::TimelineLane &lane : m_timeline.lanes) {
+        if (lane.name == name)
+            return Theme::instance().versionColor(lane.colorIndex);
+    }
+    return Theme::instance().color(QStringLiteral("color.text.muted"));
+}
+
+// Brings one version forward and moves the view to its newest snapshot.
+void GraphView::setFocusVersion(const QString &name)
+{
+    m_focusVersion = name;
+    viewport()->update();
+    if (name.isEmpty())
+        return;
+    // To the version's newest snapshot, or the top of its line when it has none of its own.
+    for (const core::TimelineLane &lane : std::as_const(m_timeline.lanes)) {
+        if (lane.name != name)
+            continue;
+        const int row = lane.tipRow >= 0 ? lane.tipRow : lane.topRow;
+        if (row >= 0)
+            centerOn(cardRect(row).center().x(), cardRect(row).top() + viewport()->height() / (3 * transform().m11()));
+        return;
     }
 }
 
@@ -254,10 +379,7 @@ bool GraphView::viewportEvent(QEvent *event)
     // Hovering a card says the whole of what the card had to shorten (docs/07).
     if (event->type() == QEvent::ToolTip) {
         auto *help = static_cast<QHelpEvent *>(event);
-        const QPointF where = mapToScene(help->pos());
-        for (int row = 0; row < m_timeline.rows.size(); ++row) {
-            if (!cardRect(row).contains(where))
-                continue;
+        if (const int row = rowAt(help->pos()); row >= 0) {
             const core::TimelineRow &entry = m_timeline.rows[row];
             const QDateTime now = QDateTime::currentDateTime();
             const QString tip = entry.isKept
@@ -287,17 +409,30 @@ void GraphView::selectSnapshot(const QString &snapshotId)
 
 int GraphView::rowAt(const QPoint &viewportPos) const
 {
+    // Straight from the position: rows are evenly spaced, so a long history costs nothing here.
     const QPointF where = mapToScene(viewportPos);
-    for (int row = 0; row < m_timeline.rows.size(); ++row) {
-        if (cardRect(row).contains(where))
-            return row;
-    }
-    return -1;
+    const int row = int(std::floor((where.y() - kMargin) / kRowHeight));
+    if (row < 0 || row >= m_timeline.rows.size())
+        return -1;
+    const QRectF card = cardRect(row);
+    if (transform().m11() >= kReadableScale)
+        return card.contains(where) ? row : -1;
+    // Zoomed out a card is only a dot and a label: its whole slot in the lane counts, or it could
+    // never be hit.
+    return std::abs(where.x() - card.center().x()) <= kLaneWidth / 2 ? row : -1;
 }
 
 void GraphView::mousePressEvent(QMouseEvent *event)
 {
     m_pressOnEmpty = false;
+    // The middle button moves the canvas anywhere, over cards too, as in a node-graph editor.
+    if (event->button() == Qt::MiddleButton) {
+        m_panning = true;
+        m_panLast = event->pos();
+        viewport()->setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton) {
         const int row = rowAt(event->pos());
         if (row >= 0) {
@@ -319,8 +454,27 @@ void GraphView::mousePressEvent(QMouseEvent *event)
     QGraphicsView::mousePressEvent(event);
 }
 
+void GraphView::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_panning) {
+        const QPoint delta = event->pos() - m_panLast;
+        m_panLast = event->pos();
+        horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
+        verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
+        event->accept();
+        return;
+    }
+    QGraphicsView::mouseMoveEvent(event);
+}
+
 void GraphView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (event->button() == Qt::MiddleButton && m_panning) {
+        m_panning = false;
+        viewport()->setCursor(Qt::OpenHandCursor);
+        event->accept();
+        return;
+    }
     QGraphicsView::mouseReleaseEvent(event);
     // A press and release on bare canvas without moving is a click on empty space; anything that
     // moved was a pan and closes nothing.
@@ -354,13 +508,9 @@ void GraphView::drawGrid(QPainter *painter, const QRectF &rect) const
 
 void GraphView::mouseDoubleClickEvent(QMouseEvent *event)
 {
-    const QPointF where = mapToScene(event->pos());
-    for (int row = 0; row < m_timeline.rows.size(); ++row) {
-        const core::TimelineRow &entry = m_timeline.rows[row];
-        if (!entry.isKept && cardRect(row).contains(where)) {
-            emit snapshotOpened(entry.snapshot);
-            return;
-        }
+    if (const int row = rowAt(event->pos()); row >= 0 && !m_timeline.rows[row].isKept) {
+        emit snapshotOpened(m_timeline.rows[row].snapshot);
+        return;
     }
     QGraphicsView::mouseDoubleClickEvent(event);
 }
@@ -384,13 +534,21 @@ void GraphView::wheelEvent(QWheelEvent *event)
 
 void GraphView::applyZoom(qreal factor)
 {
-    const qreal wanted = qBound(kMinZoom, m_zoom * factor, kMaxZoom);
+    const qreal wanted = qBound(minZoom(), m_zoom * factor, kMaxZoom);
     if (qFuzzyCompare(wanted, m_zoom))
         return;
     const qreal step = wanted / m_zoom;
     m_zoom = wanted;
     scale(step, step);
     updateRoam();
+}
+
+qreal GraphView::minZoom() const
+{
+    if (m_content.isEmpty() || viewport()->width() <= 0 || viewport()->height() <= 0)
+        return kMinZoom;
+    const qreal whole = std::min(viewport()->width() / m_content.width(), viewport()->height() / m_content.height());
+    return std::clamp(whole * 0.8, kZoomFloor, kMinZoom);
 }
 
 void GraphView::zoomBy(qreal factor)
@@ -411,7 +569,7 @@ void GraphView::fitGraph()
     const QSizeF room = viewport()->size();
     if (whole.width() > room.width()) {
         // Only ever shrink to fit: blowing a small history up to fill the window looks broken.
-        const qreal factor = qBound(kMinZoom, room.width() / whole.width(), 1.0);
+        const qreal factor = qBound(minZoom(), room.width() / whole.width(), 1.0);
         m_zoom = factor;
         scale(factor, factor);
     }

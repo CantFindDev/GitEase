@@ -251,8 +251,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->setSpacing(themeSpace(QStringLiteral("sm")));
-    // What you write first, then the files it will cover (docs/ui/05 §1).
-    leftLayout->addWidget(m_composer);
+    // The files first, then what you write about them and Save, at the bottom where the eye
+    // ends up after ticking (the owner's call, 2026-09-29).
     auto *listHeader = new QHBoxLayout;
     listHeader->setSpacing(themeSpace(QStringLiteral("sm")));
     listHeader->addWidget(m_selectAll);
@@ -265,6 +265,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->addWidget(m_bulkBar);
     leftLayout->addWidget(m_files, 1);
     leftLayout->addWidget(m_emptyState, 1);
+    leftLayout->addWidget(m_composer);
 
     // ---- Reserving a file (projects that store big files separately) ----
     // Neutral rather than amber: this is information, not a warning.

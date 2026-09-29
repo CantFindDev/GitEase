@@ -132,6 +132,28 @@ private slots:
         QVERIFY(m_service->state()->putAside().isEmpty());
     }
 
+    void bringingBackKeepsTheWorkAlreadyThere()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nkept edit\nline three\n");
+        refresh();
+        runOk(m_service->putAside());
+        const PutAsideEntry entry = m_service->state()->putAside().first();
+
+        // Something else is unsaved when the kept work comes back.
+        m_repo->writeFile(QStringLiteral("other.txt"), "work in progress\n");
+        refresh();
+        runOk(m_service->bringBack(entry));
+
+        // Both are in the folder, and no new "unsaved work" row was left behind.
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nkept edit\nline three\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("other.txt")), QByteArray("work in progress\n"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
+
+        // A second click on the same (now gone) entry is refused instead of applying it twice.
+        QCOMPARE(runExpectingError(m_service->bringBack(entry)).kind, UserFacingError::Kind::NotAllowed);
+        QCOMPARE(runExpectingError(m_service->forgetPutAside(entry)).kind, UserFacingError::Kind::NotAllowed);
+    }
+
     void nothingToPutAside()
     {
         QCOMPARE(runExpectingError(m_service->putAside()).kind, UserFacingError::Kind::NotAllowed);

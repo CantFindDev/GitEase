@@ -1449,6 +1449,11 @@
     "guard_versionNeedsName": {
       "title": "Choose a name",
       "message": "The version needs a name."
+    },
+    "guard_keptWorkGone": {
+      "title": "This work is already back",
+      "message": "It was brought back or forgotten a moment ago, so there is nothing left to do with it.",
+      "suggestion": "Look in Changed files: the work is there if it was brought back."
     }
   },
   "iconGallery": {
@@ -1462,7 +1467,9 @@
     "fit": "Fit the whole graph",
     "zoomIn": "Zoom in (mouse wheel)",
     "zoomOut": "Zoom out (mouse wheel)",
-    "clickHint": "Click a card to see what it changed; click empty space to close it. Drag to move around, turn the wheel to zoom, Ctrl + wheel to scroll up and down."
+    "clickHint": "Click a card to see what it changed; click empty space to close it. Drag to move around, turn the wheel to zoom, Ctrl + wheel to scroll up and down.",
+    "showEveryVersion": "Every version",
+    "showVersionHint": "Bring one version forward. The others fade back but stay where they are, so you can still see where it started and where its work went."
   },
   "gallery": {
     "title": "Components",

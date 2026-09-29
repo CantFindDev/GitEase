@@ -34,6 +34,17 @@ public:
     // Zooms in (factor above 1) or out around the middle of the view, within the allowed range.
     void zoomBy(qreal factor);
 
+    // Brings one version forward: its snapshots and line stay bright, every other version fades
+    // back but stays where it is, so the shape of the whole history is still there to read. The
+    // view moves to that version's newest snapshot. An empty name shows every version equally.
+    void setFocusVersion(const QString &name);
+    QString focusVersion() const { return m_focusVersion; }
+
+    // Every version the graph has a line for, left to right, each name once.
+    QStringList versionNames() const;
+    // The colour a version's line is drawn in.
+    QColor versionColor(const QString &name) const;
+
 signals:
     void snapshotChosen(const core::Snapshot &snapshot);
     void keptWorkChosen(const core::PutAsideEntry &entry);
@@ -47,6 +58,7 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     bool viewportEvent(QEvent *event) override;
@@ -63,6 +75,10 @@ private:
     qreal laneCentre(int column) const;
 
     void applyZoom(qreal factor);
+    // How far out the view may zoom: far enough to see the whole graph, however long it is.
+    qreal minZoom() const;
+    // Whether a lane is pushed back because another version is in focus.
+    bool faded(int lane) const;
 
     // The dot grid behind the cards, drawn only over `rect` and only when the dots would be far
     // enough apart to read as a grid rather than as a grey wash.
@@ -82,6 +98,9 @@ private:
     qreal m_zoom = 1.0;
     QPoint m_pressPos;          // where a press on empty canvas started, to tell a click from a drag
     bool m_pressOnEmpty = false;
+    bool m_panning = false;     // the middle button is moving the canvas
+    QPoint m_panLast;
+    QString m_focusVersion;
 };
 
 } // namespace gitease::ui

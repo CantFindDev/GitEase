@@ -8,6 +8,7 @@
 
 #include <functional>
 
+class QComboBox;
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
@@ -87,6 +88,8 @@ private:
     void showTimelineMenu(const QPoint &position);
     void showRowMenu(int row, const QPoint &globalPosition);
     void selectRow(int row);
+    // Refills the version dropdown from the graph, keeping what was chosen while it still exists.
+    void updateVersionFocus();
     // "All versions": how the version a snapshot belongs to relates to the one being worked on.
     QString versionFacts(int row) const;
     QString currentVersionName() const;
@@ -108,6 +111,7 @@ private:
     QStackedWidget *m_stack;
     QListView *m_list;      // the history of one version: one straight line
     GraphView *m_graph = nullptr; // "All versions": the canvas, built only for that mode
+    QComboBox *m_versionFocus = nullptr;  // "All versions": which version is brought forward
     FloatingPanel *m_inspector = nullptr; // "All versions": the chosen card's details, over the canvas
     QList<core::VersionInfo> m_versions;
     QLabel *m_emptyState;

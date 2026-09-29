@@ -24,6 +24,8 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
+#include <QComboBox>
+#include <QPainter>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -225,6 +227,17 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
             connect(button, &QPushButton::clicked, this, action);
             toolbar->addWidget(button, 0, Qt::AlignTop);
         };
+        // One version at a time, with the rest still there but faded, to follow a single line of
+        // work through the whole history.
+        m_versionFocus = new QComboBox(this);
+        m_versionFocus->setToolTip(core::L(QStringLiteral("graph.showVersionHint")));
+        m_versionFocus->setAccessibleName(core::L(QStringLiteral("graph.showVersionHint")));
+        m_versionFocus->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        m_versionFocus->addItem(core::L(QStringLiteral("graph.showEveryVersion")));
+        connect(m_versionFocus, &QComboBox::activated, this, [this](int index) {
+            m_graph->setFocusVersion(index <= 0 ? QString() : m_versionFocus->itemData(index).toString());
+        });
+        toolbar->addWidget(m_versionFocus, 0, Qt::AlignTop);
         addTool(QStringLiteral("zoom-out"), core::L(QStringLiteral("graph.zoomOut")), [this] { m_graph->zoomBy(1 / 1.25); });
         addTool(QStringLiteral("zoom-in"), core::L(QStringLiteral("graph.zoomIn")), [this] { m_graph->zoomBy(1.25); });
         addTool(QStringLiteral("fit"), core::L(QStringLiteral("graph.fit")), [this] { m_graph->fitGraph(); });
@@ -380,8 +393,10 @@ void TimelineView::reload()
             return;
         const QString selected = self->m_showingKept ? self->m_kept.id : self->m_snapshot.id;
         self->m_model->setTimeline(timeline);
-        if (self->m_graph)
+        if (self->m_graph) {
             self->m_graph->setTimeline(timeline);
+            self->updateVersionFocus();
+        }
         self->updateHeading();
         if (timeline.isEmpty()) {
             self->m_emptyState->setText(core::L(QStringLiteral("history.nothingSavedYetGoChangedFiles")));
@@ -428,6 +443,36 @@ void TimelineView::reload()
                 m_stack->setCurrentWidget(m_emptyState);
             }
         });
+}
+
+void TimelineView::updateVersionFocus()
+{
+    if (!m_versionFocus)
+        return;
+    const QString chosen = m_graph->focusVersion();
+    const QStringList names = m_graph->versionNames();
+    m_versionFocus->blockSignals(true);
+    while (m_versionFocus->count() > 1)
+        m_versionFocus->removeItem(1);
+    // Each name with a dot in its lane's colour, so the list matches the canvas.
+    const int side = Theme::instance().size(QStringLiteral("icon.sm"), 16);
+    for (const QString &name : names) {
+        QPixmap dot(side * 2, side * 2);
+        dot.setDevicePixelRatio(2);
+        dot.fill(Qt::transparent);
+        QPainter painter(&dot);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(m_graph->versionColor(name));
+        painter.drawEllipse(QRectF(side * 0.25, side * 0.25, side * 0.5, side * 0.5));
+        painter.end();
+        m_versionFocus->addItem(QIcon(dot), name, name);
+    }
+    const int index = names.indexOf(chosen);
+    m_versionFocus->setCurrentIndex(index < 0 ? 0 : index + 1);
+    m_versionFocus->blockSignals(false);
+    if (index < 0 && !chosen.isEmpty())
+        m_graph->setFocusVersion({}); // that version is gone
 }
 
 void TimelineView::selectRow(int row)
