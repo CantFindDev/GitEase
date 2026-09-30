@@ -114,6 +114,13 @@
     "size.note.accent": "number",
     "size.note.indent": "number",
     "size.note.avatar": "number",
-    "size.tabDragPreview": "number"
+    "size.tabDragPreview": "number",
+    "color.window.close": "color",
+    "color.window.minimise": "color",
+    "color.window.zoom": "color",
+    "color.window.glyph": "color",
+    "color.window.inactive": "color",
+    "size.titleButton": "number",
+    "size.frameGrip": "number"
   }
 }

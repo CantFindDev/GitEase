@@ -65,6 +65,7 @@ public:
     // The desktops disagree about where this setting lives (GNOME, KDE and the rest each have
     // their own); until one of them is a platform GitEase ships to, the Settings switch decides.
     bool prefersReducedMotion() const override { return false; }
+    bool usesCustomTitleBar() const override { return true; }
 
     std::optional<SystemPicture> systemThumbnail(const QString &absolutePath, int side) const override
     {

@@ -152,6 +152,8 @@ public:
         return QStringLiteral("windows11");
     }
 
+    bool usesCustomTitleBar() const override { return true; }
+
     bool prefersReducedMotion() const override
     {
         // Windows calls it "Show animations in Windows"; when it is off, nothing should move.

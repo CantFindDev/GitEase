@@ -191,7 +191,7 @@ void TestLocalization::shippedEnglishFileLoads()
                                QStringLiteral("welcome.open"), QStringLiteral("welcome.download"),
                                QStringLiteral("welcome.downloadHint"),
                                QStringLiteral("welcome.accountHint"),
-                               QStringLiteral("welcome.recent")}) {
+                               QStringLiteral("welcome.recentLabel")}) {
         QVERIFY2(shipped.has(key), qPrintable(QStringLiteral("missing from en.json: %1").arg(key)));
     }
     QCOMPARE(shipped.text(QStringLiteral("welcome.download"),

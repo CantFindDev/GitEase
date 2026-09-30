@@ -125,6 +125,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/IconGalleryDialog.h   ui/dialogs/IconGalleryDialog.cpp
     ui/dialogs/ShortcutsDialog.h     ui/dialogs/ShortcutsDialog.cpp
     ui/shell/Shortcuts.h             ui/shell/Shortcuts.cpp
+    ui/shell/WindowFrame.h           ui/shell/WindowFrame.cpp
     ui/views/ReservedFilesView.h     ui/views/ReservedFilesView.cpp
     ui/dialogs/ComponentGalleryDialog.h ui/dialogs/ComponentGalleryDialog.cpp
     ui/online/GitHubSession.h        ui/online/GitHubSession.cpp

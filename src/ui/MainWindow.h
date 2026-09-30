@@ -71,6 +71,9 @@ signals:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    /// Draws a one-pixel edge around a window with GitEase's own title bar, which has no system frame.
+    void paintEvent(QPaintEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private:
     void createMenus();

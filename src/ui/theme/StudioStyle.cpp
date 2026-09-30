@@ -352,6 +352,9 @@ int StudioStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, con
         return 0; // a pressed button changes colour; its label does not jump
     case PM_DefaultFrameWidth:
         return 1;
+    case PM_MenuBarVMargin:
+        // A menu bar that is also the window's title bar is as tall as one (docs/ui/03).
+        return themeSpace(QStringLiteral("sm"));
     case PM_SplitterWidth:
         return Theme::instance().size(QStringLiteral("splitterHandle"), 6);
     default:

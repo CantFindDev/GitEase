@@ -65,6 +65,10 @@ public:
     // no animations at all, which docs/07 requires.
     virtual bool prefersReducedMotion() const = 0;
 
+    /// Whether GitEase draws its own title bar (Apple-style buttons in the menu bar) instead of the
+    /// system's. False on macOS, whose own title bar already looks that way.
+    virtual bool usesCustomTitleBar() const = 0;
+
     // Called once after the QApplication exists, before any window is shown.
     virtual void prepareApplication() const = 0;
 

@@ -85,7 +85,14 @@
       "#1F5FA8",
       "#5B5F6B"
     ],
-    "onAvatar": "#FFFFFF"
+    "onAvatar": "#FFFFFF",
+    "window": {
+      "close": "#FF5F57",
+      "minimise": "#FEBC2E",
+      "zoom": "#28C840",
+      "glyph": "#4A2A00",
+      "inactive": "#D1D3D9"
+    }
   },
   "alpha": {
     "noticeFill": 0.18,
@@ -197,7 +204,9 @@
       "indent": 24,
       "avatar": 16
     },
-    "tabDragPreview": 480
+    "tabDragPreview": 480,
+    "titleButton": 16,
+    "frameGrip": 6
   },
   "elevation": {
     "popup": {

@@ -1,0 +1,331 @@
+#include "ui/shell/WindowFrame.h"
+
+#include "core/i18n/Localization.h"
+#include "ui/theme/Theme.h"
+
+#include <QAbstractButton>
+#include <QApplication>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QMainWindow>
+#include <QMenuBar>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QWindow>
+
+namespace gitease::ui {
+namespace {
+
+/// What each of the three buttons does.
+enum class TitleAction { Close, Minimise, Zoom };
+
+/// One title-bar button, a small rounded rectangle carrying its symbol (a line, a square or two
+/// while zoomed, a cross). The symbol is soft until the pointer is over the group; the fill goes grey
+/// while the window is not the active one.
+class TitleButton final : public QAbstractButton {
+public:
+    TitleButton(TitleAction action, QWidget *parent)
+        : QAbstractButton(parent)
+        , m_action(action)
+    {
+        setFocusPolicy(Qt::NoFocus); // Alt+F4 and the system menu (Alt+Space) cover the keyboard
+        const QString name = core::L(action == TitleAction::Close      ? QStringLiteral("window.close")
+                                     : action == TitleAction::Minimise ? QStringLiteral("window.minimise")
+                                                                       : QStringLiteral("window.zoom"));
+        setAccessibleName(name);
+        setToolTip(name);
+        const int height = Theme::instance().size(QStringLiteral("titleButton"), 14);
+        setFixedSize(height * 3 / 2 + 2, height + 2);
+    }
+
+    /// Shows the symbol at full strength, while the pointer is anywhere over the group.
+    void setShowingSymbol(bool showing)
+    {
+        m_showingSymbol = showing;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const Theme &theme = Theme::instance();
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const bool active = window()->isActiveWindow() || m_showingSymbol;
+        QColor fill = theme.color(m_action == TitleAction::Close      ? QStringLiteral("color.window.close")
+                                  : m_action == TitleAction::Minimise ? QStringLiteral("color.window.minimise")
+                                                                      : QStringLiteral("color.window.zoom"));
+        if (!active)
+            fill = theme.color(QStringLiteral("color.window.inactive"));
+        if (isDown())
+            fill = fill.darker(115);
+        const QRectF shape = QRectF(rect()).adjusted(1, 1, -1, -1);
+        const qreal radius = theme.radius(QStringLiteral("sm"));
+        painter.setPen(QPen(fill.darker(120), 0.8));
+        painter.setBrush(fill);
+        painter.drawRoundedRect(shape, radius, radius);
+        QColor glyph = theme.color(QStringLiteral("color.window.glyph"));
+        glyph.setAlphaF(m_showingSymbol ? 1.0 : 0.6);
+        painter.setPen(QPen(glyph, 1.2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        painter.setBrush(Qt::NoBrush);
+        const QPointF c = shape.center();
+        const qreal r = qRound(shape.height() * 0.27) + 0.5;
+        switch (m_action) {
+        case TitleAction::Close:
+            painter.setPen(QPen(glyph, 1.2, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(c + QPointF(-r * 0.85, -r * 0.85), c + QPointF(r * 0.85, r * 0.85));
+            painter.drawLine(c + QPointF(-r * 0.85, r * 0.85), c + QPointF(r * 0.85, -r * 0.85));
+            break;
+        case TitleAction::Minimise:
+            painter.drawLine(c + QPointF(-r, 0), c + QPointF(r, 0));
+            break;
+        case TitleAction::Zoom:
+            if (window()->isMaximized()) {
+                const qreal side = r * 1.5;
+                const QRectF front(c.x() - r, c.y() - r + r * 0.5, side, side);
+                painter.drawRect(front);
+                painter.drawPolyline(QPolygonF({front.topLeft() + QPointF(r * 0.5, 0), front.topLeft() + QPointF(r * 0.5, -r * 0.5),
+                                                front.topRight() + QPointF(r * 0.5, -r * 0.5), front.bottomRight() + QPointF(r * 0.5, -r * 0.5),
+                                                front.bottomRight() + QPointF(0, -r * 0.5)}));
+            } else {
+                painter.drawRect(QRectF(c.x() - r * 0.9, c.y() - r * 0.9, r * 1.8, r * 1.8));
+            }
+            break;
+        }
+    }
+
+    bool event(QEvent *event) override
+    {
+        if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate)
+            update();
+        return QAbstractButton::event(event);
+    }
+
+private:
+    TitleAction m_action;
+    bool m_showingSymbol = false;
+};
+
+/// The three buttons together; hovering the group shows every symbol at once.
+class TitleButtons final : public QWidget {
+public:
+    explicit TitleButtons(QMainWindow *window)
+        : QWidget(window)
+    {
+        auto *row = new QHBoxLayout(this);
+        const int gap = themeSpace(QStringLiteral("xs")) + 2;
+        row->setContentsMargins(themeSpace(QStringLiteral("md")), 0, themeSpace(QStringLiteral("md")), 0);
+        row->setSpacing(gap);
+        for (const TitleAction action : {TitleAction::Minimise, TitleAction::Zoom, TitleAction::Close}) {
+            auto *button = new TitleButton(action, this);
+            m_buttons.append(button);
+            row->addWidget(button, 0, Qt::AlignVCenter);
+            connect(button, &QAbstractButton::clicked, window, [window, action] {
+                switch (action) {
+                case TitleAction::Close:
+                    window->close();
+                    break;
+                case TitleAction::Minimise:
+                    window->showMinimized();
+                    break;
+                case TitleAction::Zoom:
+                    WindowFrame::toggleZoom(window);
+                    break;
+                }
+            });
+        }
+        setAttribute(Qt::WA_Hover);
+        window->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::WindowStateChange) {
+            for (TitleButton *button : std::as_const(m_buttons))
+                button->update();
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+    bool event(QEvent *event) override
+    {
+        if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverLeave) {
+            for (TitleButton *button : std::as_const(m_buttons))
+                button->setShowingSymbol(event->type() == QEvent::HoverEnter);
+        }
+        return QWidget::event(event);
+    }
+
+private:
+    QList<TitleButton *> m_buttons;
+};
+
+/// Moves or zooms the window from presses on the empty parts of one widget.
+class DragArea final : public QObject {
+public:
+    DragArea(QWidget *area, std::function<bool(const QPoint &)> isEmpty)
+        : QObject(area)
+        , m_area(area)
+        , m_isEmpty(std::move(isEmpty))
+    {
+        area->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched != m_area)
+            return false;
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        switch (event->type()) {
+        case QEvent::MouseButtonPress:
+            if (mouse->button() != Qt::LeftButton || !m_isEmpty(mouse->position().toPoint()))
+                return false;
+            m_pressedAt = mouse->position().toPoint();
+            m_pressed = true;
+            return true;
+        case QEvent::MouseMove:
+            // The move starts once the pointer really moves, so a press alone stays a click and a
+            // double-click can still zoom.
+            if (!m_pressed || !(mouse->buttons() & Qt::LeftButton))
+                return false;
+            if ((mouse->position().toPoint() - m_pressedAt).manhattanLength() < QApplication::startDragDistance())
+                return true;
+            m_pressed = false;
+            if (QWindow *handle = m_area->window()->windowHandle())
+                handle->startSystemMove();
+            return true;
+        case QEvent::MouseButtonRelease:
+            if (!m_pressed)
+                return false;
+            m_pressed = false;
+            return true;
+        case QEvent::MouseButtonDblClick:
+            if (mouse->button() != Qt::LeftButton || !m_isEmpty(mouse->position().toPoint()))
+                return false;
+            m_pressed = false;
+            WindowFrame::toggleZoom(m_area->window());
+            return true;
+        default:
+            return false;
+        }
+    }
+
+private:
+    QPoint m_pressedAt;
+    bool m_pressed = false; ///< a press on an empty part, waiting to become a move
+    QWidget *m_area;
+    std::function<bool(const QPoint &)> m_isEmpty;
+};
+
+} // namespace
+
+WindowFrame::WindowFrame(QMainWindow *window)
+    : QObject(window)
+    , m_window(window)
+{
+}
+
+void WindowFrame::install(QMainWindow *window)
+{
+    window->setWindowFlag(Qt::FramelessWindowHint, true);
+    auto *frame = new WindowFrame(window);
+    window->menuBar()->setCornerWidget(new TitleButtons(window), Qt::TopRightCorner);
+    addDragArea(window->menuBar(), [bar = window->menuBar()](const QPoint &position) {
+        return bar->actionAt(position) == nullptr;
+    });
+    window->createWinId();
+    if (QWindow *handle = window->windowHandle())
+        handle->installEventFilter(frame);
+}
+
+void WindowFrame::addDragArea(QWidget *area, std::function<bool(const QPoint &)> isEmpty)
+{
+    if (area && area->window()->windowFlags().testFlag(Qt::FramelessWindowHint))
+        new DragArea(area, std::move(isEmpty));
+}
+
+void WindowFrame::toggleZoom(QWidget *window)
+{
+    if (window->isMaximized())
+        window->showNormal();
+    else
+        window->showMaximized();
+}
+
+Qt::Edges WindowFrame::edgesAt(const QPointF &position) const
+{
+    if (!m_window || m_window->isMaximized() || m_window->isFullScreen())
+        return {};
+    const qreal grip = Theme::instance().size(QStringLiteral("frameGrip"), 6);
+    Qt::Edges edges;
+    if (position.x() < grip)
+        edges |= Qt::LeftEdge;
+    if (position.x() > m_window->width() - grip)
+        edges |= Qt::RightEdge;
+    if (position.y() < grip)
+        edges |= Qt::TopEdge;
+    if (position.y() > m_window->height() - grip)
+        edges |= Qt::BottomEdge;
+    return edges;
+}
+
+void WindowFrame::showEdgeCursor(Qt::Edges edges)
+{
+    if (edges == m_cursorEdges)
+        return;
+    m_cursorEdges = edges;
+    if (m_overrideCursor) {
+        QGuiApplication::restoreOverrideCursor();
+        m_overrideCursor = false;
+    }
+    if (!edges)
+        return;
+    Qt::CursorShape shape = Qt::SizeAllCursor;
+    const bool horizontal = edges & (Qt::LeftEdge | Qt::RightEdge);
+    const bool vertical = edges & (Qt::TopEdge | Qt::BottomEdge);
+    if (horizontal && !vertical)
+        shape = Qt::SizeHorCursor;
+    else if (vertical && !horizontal)
+        shape = Qt::SizeVerCursor;
+    else if (edges == (Qt::TopEdge | Qt::LeftEdge) || edges == (Qt::BottomEdge | Qt::RightEdge))
+        shape = Qt::SizeFDiagCursor;
+    else
+        shape = Qt::SizeBDiagCursor;
+    QGuiApplication::setOverrideCursor(shape);
+    m_overrideCursor = true;
+}
+
+bool WindowFrame::eventFilter(QObject *watched, QEvent *event)
+{
+    if (!m_window || watched != m_window->windowHandle())
+        return false;
+    switch (event->type()) {
+    case QEvent::MouseMove: {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        if (mouse->buttons() == Qt::NoButton)
+            showEdgeCursor(edgesAt(mouse->position()));
+        break;
+    }
+    case QEvent::MouseButtonPress: {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        const Qt::Edges edges = edgesAt(mouse->position());
+        if (mouse->button() == Qt::LeftButton && edges) {
+            showEdgeCursor({});
+            m_window->windowHandle()->startSystemResize(edges);
+            return true;
+        }
+        break;
+    }
+    case QEvent::Leave:
+        showEdgeCursor({});
+        break;
+    default:
+        break;
+    }
+    return false;
+}
+
+} // namespace gitease::ui

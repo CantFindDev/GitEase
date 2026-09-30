@@ -90,6 +90,7 @@ public:
     // macOS keeps this in Accessibility ("Reduce motion"), which needs AppKit; until the mac build
     // is one anybody runs, GitEase relies on the Reduce animations switch in Settings.
     bool prefersReducedMotion() const override { return false; }
+    bool usesCustomTitleBar() const override { return false; }
 
     std::optional<SystemPicture> systemThumbnail(const QString &, int) const override
     {

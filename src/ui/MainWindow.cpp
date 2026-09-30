@@ -1,3 +1,5 @@
+#include "ui/shell/WindowFrame.h"
+#include "ui/theme/Theme.h"
 #include "ui/dialogs/ShortcutsDialog.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/MainWindow.h"
@@ -38,6 +40,9 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QTabWidget>
+#include <QTabBar>
+#include <QPainter>
 #include <QStandardPaths>
 
 namespace gitease::ui {
@@ -91,7 +96,31 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     });
 
     createMenus();
+    if (m_platform.usesCustomTitleBar()) {
+        WindowFrame::install(this);
+        setContentsMargins(1, 1, 1, 1);
+    }
     showSearchingForGit();
+}
+
+void MainWindow::paintEvent(QPaintEvent *event)
+{
+    QMainWindow::paintEvent(event);
+    if (!windowFlags().testFlag(Qt::FramelessWindowHint) || isMaximized() || isFullScreen())
+        return;
+    QPainter painter(this);
+    painter.setPen(themeColor(QStringLiteral("color.line.subtle")));
+    painter.drawRect(rect().adjusted(0, 0, -1, -1));
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    // Zoomed, the window has no edge to draw or grab.
+    if (event->type() == QEvent::WindowStateChange && windowFlags().testFlag(Qt::FramelessWindowHint)) {
+        const int edge = isMaximized() || isFullScreen() ? 0 : 1;
+        setContentsMargins(edge, edge, edge, edge);
+    }
 }
 
 void MainWindow::createMenus()
@@ -233,6 +262,16 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
     // One backend per project tab: two projects never share an operation queue, so a slow sync in
     // one leaves the other usable (docs/07).
     m_projects = new RepositoryTabs(m_makeBackend, m_platform, m_session, m_settings, m_pages);
+    // The empty part of the tab strip moves the window too, like the rest of a title bar.
+    if (auto *tabs = m_projects->findChild<QTabWidget *>()) {
+        WindowFrame::addDragArea(tabs->tabBar(), [bar = tabs->tabBar()](const QPoint &position) { return bar->tabAt(position) < 0; });
+        WindowFrame::addDragArea(tabs, [tabs](const QPoint &position) {
+            const QRect strip(0, 0, tabs->width(), tabs->tabBar()->height());
+            const QWidget *corner = tabs->cornerWidget(Qt::TopRightCorner);
+            return strip.contains(position) && !tabs->tabBar()->geometry().contains(position)
+                && !(corner && corner->geometry().contains(position));
+        });
+    }
     m_pages->addWidget(m_projects);
 
     connect(m_projects, &RepositoryTabs::currentProjectChanged, this, &MainWindow::followCurrentProject);
