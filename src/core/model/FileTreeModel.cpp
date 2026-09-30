@@ -10,6 +10,24 @@
 namespace gitease::core {
 namespace {
 
+/// The word a screen reader says for what happened to a file.
+QString stateWord(ChangeKind kind)
+{
+    switch (kind) {
+    case ChangeKind::New:
+        return L(QStringLiteral("files.a11y.state.new"));
+    case ChangeKind::Modified:
+        return L(QStringLiteral("files.a11y.state.modified"));
+    case ChangeKind::Deleted:
+        return L(QStringLiteral("files.a11y.state.deleted"));
+    case ChangeKind::Renamed:
+        return L(QStringLiteral("files.a11y.state.renamed"));
+    case ChangeKind::Conflicted:
+        return L(QStringLiteral("files.a11y.state.conflicted"));
+    }
+    return {};
+}
+
 // The heading a group of files sits under when the list is grouped by what happened to them.
 QString groupName(ChangeKind kind)
 {
@@ -443,6 +461,24 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
     const FileChange *file = node->isFolder() ? nullptr : &m_files.at(node->fileIndex);
 
     switch (role) {
+    case Qt::AccessibleTextRole:
+        if (!file)
+            return PathUtils::displayPath(node->name);
+        return L(QStringLiteral("files.a11y.name"), {{QStringLiteral("name"), node->name}, {QStringLiteral("state"), stateWord(file->kind)}});
+    case Qt::AccessibleDescriptionRole: {
+        if (!file)
+            return {};
+        QStringList parts;
+        if (file->path.contains(QLatin1Char('/')))
+            parts << L(QStringLiteral("files.a11y.inFolder"), {{QStringLiteral("folder"), file->path.section(QLatin1Char('/'), 0, -2)}});
+        if (const auto owner = m_lockOwners.constFind(file->path); owner != m_lockOwners.constEnd())
+            parts << L(QStringLiteral("files.a11y.reservedBy"), {{QStringLiteral("person"), *owner}});
+        if (m_storedSeparately.contains(file->path))
+            parts << L(QStringLiteral("files.a11y.storedAlongside"));
+        if (m_checkable)
+            parts << L(m_unchecked.contains(file->path) ? QStringLiteral("files.a11y.notTicked") : QStringLiteral("files.a11y.ticked"));
+        return parts.join(QStringLiteral(", "));
+    }
     case Qt::DisplayRole:
         if (node->groupKind >= 0)
             return groupName(ChangeKind(node->groupKind));

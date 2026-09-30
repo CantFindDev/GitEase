@@ -2,6 +2,7 @@
 
 #include "core/model/People.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
 #include <QFontMetricsF>
@@ -9,6 +10,7 @@
 #include <QPainterPath>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gitease::ui {
 
@@ -16,15 +18,19 @@ void paintCard(QPainter &painter, const QRectF &rect, const CardStyle &style)
 {
     const Theme &theme = Theme::instance();
     const qreal radius = theme.radius(style.radiusToken);
-    QString fill = style.fillToken;
+    QColor fill = theme.color(style.fillToken);
     if (style.selected)
-        fill = QStringLiteral("color.bg.selected");
+        fill = theme.color(QStringLiteral("color.bg.selected"));
+    else if (style.hoverAmount >= 0)
+        fill = Motion::mix(fill, theme.color(QStringLiteral("color.bg.hover")), style.hoverAmount);
     else if (style.hovered)
-        fill = QStringLiteral("color.bg.hover");
+        fill = theme.color(QStringLiteral("color.bg.hover"));
+    if (style.arrival > 0 && !style.selected)
+        fill = Motion::mix(fill, theme.color(QStringLiteral("color.bg.selected")), style.arrival);
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setBrush(theme.color(fill));
+    painter.setBrush(fill);
     if (style.selected)
         painter.setPen(QPen(theme.color(QStringLiteral("color.line.selected")), 1.0));
     else if (style.outlined)
@@ -33,6 +39,11 @@ void paintCard(QPainter &painter, const QRectF &rect, const CardStyle &style)
         painter.setPen(Qt::NoPen);
     painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
     painter.restore();
+}
+
+int fittingWidth(const QFont &font, const QString &text)
+{
+    return int(std::ceil(QFontMetricsF(font).horizontalAdvance(text))) + 1;
 }
 
 void paintFocusRing(QPainter &painter, const QRectF &rect, qreal radius)

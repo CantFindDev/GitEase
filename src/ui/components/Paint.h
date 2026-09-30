@@ -23,10 +23,18 @@ struct CardStyle {
     bool hovered = false;
     bool selected = false;
     bool outlined = false; // a quiet subtle outline even when not selected
+    /// How hovered, 0 to 1, when the hover fades (HoverFader); -1 uses `hovered` as it is.
+    qreal hoverAmount = -1;
+    /// How much of the "just arrived" highlight is left, 0 to 1 (a new snapshot in the rail).
+    qreal arrival = 0;
 };
 
 // Fills and outlines a rounded card using theme tokens; the single source of card drawing.
 void paintCard(QPainter &painter, const QRectF &rect, const CardStyle &style);
+
+/// The whole pixels `text` needs in `font`, rounded up: at fractional display scaling a rounded-down
+/// width makes elidedText() shorten text that would have fitted.
+int fittingWidth(const QFont &font, const QString &text);
 
 // Draws the keyboard focus ring just inside `rect`, following `radius`.
 void paintFocusRing(QPainter &painter, const QRectF &rect, qreal radius);

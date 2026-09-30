@@ -166,6 +166,7 @@ add_library(gitease_ui STATIC
     ui/widgets/GraphView.h           ui/widgets/GraphView.cpp
     ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp
     ui/components/Paint.h            ui/components/Paint.cpp
+    ui/components/HoverFader.h            ui/components/HoverFader.cpp
     ui/components/Buttons.h          ui/components/Buttons.cpp
     ui/components/Inputs.h           ui/components/Inputs.cpp
     ui/components/Labels.h           ui/components/Labels.cpp

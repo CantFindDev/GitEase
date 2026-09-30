@@ -71,6 +71,8 @@ private:
     void setConsoleAvailable(bool available);
     /// Adds the project-wide keyboard shortcuts (ui::Shortcuts, scope Project).
     void addShortcuts();
+    /// Moves the keyboard to the next region (rail, workspace, Inspector), or the previous one.
+    void focusRegion(int step);
     /// Shows how many files are reserved on the Reserved files card.
     void updateReservedBadge();
 
@@ -143,6 +145,7 @@ private:
     bool m_consoleAvailable = false;
     QPushButton *m_undoButton = nullptr; ///< the undo bar's Undo, which Ctrl+Z presses
     SearchField *m_railSearch = nullptr;
+    QWidget *m_rail = nullptr;      ///< the rail, one of the three regions F6 moves between
     IncomingView *m_incoming;  ///< what is online and not here yet, with the same Sync as the rail        ///< every note on this version's snapshots, grouped under each snapshot
 
     QList<core::VersionInfo> m_versions;

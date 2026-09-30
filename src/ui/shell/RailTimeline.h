@@ -8,7 +8,10 @@
 #include <QAbstractListModel>
 #include <QColor>
 #include <QSet>
+#include <QElapsedTimer>
+#include <QHash>
 #include <QListView>
+#include <QTimer>
 #include <QStyledItemDelegate>
 
 namespace gitease::core {
@@ -118,6 +121,9 @@ public:
     void clearChoice();
     // Keeps only snapshots whose title, description or author contain `text`; empty shows all.
     void setFilter(const QString &text);
+    /// How much of the "just arrived" highlight a snapshot still has, 1 when it has just come
+    /// into the rail and 0 a second later (docs/ui/08 §6).
+    qreal arrivalAmount(const QString &snapshotId) const;
     /// Every snapshot of this history that has notes, newest first, for the Notes view.
     QList<NoteGroup> noteGroups() const;
     /// The email behind a note's userId, when its writer saved a snapshot in this history.
@@ -144,11 +150,14 @@ protected:
     /// Enter, Space and the arrow keys open or close a "New online" summary; the arrow keys also
     /// fold and unfold a snapshot's notes.
     void keyPressEvent(QKeyEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
     /// A click on a snapshot's notes arrow folds or unfolds its notes instead of only choosing it.
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     void reload();
+    /// Marks snapshots the rail has not shown before as just arrived, after the first load.
+    void noteArrivals();
     void refreshCounts();
     /// Says which row the person picked. `activated` is a click or a key press, which is what
     /// opens or closes a "New online" summary; moving onto one does not.
@@ -177,6 +186,11 @@ private:
     bool m_reloadAgain = false;
     bool m_quiet = false;
     QString m_loadedFor;
+    QSet<QString> m_seen;              ///< snapshot ids the rail has shown
+    bool m_seenOnce = false;           ///< the first load marks nothing as new
+    QHash<QString, qint64> m_arrivedAt; ///< just-arrived snapshots and when, in ms since the epoch
+    QTimer *m_arrivalTimer;
+    QElapsedTimer m_loadingFor;         ///< how long the current load has taken, for placeholders
 };
 
 } // namespace gitease::ui

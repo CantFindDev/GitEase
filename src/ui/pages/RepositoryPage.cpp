@@ -41,6 +41,7 @@
 #include "ui/shell/RailNav.h"
 #include "ui/shell/RailTimeline.h"
 #include "ui/shell/VersionPicker.h"
+#include "ui/widgets/DiffView.h"
 #include "ui/widgets/NoticeBar.h"
 #include "ui/widgets/TimelineDelegate.h"
 
@@ -305,6 +306,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     // The rail on the left, the workspace on the right, separated by space rather than a line.
     const int gutter = themeSpace(QStringLiteral("lg"));
     auto *rail = new QWidget(this);
+    m_rail = rail;
     rail->setAccessibleName(core::L(QStringLiteral("rail.name")));
     auto *railLayout = new QVBoxLayout(rail);
     railLayout->setContentsMargins(gutter, gutter, themeSpace(QStringLiteral("sm")), gutter);
@@ -322,6 +324,15 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *footer = new QHBoxLayout;
     footer->setSpacing(themeSpace(QStringLiteral("xs")));
     footer->addWidget(showPutAside, 1);
+    // The rail's Tab order follows docs/ui/09 §1, not the order the widgets were made in.
+    QWidget::setTabOrder(m_viewToggle, railSearch);
+    QWidget::setTabOrder(railSearch, m_versionPicker);
+    QWidget::setTabOrder(m_versionPicker, m_sync);
+    QWidget::setTabOrder(m_sync, m_syncStop);
+    QWidget::setTabOrder(m_syncStop, checkNow);
+    QWidget::setTabOrder(checkNow, m_timeline);
+    QWidget::setTabOrder(m_timeline, m_tabBar);
+    QWidget::setTabOrder(m_tabBar, showPutAside);
     footer->addWidget(legend);
     footer->addWidget(showFolder);
     railLayout->addLayout(footer);
@@ -982,6 +993,47 @@ void RepositoryPage::addShortcuts()
             m_undoButton->click();
     });
     Shortcuts::add(this, QStringLiteral("shortcuts"), Qt::WindowShortcut, [this] { ShortcutsDialog(this).exec(); });
+    Shortcuts::add(this, QStringLiteral("nextRegion"), Qt::WindowShortcut, [this] { focusRegion(1); });
+    Shortcuts::add(this, QStringLiteral("previousRegion"), Qt::WindowShortcut, [this] { focusRegion(-1); });
+}
+
+void RepositoryPage::focusRegion(int step)
+{
+    QWidget *screen = m_screens->currentWidget();
+    DiffView *inspector = nullptr;
+    if (screen) {
+        for (DiffView *candidate : screen->findChildren<DiffView *>()) {
+            if (candidate->isVisible()) {
+                inspector = candidate;
+                break;
+            }
+        }
+    }
+    QList<QWidget *> regions{m_rail};
+    if (screen)
+        regions << screen;
+    if (inspector)
+        regions << inspector;
+    // The region the keyboard is in now; the Inspector counts before the screen that holds it.
+    QWidget *focus = QApplication::focusWidget();
+    int current = -1;
+    for (qsizetype i = regions.size() - 1; i >= 0 && current < 0; --i) {
+        if (focus && (focus == regions[i] || regions[i]->isAncestorOf(focus)))
+            current = int(i);
+    }
+    const int count = int(regions.size());
+    const int next = current < 0 ? 0 : (current + step + count) % count;
+    QWidget *region = regions[next];
+    // The first control in the region that takes the keyboard, outside the Inspector for the screen.
+    for (QWidget *candidate = region->nextInFocusChain(); candidate && candidate != region; candidate = candidate->nextInFocusChain()) {
+        if (!region->isAncestorOf(candidate) || (region == screen && inspector && inspector->isAncestorOf(candidate)))
+            continue;
+        if (candidate->isVisible() && candidate->isEnabled() && (candidate->focusPolicy() & Qt::TabFocus)) {
+            candidate->setFocus(Qt::TabFocusReason);
+            return;
+        }
+    }
+    region->setFocus(Qt::TabFocusReason);
 }
 
 void RepositoryPage::updateReservedBadge()

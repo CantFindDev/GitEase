@@ -1,3 +1,4 @@
+#include "ui/components/HoverFader.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/components/Paint.h"
 #include "ui/theme/Icons.h"
@@ -134,7 +135,7 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     const Theme &theme = Theme::instance();
     const bool folder = isFolder(index);
     const bool selected = opt.state.testFlag(QStyle::State_Selected);
-    const bool hovered = opt.state.testFlag(QStyle::State_MouseOver);
+    const qreal hover = selected ? 0.0 : HoverFader::amount(opt);
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
@@ -142,14 +143,16 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     // row is a quiet heading on the page, not a card.
     const int gap = theme.size(QStringLiteral("rowGap"), 2);
     const QRect card = opt.rect.adjusted(0, gap / 2, 0, -(gap - gap / 2));
-    if ((!folder && !m_plainRows) || selected || hovered) {
+    if ((!folder && !m_plainRows) || selected || hover > 0) {
         CardStyle cardStyle;
         cardStyle.radiusToken = QStringLiteral("sm");
         cardStyle.fillToken = folder ? QStringLiteral("color.bg.hover") : QStringLiteral("color.bg.raised");
         cardStyle.selected = selected;
-        cardStyle.hovered = hovered && !selected;
+        cardStyle.hoverAmount = hover;
         paintCard(*painter, card, cardStyle);
     }
+    if (opt.state.testFlag(QStyle::State_HasFocus) && opt.state.testFlag(QStyle::State_KeyboardFocusChange))
+        paintFocusRing(*painter, card, theme.radius(QStringLiteral("sm")));
 
     // The checkbox comes from the style; the card above is the row's background and selection.
     opt.text.clear();
@@ -283,8 +286,8 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         const int dot = file.lastIndexOf(QLatin1Char('.'));
         const QString stem = dot > 0 ? file.left(dot) : file; // ".gitignore" keeps its whole name
         const QString ending = dot > 0 ? file.mid(dot) : QString();
-        const int endingWidth = opt.fontMetrics.horizontalAdvance(ending);
-        const int stemWidth = std::min(opt.fontMetrics.horizontalAdvance(stem), std::max(0, textRect.width() - endingWidth));
+        const int endingWidth = fittingWidth(opt.font, ending);
+        const int stemWidth = std::min(fittingWidth(opt.font, stem), std::max(0, textRect.width() - endingWidth));
         painter->setPen(primary);
         painter->drawText(QRect(textRect.left(), textRect.top(), stemWidth, textRect.height()), Qt::AlignVCenter | Qt::AlignLeft,
                           opt.fontMetrics.elidedText(stem, Qt::ElideMiddle, stemWidth));

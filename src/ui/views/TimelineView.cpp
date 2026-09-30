@@ -413,6 +413,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), canvas);
         escape->setContext(Qt::WidgetWithChildrenShortcut);
         connect(escape, &QShortcut::activated, m_inspector, &FloatingPanel::hidePanel);
+        connect(m_inspector, &FloatingPanel::closed, m_graph, [this] { m_graph->setFocus(Qt::OtherFocusReason); });
 
         layout->addLayout(toolbar);
         layout->addWidget(canvas, 1);

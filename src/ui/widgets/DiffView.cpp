@@ -13,6 +13,7 @@
 #include "ui/preview/ThumbnailService.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/BinaryCard.h"
 #include "ui/widgets/ImageCompareView.h"
@@ -695,6 +696,8 @@ void DiffView::pickVersion(int index)
 
 void DiffView::presentDiff(const core::FileDiff &diff)
 {
+    if (isVisible())
+        Motion::crossFade(m_stack, QStringLiteral("fast"));
     m_spinnerDelay->stop();
     m_spinner->hide();
     m_diff = diff;

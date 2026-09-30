@@ -62,7 +62,7 @@ void PillButton::setIconName(const QString &name)
 QSize PillButton::sizeHint() const
 {
     const int padding = themeSpace(QStringLiteral("md"));
-    int width = fontMetrics().horizontalAdvance(text()) + 2 * padding;
+    int width = fittingWidth(font(), text()) + 2 * padding;
     if (!m_iconName.isEmpty())
         width += buttonIconSize() + themeSpace(QStringLiteral("sm"));
     const int height = Theme::instance().rowHeight(QStringLiteral("control"), font(), themeSpace(QStringLiteral("xs")));
@@ -163,7 +163,7 @@ void PillButton::paintEvent(QPaintEvent *)
     const QColor ink = theme.color(inkToken());
     const int iconSize = m_iconName.isEmpty() ? 0 : buttonIconSize();
     const int gap = m_iconName.isEmpty() ? 0 : themeSpace(QStringLiteral("sm"));
-    const int textWidth = std::min(fontMetrics().horizontalAdvance(text()),
+    const int textWidth = std::min(fittingWidth(font(), text()),
                                    label.width() - iconSize - gap - 2 * themeSpace(QStringLiteral("sm")));
     const int left = label.left() + (label.width() - iconSize - gap - textWidth) / 2;
     if (iconSize > 0) {

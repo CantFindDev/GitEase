@@ -1,3 +1,5 @@
+#include "ui/theme/Motion.h"
+#include "ui/components/HoverFader.h"
 #include "ui/shell/RailTimeline.h"
 
 #include "core/i18n/Localization.h"
@@ -15,6 +17,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QScrollBar>
+#include <QDateTime>
 #include <QPainter>
 #include <QPainterPath>
 #include <QLocale>
@@ -24,6 +27,11 @@
 
 namespace gitease::ui {
 namespace {
+
+/// How long a new snapshot's highlight lasts, and when placeholder cards appear during a first load.
+constexpr qint64 kArrivalMs = 1000;
+constexpr qint64 kPlaceholderDelayMs = 150;
+constexpr int kPlaceholderRows = 6;
 
 // A row's facts in the colour of the text around them.
 QColor token(const char *name)
@@ -316,7 +324,7 @@ QSize RailDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
                        + theme.size(QStringLiteral("rowGap"), 2)};
 }
 
-void RailDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
+void RailDelegate::paint(QPainter *painter, const QStyleOptionViewItem &viewOption, const QModelIndex &index) const
 {
     const auto *model = qobject_cast<const RailModel *>(index.model());
     const core::RailRow *row = model ? model->railRow(index.row()) : nullptr;
@@ -324,6 +332,8 @@ void RailDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, 
         return;
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
+    QStyleOptionViewItem option(viewOption);
+    option.index = index;
     switch (row->kind) {
     case core::RailRow::Kind::ChangedFiles:
         paintChangedFiles(painter, option, *model);
@@ -357,7 +367,7 @@ void RailDelegate::paintChangedFiles(QPainter *painter, const QStyleOptionViewIt
     const QRect card = option.rect.adjusted(0, 0, 0, -themeSpace(QStringLiteral("sm")));
     CardStyle style;
     style.selected = option.state.testFlag(QStyle::State_Selected);
-    style.hovered = option.state.testFlag(QStyle::State_MouseOver);
+    style.hoverAmount = HoverFader::amount(option);
     style.fillToken = QStringLiteral("color.bg.raised");
     paintCard(*painter, card, style);
     if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange))
@@ -413,7 +423,7 @@ void RailDelegate::paintAuthor(QPainter *painter, const QStyleOptionViewItem &op
     const QString time = TimelineDelegate::friendlyTime(row.when, QDateTime::currentDateTime());
     const QFont timeFont = themeFont(QStringLiteral("sm"));
     const int timeWidth = QFontMetrics(timeFont).horizontalAdvance(time);
-    const int nameWidth = std::min(nameMetrics.horizontalAdvance(row.author), rect.right() - left - timeWidth - 8);
+    const int nameWidth = std::min(fittingWidth(nameFont, row.author), rect.right() - left - timeWidth - 8);
     painter->setFont(nameFont);
     painter->setPen(theme.color(QStringLiteral("color.text.primary")));
     painter->drawText(QRect(left, rect.top(), nameWidth, rect.height()), Qt::AlignLeft | Qt::AlignVCenter,
@@ -478,8 +488,10 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
     CardStyle style;
     style.fillToken = QStringLiteral("color.bg.panel");
     style.radiusToken = QStringLiteral("sm");
+    if (const auto *view = qobject_cast<const RailTimeline *>(option.widget); view && !kept)
+        style.arrival = view->arrivalAmount(entry->snapshot.id);
     style.selected = option.state.testFlag(QStyle::State_Selected);
-    style.hovered = option.state.testFlag(QStyle::State_MouseOver);
+    style.hoverAmount = HoverFader::amount(option);
     paintCard(*painter, card, style);
     if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange))
         paintFocusRing(*painter, card, theme.radius(QStringLiteral("sm")));
@@ -598,8 +610,8 @@ void RailDelegate::paintIncomingSummary(QPainter *painter, const QStyleOptionVie
     style.fillToken = QStringLiteral("color.bg.base");
     style.radiusToken = QStringLiteral("sm");
     style.selected = option.state.testFlag(QStyle::State_Selected);
-    style.hovered = option.state.testFlag(QStyle::State_MouseOver);
-    if (style.selected || style.hovered)
+    style.hoverAmount = HoverFader::amount(option);
+    if (style.selected || style.hoverAmount > 0)
         paintCard(*painter, rect, style);
     if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange))
         paintFocusRing(*painter, rect, theme.radius(QStringLiteral("sm")));
@@ -626,7 +638,7 @@ void RailDelegate::paintIncomingSummary(QPainter *painter, const QStyleOptionVie
     if (nameMetrics.horizontalAdvance(row.author) + restMetrics.horizontalAdvance(rest) > rect.right() - left)
         rest = count;
     const int restWidth = restMetrics.horizontalAdvance(rest);
-    const int nameWidth = std::max(0, std::min(nameMetrics.horizontalAdvance(row.author), rect.right() - left - restWidth));
+    const int nameWidth = std::max(0, std::min(fittingWidth(nameFont, row.author), rect.right() - left - restWidth));
     painter->setFont(nameFont);
     painter->setPen(token("color.text.primary"));
     painter->drawText(QRect(left, rect.top(), nameWidth, rect.height()), Qt::AlignLeft | Qt::AlignVCenter,
@@ -664,7 +676,7 @@ void RailDelegate::paintIncomingSnapshot(QPainter *painter, const QStyleOptionVi
     style.fillToken = QStringLiteral("color.bg.base");
     style.radiusToken = QStringLiteral("sm");
     style.selected = option.state.testFlag(QStyle::State_Selected);
-    style.hovered = option.state.testFlag(QStyle::State_MouseOver);
+    style.hoverAmount = HoverFader::amount(option);
     paintCard(*painter, card, style);
     if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange))
         paintFocusRing(*painter, card, theme.radius(QStringLiteral("sm")));
@@ -685,7 +697,16 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     , m_backend(backend)
     , m_state(*backend.state())
     , m_model(new RailModel(this))
+    , m_arrivalTimer(new QTimer(this))
 {
+    m_arrivalTimer->setInterval(16);
+    connect(m_arrivalTimer, &QTimer::timeout, this, [this] {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        m_arrivedAt.removeIf([now](const auto &entry) { return now - entry.value() > kArrivalMs; });
+        if (m_arrivedAt.isEmpty())
+            m_arrivalTimer->stop();
+        viewport()->update();
+    });
     setModel(m_model);
     setItemDelegate(new RailDelegate(this));
     setFrameShape(QFrame::NoFrame);
@@ -792,6 +813,53 @@ void RailTimeline::refreshCounts()
         selectQuietly(0);
 }
 
+qreal RailTimeline::arrivalAmount(const QString &snapshotId) const
+{
+    const auto at = m_arrivedAt.constFind(snapshotId);
+    if (at == m_arrivedAt.constEnd())
+        return 0;
+    const qreal gone = qreal(QDateTime::currentMSecsSinceEpoch() - *at) / kArrivalMs;
+    return std::clamp(1.0 - gone, 0.0, 1.0);
+}
+
+void RailTimeline::noteArrivals()
+{
+    QSet<QString> now;
+    for (const core::TimelineRow &row : std::as_const(m_history.rows)) {
+        if (!row.isKept)
+            now.insert(row.snapshot.id);
+    }
+    if (m_seenOnce && Motion::duration(QStringLiteral("slow")) > 0) {
+        const qint64 at = QDateTime::currentMSecsSinceEpoch();
+        for (const QString &id : std::as_const(now)) {
+            if (!m_seen.contains(id))
+                m_arrivedAt.insert(id, at);
+        }
+        if (!m_arrivedAt.isEmpty())
+            m_arrivalTimer->start();
+    }
+    m_seen = now;
+    m_seenOnce = true;
+}
+
+void RailTimeline::paintEvent(QPaintEvent *event)
+{
+    QListView::paintEvent(event);
+    // A slow first load shows where the snapshots will be instead of a spinner (docs/ui/08 §7).
+    if (!m_loading || m_seenOnce || m_loadingFor.elapsed() < kPlaceholderDelayMs || m_model->rowCount() > 1)
+        return;
+    QPainter painter(viewport());
+    const int gap = themeSpace(QStringLiteral("sm"));
+    const int height = Theme::instance().size(QStringLiteral("row.card"), 44);
+    int top = m_model->rowCount() > 0 ? visualRect(m_model->index(m_model->rowCount() - 1, 0)).bottom() + gap : gap;
+    CardStyle style;
+    style.fillToken = QStringLiteral("color.bg.panel");
+    style.radiusToken = QStringLiteral("sm");
+    painter.setOpacity(0.5);
+    for (int i = 0; i < kPlaceholderRows && top < viewport()->height(); ++i, top += height + gap)
+        paintCard(painter, QRectF(laneIndent(), top, viewport()->width() - laneIndent(), height), style);
+}
+
 void RailTimeline::reload()
 {
     if (!m_state.isOpen() || !m_state.hasStatus())
@@ -801,6 +869,8 @@ void RailTimeline::reload()
         return;
     }
     m_loading = true;
+    m_loadingFor.start();
+    QTimer::singleShot(kPlaceholderDelayMs + 10, viewport(), QOverload<>::of(&QWidget::update));
     const core::RepoStatus &status = m_state.status();
     m_loadedFor = status.versionName + QLatin1Char('|') + status.headCommit + QLatin1Char('|') + status.upstream
         + QLatin1Char('|') + QString::number(status.behindCount);
@@ -810,6 +880,7 @@ void RailTimeline::reload()
             self->m_history = timeline;
     }), [this, self] {
         m_loading = false;
+        noteArrivals();
         refreshCounts();
         onFinished(this, m_backend.loadNotes([self](const core::NoteSources &sources) {
             if (!self)

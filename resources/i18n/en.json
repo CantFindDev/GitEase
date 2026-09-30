@@ -1770,7 +1770,22 @@
     "notOnlineBody": "Sync publishes it, and then its files show here.",
     "emptyTitle": "No files yet",
     "emptyBody": "Files you put in the project folder show here.",
-    "pickFile": "Choose a file to see it."
+    "pickFile": "Choose a file to see it.",
+    "a11y": {
+      "name": "{name}, {state}",
+      "inFolder": "in {folder}",
+      "reservedBy": "reserved by {person}",
+      "storedAlongside": "stored alongside the project",
+      "ticked": "ticked",
+      "notTicked": "not ticked",
+      "state": {
+        "new": "new",
+        "modified": "changed",
+        "deleted": "deleted",
+        "renamed": "renamed",
+        "conflicted": "waiting for your decision"
+      }
+    }
   },
   "layout": {
     "viewerName": "Content Viewer",
@@ -1922,6 +1937,8 @@
       "sectionReserved": "Reserved files",
       "sectionHelp": "Help",
       "sectionConsole": "Git console (Advanced mode)",
+      "nextRegion": "Move to the next region (the rail, the workspace, the viewer)",
+      "previousRegion": "Move to the previous region",
       "search": "Search",
       "sync": "Sync with the online copy",
       "checkOnline": "Check for new online changes now",
