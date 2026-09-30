@@ -46,6 +46,8 @@ public:
     void setLocks(QHash<QString, QString> ownerByPath, QSet<QString> mine);
     const QList<FileChange> &files() const { return m_files; }
     bool isCheckable() const { return m_checkable; }
+    /// Turns the ticks on or off; either way every file starts ticked again.
+    void setCheckable(bool checkable);
 
     // Shows only the files whose path contains `text`, ignoring case. An empty text shows them all.
     // Filtering changes what is on screen and nothing else: a ticked file stays ticked while hidden.

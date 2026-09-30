@@ -597,11 +597,28 @@ GitOperation *GitService::finishDecisions()
         addUnsetConfigSteps(*operation, root, QStringLiteral("bringinversion"));
         addAutoBringBackSteps(*operation, root, status.versionName, true);
     } else if (!status.pendingBringBack.isEmpty()) {
-        // The kept work is fully back in the folder now; it no longer needs to be kept.
+        // What was brought back is in the folder now; the entry keeps only what was not chosen.
         operation->addCommand(writeCommand(root, {QStringLiteral("reset"), QStringLiteral("-q")}));
-        operation->addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), status.pendingBringBack}),
-                              [](ScriptedGitOperation &, const GitResult &) {});
+        const QString entryRef = status.pendingBringBack;
+        auto from = std::make_shared<QString>();
+        operation->addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("gitease.bringbackfrom")}, root},
+                              [from](ScriptedGitOperation &, const GitResult &result) { *from = firstLine(result.standardOutput); });
+        const GitCommand rest{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), QString::fromLatin1(kBringBackRest)}, root};
+        operation->addCommand(rest, [root, entryRef, from](ScriptedGitOperation &step, const GitResult &result) {
+            QStringList arguments{QStringLiteral("update-ref")};
+            if (result.succeeded())
+                arguments << entryRef << firstLine(result.standardOutput);
+            else
+                arguments << QStringLiteral("-d") << entryRef;
+            if (!from->isEmpty())
+                arguments << *from;
+            step.addCommand(writeCommand(root, arguments), [](ScriptedGitOperation &, const GitResult &) {});
+        });
+        for (const char *pending : {kBringBackRest, kBringBackBefore})
+            operation->addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), QString::fromLatin1(pending)}),
+                                  [](ScriptedGitOperation &, const GitResult &) {});
         addUnsetConfigSteps(*operation, root, QStringLiteral("bringbackpending"));
+        addUnsetConfigSteps(*operation, root, QStringLiteral("bringbackfrom"));
     }
     addStatusSteps(*operation);
     return enqueue(operation);
@@ -624,12 +641,23 @@ GitOperation *GitService::cancelDecisions()
         addUnsetConfigSteps(*operation, root, QStringLiteral("bringinversion"));
         addAutoBringBackSteps(*operation, root, status.versionName, false);
     } else if (!status.pendingBringBack.isEmpty()) {
-        // Before bringing back started, the folder matched the snapshot exactly (everything else was put
-        // aside), so returning to that state only removes what the bring-back added. Backed up first anyway.
+        // The folder goes back to exactly how it was before the bring-back started: the snapshot, plus
+        // whatever was unsaved then (kept under kBringBackBefore). Backed up first anyway.
         SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("cancel-bring-back"), currentVersionForKeeping());
         operation->addCommand(writeCommand(root, {QStringLiteral("reset"), QStringLiteral("--hard"), QStringLiteral("-q"), QStringLiteral("HEAD")}));
         operation->addCommand(writeCommand(root, {QStringLiteral("clean"), QStringLiteral("-f"), QStringLiteral("-d"), QStringLiteral("-q")}));
+        const GitCommand before{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), QString::fromLatin1(kBringBackBefore)}, root};
+        operation->addCommand(before, [root](ScriptedGitOperation &step, const GitResult &result) {
+            if (!result.succeeded())
+                return;
+            step.addCommand(writeCommand(root, {QStringLiteral("stash"), QStringLiteral("apply"), firstLine(result.standardOutput)}));
+            step.addCommand(writeCommand(root, {QStringLiteral("reset"), QStringLiteral("-q")}));
+        });
+        for (const char *pending : {kBringBackRest, kBringBackBefore})
+            operation->addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), QString::fromLatin1(pending)}),
+                                  [](ScriptedGitOperation &, const GitResult &) {});
         addUnsetConfigSteps(*operation, root, QStringLiteral("bringbackpending"));
+        addUnsetConfigSteps(*operation, root, QStringLiteral("bringbackfrom"));
     }
     addStatusSteps(*operation);
     return enqueue(operation);

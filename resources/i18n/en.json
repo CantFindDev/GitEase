@@ -484,6 +484,11 @@
     "yesterdayWhen": "yesterday {when}"
   },
   "putAside": {
+    "heading": "Put aside",
+    "count": {
+      "one": "1 kept",
+      "other": "{count} kept"
+    },
     "bringBack": "Bring back",
     "forget": "Forget",
     "forgetMore": "Forget…",
@@ -733,6 +738,51 @@
     "whoSee": "Who can see it:",
     "youllAskedSignGithubFirst": "You'll be asked to sign in with GitHub first."
   },
+  "bringBack": {
+    "windowTitle": "Bring back",
+    "clashHeading": "Some of these files are changed in your folder too",
+    "clashIntro": "You changed these files again after they were put aside. Choose what happens to each one. Nothing is thrown away.",
+    "allFiles": "All of them",
+    "keepMine": "Keep mine",
+    "useKept": "Use the put-aside version",
+    "keepBoth": "Keep both",
+    "copyLabel": "put aside copy",
+    "summaryReplaced": {
+      "one": "Your version of 1 file is saved as a safety copy first, then replaced.",
+      "other": "Your versions of {count} files are saved as a safety copy first, then replaced."
+    },
+    "summaryCopied": {
+      "one": "1 file comes back next to yours, named \"… ({label})\".",
+      "other": "{count} files come back next to yours, named \"… ({label})\"."
+    },
+    "summaryKept": {
+      "one": "1 file stays as it is, and its put-aside version stays in the list.",
+      "other": "{count} files stay as they are, and their put-aside versions stay in the list."
+    },
+    "cancel": "Cancel",
+    "confirm": "Bring back",
+    "doneFile": "Brought back {file}.",
+    "doneFiles": "Brought back {count} files.",
+    "doneCopies": {
+      "one": "1 of them is next to yours as a copy.",
+      "other": "{count} of them are next to yours as copies."
+    },
+    "doneReplaced": {
+      "one": "Your version of the file it replaced is in a safety copy.",
+      "other": "Your versions of the {count} files it replaced are in a safety copy."
+    },
+    "doneLeft": {
+      "one": "1 file is still waiting in Put aside.",
+      "other": "{count} files are still waiting in Put aside."
+    },
+    "all": "Bring back all",
+    "selected": {
+      "one": "Bring back 1 selected",
+      "other": "Bring back {count} selected"
+    },
+    "allTip": "Put every file of this work back into your project folder",
+    "selectedTip": "Put only the ticked files back; the others stay here"
+  },
   "bringIn": {
     "bring": "Bring in",
     "bringChangesVersionIntoVersionUnsaved": "Bring the changes from \"{version}\" into \"{version2}\"? Your unsaved work is kept safe while this happens.",
@@ -880,6 +930,7 @@
   },
   "operation": {
     "bringingBack": "Bringing work back",
+    "undoingBringBack": "Putting the work back aside",
     "bringingIn": "Bringing in \"{version}\"",
     "checkingBigFileSetup": "Checking how big files are stored",
     "checkingFolder": "Checking the folder",
@@ -1471,6 +1522,26 @@
       "title": "Choose a name",
       "message": "The version needs a name."
     },
+    "guard_bringBackClash": {
+      "title": "Decide about these files first",
+      "message": "These files are changed in your folder too: {files}.",
+      "suggestion": "Choose for each one whether to keep yours, use the put-aside version, or keep both."
+    },
+    "guard_bringBackUndoMoved": {
+      "title": "This can't be undone any more",
+      "message": "The put-aside work changed after it was brought back.",
+      "suggestion": "The files are still in your folder. Put them aside again if you want them out of the way."
+    },
+    "guard_bringBackUndoEdited": {
+      "title": "You changed these files since",
+      "message": "Undo would lose what you changed in: {files}.",
+      "suggestion": "Nothing was undone. Put the files aside yourself if you want them out of the way."
+    },
+    "guard_nothingToBringBack": {
+      "title": "Nothing to bring back",
+      "message": "Every file you chose stays as it is in your folder.",
+      "suggestion": "Pick at least one file to bring back, or keep both versions."
+    },
     "guard_keptWorkGone": {
       "title": "This work is already back",
       "message": "It was brought back or forgotten a moment ago, so there is nothing left to do with it.",
@@ -1508,7 +1579,8 @@
     "fit": "Fit the whole graph",
     "zoomIn": "Zoom in (mouse wheel)",
     "zoomOut": "Zoom out (mouse wheel)",
-    "clickHint": "Click a card to see what it changed; click empty space to close it. Drag to move around, turn the wheel to zoom, Ctrl + wheel to scroll up and down.",
+    "canvasName": "Every version as a graph",
+    "clickHint": "Click a card to see what it changed; click empty space to close it. Drag to move around (let go while moving and it glides on), turn the wheel or pinch to zoom, Ctrl + wheel to scroll up and down, two fingers on a touchpad to move. The arrow keys move, + and − zoom, Home fits, Esc skips a movement.",
     "showEveryVersion": "Every version",
     "showVersionHint": "Bring one version forward. The others fade back but stay where they are, so you can still see where it started and where its work went."
   },

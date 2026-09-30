@@ -1,4 +1,8 @@
+#include "ui/components/Buttons.h"
+#include "ui/components/Labels.h"
+#include "ui/components/Paint.h"
 #include "ui/components/RegionSplit.h"
+#include "ui/dialogs/BringBackDialog.h"
 #include "ui/views/PutAsideView.h"
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
@@ -16,6 +20,8 @@
 #include "ui/widgets/TimelineDelegate.h"
 
 #include <QHBoxLayout>
+#include <QPainter>
+#include <QStyledItemDelegate>
 #include <QLabel>
 #include <QListWidget>
 #include <QLocale>
@@ -29,6 +35,76 @@
 
 namespace gitease::ui {
 namespace {
+
+constexpr int kSubtitleRole = Qt::UserRole;
+constexpr int kIsBackupRole = Qt::UserRole + 1;
+/// At most this many cards show at once; more scroll.
+constexpr int kVisibleCards = 4;
+
+/// Paints each kept entry as a card: a coloured edge, its icon, its name, and why and when it was kept.
+class KeptCardDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    static int cardHeight()
+    {
+        QFont title = themeFont(QStringLiteral("md"));
+        title.setBold(true);
+        return QFontMetrics(title).height() + QFontMetrics(themeFont(QStringLiteral("sm"))).height()
+               + 2 * themeSpace(QStringLiteral("sm")) + 2 * gap();
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &) const override
+    {
+        return {option.rect.width(), cardHeight()};
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        const Theme &theme = Theme::instance();
+        const QRect card = option.rect.adjusted(0, gap(), -themeSpace(QStringLiteral("xs")), -gap());
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        CardStyle look;
+        look.fillToken = QStringLiteral("color.bg.panel");
+        look.radiusToken = QStringLiteral("sm");
+        look.selected = option.state.testFlag(QStyle::State_Selected);
+        look.hovered = option.state.testFlag(QStyle::State_MouseOver);
+        paintCard(*painter, card, look);
+        const bool backup = index.data(kIsBackupRole).toBool();
+        const QString tone = backup ? QStringLiteral("color.text.muted") : QStringLiteral("color.keptWork");
+        const int edge = theme.size(QStringLiteral("note.accent"), 3);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(themeColor(tone));
+        painter->drawRoundedRect(QRectF(card.left(), card.top(), edge, card.height()), edge / 2.0, edge / 2.0);
+        if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange))
+            paintFocusRing(*painter, card, theme.radius(QStringLiteral("sm")));
+
+        const int pad = themeSpace(QStringLiteral("sm"));
+        const int icon = theme.size(QStringLiteral("icon.md"), 16);
+        const QRect inner = card.adjusted(edge + pad, pad, -pad, -pad);
+        painter->drawPixmap(QRect(inner.left(), inner.top() + (inner.height() - icon) / 2, icon, icon),
+                            themeIconPixmap(backup ? QStringLiteral("restore") : QStringLiteral("put-aside"), icon, tone));
+        const QRect text = inner.adjusted(icon + pad, 0, 0, 0);
+        QFont titleFont = themeFont(QStringLiteral("md"));
+        titleFont.setBold(true);
+        const QFont small = themeFont(QStringLiteral("sm"));
+        const int titleHeight = QFontMetrics(titleFont).height();
+        painter->setFont(titleFont);
+        painter->setPen(themeColor(backup ? QStringLiteral("color.text.primary") : QStringLiteral("color.keptWork")));
+        painter->drawText(QRect(text.left(), text.top(), text.width(), titleHeight), Qt::AlignLeft | Qt::AlignVCenter,
+                          QFontMetrics(titleFont).elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideRight, text.width()));
+        painter->setFont(small);
+        painter->setPen(themeColor(QStringLiteral("color.text.muted")));
+        painter->drawText(QRect(text.left(), text.top() + titleHeight, text.width(), text.height() - titleHeight),
+                          Qt::AlignLeft | Qt::AlignVCenter,
+                          QFontMetrics(small).elidedText(index.data(kSubtitleRole).toString(), Qt::ElideRight, text.width()));
+        painter->restore();
+    }
+
+private:
+    static int gap() { return Theme::instance().size(QStringLiteral("rowGap"), 2); }
+};
 
 QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &parent = {})
 {
@@ -49,38 +125,54 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     , m_settings(settings)
     , m_backend(backend)
     , m_state(*backend.state())
-    , m_files(new core::FileTreeModel(/*checkable=*/false, this))
+    , m_files(new core::FileTreeModel(/*checkable=*/true, this))
     , m_stack(new QStackedWidget(this))
     , m_list(new QListWidget(this))
     , m_emptyState(new QLabel(core::L(QStringLiteral("putAside.nothingPutAsideWheneverGiteaseKeeps")),
                               this))
     , m_title(new QLabel(this))
     , m_details(new QLabel(this))
-    , m_bringBack(new QPushButton(themeIcon(QStringLiteral("bring-back")),
-                                  core::L(QStringLiteral("putAside.bringBack")), this))
-    , m_forget(new QPushButton(themeIcon(QStringLiteral("discard")),
-                               core::L(QStringLiteral("putAside.forgetMore")), this))
+    , m_bringBack(new PillButton(core::L(QStringLiteral("bringBack.all")), PillButton::Variant::Primary, this))
+    , m_bringBackSelected(new PillButton(QString(), PillButton::Variant::Secondary, this))
+    , m_forget(new PillButton(core::L(QStringLiteral("putAside.forgetMore")), PillButton::Variant::Danger, this))
     , m_fileTree(new QTreeView(this))
     , m_preview(new DiffView(&settings, this))
 {
     m_list->setAlternatingRowColors(false);
+    m_list->setItemDelegate(new KeptCardDelegate(m_list));
+    m_list->setFrameShape(QFrame::NoFrame);
+    m_list->setMouseTracking(true);
+    m_list->setAttribute(Qt::WA_Hover);
+    m_list->viewport()->setAutoFillBackground(false);
+    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_list->setAccessibleName(core::L(QStringLiteral("putAside.heading")));
     connect(m_list, &QListWidget::currentRowChanged, this, &PutAsideView::showEntry);
+    static_cast<PillButton *>(m_bringBack)->setIconName(QStringLiteral("bring-back"));
+    static_cast<PillButton *>(m_bringBackSelected)->setIconName(QStringLiteral("bring-back"));
+    static_cast<PillButton *>(m_forget)->setIconName(QStringLiteral("discard"));
 
     m_emptyState->setAlignment(Qt::AlignCenter);
     m_emptyState->setWordWrap(true);
     m_emptyState->setForegroundRole(QPalette::PlaceholderText);
 
-    QFont titleFont = themeFont(QStringLiteral("lg"));
-    titleFont.setBold(true);
-    m_title->setFont(titleFont);
-    m_title->setWordWrap(true);
-    m_details->setWordWrap(true);
+    QFont headingFont = themeFont(QStringLiteral("title"));
+    headingFont.setBold(true);
+    m_title->setFont(headingFont);
+    m_title->setText(core::L(QStringLiteral("putAside.heading")));
     m_details->setForegroundRole(QPalette::PlaceholderText);
 
-    m_bringBack->setToolTip(core::L(QStringLiteral("putAside.putTheseFilesBackIntoProject")));
+    m_bringBack->setToolTip(core::L(QStringLiteral("bringBack.allTip")));
     connect(m_bringBack, &QPushButton::clicked, this, [this] {
-        whenSucceeded(this, m_backend.bringBack(m_current), [] {});
+        BringBackDialog::bringBack(this, m_backend, m_current, {}, m_undo);
     });
+    m_bringBackSelected->setToolTip(core::L(QStringLiteral("bringBack.selectedTip")));
+    connect(m_bringBackSelected, &QPushButton::clicked, this, [this] {
+        QStringList paths;
+        for (const core::FileChange &file : m_files->checkedFiles())
+            paths.append(file.path);
+        BringBackDialog::bringBack(this, m_backend, m_current, paths, m_undo);
+    });
+    connect(m_files, &core::FileTreeModel::checkedCountChanged, this, &PutAsideView::updateBringBackButtons);
     connect(m_forget, &QPushButton::clicked, this, [this] { confirmAndForget(this, m_backend, m_current); });
     setAdvancedMode(m_settings.advancedMode());
 
@@ -91,29 +183,38 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     connect(m_fileTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &PutAsideView::showFilePreview);
     connect(m_files, &QAbstractItemModel::modelReset, m_fileTree, &QTreeView::expandAll);
 
-    auto *buttons = new QHBoxLayout;
-    buttons->addWidget(m_bringBack);
-    buttons->addWidget(m_forget);
-    buttons->addStretch();
+    // Top to bottom: what is kept, as cards; the chosen entry's name and actions; its files beside
+    // the Content Viewer, which moves like on every other screen.
+    auto *headingRow = new QHBoxLayout;
+    headingRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    headingRow->addWidget(m_title);
+    headingRow->addWidget(m_details, 0, Qt::AlignBaseline);
+    headingRow->addStretch();
 
-    auto *details = new QWidget(this);
-    auto *detailsLayout = new QVBoxLayout(details);
-    detailsLayout->setContentsMargins(0, 0, 0, 0);
-    detailsLayout->addWidget(m_title);
-    detailsLayout->addWidget(m_details);
-    detailsLayout->addLayout(buttons);
-    detailsLayout->addWidget(m_fileTree, 1);
+    m_entryHeader = new PaneHeader(QStringLiteral("put-aside"), QString(), this);
+    m_entryHeader->addAction(m_bringBackSelected);
+    m_entryHeader->addAction(m_forget);
+    m_entryHeader->addAction(m_bringBack);
 
-    auto *fixed = new QSplitter(Qt::Horizontal, this);
-    fixed->addWidget(m_list);
-    fixed->addWidget(details);
-    fixed->setStretchFactor(0, 2);
-    fixed->setStretchFactor(1, 3);
-    fixed->setChildrenCollapsible(false);
-    auto *content = new RegionSplit(QStringLiteral("putAside"), fixed, m_preview, core::L(QStringLiteral("layout.viewerName")),
+    auto *files = new QWidget(this);
+    auto *filesLayout = new QVBoxLayout(files);
+    filesLayout->setContentsMargins(0, 0, 0, 0);
+    filesLayout->addWidget(m_fileTree, 1);
+    files->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.inspectorMin"), 300));
+    auto *content = new RegionSplit(QStringLiteral("putAside"), files, m_preview, core::L(QStringLiteral("layout.viewerName")),
                                     m_settings, this);
 
-    m_stack->addWidget(content);
+    auto *page = new QWidget(this);
+    auto *pageLayout = new QVBoxLayout(page);
+    pageLayout->setContentsMargins(0, 0, 0, 0);
+    pageLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    pageLayout->addLayout(headingRow);
+    pageLayout->addWidget(m_list);
+    pageLayout->addSpacing(themeSpace(QStringLiteral("sm")));
+    pageLayout->addWidget(m_entryHeader);
+    pageLayout->addWidget(content, 1);
+
+    m_stack->addWidget(page);
     m_stack->addWidget(m_emptyState);
 
     auto *layout = new QVBoxLayout(this);
@@ -153,13 +254,15 @@ void PutAsideView::rebuildList()
     m_list->clear();
     const QDateTime now = QDateTime::currentDateTime();
     for (const core::PutAsideEntry &entry : std::as_const(m_entries)) {
-        auto *item = new QListWidgetItem(QStringLiteral("● %1\n%2 · %3").arg(KeptWorkText::title(entry), KeptWorkText::reason(entry),
-                                                                            TimelineDelegate::friendlyTime(entry.when, now)),
-                                         m_list);
-        item->setForeground(entry.kind == core::PutAsideEntry::Kind::PutAside
-                                ? themeColor(QStringLiteral("color.keptWork"))
-                                : m_list->palette().color(QPalette::Text));
+        auto *item = new QListWidgetItem(KeptWorkText::title(entry), m_list);
+        const QString subtitle = KeptWorkText::reason(entry) + QStringLiteral(" · ") + TimelineDelegate::friendlyTime(entry.when, now);
+        item->setData(kSubtitleRole, subtitle);
+        item->setData(kIsBackupRole, entry.kind == core::PutAsideEntry::Kind::Backup);
+        item->setToolTip(subtitle);
     }
+    m_details->setText(core::Ln(QStringLiteral("putAside.count"), int(m_entries.size())));
+    const int shown = std::clamp(int(m_entries.size()), 1, kVisibleCards);
+    m_list->setFixedHeight(shown * KeptCardDelegate::cardHeight() + 2 * m_list->frameWidth());
     m_stack->setCurrentIndex(m_entries.isEmpty() ? 1 : 0);
     if (m_entries.isEmpty()) {
         m_current = {};
@@ -185,17 +288,21 @@ void PutAsideView::showEntry(int row)
 {
     if (row < 0 || row >= m_entries.size())
         return;
-    const bool sameEntry = m_entries[row].ref == m_current.ref && !m_files->files().isEmpty();
+    const bool sameEntry = m_entries[row].ref == m_current.ref && m_entries[row].id == m_current.id && !m_files->files().isEmpty();
     m_current = m_entries[row];
-    m_title->setText(KeptWorkText::title(m_current));
-    m_details->setText(QStringLiteral("%1 · %2").arg(KeptWorkText::reason(m_current),
-                                                     QLocale().toString(m_current.when, QLocale::LongFormat)));
+    m_entryHeader->setTitle(KeptWorkText::title(m_current));
+    m_entryHeader->setSubtitle(KeptWorkText::reason(m_current) + QStringLiteral(" · ")
+                               + QLocale().toString(m_current.when, QLocale::LongFormat));
+    m_entryHeader->setIconName(m_current.kind == core::PutAsideEntry::Kind::Backup ? QStringLiteral("restore") : QStringLiteral("put-aside"),
+                               m_current.kind == core::PutAsideEntry::Kind::Backup ? QStringLiteral("color.text.muted") : QStringLiteral("color.keptWork"));
     m_bringBack->setEnabled(m_current.canBringBack());
     if (sameEntry)
         return;
 
     const int request = ++m_request;
     m_files->setFiles({});
+    m_files->setCheckable(m_current.canBringBack());
+    updateBringBackButtons();
     m_preview->showLoading();
     QPointer<PutAsideView> self(this);
     onFinished(this, m_backend.loadPutAsideFiles(m_current, [self, request](const QList<core::FileChange> &files) {
@@ -211,6 +318,15 @@ void PutAsideView::showEntry(int row)
         if (error.isError() && request == m_request)
             m_preview->showMessage(error.title(), error.message());
     });
+}
+
+void PutAsideView::updateBringBackButtons()
+{
+    const int ticked = m_files->checkedCount();
+    const bool some = m_current.canBringBack() && ticked > 0 && ticked < m_files->files().size();
+    m_bringBackSelected->setVisible(some);
+    if (some)
+        m_bringBackSelected->setText(core::Ln(QStringLiteral("bringBack.selected"), ticked));
 }
 
 void PutAsideView::showFilePreview(const QModelIndex &index)

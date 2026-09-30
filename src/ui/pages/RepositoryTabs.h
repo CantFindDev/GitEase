@@ -74,8 +74,19 @@ public:
     /// brings it to the front.
     void adoptTab(const Detached &tab, int index);
 
-    /// Starts dragging tab `index` out of the strip: onto another window's strip it moves there,
-    /// anywhere else it asks for a window of its own (tearOffRequested).
+    /// Takes tab `index` out of the strip under the pointer: a preview follows it (the whole window
+    /// when it is the only tab) until dropTab() or cancelTabDrag(). `grabInTab` is where the tab was
+    /// held, from its top-left corner.
+    void beginTabDrag(int index, const QPoint &grabInTab, const QPoint &globalPosition);
+    /// Follows the pointer: over any GitEase strip that strip shows where the tab would go.
+    void dragTabTo(const QPoint &globalPosition);
+    /// Lets go: into the strip under the pointer, or as a window of its own at that spot.
+    void dropTab(const QPoint &globalPosition);
+    /// Puts the tab back where it was.
+    void cancelTabDrag();
+
+    /// The system drag used where windows cannot place themselves (Wayland): onto another window's
+    /// strip it moves there, anywhere else it asks for a window of its own (tearOffRequested).
     void startTabDrag(int index);
     /// Takes a tab dropped on this strip from any window, at `index`. Returns whether it was one.
     bool acceptTabDrop(const QMimeData *payload, int index);
@@ -94,8 +105,8 @@ signals:
     void lastTabClosed();
     /// The last tab was dragged into another window: this strip, and its window, have nothing left.
     void emptied();
-    /// Tab `index` was dropped away from every GitEase window: it wants a window of its own at
-    /// `globalPosition`.
+    /// Tab `index` was dropped away from every GitEase window: it wants a window of its own whose
+    /// top-left corner is at `globalPosition`.
     void tearOffRequested(int index, const QPoint &globalPosition);
     // A tab was opened, closed or dragged somewhere else, so what to restore next time has changed.
     void openProjectsChanged();

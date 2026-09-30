@@ -68,6 +68,7 @@ void OperationQueue::startNext()
         m_current = nullptr;
         startNext();
     }, Qt::QueuedConnection); // let other listeners of finished() run before the handle goes away
+    connect(operation, &GitOperation::changing, this, [this, operation] { emit operationChanging(operation); });
     emit operationStarted(operation);
     operation->start();
 }

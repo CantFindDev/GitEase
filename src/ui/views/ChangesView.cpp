@@ -1,5 +1,6 @@
 #include "ui/views/ChangesView.h"
 #include "core/i18n/Localization.h"
+#include "ui/dialogs/BringBackDialog.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
@@ -771,7 +772,7 @@ void ChangesView::offerBringBack(const QString &message, const QString &ref)
         const auto entry = std::find_if(entries.cbegin(), entries.cend(),
                                         [&](const core::PutAsideEntry &candidate) { return candidate.ref == ref; });
         if (entry != entries.cend())
-            whenSucceeded(this, m_backend.bringBack(*entry), [] {});
+            BringBackDialog::bringBack(this, m_backend, *entry, {}, m_undo);
     });
 }
 

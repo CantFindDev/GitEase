@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/PutAsideEntry.h"
+#include "ui/KeptWorkText.h"
 
 #include <QWidget>
 
@@ -23,6 +24,7 @@ class AppSettings;
 namespace gitease::ui {
 
 class DiffView;
+class PaneHeader;
 
 // "Put aside" tab: everything GitEase kept safe (unsaved work put aside and safety backups),
 // with a look inside and one-click "Bring back".
@@ -38,12 +40,17 @@ public:
     // Selects an entry (e.g. when a red row on the timeline is opened).
     void selectEntry(const QString &ref);
 
+    /// Where a finished bring-back offers its Undo.
+    void setUndoPresenter(UndoPresenter undo) { m_undo = std::move(undo); }
+
     static void confirmAndForget(QWidget *parent, core::IGitBackend &backend, const core::PutAsideEntry &entry);
 
 private:
     void rebuildList();
     void showEntry(int row);
     void showFilePreview(const QModelIndex &index);
+    /// Shows "Bring back selected" only while some, but not all, files are ticked.
+    void updateBringBackButtons();
 
     app::AppSettings &m_settings;
     core::IGitBackend &m_backend;
@@ -54,14 +61,17 @@ private:
     QStackedWidget *m_stack;
     QListWidget *m_list;
     QLabel *m_emptyState;
-    QLabel *m_title;
-    QLabel *m_details;
+    QLabel *m_title;   ///< "Put aside", the screen's heading
+    QLabel *m_details; ///< how many entries are kept, beside the heading
+    PaneHeader *m_entryHeader = nullptr; ///< the chosen entry's name, and its actions
     QPushButton *m_bringBack;
+    QPushButton *m_bringBackSelected;
     QPushButton *m_forget;
     QTreeView *m_fileTree;
     DiffView *m_preview;
 
     core::PutAsideEntry m_current;
+    UndoPresenter m_undo;
     int m_request = 0;
 };
 

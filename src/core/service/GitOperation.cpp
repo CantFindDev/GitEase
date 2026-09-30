@@ -106,6 +106,10 @@ void ScriptedGitOperation::runNextStep()
         return;
     }
 
+    if (!step.command->readOnly && !m_changing) {
+        m_changing = true;
+        emit changing();
+    }
     GitProcess *process = m_executable.createProcess(*step.command, this);
     m_currentProcess = process;
     connect(process, &GitProcess::progress, this, &GitOperation::progress);

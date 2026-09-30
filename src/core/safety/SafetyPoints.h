@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -44,6 +45,21 @@ void addCreateSteps(ScriptedGitOperation &operation, const QString &repositoryRo
 // `createdRef` then stays empty. Needs at least one snapshot.
 void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
                       const QString &versionName, std::shared_ptr<QString> createdRef = {});
+
+/// Saves the whole folder under `ref`, a name the put-aside list does not read, replacing what was there.
+/// Used to put the folder back exactly as it was when a bring-back is cancelled.
+void addKeepStateSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &ref);
+
+/// The two halves of a kept entry, as stash-shaped commits; an id is empty when that half holds nothing.
+struct Split {
+    QString taken; ///< only the files taken out
+    QString rest;  ///< everything not removed, with the entry's own message and date
+};
+
+/// Splits `entry` without touching the folder or the index. `take` (a subset of `remove`) goes into
+/// `taken`; everything outside `remove` stays in `rest`. Paths name either side of a rename.
+void addSplitSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const PutAsideEntry &entry,
+                   const QSet<QString> &take, const QSet<QString> &remove, std::shared_ptr<Split> split);
 
 } // namespace SafetyPoints
 } // namespace gitease::core

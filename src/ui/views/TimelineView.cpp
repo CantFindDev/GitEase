@@ -10,6 +10,7 @@
 #include "core/service/IGitBackend.h"
 #include "core/service/RepositoryState.h"
 #include "core/model/VersionNames.h"
+#include "ui/dialogs/BringBackDialog.h"
 #include "ui/KeptWorkText.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BringInDialog.h"
@@ -104,6 +105,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_fileArrangement(new SegmentedToggle(this))
     , m_actions(new QWidget(this))
     , m_actionsLayout(new QHBoxLayout(m_actions))
+    , m_hereLine(new QWidget(this))
     , m_filesLabel(new QLabel(this))
     , m_fileTree(new QTreeView(this))
     , m_restore(new QPushButton(core::L(QStringLiteral("history.restoreFileHowHereMore")), this))
@@ -230,6 +232,20 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     });
     m_actionsLayout->setContentsMargins(0, themeSpace(QStringLiteral("xs")), 0,
                                         themeSpace(QStringLiteral("xs")));
+    {
+        auto *hereLayout = new QHBoxLayout(m_hereLine);
+        hereLayout->setContentsMargins(0, themeSpace(QStringLiteral("xs")), 0, 0);
+        auto *hereIcon = new QLabel(m_hereLine);
+        hereIcon->setPixmap(themeIconPixmap(QStringLiteral("check"), fontMetrics().height(), QStringLiteral("color.state.added")));
+        auto *here = new QLabel(core::L(QStringLiteral("history.projectFolderSnapshotRightNow")), m_hereLine);
+        QFont font = here->font();
+        font.setBold(true);
+        here->setFont(font);
+        here->setWordWrap(true);
+        hereLayout->addWidget(hereIcon, 0, Qt::AlignTop);
+        hereLayout->addWidget(here, 1);
+        m_hereLine->hide();
+    }
 
     m_filesLabel->setFont(small);
     m_filesLabel->setForegroundRole(QPalette::PlaceholderText);
@@ -242,6 +258,10 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     connect(m_fileTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &TimelineView::showFilePreview);
     connect(m_fileTree, &QTreeView::customContextMenuRequested, this, &TimelineView::showFileContextMenu);
     connect(m_files, &QAbstractItemModel::modelReset, m_fileTree, &QTreeView::expandAll);
+    connect(m_files, &core::FileTreeModel::checkedCountChanged, this, [this] {
+        if (m_showingKept)
+            rebuildActionButtons(m_list->currentIndex().row());
+    });
 
     m_restore->setToolTip(core::L(QStringLiteral("history.makeSelectedFileLookExactlyLike")));
     m_restore->setEnabled(false);
@@ -298,6 +318,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     detailsLayout->addLayout(titleRow);
     detailsLayout->addLayout(metaRow);
     detailsLayout->addWidget(m_descriptionCard);
+    detailsLayout->addWidget(m_hereLine);
     detailsLayout->addWidget(m_actions);
     detailsLayout->addWidget(m_facts);
     detailsLayout->addWidget(m_noteBox);
@@ -368,6 +389,12 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         scroll->viewport()->setAutoFillBackground(false);
         m_inspector->contentLayout()->addWidget(scroll);
 
+        connect(m_inspector, &FloatingPanel::coverChanged, this, [this] {
+            const QRect covered = m_inspector->coveredRect();
+            m_graph->setCoveredRect(covered.isEmpty() ? QRect()
+                                                      : QRect(m_graph->mapFrom(m_inspector->parentWidget(), covered.topLeft()),
+                                                              covered.size()));
+        });
         const auto open = [this] { m_inspector->showPanel(); };
         connect(m_graph, &GraphView::snapshotChosen, this, open);
         connect(m_graph, &GraphView::keptWorkChosen, this, open);
@@ -462,6 +489,7 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
     m_filesLabel->clear();
 
     const int request = ++m_request;
+    m_files->setCheckable(false);
     m_files->setFiles({});
     m_preview->showLoading();
     QPointer<TimelineView> self(this);
@@ -790,7 +818,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     m_showingIncoming = false;
     rebuildActionButtons(index.row());
     if (row->isKept) {
-        const bool sameEntry = m_showingKept && row->kept.ref == m_kept.ref;
+        const bool sameEntry = m_showingKept && row->kept.ref == m_kept.ref && row->kept.id == m_kept.id;
         m_showingKept = true;
         m_kept = row->kept;
         m_snapshot = {};
@@ -809,6 +837,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         }
         m_filesLabel->clear();
         const int request = ++m_request;
+        m_files->setCheckable(m_kept.canBringBack());
         m_files->setFiles({});
         m_preview->showLoading();
         QPointer<TimelineView> self(this);
@@ -859,6 +888,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     m_filesLabel->clear();
 
     const int request = ++m_request;
+    m_files->setCheckable(false);
     m_files->setFiles({});
     m_preview->showLoading();
     QPointer<TimelineView> self(this);
@@ -1021,9 +1051,21 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
     if (row->isKept) {
         const core::PutAsideEntry entry = row->kept;
         if (entry.canBringBack()) {
-            actions.append({core::L(QStringLiteral("history.bringBack")), core::L(QStringLiteral("history.putTheseChangesBackIntoProject")),
-                            [this, entry] { whenSucceeded(this, m_backend.bringBack(entry), [] {}); },
+            actions.append({core::L(QStringLiteral("bringBack.all")), core::L(QStringLiteral("bringBack.allTip")),
+                            [this, entry] { BringBackDialog::bringBack(this, m_backend, entry, {}, m_undo); },
                             QStringLiteral("bring-back"), RowAction::Weight::Primary});
+            const bool showsTheseFiles = m_showingKept && m_kept.ref == entry.ref && m_kept.id == entry.id;
+            const int ticked = m_files->checkedCount();
+            if (showsTheseFiles && ticked > 0 && ticked < m_files->files().size()) {
+                actions.append({core::Ln(QStringLiteral("bringBack.selected"), ticked), core::L(QStringLiteral("bringBack.selectedTip")),
+                                [this, entry] {
+                                    QStringList paths;
+                                    for (const core::FileChange &file : m_files->checkedFiles())
+                                        paths.append(file.path);
+                                    BringBackDialog::bringBack(this, m_backend, entry, paths, m_undo);
+                                },
+                                QStringLiteral("bring-back")});
+            }
         }
         // Forgetting kept work cannot be undone, so it waits behind the destructive switch
         // (docs/01). Bringing it back never does.
@@ -1085,24 +1127,10 @@ void TimelineView::rebuildActionButtons(int row)
         delete item;
     }
     const core::TimelineRow *info = m_model->rowAt(row);
+    m_hereLine->setVisible(info && !info->isKept && m_model->timeline().headRow == row);
     if (!info) {
         m_actions->hide();
         return;
-    }
-    if (!info->isKept && m_model->timeline().headRow == row) {
-        // "You are here" and the buttons share one row only while there is room for both; in a
-        // narrow panel the sentence would otherwise be printed under the buttons.
-        auto *hereIcon = new QLabel(m_actions);
-        hereIcon->setPixmap(themeIconPixmap(QStringLiteral("check"), fontMetrics().height(),
-                                            QStringLiteral("color.state.added")));
-        m_actionsLayout->addWidget(hereIcon);
-        auto *here = new QLabel(core::L(QStringLiteral("history.projectFolderSnapshotRightNow")), m_actions);
-        QFont font = here->font();
-        font.setBold(true);
-        here->setFont(font);
-        here->setWordWrap(true);
-        here->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        m_actionsLayout->addWidget(here, 1);
     }
     for (const RowAction &action : actionsForRow(row)) {
         const PillButton::Variant variant = action.weight == RowAction::Weight::Primary  ? PillButton::Variant::Primary

@@ -125,8 +125,10 @@ QList<PutAsideEntry> parseEntries(const QByteArray &output)
     return entries;
 }
 
-void addCreateSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
-                    const QString &versionName, std::shared_ptr<QString> createdRef)
+namespace {
+
+void addCreateStepsAt(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                      const QString &versionName, const QString &ref, std::shared_ptr<QString> createdRef)
 {
     auto state = std::make_shared<BackupState>();
     auto commit = std::make_shared<QString>();
@@ -208,7 +210,23 @@ void addCreateSteps(ScriptedGitOperation &operation, const QString &repositoryRo
         });
     });
 
-    addStoreRefSteps(operation, repositoryRoot, makeRefName(reason, QDateTime::currentDateTime()), commit, createdRef);
+    addStoreRefSteps(operation, repositoryRoot, ref, commit, createdRef);
+}
+
+} // namespace
+
+void addCreateSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                    const QString &versionName, std::shared_ptr<QString> createdRef)
+{
+    addCreateStepsAt(operation, repositoryRoot, reason, versionName,
+                     makeRefName(reason, QDateTime::currentDateTime()), std::move(createdRef));
+}
+
+void addKeepStateSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &ref)
+{
+    operation.addCommand(command(repositoryRoot, {QStringLiteral("update-ref"), QStringLiteral("-d"), ref}),
+                         [](ScriptedGitOperation &, const GitResult &) {});
+    addCreateStepsAt(operation, repositoryRoot, QStringLiteral("pending"), {}, ref, {});
 }
 
 void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
@@ -244,6 +262,213 @@ void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repository
         op.addCommand(command(repositoryRoot, {QStringLiteral("stash"), QStringLiteral("drop"), QStringLiteral("-q"),
                                                QStringLiteral("stash@{0}")}),
                       [](ScriptedGitOperation &, const GitResult &) {}); // leaving it listed would be harmless
+    });
+}
+
+namespace {
+
+/// One path of a tree as git lists it; an all-zero mode means the path is absent on that side.
+struct TreeRecord {
+    QByteArray mode;
+    QByteArray sha;
+    QString path;
+};
+
+/// A path the kept work changed: the snapshot's side and the kept side.
+struct ChangeRecord {
+    TreeRecord before;
+    TreeRecord after;
+};
+
+/// Everything splitting one entry needs between its steps.
+struct SplitWork {
+    QTemporaryDir dir;
+    QList<ChangeRecord> changes;
+    QList<TreeRecord> untracked;
+    QString indexCommit;
+    QString takenTree;
+    QString restTree;
+    QString takenUntracked;
+    QString restUntracked;
+};
+
+QList<ChangeRecord> parseRawDiff(const QByteArray &output)
+{
+    QList<ChangeRecord> records;
+    const QList<QByteArray> fields = output.split('\0');
+    for (qsizetype i = 0; i + 1 < fields.size(); i += 2) {
+        if (!fields[i].startsWith(':'))
+            break;
+        const QList<QByteArray> parts = fields[i].mid(1).split(' ');
+        if (parts.size() < 5)
+            break;
+        const QString path = QString::fromUtf8(fields[i + 1]);
+        records.append(ChangeRecord{TreeRecord{parts[0], parts[2], path}, TreeRecord{parts[1], parts[3], path}});
+    }
+    return records;
+}
+
+QList<TreeRecord> parseTreeListing(const QByteArray &output)
+{
+    QList<TreeRecord> records;
+    for (const QByteArray &field : output.split('\0')) {
+        const qsizetype tab = field.indexOf('\t');
+        if (tab < 0)
+            continue;
+        const QList<QByteArray> meta = field.left(tab).split(' ');
+        if (meta.size() >= 3)
+            records.append(TreeRecord{meta[0], meta[2], QString::fromUtf8(field.mid(tab + 1))});
+    }
+    return records;
+}
+
+bool isAbsent(const TreeRecord &record)
+{
+    return record.mode.count('0') == record.mode.size();
+}
+
+/// A record for `git update-index -z --index-info`: sets the path, or removes it when absent.
+QByteArray indexInfo(const TreeRecord &record)
+{
+    if (isAbsent(record))
+        return QByteArrayLiteral("0 ") + QByteArray(record.sha.size(), '0') + '\t' + record.path.toUtf8() + '\0';
+    return record.mode + ' ' + record.sha + '\t' + record.path.toUtf8() + '\0';
+}
+
+/// Fills a scratch index from `start` (nothing when empty), applies `records`, and writes the tree.
+void addTreeSteps(ScriptedGitOperation &operation, const QString &root, const QString &index, const QString &start,
+                  const QByteArray &records, QString *tree)
+{
+    operation.addCommand(command(root, start.isEmpty() ? QStringList{QStringLiteral("read-tree"), QStringLiteral("--empty")}
+                                                       : QStringList{QStringLiteral("read-tree"), start},
+                                 index));
+    if (!records.isEmpty()) {
+        GitCommand update = command(root, {QStringLiteral("update-index"), QStringLiteral("-z"), QStringLiteral("--index-info")}, index);
+        update.standardInput = records;
+        operation.addCommand(update);
+    }
+    const GitCommand writeTree = command(root, {QStringLiteral("write-tree")}, index);
+    operation.addCommand(writeTree, [tree, writeTree](ScriptedGitOperation &op, const GitResult &result) {
+        if (!result.succeeded())
+            op.failWith(writeTree, result);
+        else
+            *tree = firstLine(result.standardOutput);
+    });
+}
+
+/// Runs `commit-tree` with GitEase as the author and stores the new commit's id.
+void addCommitTreeSteps(ScriptedGitOperation &operation, const QString &root, QStringList arguments,
+                        const QDateTime &when, QString *commit)
+{
+    GitCommand commitTree = command(root, std::move(arguments));
+    setGitEaseIdentity(commitTree);
+    if (when.isValid()) {
+        const QString date = QLatin1Char('@') + QString::number(when.toSecsSinceEpoch()) + QStringLiteral(" +0000");
+        commitTree.extraEnvironment.insert(QStringLiteral("GIT_AUTHOR_DATE"), date);
+        commitTree.extraEnvironment.insert(QStringLiteral("GIT_COMMITTER_DATE"), date);
+    }
+    operation.addCommand(commitTree, [commit, commitTree](ScriptedGitOperation &op, const GitResult &result) {
+        if (!result.succeeded())
+            op.failWith(commitTree, result);
+        else
+            *commit = firstLine(result.standardOutput);
+    });
+}
+
+} // namespace
+
+void addSplitSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const PutAsideEntry &entry,
+                   const QSet<QString> &take, const QSet<QString> &remove, std::shared_ptr<Split> split)
+{
+    auto work = std::make_shared<SplitWork>();
+    const QString root = repositoryRoot;
+    const GitCommand changed{{QStringLiteral("diff-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QStringLiteral("--no-renames"),
+                              QStringLiteral("--no-commit-id"), entry.baseId, entry.id},
+                             root};
+    operation.addCommand(changed, [work, changed](ScriptedGitOperation &op, const GitResult &result) {
+        if (!result.succeeded())
+            op.failWith(changed, result);
+        else
+            work->changes = parseRawDiff(result.standardOutput);
+    });
+    const QString untrackedCommit = entry.id + QStringLiteral("^3");
+    const GitCommand hasUntracked{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
+                                   untrackedCommit + QStringLiteral("^{commit}")},
+                                  root};
+    operation.addCommand(hasUntracked, [work, root, untrackedCommit](ScriptedGitOperation &op, const GitResult &result) {
+        if (!result.succeeded())
+            return;
+        const GitCommand list{{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"), untrackedCommit}, root};
+        op.addCommand(list, [work, list](ScriptedGitOperation &op2, const GitResult &listed) {
+            if (!listed.succeeded())
+                op2.failWith(list, listed);
+            else
+                work->untracked = parseTreeListing(listed.standardOutput);
+        });
+    });
+
+    operation.addAction([work, root, entry, take, remove, split](ScriptedGitOperation &op) {
+        if (!work->dir.isValid()) {
+            op.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_backupFolderFailed"), {}, work->dir.errorString()));
+            return;
+        }
+        const QString index = work->dir.filePath(QStringLiteral("index"));
+        QByteArray takenRecords;
+        QByteArray restRecords;
+        bool restKeepsChanges = false;
+        for (const ChangeRecord &change : std::as_const(work->changes)) {
+            if (take.contains(change.after.path))
+                takenRecords += indexInfo(change.after);
+            if (remove.contains(change.after.path))
+                restRecords += indexInfo(change.before);
+            else
+                restKeepsChanges = true;
+        }
+        QByteArray takenUntracked;
+        QByteArray restUntracked;
+        for (const TreeRecord &file : std::as_const(work->untracked)) {
+            if (take.contains(file.path))
+                takenUntracked += indexInfo(file);
+            if (!remove.contains(file.path))
+                restUntracked += indexInfo(file);
+        }
+        const bool anythingTaken = !takenRecords.isEmpty() || !takenUntracked.isEmpty();
+        const bool anythingLeft = restKeepsChanges || !restUntracked.isEmpty();
+
+        addCommitTreeSteps(op, root, {QStringLiteral("commit-tree"), entry.baseId + QStringLiteral("^{tree}"), QStringLiteral("-p"),
+                                      entry.baseId, QStringLiteral("-m"), QStringLiteral("GitEase index")},
+                           {}, &work->indexCommit);
+        if (anythingTaken) {
+            addTreeSteps(op, root, index, entry.baseId, takenRecords, &work->takenTree);
+            if (!takenUntracked.isEmpty())
+                addTreeSteps(op, root, index, {}, takenUntracked, &work->takenUntracked);
+        }
+        if (anythingLeft) {
+            addTreeSteps(op, root, index, entry.id, restRecords, &work->restTree);
+            if (!restUntracked.isEmpty())
+                addTreeSteps(op, root, index, {}, restUntracked, &work->restUntracked);
+        }
+        op.addAction([work, root, entry, split, anythingTaken, anythingLeft](ScriptedGitOperation &op2) {
+            for (QString *untracked : {&work->takenUntracked, &work->restUntracked}) {
+                if (!untracked->isEmpty())
+                    addCommitTreeSteps(op2, root, {QStringLiteral("commit-tree"), *untracked, QStringLiteral("-m"), QStringLiteral("GitEase new files")},
+                                       {}, untracked);
+            }
+            op2.addAction([work, root, entry, split, anythingTaken, anythingLeft](ScriptedGitOperation &op3) {
+                const QString message = makeMessage(entry.kind, entry.reason, entry.versionName);
+                const auto stashArguments = [&](const QString &tree, const QString &untracked) {
+                    QStringList arguments{QStringLiteral("commit-tree"), tree, QStringLiteral("-p"), entry.baseId,
+                                          QStringLiteral("-p"), work->indexCommit};
+                    if (!untracked.isEmpty())
+                        arguments << QStringLiteral("-p") << untracked;
+                    return arguments << QStringLiteral("-m") << message;
+                };
+                if (anythingTaken)
+                    addCommitTreeSteps(op3, root, stashArguments(work->takenTree, work->takenUntracked), {}, &split->taken);
+                if (anythingLeft)
+                    addCommitTreeSteps(op3, root, stashArguments(work->restTree, work->restUntracked), entry.when, &split->rest);
+            });
+        });
     });
 }
 

@@ -33,6 +33,8 @@ signals:
     void started();
     void progress(int percent, const QString &phase);
     void finished();
+    /// Emitted once, when the operation runs its first command that can change the project.
+    void changing();
 
 protected:
     virtual void run() = 0;
@@ -43,6 +45,9 @@ private:
     QString m_description;
     State m_state = State::Pending;
     UserFacingError m_error;
+
+protected:
+    bool m_changing = false; ///< `changing()` was emitted
 };
 
 // An operation built from ordered steps. Each step either runs a git command and hands the

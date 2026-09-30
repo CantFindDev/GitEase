@@ -69,7 +69,11 @@ public:
     GitOperation *cancelDecisions() override;
 
     GitOperation *putAside(std::function<void(const QString &ref)> onPutAside = {}) override;
-    GitOperation *bringBack(const PutAsideEntry &entry) override;
+    GitOperation *checkBringBack(const PutAsideEntry &entry,
+                                 std::function<void(const QList<FileChange> &files, const QStringList &clashes)> onResult) override;
+    GitOperation *bringBack(const PutAsideEntry &entry, const BringBackRequest &request = {},
+                            std::function<void(const BringBackResult &)> onResult = {}) override;
+    GitOperation *undoBringBack(const BringBackResult &result) override;
     GitOperation *forgetPutAside(const PutAsideEntry &entry) override;
     GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
                                     std::function<void(const QList<FileChange> &)> onResult) override;
@@ -126,6 +130,15 @@ private:
 
     // Applies a kept entry onto the (clean) project folder. Clashing files wait for decisions.
     void addApplyEntrySteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry);
+    /// Applies `taken` (all or part of `entry`) onto the folder; the entry then holds `rest`, or goes
+    /// when `rest` is empty. Files the snapshot changed meanwhile wait for decisions, `rest` kept aside.
+    void addApplyKeptSteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry,
+                           const QString &taken, const QString &rest, std::shared_ptr<bool> waiting = {});
+
+    /// The folder before a bring-back that may stop for decisions; Cancel returns to it.
+    static constexpr const char *kBringBackBefore = "refs/gitease/pending/bring-back-before";
+    /// What stays in the entry once a bring-back waiting for decisions is finished.
+    static constexpr const char *kBringBackRest = "refs/gitease/pending/bring-back-rest";
     // Brings back the newest work that was put aside automatically when leaving `version`.
     // Unless `allowMovedBase`, only work based on exactly the current snapshot is brought back.
     void addAutoBringBackSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,

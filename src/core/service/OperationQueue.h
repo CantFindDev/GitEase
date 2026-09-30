@@ -29,6 +29,8 @@ public:
 signals:
     void busyChanged(bool busy);
     void operationStarted(gitease::core::GitOperation *operation);
+    /// The running operation is about to change the project (its first writing command).
+    void operationChanging(gitease::core::GitOperation *operation);
 
 private:
     void startNext();

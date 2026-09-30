@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/fs/CaseMismatchScanner.h"
+#include "core/model/BringBack.h"
 #include "core/model/BringIn.h"
 #include "core/model/PutAsideEntry.h"
 #include "core/model/FileDiff.h"
@@ -138,8 +139,16 @@ public:
 
     // Moves all unsaved changes out of the project folder so they can be brought back later.
     virtual GitOperation *putAside(std::function<void(const QString &ref)> onPutAside = {}) = 0;
-    // Brings kept work back into the project folder. Current unsaved work is put aside first.
-    virtual GitOperation *bringBack(const PutAsideEntry &entry) = 0;
+    /// Lists a kept entry's files and those of them that are also changed, unsaved, in the folder.
+    virtual GitOperation *checkBringBack(const PutAsideEntry &entry,
+                                         std::function<void(const QList<FileChange> &files, const QStringList &clashes)> onResult) = 0;
+    /// Brings the requested files of kept work back into the folder, leaving unsaved work where it is.
+    /// Refused while a requested file clashes with unsaved work and has no choice in `request`.
+    virtual GitOperation *bringBack(const PutAsideEntry &entry, const BringBackRequest &request = {},
+                                    std::function<void(const BringBackResult &)> onResult = {}) = 0;
+    /// Puts what `result` brought back into its entry again and restores what was replaced. Refused
+    /// when the entry or any of the touched files changed since, so nothing edited later is lost.
+    virtual GitOperation *undoBringBack(const BringBackResult &result) = 0;
     virtual GitOperation *forgetPutAside(const PutAsideEntry &entry) = 0;
     virtual GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
                                             std::function<void(const QList<FileChange> &)> onResult) = 0;

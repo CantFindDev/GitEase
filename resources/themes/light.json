@@ -196,7 +196,8 @@
       "accent": 3,
       "indent": 24,
       "avatar": 16
-    }
+    },
+    "tabDragPreview": 480
   },
   "elevation": {
     "popup": {

@@ -370,6 +370,16 @@ int FileTreeModel::checkedCount() const
                              }));
 }
 
+void FileTreeModel::setCheckable(bool checkable)
+{
+    beginResetModel();
+    m_checkable = checkable;
+    m_unchecked.clear();
+    updateCounts(m_root.get());
+    endResetModel();
+    emit checkedCountChanged();
+}
+
 void FileTreeModel::setAllChecked(bool checked)
 {
     // What is on screen is what the box above the list is about: with a search typed in, ticking it

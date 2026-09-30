@@ -39,6 +39,7 @@ add_library(gitease_core STATIC
     core/model/ProjectFiles.h
     core/model/Identity.h
     core/model/BringIn.h
+    core/model/BringBack.h             core/model/BringBack.cpp
     core/model/PutAsideEntry.h
     core/model/VersionNames.h          core/model/VersionNames.cpp
     core/model/RepoStatus.h
@@ -127,6 +128,7 @@ add_library(gitease_ui STATIC
     ui/pages/RepositoryTabs.h        ui/pages/RepositoryTabs.cpp
     ui/pages/GitMissingPage.h        ui/pages/GitMissingPage.cpp
     ui/dialogs/BigFileOfferDialog.h  ui/dialogs/BigFileOfferDialog.cpp
+    ui/dialogs/BringBackDialog.h     ui/dialogs/BringBackDialog.cpp
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
     ui/dialogs/CloneDialog.h         ui/dialogs/CloneDialog.cpp
     ui/dialogs/PublishDialog.h       ui/dialogs/PublishDialog.cpp

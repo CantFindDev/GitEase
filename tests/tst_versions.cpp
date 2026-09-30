@@ -1,3 +1,4 @@
+#include "core/model/BringBack.h"
 #include "core/model/VersionNames.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitService.h"
@@ -410,8 +411,305 @@ private slots:
                              [&](const PutAsideEntry &e) { return e.ref == entry.ref; }));
     }
 
+
+    // ---- Bringing back never puts anything new aside ----
+
+    void planSplitsFilesByChoice()
+    {
+        const QList<FileChange> files{{QStringLiteral("a.txt"), {}, ChangeKind::Modified},
+                                      {QStringLiteral("b.txt"), {}, ChangeKind::Modified},
+                                      {QStringLiteral("gone.txt"), {}, ChangeKind::Deleted},
+                                      {QStringLiteral("new name.txt"), QStringLiteral("old name.txt"), ChangeKind::Renamed}};
+        const QSet<QString> unsaved{QStringLiteral("b.txt"), QStringLiteral("gone.txt"), QStringLiteral("old name.txt")};
+        QCOMPARE(clashingFiles(files, unsaved),
+                 (QStringList{QStringLiteral("b.txt"), QStringLiteral("gone.txt"), QStringLiteral("new name.txt")}));
+
+        BringBackPlan plan = planBringBack(files, unsaved, {});
+        QCOMPARE(plan.apply, QStringList{QStringLiteral("a.txt")});
+        QCOMPARE(plan.undecided.size(), 3);
+
+        BringBackRequest request;
+        request.choices.insert(QStringLiteral("b.txt"), ClashChoice::UseKept);
+        request.choices.insert(QStringLiteral("gone.txt"), ClashChoice::KeepBoth);
+        request.choices.insert(QStringLiteral("new name.txt"), ClashChoice::KeepMine);
+        plan = planBringBack(files, unsaved, request);
+        QCOMPARE(plan.apply, (QStringList{QStringLiteral("a.txt"), QStringLiteral("b.txt")}));
+        QCOMPARE(plan.overwrite, QStringList{QStringLiteral("b.txt")});
+        QCOMPARE(plan.stay, (QStringList{QStringLiteral("gone.txt"), QStringLiteral("new name.txt")}));
+        QVERIFY(plan.undecided.isEmpty());
+
+        request = {{QStringLiteral("a.txt")}, {}};
+        plan = planBringBack(files, unsaved, request);
+        QCOMPARE(plan.apply, QStringList{QStringLiteral("a.txt")});
+        QCOMPARE(plan.stay.size(), 3);
+        QVERIFY(plan.undecided.isEmpty());
+
+        const QSet<QString> taken{QStringLiteral("art/cover (put aside copy).psd")};
+        QCOMPARE(sideCopyPath(QStringLiteral("art/cover.psd"), QStringLiteral("put aside copy"),
+                              [&](const QString &path) { return taken.contains(path); }),
+                 QStringLiteral("art/cover (put aside copy 2).psd"));
+    }
+
+    void bringingBackOntoACleanFolderRemovesExactlyThatEntry()
+    {
+        const PutAsideEntry older = keepAside(QStringLiteral("story.txt"), "line one\nolder kept\nline three\n");
+        const PutAsideEntry newer = keepAside(QStringLiteral("notes.txt"), "newer kept\n");
+        QCOMPARE(asideCount(), 2);
+
+        runOk(m_service->bringBack(older));
+        QCOMPARE(asideCount(), 1);
+        QCOMPARE(m_service->state()->putAside().first().ref, newer.ref);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nolder kept\nline three\n"));
+    }
+
+    void bringingBackWithUnrelatedUnsavedWorkLeavesItAlone()
+    {
+        const PutAsideEntry entry = keepAside(QStringLiteral("story.txt"), "line one\nkept\nline three\n");
+        m_repo->writeFile(QStringLiteral("draft.txt"), "still writing\n");
+        m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1repainted", 15));
+        refresh();
+
+        runOk(m_service->bringBack(entry));
+        QCOMPARE(asideCount(), 0);
+        QVERIFY(backupCount() == 0);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nkept\nline three\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("draft.txt")), QByteArray("still writing\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/cover.psd")), QByteArray("8BPS\0\1repainted", 15));
+    }
+
+    void aClashIsRefusedUntilDecidedAndNothingMoves()
+    {
+        const PutAsideEntry entry = keepAside(QStringLiteral("story.txt"), "line one\nkept\nline three\n");
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmine\nline three\n");
+        refresh();
+
+        QStringList clashes;
+        runOk(m_service->checkBringBack(entry, [&](const QList<FileChange> &, const QStringList &found) { clashes = found; }));
+        QCOMPARE(clashes, QStringList{QStringLiteral("story.txt")});
+
+        // The loop this replaces: every attempt used to add a new entry. Now it adds nothing.
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            QCOMPARE(runExpectingError(m_service->bringBack(entry)).kind, UserFacingError::Kind::NotAllowed);
+            QCOMPARE(asideCount(), 1);
+            QCOMPARE(backupCount(), 0);
+        }
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nmine\nline three\n"));
+    }
+
+    void keepMineLeavesThatFileInTheEntry()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nkept\nline three\n");
+        m_repo->writeFile(QStringLiteral("idea.txt"), "kept idea\n");
+        refresh();
+        runOk(m_service->putAside());
+        const PutAsideEntry entry = m_service->state()->putAside().first();
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmine\nline three\n");
+        refresh();
+
+        runOk(m_service->bringBack(entry, {{}, {{QStringLiteral("story.txt"), ClashChoice::KeepMine}}}));
+        QCOMPARE(asideCount(), 1);
+        QCOMPARE(m_repo->readFile(QStringLiteral("idea.txt")), QByteArray("kept idea\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nmine\nline three\n"));
+
+        const PutAsideEntry rest = m_service->state()->putAside().first();
+        QCOMPARE(rest.ref, entry.ref);
+        QCOMPARE(rest.when, entry.when);
+        QCOMPARE(filesOf(rest), QStringList{QStringLiteral("story.txt")});
+    }
+
+    void useKeptSavesMineAsASafetyCopyFirst()
+    {
+        const PutAsideEntry entry = keepAside(QStringLiteral("story.txt"), "line one\nkept\nline three\n");
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmine\nline three\n");
+        refresh();
+
+        runOk(m_service->bringBack(entry, {{}, {{QStringLiteral("story.txt"), ClashChoice::UseKept}}}));
+        QCOMPARE(asideCount(), 0);
+        QCOMPARE(backupCount(), 1);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nkept\nline three\n"));
+        const PutAsideEntry backup = m_service->state()->putAside().first();
+        QCOMPARE(m_repo->git({QStringLiteral("show"), backup.id + QStringLiteral(":story.txt")}),
+                 QByteArray("line one\nmine\nline three\n"));
+    }
+
+    void keepBothWritesTheKeptVersionBesideMine()
+    {
+        const PutAsideEntry entry = keepAside(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1kept", 10));
+        m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1mine", 10));
+        refresh();
+
+        runOk(m_service->bringBack(entry, {{}, {{QStringLiteral("art/cover.psd"), ClashChoice::KeepBoth}}}));
+        QCOMPARE(asideCount(), 0);
+        QCOMPARE(backupCount(), 0);
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/cover.psd")), QByteArray("8BPS\0\1mine", 10));
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/cover (put aside copy).psd")), QByteArray("8BPS\0\1kept", 10));
+    }
+
+    void cancellingDecisionsKeepsUnsavedWork()
+    {
+        const PutAsideEntry entry = keepAside(QStringLiteral("story.txt"), "line one\nkept line two\nline three\n");
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nsaved line two\nline three\n");
+        m_repo->commitAll(QStringLiteral("Saved something else"));
+        m_repo->writeFile(QStringLiteral("draft.txt"), "still writing\n");
+        m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1repainted", 15));
+        refresh();
+
+        runOk(m_service->bringBack(entry));
+        QVERIFY(state().hasConflicts());
+        QCOMPARE(asideCount(), 1);
+
+        runOk(m_service->cancelDecisions());
+        QVERIFY(!state().needsDecisions());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nsaved line two\nline three\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("draft.txt")), QByteArray("still writing\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/cover.psd")), QByteArray("8BPS\0\1repainted", 15));
+        QCOMPARE(asideCount(), 1);
+        QVERIFY(std::any_of(m_service->state()->putAside().cbegin(), m_service->state()->putAside().cend(),
+                            [&](const PutAsideEntry &e) { return e.ref == entry.ref && e.id == entry.id; }));
+    }
+
+    void finishingAPartialBringBackKeepsTheRest()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nkept line two\nline three\n");
+        m_repo->writeFile(QStringLiteral("idea.txt"), "kept idea\n");
+        refresh();
+        runOk(m_service->putAside());
+        const PutAsideEntry entry = m_service->state()->putAside().first();
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nsaved line two\nline three\n");
+        m_repo->commitAll(QStringLiteral("Saved something else"));
+        refresh();
+
+        runOk(m_service->bringBack(entry, {{QStringLiteral("story.txt")}, {}}));
+        QVERIFY(state().hasConflicts());
+        runOk(m_service->resolveConflict(QStringLiteral("story.txt"), ConflictChoice::Theirs));
+        runOk(m_service->finishDecisions());
+        QVERIFY(!state().needsDecisions());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nkept line two\nline three\n"));
+        QVERIFY(!m_repo->exists(QStringLiteral("idea.txt")));
+        QCOMPARE(asideCount(), 1);
+        QCOMPARE(filesOf(m_service->state()->putAside().first()), QStringList{QStringLiteral("idea.txt")});
+    }
+
+
+    // ---- Bringing back only chosen files ----
+
+    void bringingBackOneFileLeavesTheRestInTheEntry()
+    {
+        const PutAsideEntry entry = keepThreeFilesAside();
+        BringBackResult result;
+        runOk(m_service->bringBack(entry, {{QStringLiteral("story.txt")}, {}}, [&](const BringBackResult &done) { result = done; }));
+
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nkept\nline three\n"));
+        QVERIFY(!m_repo->exists(QStringLiteral("yeni klasör/fikir.txt")));
+        QVERIFY(m_repo->exists(QStringLiteral("art/cover.psd")));
+        QCOMPARE(asideCount(), 1);
+        QCOMPARE(result.broughtBack, QStringList{QStringLiteral("story.txt")});
+        QCOMPARE(result.left, 2);
+        QCOMPARE(filesOf(m_service->state()->putAside().first()),
+                 (QStringList{QStringLiteral("art/kapak.psd"), QStringLiteral("yeni klasör/fikir.txt")}));
+    }
+
+    void bringingBackTheRestStepByStepEmptiesTheEntry()
+    {
+        keepThreeFilesAside();
+        const auto current = [this] { return m_service->state()->putAside().first(); };
+
+        // A new file and a renamed one: the rename's old and new names travel together.
+        runOk(m_service->bringBack(current(), {{QStringLiteral("yeni klasör/fikir.txt"), QStringLiteral("art/kapak.psd")}, {}}));
+        QCOMPARE(asideCount(), 1);
+        QCOMPARE(m_repo->readFile(QStringLiteral("yeni klasör/fikir.txt")), QByteArray("new idea\n"));
+        QVERIFY(m_repo->exists(QStringLiteral("art/kapak.psd")));
+        QVERIFY(!m_repo->exists(QStringLiteral("art/cover.psd")));
+        QCOMPARE(filesOf(current()), QStringList{QStringLiteral("story.txt")});
+
+        runOk(m_service->bringBack(current(), {{QStringLiteral("story.txt")}, {}}));
+        QCOMPARE(asideCount(), 0);
+        QCOMPARE(backupCount(), 0);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nkept\nline three\n"));
+    }
+
+    void undoPutsTheFilesBackIntoTheEntry()
+    {
+        const PutAsideEntry entry = keepThreeFilesAside();
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmine\nline three\n");
+        refresh();
+        BringBackResult result;
+        runOk(m_service->bringBack(entry, {{}, {{QStringLiteral("story.txt"), ClashChoice::UseKept}}},
+                                   [&](const BringBackResult &done) { result = done; }));
+        QCOMPARE(asideCount(), 0);
+        QCOMPARE(backupCount(), 1);
+
+        runOk(m_service->undoBringBack(result));
+        QCOMPARE(asideCount(), 1);
+        QCOMPARE(backupCount(), 0);
+        QCOMPARE(m_service->state()->putAside().first().id, entry.id);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nmine\nline three\n"));
+        QVERIFY(!m_repo->exists(QStringLiteral("yeni klasör/fikir.txt")));
+        QVERIFY(m_repo->exists(QStringLiteral("art/cover.psd")));
+        QVERIFY(!m_repo->exists(QStringLiteral("art/kapak.psd")));
+        QCOMPARE(state().files.size(), 1);
+    }
+
+    void undoIsRefusedOnceABroughtBackFileWasEdited()
+    {
+        const PutAsideEntry entry = keepThreeFilesAside();
+        BringBackResult result;
+        runOk(m_service->bringBack(entry, {{QStringLiteral("story.txt")}, {}}, [&](const BringBackResult &done) { result = done; }));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nedited after\nline three\n");
+        refresh();
+
+        QCOMPARE(runExpectingError(m_service->undoBringBack(result)).kind, UserFacingError::Kind::NotAllowed);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nedited after\nline three\n"));
+        QCOMPARE(asideCount(), 1);
+        QCOMPARE(filesOf(m_service->state()->putAside().first()).size(), 2);
+    }
+
 private:
     const RepoStatus &state() const { return m_service->state()->status(); }
+
+    int countOf(PutAsideEntry::Kind kind) const
+    {
+        const QList<PutAsideEntry> &entries = m_service->state()->putAside();
+        return int(std::count_if(entries.cbegin(), entries.cend(), [kind](const PutAsideEntry &e) { return e.kind == kind; }));
+    }
+    int asideCount() const { return countOf(PutAsideEntry::Kind::PutAside); }
+    int backupCount() const { return countOf(PutAsideEntry::Kind::Backup); }
+
+    // Changes one file, puts it aside, and returns the new entry.
+    PutAsideEntry keepAside(const QString &path, const QByteArray &content)
+    {
+        m_repo->writeFile(path, content);
+        refresh();
+        QString ref;
+        runOk(m_service->putAside([&](const QString &created) { ref = created; }));
+        const QList<PutAsideEntry> &entries = m_service->state()->putAside();
+        const auto entry = std::find_if(entries.cbegin(), entries.cend(), [&](const PutAsideEntry &e) { return e.ref == ref; });
+        return entry == entries.cend() ? PutAsideEntry{} : *entry;
+    }
+
+    // Puts aside an edit, a new file in a Turkish folder name, and a rename; returns the entry.
+    PutAsideEntry keepThreeFilesAside()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nkept\nline three\n");
+        m_repo->writeFile(QStringLiteral("yeni klasör/fikir.txt"), "new idea\n");
+        m_repo->git({QStringLiteral("mv"), QStringLiteral("art/cover.psd"), QStringLiteral("art/kapak.psd")});
+        refresh();
+        runOk(m_service->putAside());
+        m_repo->git({QStringLiteral("reset"), QStringLiteral("-q")});
+        refresh();
+        return m_service->state()->putAside().first();
+    }
+
+    QStringList filesOf(const PutAsideEntry &entry)
+    {
+        QStringList paths;
+        runOk(m_service->loadPutAsideFiles(entry, [&](const QList<FileChange> &files) {
+            for (const FileChange &file : files)
+                paths.append(file.path);
+        }));
+        paths.sort();
+        return paths;
+    }
 
     QString head() const
     {

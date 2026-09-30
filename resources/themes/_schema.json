@@ -113,6 +113,7 @@
     "elevation.popup.shadowAlpha": "number",
     "size.note.accent": "number",
     "size.note.indent": "number",
-    "size.note.avatar": "number"
+    "size.note.avatar": "number",
+    "size.tabDragPreview": "number"
   }
 }

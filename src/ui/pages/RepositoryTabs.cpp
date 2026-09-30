@@ -16,6 +16,8 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QGuiApplication>
+#include <QKeyEvent>
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QFileInfo>
@@ -25,6 +27,7 @@
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QPainter>
+#include <QPainterPath>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -47,8 +50,80 @@ QList<RepositoryTabs *> &allStrips()
     return strips;
 }
 
-/// The project strip's own tab bar: reordering works as always, dragging a tab well above or below
-/// the strip takes it out, and tabs from other windows can be dropped on it.
+/// Whether windows may place themselves; Wayland does not allow it, so a preview could not follow.
+bool canPlaceWindows()
+{
+    return !QGuiApplication::platformName().startsWith(QLatin1StringView("wayland"));
+}
+
+/// The see-through picture of a tab and its project that follows the pointer while a tab is out
+/// of every strip. It never takes focus or the mouse.
+class TabDragPreview final : public QWidget {
+public:
+    TabDragPreview(const QPixmap &tab, const QPixmap &page)
+        : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus
+                               | Qt::WindowTransparentForInput | Qt::NoDropShadowWindowHint)
+        , m_tab(tab)
+        , m_page(page)
+    {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        const QSize tabSize = (QSizeF(m_tab.size()) / m_tab.devicePixelRatio()).toSize();
+        const QSize pageSize = (QSizeF(m_page.size()) / m_page.devicePixelRatio()).toSize();
+        resize(std::max(tabSize.width(), pageSize.width()), tabSize.height() + pageSize.height());
+    }
+
+    /// Where the pointer holds the picture, from its top-left corner.
+    QPoint hotSpot;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        const QSize tabSize = (QSizeF(m_tab.size()) / m_tab.devicePixelRatio()).toSize();
+        const QRectF page(0, tabSize.height(), width(), height() - tabSize.height());
+        const qreal radius = Theme::instance().radius(QStringLiteral("sm"));
+        painter.setOpacity(0.88);
+        QPainterPath clip;
+        clip.addRoundedRect(page, radius, radius);
+        painter.save();
+        painter.setClipPath(clip);
+        painter.drawPixmap(page.toRect(), m_page);
+        painter.restore();
+        painter.setOpacity(1.0);
+        painter.setPen(QPen(themeColor(QStringLiteral("color.line.selected")), 1));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(clip);
+        painter.drawPixmap(QPoint(0, 0), m_tab);
+    }
+
+private:
+    QPixmap m_tab;
+    QPixmap m_page;
+};
+
+/// The one tab being dragged out of its strip, if any.
+struct TabDrag {
+    QPointer<RepositoryTabs> source;
+    int index = -1;
+    bool onlyTab = false;          ///< the whole window follows instead of a preview
+    QPoint windowOffset;           ///< pointer to the window's top-left corner, for placing it
+    QPointer<TabDragPreview> preview;
+    QPointer<RepositoryTabs> target;
+    int targetIndex = -1;
+};
+
+TabDrag &currentDrag()
+{
+    static TabDrag drag;
+    return drag;
+}
+
+/// The project strip's own tab bar: reordering works as always; a tab dragged well above or below
+/// the strip comes out and follows the pointer, and lands in whichever strip it is let go over.
 class ProjectTabBar final : public QTabBar {
 public:
     ProjectTabBar(RepositoryTabs *owner, QWidget *parent)
@@ -58,24 +133,55 @@ public:
         setAcceptDrops(true);
     }
 
+    /// Shows where a dropped tab would go: a line before tab `index` (after the last one when it is
+    /// count()), or nothing for -1.
+    void setDropIndicator(int index)
+    {
+        if (index == m_dropIndicator)
+            return;
+        m_dropIndicator = index;
+        update();
+    }
+
+    /// The position a tab let go at `local` would take.
+    int insertionIndexAt(const QPoint &local) const
+    {
+        for (int i = 0; i < count(); ++i) {
+            if (isTabVisible(i) && local.x() < tabRect(i).center().x())
+                return i;
+        }
+        return count();
+    }
+
 protected:
     void mousePressEvent(QMouseEvent *event) override
     {
-        m_dragged = event->button() == Qt::LeftButton ? tabAt(event->position().toPoint()) : -1;
+        m_pressed = event->button() == Qt::LeftButton ? tabAt(event->position().toPoint()) : -1;
+        m_pressPoint = event->position().toPoint();
         QTabBar::mousePressEvent(event);
     }
 
     void mouseMoveEvent(QMouseEvent *event) override
     {
         const QPoint at = event->position().toPoint();
-        if (m_dragged >= 0 && (event->buttons() & Qt::LeftButton)
+        if (m_dragging) {
+            m_owner->dragTabTo(event->globalPosition().toPoint());
+            return;
+        }
+        if (m_pressed >= 0 && (event->buttons() & Qt::LeftButton)
             && !rect().adjusted(-kTearOffDistance, -kTearOffDistance, kTearOffDistance, kTearOffDistance).contains(at)) {
-            const int index = m_dragged;
-            m_dragged = -1;
+            const int index = m_pressed;
+            m_pressed = -1;
             QMouseEvent release(QEvent::MouseButtonRelease, event->position(), event->globalPosition(), Qt::LeftButton,
                                 Qt::NoButton, event->modifiers());
             QTabBar::mouseReleaseEvent(&release);
-            m_owner->startTabDrag(index);
+            if (!canPlaceWindows()) {
+                m_owner->startTabDrag(index);
+                return;
+            }
+            m_dragging = true;
+            grabKeyboard();
+            m_owner->beginTabDrag(index, m_pressPoint - tabRect(index).topLeft(), event->globalPosition().toPoint());
             return;
         }
         QTabBar::mouseMoveEvent(event);
@@ -83,8 +189,42 @@ protected:
 
     void mouseReleaseEvent(QMouseEvent *event) override
     {
-        m_dragged = -1;
+        m_pressed = -1;
+        if (m_dragging) {
+            stopDragging();
+            m_owner->dropTab(event->globalPosition().toPoint());
+            return;
+        }
         QTabBar::mouseReleaseEvent(event);
+    }
+
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        if (m_dragging && event->key() == Qt::Key_Escape) {
+            stopDragging();
+            m_owner->cancelTabDrag();
+            return;
+        }
+        QTabBar::keyPressEvent(event);
+    }
+
+    void paintEvent(QPaintEvent *event) override
+    {
+        QTabBar::paintEvent(event);
+        if (m_dropIndicator < 0 || count() == 0)
+            return;
+        int x = 0;
+        if (m_dropIndicator < count())
+            x = tabRect(m_dropIndicator).left();
+        else
+            for (int i = count() - 1; i >= 0; --i)
+                if (isTabVisible(i)) {
+                    x = tabRect(i).right();
+                    break;
+                }
+        QPainter painter(this);
+        const int width = Theme::instance().size(QStringLiteral("focusRing"), 2);
+        painter.fillRect(QRect(x - width / 2, 2, width, height() - 4), themeColor(QStringLiteral("color.line.selected")));
     }
 
     void dragEnterEvent(QDragEnterEvent *event) override
@@ -107,9 +247,23 @@ protected:
     }
 
 private:
+    void stopDragging()
+    {
+        m_dragging = false;
+        releaseKeyboard();
+    }
+
     RepositoryTabs *m_owner;
-    int m_dragged = -1;
+    int m_pressed = -1;
+    QPoint m_pressPoint;
+    bool m_dragging = false;
+    int m_dropIndicator = -1;
 };
+
+ProjectTabBar *projectBar(QTabWidget *tabs)
+{
+    return static_cast<ProjectTabBar *>(tabs->tabBar());
+}
 
 /// A tab widget whose strip is a ProjectTabBar.
 class ProjectTabWidget final : public QTabWidget {
@@ -422,7 +576,122 @@ void RepositoryTabs::startTabDrag(int index)
     // Dropped away from every strip: the tab becomes a window of its own, unless it is the only
     // tab here, whose window already is exactly that.
     if (index < m_open.size() && m_open.size() > 1)
-        emit tearOffRequested(index, QCursor::pos());
+        emit tearOffRequested(index, QCursor::pos() - QPoint(window()->width() / 3, 16));
+}
+
+void RepositoryTabs::beginTabDrag(int index, const QPoint &grabInTab, const QPoint &globalPosition)
+{
+    if (index < 0 || index >= m_open.size())
+        return;
+    TabDrag &drag = currentDrag();
+    drag = {};
+    drag.source = this;
+    drag.index = index;
+    drag.onlyTab = m_open.size() == 1;
+    QWidget *window = this->window();
+    QTabBar *bar = m_tabs->tabBar();
+    // The tab lands first in its new strip, so the window is placed by where the strip starts.
+    const QPoint tabInWindow = bar->mapToGlobal(QPoint(0, bar->tabRect(index).top())) - window->frameGeometry().topLeft();
+    drag.windowOffset = tabInWindow + grabInTab;
+    if (!drag.onlyTab) {
+        const int width = Theme::instance().size(QStringLiteral("tabDragPreview"), 480);
+        const QPixmap page = window->grab().scaledToWidth(width * window->devicePixelRatioF(), Qt::SmoothTransformation);
+        QPixmap scaled = page;
+        scaled.setDevicePixelRatio(window->devicePixelRatioF());
+        auto *preview = new TabDragPreview(bar->grab(bar->tabRect(index)), scaled);
+        preview->hotSpot = grabInTab;
+        drag.preview = preview;
+        bar->setTabVisible(index, false);
+    }
+    dragTabTo(globalPosition);
+}
+
+void RepositoryTabs::dragTabTo(const QPoint &globalPosition)
+{
+    TabDrag &drag = currentDrag();
+    if (!drag.source)
+        return;
+    RepositoryTabs *over = nullptr;
+    QWidget *front = QApplication::topLevelAt(globalPosition);
+    for (RepositoryTabs *strip : std::as_const(allStrips())) {
+        if (!strip->isVisible() || (drag.onlyTab && strip == drag.source))
+            continue;
+        QTabBar *bar = strip->m_tabs->tabBar();
+        const QRect area(bar->mapToGlobal(QPoint(0, 0)), QSize(strip->m_tabs->width(), bar->height()));
+        if (!area.adjusted(0, -kTearOffDistance / 2, 0, kTearOffDistance / 2).contains(globalPosition))
+            continue;
+        if (!over || strip->window() == front)
+            over = strip;
+    }
+    if (drag.target && drag.target != over)
+        projectBar(drag.target->m_tabs)->setDropIndicator(-1);
+    // A window following the pointer would cover the strip it is about to join.
+    if (drag.onlyTab && over && over != drag.target) {
+        over->window()->raise();
+    } else if (drag.onlyTab && !over && drag.target) {
+        drag.source->window()->raise();
+    }
+    drag.target = over;
+    if (over) {
+        ProjectTabBar *bar = projectBar(over->m_tabs);
+        drag.targetIndex = bar->insertionIndexAt(bar->mapFromGlobal(globalPosition));
+        bar->setDropIndicator(drag.targetIndex);
+        if (drag.preview)
+            drag.preview->hide();
+        return;
+    }
+    if (drag.onlyTab) {
+        drag.source->window()->move(globalPosition - drag.windowOffset);
+        return;
+    }
+    if (drag.preview) {
+        drag.preview->move(globalPosition - drag.preview->hotSpot);
+        drag.preview->show();
+    }
+}
+
+void RepositoryTabs::dropTab(const QPoint &globalPosition)
+{
+    dragTabTo(globalPosition);
+    TabDrag drag = currentDrag();
+    currentDrag() = {};
+    if (drag.preview)
+        drag.preview->deleteLater();
+    if (!drag.source)
+        return;
+    QTabBar *sourceBar = drag.source->m_tabs->tabBar();
+    if (drag.index < sourceBar->count())
+        sourceBar->setTabVisible(drag.index, true);
+    if (drag.target) {
+        projectBar(drag.target->m_tabs)->setDropIndicator(-1);
+        if (drag.target == drag.source) {
+            const int to = std::clamp(drag.targetIndex > drag.index ? drag.targetIndex - 1 : drag.targetIndex, 0, int(m_open.size()) - 1);
+            sourceBar->moveTab(drag.index, to);
+            m_tabs->setCurrentIndex(to);
+            return;
+        }
+        RepositoryTabs *target = drag.target;
+        target->adoptTab(drag.source->detachTab(drag.index), drag.targetIndex);
+        target->window()->activateWindow();
+        target->window()->raise();
+        return;
+    }
+    if (!drag.onlyTab)
+        emit drag.source->tearOffRequested(drag.index, globalPosition - drag.windowOffset);
+}
+
+void RepositoryTabs::cancelTabDrag()
+{
+    TabDrag drag = currentDrag();
+    currentDrag() = {};
+    if (drag.preview)
+        drag.preview->deleteLater();
+    if (drag.target)
+        projectBar(drag.target->m_tabs)->setDropIndicator(-1);
+    if (drag.source && drag.index < drag.source->m_tabs->count()) {
+        drag.source->m_tabs->tabBar()->setTabVisible(drag.index, true);
+        drag.source->m_tabs->setCurrentIndex(drag.index);
+    }
 }
 
 bool RepositoryTabs::acceptTabDrop(const QMimeData *payload, int index)

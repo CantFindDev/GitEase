@@ -5,12 +5,17 @@
 #include "core/errors/UserFacingError.h"
 
 #include "core/errors/GitErrorTranslator.h"
+#include "core/fs/PathUtils.h"
+#include "core/model/BringBack.h"
 #include "core/parsing/LogParser.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/DiffLoader.h"
 #include "core/service/GitOperation.h"
 #include "core/service/RepositoryState.h"
 #include "core/service/ServiceSteps.h"
+
+#include <QFile>
+#include <QFileInfo>
 
 #include <memory>
 
@@ -48,30 +53,164 @@ void addStillKeptCheck(ScriptedGitOperation &operation, const QString &root, con
     });
 }
 
-// Bringing work back parks whatever was unsaved first, so the two can't collide. Once the kept work
-// is in cleanly, the parked work goes back on top: the person ends up with both, rather than a new
-// "unsaved work" row that makes it look as if nothing happened. When they clash (files to decide,
-// or the same file changed in both), the parked work simply stays in the list, whole.
-void addReturnParkedSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QString> parked)
+// The entry's files as its list shows them: the changes against its snapshot, then its new files.
+void addEntryFilesSteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry,
+                        std::shared_ptr<QList<FileChange>> files)
 {
-    operation.addAction([root, parked](ScriptedGitOperation &step) {
-        if (parked->isEmpty())
-            return;
-        const GitCommand unmerged{{QStringLiteral("ls-files"), QStringLiteral("-u"), QStringLiteral("-z")}, root};
-        step.addCommand(unmerged, [root, parked](ScriptedGitOperation &next, const GitResult &result) {
-            if (!result.succeeded() || !result.standardOutput.isEmpty())
-                return; // decisions are open: the parked work waits in the list
-            const GitCommand resolve{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), *parked}, root};
-            next.addCommand(resolve, [root, parked](ScriptedGitOperation &then, const GitResult &resolved) {
-                if (!resolved.succeeded())
+    if (entry.canBringBack()) {
+        const GitCommand changed{{QStringLiteral("diff-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QStringLiteral("-M"),
+                                  QStringLiteral("--name-status"), QStringLiteral("--no-commit-id"), entry.baseId, entry.id},
+                                 root};
+        operation.addCommand(changed, [changed, files](ScriptedGitOperation &self, const GitResult &result) {
+            std::optional<QList<FileChange>> parsed = result.succeeded() ? parseNameStatus(result.standardOutput) : std::nullopt;
+            if (!result.succeeded())
+                self.failWith(changed, result);
+            else if (!parsed)
+                self.failWith(GitErrorTranslator::unexpectedOutput(changed, result));
+            else
+                *files = std::move(*parsed);
+        });
+    } else {
+        const GitCommand all{{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QStringLiteral("--name-only"), entry.id}, root};
+        operation.addCommand(all, [all, files](ScriptedGitOperation &self, const GitResult &result) {
+            if (!result.succeeded()) {
+                self.failWith(all, result);
+                return;
+            }
+            for (const QString &path : nulSeparatedPaths(result.standardOutput))
+                files->append({path, {}, ChangeKind::New, 'A', '.'});
+        });
+    }
+
+    // Git's stash keeps brand-new files in a separate third parent.
+    if (entry.kind == PutAsideEntry::Kind::PutAside) {
+        const QString newFilesCommit = entry.id + QStringLiteral("^3");
+        const GitCommand hasNewFiles{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
+                                      newFilesCommit + QStringLiteral("^{commit}")},
+                                     root};
+        operation.addCommand(hasNewFiles, [root, newFilesCommit, files](ScriptedGitOperation &self, const GitResult &result) {
+            if (!result.succeeded())
+                return;
+            const GitCommand list{{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"),
+                                   QStringLiteral("--name-only"), newFilesCommit},
+                                  root};
+            self.addCommand(list, [files](ScriptedGitOperation &, const GitResult &listResult) {
+                if (!listResult.succeeded())
                     return;
-                const QString id = firstLine(resolved.standardOutput);
-                then.addCommand(writeCommand(root, {QStringLiteral("stash"), QStringLiteral("apply"), id}),
-                                [root, parked, id](ScriptedGitOperation &last, const GitResult &applied) {
-                                    if (applied.succeeded())
-                                        last.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), *parked, id}));
-                                });
+                for (const QString &path : nulSeparatedPaths(listResult.standardOutput))
+                    files->append({path, {}, ChangeKind::New, '?', '?'}); // '?' = lives in the new-files commit
             });
+        });
+    }
+}
+
+// Every path that differs from the current snapshot in the folder, new files included.
+void addUnsavedPathsSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QSet<QString>> paths)
+{
+    const GitCommand changed{{QStringLiteral("diff"), QStringLiteral("--name-only"), QStringLiteral("-z"),
+                              QStringLiteral("--no-renames"), QStringLiteral("HEAD")},
+                             root};
+    const GitCommand added{{QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--others"),
+                            QStringLiteral("--exclude-standard")},
+                           root};
+    for (const GitCommand &command : {changed, added}) {
+        operation.addCommand(command, [paths, command](ScriptedGitOperation &self, const GitResult &result) {
+            if (!result.succeeded()) {
+                self.failWith(command, result);
+                return;
+            }
+            for (const QString &path : nulSeparatedPaths(result.standardOutput))
+                paths->insert(path);
+        });
+    }
+}
+
+// The paths a plan names, with the old name of each renamed file beside its new one.
+QSet<QString> withOriginalNames(const QStringList &paths, const QList<FileChange> &files)
+{
+    QSet<QString> result(paths.cbegin(), paths.cend());
+    for (const FileChange &file : files) {
+        if (!file.originalPath.isEmpty() && result.contains(file.path))
+            result.insert(file.originalPath);
+    }
+    return result;
+}
+
+// Puts `paths` back to how the current snapshot has them; a path it doesn't have is removed.
+void addRevertToSnapshotSteps(ScriptedGitOperation &operation, const QString &root, const QSet<QString> &paths)
+{
+    for (const QString &path : paths) {
+        const GitCommand known{{QStringLiteral("cat-file"), QStringLiteral("-e"), QStringLiteral("HEAD:") + path}, root};
+        operation.addCommand(known, [root, path](ScriptedGitOperation &step, const GitResult &result) {
+            if (result.succeeded()) {
+                step.addCommand(literalPathCommand(root, {QStringLiteral("checkout"), QStringLiteral("HEAD")}, path));
+                return;
+            }
+            QFile::remove(PathUtils::absolutePath(root, path));
+            step.addCommand(literalPathCommand(root, {QStringLiteral("rm"), QStringLiteral("-q"), QStringLiteral("--cached"),
+                                                      QStringLiteral("--ignore-unmatch")},
+                                               path));
+        });
+    }
+}
+
+// Writes the kept version of each of `paths` beside the folder's own, under a free "(put aside copy)" name.
+void addKeptCopySteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry,
+                      const QStringList &paths, const QList<FileChange> &files, std::shared_ptr<QStringList> written)
+{
+    for (const QString &path : paths) {
+        const auto file = std::find_if(files.cbegin(), files.cend(), [&](const FileChange &f) { return f.path == path; });
+        const bool inNewFiles = file != files.cend() && file->indexCode == '?';
+        const QString source = (inNewFiles ? entry.id + QStringLiteral("^3") : entry.id) + QLatin1Char(':') + path;
+        const GitCommand blob{{QStringLiteral("cat-file"), QStringLiteral("blob"), source}, root};
+        operation.addCommand(blob, [root, path, blob, written](ScriptedGitOperation &step, const GitResult &result) {
+            if (!result.succeeded()) {
+                step.failWith(blob, result);
+                return;
+            }
+            const QString copy = sideCopyPath(path, L(QStringLiteral("bringBack.copyLabel")), [&root](const QString &candidate) {
+                return QFileInfo::exists(PathUtils::absolutePath(root, candidate));
+            });
+            QFile out(PathUtils::absolutePath(root, copy));
+            if (!out.open(QIODevice::WriteOnly) || out.write(result.standardOutput) != result.standardOutput.size())
+                step.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_otherVersionCopyNotWritten"), {}, out.errorString()));
+            else
+                written->append(copy);
+        });
+    }
+}
+
+// The entry now holds only `rest`, or is gone when nothing is left. Refused if it changed meanwhile.
+void addSettleEntrySteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry, const QString &rest)
+{
+    operation.addCommand(rest.isEmpty() ? writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), entry.ref, entry.id})
+                                        : writeCommand(root, {QStringLiteral("update-ref"), entry.ref, rest, entry.id}));
+}
+
+// Reads what each of `paths` holds in the folder now, as git's object ids; a missing file reads as empty.
+void addContentSteps(ScriptedGitOperation &operation, const QString &root, const QStringList &paths,
+                     std::shared_ptr<QHash<QString, QByteArray>> contents)
+{
+    operation.addAction([root, paths, contents](ScriptedGitOperation &step) {
+        QStringList present;
+        for (const QString &path : paths) {
+            if (QFileInfo::exists(PathUtils::absolutePath(root, path)))
+                present.append(path);
+            else
+                contents->insert(path, {});
+        }
+        if (present.isEmpty())
+            return;
+        GitCommand hash{{QStringLiteral("hash-object"), QStringLiteral("--no-filters"), QStringLiteral("--stdin-paths")}, root};
+        hash.standardInput = present.join(QLatin1Char('\n')).toUtf8() + '\n';
+        step.addCommand(hash, [present, contents, hash](ScriptedGitOperation &next, const GitResult &result) {
+            const QList<QByteArray> ids = result.standardOutput.trimmed().split('\n');
+            if (!result.succeeded() || ids.size() != present.size()) {
+                next.failWith(hash, result);
+                return;
+            }
+            for (qsizetype i = 0; i < present.size(); ++i)
+                contents->insert(present[i], ids[i].trimmed());
         });
     });
 }
@@ -80,19 +219,32 @@ void addReturnParkedSteps(ScriptedGitOperation &operation, const QString &root, 
 
 void GitService::addApplyEntrySteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry)
 {
+    addApplyKeptSteps(operation, root, entry, entry.id, {});
+}
+
+void GitService::addApplyKeptSteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry,
+                                   const QString &taken, const QString &rest, std::shared_ptr<bool> waiting)
+{
     // `stash apply` merges the kept changes into the folder three-way, so work kept on an older
     // snapshot still lands correctly. Files both sides changed are left for the user to decide.
-    const GitCommand apply = writeCommand(root, {QStringLiteral("stash"), QStringLiteral("apply"), entry.id});
-    operation.addCommand(apply, [root, entry, apply](ScriptedGitOperation &step, const GitResult &result) {
+    const GitCommand apply = writeCommand(root, {QStringLiteral("stash"), QStringLiteral("apply"), taken});
+    operation.addCommand(apply, [root, entry, rest, apply, waiting](ScriptedGitOperation &step, const GitResult &result) {
         if (result.succeeded()) {
-            step.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), entry.ref, entry.id}));
+            addSettleEntrySteps(step, root, entry, rest);
+            step.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), QString::fromLatin1(kBringBackBefore)}),
+                            [](ScriptedGitOperation &, const GitResult &) {});
             return;
         }
         const GitCommand unmerged{{QStringLiteral("ls-files"), QStringLiteral("-u"), QStringLiteral("-z")}, root};
-        step.addCommand(unmerged, [root, entry, apply, result](ScriptedGitOperation &next, const GitResult &listResult) {
+        step.addCommand(unmerged, [root, entry, rest, apply, result, waiting](ScriptedGitOperation &next, const GitResult &listResult) {
             if (listResult.succeeded() && !listResult.standardOutput.isEmpty()) {
-                // Some files clash: remember which entry is being brought back until the user decides.
+                if (waiting)
+                    *waiting = true;
+                // Some files clash: remember what is being brought back until the user decides.
                 addSetConfigSteps(next, root, QStringLiteral("bringbackpending"), entry.ref);
+                addSetConfigSteps(next, root, QStringLiteral("bringbackfrom"), entry.id);
+                if (!rest.isEmpty())
+                    next.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QString::fromLatin1(kBringBackRest), rest}));
                 return;
             }
             const QString output = QString::fromUtf8(result.standardOutput) + result.standardError;
@@ -160,7 +312,8 @@ GitOperation *GitService::putAside(std::function<void(const QString &ref)> onPut
     return enqueue(operation);
 }
 
-GitOperation *GitService::bringBack(const PutAsideEntry &entry)
+GitOperation *GitService::bringBack(const PutAsideEntry &entry, const BringBackRequest &request,
+                                    std::function<void(const BringBackResult &)> onResult)
 {
     const QString description = L(QStringLiteral("operation.bringingBack"));
     if (const auto blocked = blockedWhileDeciding())
@@ -173,13 +326,153 @@ GitOperation *GitService::bringBack(const PutAsideEntry &entry)
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
+    const QString version = currentVersionForKeeping();
     addStillKeptCheck(*operation, root, entry);
-    // Whatever is unsaved right now is kept too, so bringing work back never overwrites anything.
-    auto parked = std::make_shared<QString>();
-    SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("bring-back"), currentVersionForKeeping(), parked);
-    addApplyEntrySteps(*operation, root, entry);
-    addReturnParkedSteps(*operation, root, parked);
+    auto files = std::make_shared<QList<FileChange>>();
+    auto unsaved = std::make_shared<QSet<QString>>();
+    auto head = std::make_shared<QString>();
+    addEntryFilesSteps(*operation, root, entry, files);
+    addUnsavedPathsSteps(*operation, root, unsaved);
+    operation->addCommand(GitCommand{{QStringLiteral("rev-parse"), QStringLiteral("HEAD")}, root},
+                          [head](ScriptedGitOperation &, const GitResult &result) { *head = firstLine(result.standardOutput); });
+
+    // Unsaved work stays where it is: only files the person chose to replace are touched, and those
+    // go to a safety copy first. Nothing new is ever put aside.
+    operation->addAction([this, root, version, entry, request, files, unsaved, head, onResult](ScriptedGitOperation &step) {
+        const BringBackPlan plan = planBringBack(*files, *unsaved, request);
+        if (!plan.undecided.isEmpty()) {
+            step.failWith(blocked(QStringLiteral("guard_bringBackClash"), {{QStringLiteral("files"), plan.undecided.join(QStringLiteral(", "))}}));
+            return;
+        }
+        if (plan.bringsNothing()) {
+            step.failWith(blocked(QStringLiteral("guard_nothingToBringBack")));
+            return;
+        }
+        auto result = std::make_shared<BringBackResult>();
+        result->entry = entry;
+        result->broughtBack = plan.apply;
+        result->replaced = plan.overwrite;
+        result->left = int(plan.stay.size());
+        auto safetyCopy = std::make_shared<QString>();
+        if (!plan.overwrite.isEmpty()) {
+            SafetyPoints::addCreateSteps(step, root, QStringLiteral("bring-back"), version, safetyCopy);
+            addRevertToSnapshotSteps(step, root, withOriginalNames(plan.overwrite, *files));
+        }
+        auto split = std::make_shared<SafetyPoints::Split>();
+        if (plan.stay.isEmpty() && plan.asCopy.isEmpty()) {
+            split->taken = entry.id;
+        } else {
+            const QSet<QString> take = withOriginalNames(plan.apply, *files);
+            SafetyPoints::addSplitSteps(step, root, entry, take, take | withOriginalNames(plan.asCopy, *files), split);
+        }
+        auto copies = std::make_shared<QStringList>();
+        addKeptCopySteps(step, root, entry, plan.asCopy, *files, copies);
+        const bool mayNeedDecisions = entry.baseId != *head;
+        const QStringList touchedInPlace = QStringList(withOriginalNames(plan.apply, *files).values());
+        auto waiting = std::make_shared<bool>(false);
+        auto contents = std::make_shared<QHash<QString, QByteArray>>();
+        step.addAction([this, root, entry, split, mayNeedDecisions, waiting](ScriptedGitOperation &next) {
+            if (split->taken.isEmpty()) {
+                addSettleEntrySteps(next, root, entry, split->rest);
+                return;
+            }
+            if (mayNeedDecisions)
+                SafetyPoints::addKeepStateSteps(next, root, QString::fromLatin1(kBringBackBefore));
+            addApplyKeptSteps(next, root, entry, split->taken, split->rest, waiting);
+        });
+        step.addAction([root, touchedInPlace, copies, contents, waiting](ScriptedGitOperation &next) {
+            if (!*waiting)
+                addContentSteps(next, root, touchedInPlace + *copies, contents);
+        });
+        step.addAction([result, split, safetyCopy, copies, contents, waiting, onResult](ScriptedGitOperation &) {
+            result->restId = split->rest;
+            result->copies = *copies;
+            result->safetyCopyRef = *safetyCopy;
+            result->contents = *contents;
+            result->waitingForDecisions = *waiting;
+            if (onResult)
+                onResult(*result);
+        });
+    });
     addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::undoBringBack(const BringBackResult &result)
+{
+    const QString description = L(QStringLiteral("operation.undoingBringBack"));
+    if (result.waitingForDecisions || result.contents.isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_bringBackUndoMoved"))));
+    if (const auto blocked = blockedWhileDeciding())
+        return enqueue(blockedOperation(description, *blocked));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    const PutAsideEntry &entry = result.entry;
+    const GitCommand now{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), entry.ref}, root};
+    operation->addCommand(now, [result](ScriptedGitOperation &step, const GitResult &found) {
+        const QString current = found.succeeded() ? firstLine(found.standardOutput) : QString();
+        if (current != result.restId)
+            step.failWith(blocked(QStringLiteral("guard_bringBackUndoMoved")));
+    });
+
+    const QStringList paths = result.contents.keys();
+    auto contents = std::make_shared<QHash<QString, QByteArray>>();
+    addContentSteps(*operation, root, paths, contents);
+    operation->addAction([root, result, contents](ScriptedGitOperation &step) {
+        QStringList edited;
+        for (auto it = result.contents.cbegin(); it != result.contents.cend(); ++it) {
+            if (contents->value(it.key()) != it.value())
+                edited.append(it.key());
+        }
+        if (!edited.isEmpty()) {
+            edited.sort();
+            step.failWith(blocked(QStringLiteral("guard_bringBackUndoEdited"), {{QStringLiteral("files"), edited.join(QStringLiteral(", "))}}));
+            return;
+        }
+
+        for (const QString &copy : result.copies)
+            QFile::remove(PathUtils::absolutePath(root, copy));
+        const QSet<QString> replaced(result.replaced.cbegin(), result.replaced.cend());
+        QSet<QString> backToSnapshot;
+        for (auto it = result.contents.cbegin(); it != result.contents.cend(); ++it) {
+            if (!replaced.contains(it.key()) && !result.copies.contains(it.key()))
+                backToSnapshot.insert(it.key());
+        }
+        addRevertToSnapshotSteps(step, root, backToSnapshot);
+        for (const QString &path : result.replaced) {
+            const GitCommand theirs{{QStringLiteral("cat-file"), QStringLiteral("blob"), result.safetyCopyRef + QLatin1Char(':') + path}, root};
+            step.addCommand(theirs, [root, path](ScriptedGitOperation &next, const GitResult &blob) {
+                const QString absolute = PathUtils::absolutePath(root, path);
+                if (!blob.succeeded()) {
+                    QFile::remove(absolute);
+                    return;
+                }
+                QFile out(absolute);
+                if (!out.open(QIODevice::WriteOnly) || out.write(blob.standardOutput) != blob.standardOutput.size())
+                    next.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_otherVersionCopyNotWritten"), {}, out.errorString()));
+            });
+        }
+        const PutAsideEntry &kept = result.entry;
+        step.addCommand(writeCommand(root, {QStringLiteral("update-ref"), kept.ref, kept.id, result.restId}));
+        if (!result.safetyCopyRef.isEmpty())
+            step.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), result.safetyCopyRef}));
+    });
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::checkBringBack(const PutAsideEntry &entry,
+                                         std::function<void(const QList<FileChange> &files, const QStringList &clashes)> onResult)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.lookingInsideKeptWork")));
+    const QString root = m_state->root();
+    addStillKeptCheck(*operation, root, entry);
+    auto files = std::make_shared<QList<FileChange>>();
+    auto unsaved = std::make_shared<QSet<QString>>();
+    addEntryFilesSteps(*operation, root, entry, files);
+    addUnsavedPathsSteps(*operation, root, unsaved);
+    operation->addAction([files, unsaved, onResult](ScriptedGitOperation &) { onResult(*files, clashingFiles(*files, *unsaved)); });
     return enqueue(operation);
 }
 
@@ -196,55 +489,8 @@ GitOperation *GitService::loadPutAsideFiles(const PutAsideEntry &entry,
                                             std::function<void(const QList<FileChange> &)> onResult)
 {
     auto *operation = newOperation(L(QStringLiteral("operation.lookingInsideKeptWork")));
-    const QString root = m_state->root();
     auto files = std::make_shared<QList<FileChange>>();
-
-    if (entry.canBringBack()) {
-        const GitCommand changed{{QStringLiteral("diff-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QStringLiteral("-M"),
-                                  QStringLiteral("--name-status"), QStringLiteral("--no-commit-id"), entry.baseId, entry.id},
-                                 root};
-        operation->addCommand(changed, [changed, files](ScriptedGitOperation &self, const GitResult &result) {
-            std::optional<QList<FileChange>> parsed = result.succeeded() ? parseNameStatus(result.standardOutput) : std::nullopt;
-            if (!result.succeeded())
-                self.failWith(changed, result);
-            else if (!parsed)
-                self.failWith(GitErrorTranslator::unexpectedOutput(changed, result));
-            else
-                *files = std::move(*parsed);
-        });
-    } else {
-        const GitCommand all{{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QStringLiteral("--name-only"), entry.id}, root};
-        operation->addCommand(all, [all, files](ScriptedGitOperation &self, const GitResult &result) {
-            if (!result.succeeded()) {
-                self.failWith(all, result);
-                return;
-            }
-            for (const QString &path : nulSeparatedPaths(result.standardOutput))
-                files->append({path, {}, ChangeKind::New, 'A', '.'});
-        });
-    }
-
-    // Git's stash keeps brand-new files in a separate third parent.
-    if (entry.kind == PutAsideEntry::Kind::PutAside) {
-        const QString newFilesCommit = entry.id + QStringLiteral("^3");
-        const GitCommand hasNewFiles{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
-                                      newFilesCommit + QStringLiteral("^{commit}")},
-                                     root};
-        operation->addCommand(hasNewFiles, [root, newFilesCommit, files](ScriptedGitOperation &self, const GitResult &result) {
-            if (!result.succeeded())
-                return;
-            const GitCommand list{{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"),
-                                   QStringLiteral("--name-only"), newFilesCommit},
-                                  root};
-            self.addCommand(list, [files](ScriptedGitOperation &, const GitResult &listResult) {
-                if (!listResult.succeeded())
-                    return;
-                for (const QString &path : nulSeparatedPaths(listResult.standardOutput))
-                    files->append({path, {}, ChangeKind::New, '?', '?'}); // '?' = lives in the new-files commit
-            });
-        });
-    }
-
+    addEntryFilesSteps(*operation, m_state->root(), entry, files);
     operation->addAction([files, onResult](ScriptedGitOperation &) { onResult(*files); });
     return enqueue(operation);
 }

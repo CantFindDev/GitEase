@@ -11,6 +11,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPainter>
+#include <QPaintEvent>
 #include <QPainterPath>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -64,7 +65,10 @@ FloatingPanel::FloatingPanel(const QString &title, QWidget *parent)
     m_content->setContentsMargins(0, 0, 0, 0);
     outer->addLayout(m_content, 1);
 
-    connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
+    connect(&Theme::instance(), &Theme::changed, this, [this] {
+        m_background = QPixmap();
+        update();
+    });
     parent->installEventFilter(this);
     hide();
 }
@@ -149,10 +153,56 @@ void FloatingPanel::keyPressEvent(QKeyEvent *event)
     QFrame::keyPressEvent(event);
 }
 
-void FloatingPanel::paintEvent(QPaintEvent *)
+QRect FloatingPanel::coveredRect() const
+{
+    if (!isVisible())
+        return {};
+    const int inset = shadowMargin() + Theme::instance().radius(QStringLiteral("lg"));
+    return geometry().adjusted(inset, inset, -inset, -inset);
+}
+
+void FloatingPanel::moveEvent(QMoveEvent *event)
+{
+    QFrame::moveEvent(event);
+    emit coverChanged();
+}
+
+void FloatingPanel::resizeEvent(QResizeEvent *event)
+{
+    QFrame::resizeEvent(event);
+    emit coverChanged();
+}
+
+void FloatingPanel::showEvent(QShowEvent *event)
+{
+    QFrame::showEvent(event);
+    emit coverChanged();
+}
+
+void FloatingPanel::hideEvent(QHideEvent *event)
+{
+    QFrame::hideEvent(event);
+    emit coverChanged();
+}
+
+void FloatingPanel::paintEvent(QPaintEvent *event)
+{
+    const qreal dpr = devicePixelRatioF();
+    if (m_background.isNull() || m_background.size() != size() * dpr) {
+        m_background = QPixmap(size() * dpr);
+        m_background.setDevicePixelRatio(dpr);
+        m_background.fill(Qt::transparent);
+        QPainter background(&m_background);
+        paintBackground(background);
+    }
+    QPainter painter(this);
+    const QRect dirty = event->rect();
+    painter.drawPixmap(dirty, m_background, QRectF(QPointF(dirty.topLeft()) * dpr, QSizeF(dirty.size()) * dpr));
+}
+
+void FloatingPanel::paintBackground(QPainter &painter) const
 {
     const Theme &theme = Theme::instance();
-    QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
 
     const int margin = shadowMargin();

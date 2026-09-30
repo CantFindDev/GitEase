@@ -180,6 +180,10 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->setCardVisible(IncomingTab, false);
     m_tabBar->setCompact(true);
     m_history->setListVisible(false); // the rail is the list; the History panel shows the chosen snapshot
+    const UndoPresenter undo = [this](const QString &message, std::function<void()> action) { showUndo(message, std::move(action)); };
+    m_history->setUndoPresenter(undo);
+    m_allVersions->setUndoPresenter(undo);
+    m_putAside->setUndoPresenter(undo);
     m_viewToggle->addOption(QStringLiteral("history"), core::L(QStringLiteral("rail.sections.timeline")));
     m_viewToggle->addOption(QStringLiteral("versions"), core::L(QStringLiteral("rail.sections.allVersions")));
     m_viewToggle->addOption(QStringLiteral("folder"), core::L(QStringLiteral("rail.sections.fileTree")));
@@ -316,8 +320,9 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     layout->addWidget(studio, 1);
 
     // The Undo bar stays up until the person does the next thing, rather than counting to twenty and
-    // vanishing while they are still reading it. Their next action is what makes it stale.
-    connect(backend.queue(), &core::OperationQueue::operationStarted, this, [this] {
+    // vanishing while they are still reading it. Their next change is what makes it stale; loading a
+    // preview or refreshing the status does not.
+    connect(backend.queue(), &core::OperationQueue::operationChanging, this, [this] {
         if (m_undoNotice->isVisible() && !m_undoRunning)
             m_undoNotice->hide();
     });

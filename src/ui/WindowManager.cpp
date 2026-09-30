@@ -100,7 +100,7 @@ void WindowManager::tearOff(MainWindow *source, int index, const QPoint &where)
     MainWindow *window = createWindow();
     window->setBackend(m_scratch, m_makeBackend);
     window->resize(source->size());
-    window->move(where - QPoint(window->width() / 3, 16));
+    window->move(where);
     window->show();
     window->projects()->adoptTab(source->projects()->detachTab(index), 0);
     window->activateWindow();

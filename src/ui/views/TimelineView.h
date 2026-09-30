@@ -3,6 +3,7 @@
 #include "core/model/FileChange.h"
 #include "core/model/PutAsideEntry.h"
 #include "core/model/Snapshot.h"
+#include "ui/KeptWorkText.h"
 
 #include <QWidget>
 
@@ -68,6 +69,9 @@ public:
     // the timeline has loaded: the choice is kept until it has.
     void showSnapshotById(const QString &snapshotId);
     void showKeptByRef(const QString &ref);
+
+    /// Where a finished bring-back offers its Undo.
+    void setUndoPresenter(UndoPresenter undo) { m_undo = std::move(undo); }
     /// Shows a snapshot the online copy has and this computer hasn't got yet: what it changed,
     /// read-only, with no actions, because Sync is what brings it in.
     void showIncoming(const core::Snapshot &snapshot);
@@ -137,6 +141,7 @@ private:
     Mode m_mode;
     TimelineModel *m_model;
     core::FileTreeModel *m_files;
+    UndoPresenter m_undo;
 
     QLabel *m_heading;
     QLineEdit *m_search = nullptr; // History only: finding one snapshot among hundreds
@@ -160,6 +165,7 @@ private:
     SegmentedToggle *m_fileArrangement;
     QWidget *m_actions;
     QHBoxLayout *m_actionsLayout;
+    QWidget *m_hereLine; ///< "Your project folder is this snapshot right now", above the buttons
     QLabel *m_filesLabel;
     QTreeView *m_fileTree;
     QPushButton *m_restore;
