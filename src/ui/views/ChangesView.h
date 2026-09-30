@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/errors/UserFacingError.h"
 #include "core/model/BringIn.h"
 #include "core/model/FileChange.h"
 #include "core/model/LargeFileSetup.h"
@@ -35,6 +36,7 @@ class SegmentedToggle;
 class IconButton;
 
 class DiffView;
+class NoticeBar;
 class SnapshotComposer;
 
 // "Changes" tab: changed files as a folder tree with checkboxes, a preview, and saving a snapshot.
@@ -71,6 +73,8 @@ private:
     void loadLargeFileSetup();
     void updateReserveBar();
     void reserveOrGiveBack();
+    /// After a save stopped at somebody else's reservation: says so and offers to save the other files.
+    void offerSavingTheRest(const QString &message, const QList<core::FileChange> &files, const core::UserFacingError &error);
     void decide(core::ConflictChoice choice);
     void openMergeEditor();
     QString yoursLabel() const;
@@ -126,6 +130,7 @@ private:
     QPushButton *m_keepBothFiles;
     /// The decision bar's buttons in the order Decide… lists them; null marks a separator.
     QList<QPushButton *> m_decisionChoices;
+    NoticeBar *m_saveNotice = nullptr;   ///< a save stopped by somebody else's reservation, with "Save the other N"
     QWidget *m_reserveBar;
     QLabel *m_reserveText;
     QPushButton *m_reserveButton;

@@ -275,7 +275,18 @@
     "bulkDiscard": "Discard…",
     "discardSelectedHint": "Throw away the changes to the selected files. A backup is kept first, and you can undo it.",
     "decideButton": "Decide…",
-    "decideNote": "You and someone else changed this"
+    "decideNote": "You and someone else changed this",
+    "reserving": "Reserving…",
+    "givingBack": "Giving back…",
+    "reserveFailed": "{problem} ({code})",
+    "otherFilesCanBeSaved": {
+      "one": "The other file can still be saved.",
+      "other": "The other {count} files can still be saved."
+    },
+    "saveTheOthers": {
+      "one": "Save the other file",
+      "other": "Save the other {count}"
+    }
   },
   "composer": {
     "allCountFilesSaved": "All {count} files will be saved",
@@ -302,7 +313,11 @@
     },
     "needTitle": "Write a title first",
     "needFiles": "Tick at least one file",
-    "hint": "Enter moves to the description · {shortcut} saves"
+    "hint": "Enter moves to the description · {shortcut} saves",
+    "savingCount": {
+      "one": "Saving 1 file…",
+      "other": "Saving {count} files…"
+    }
   },
   "fileTree": {
     "bothChanged": "Both changed",
@@ -1948,5 +1963,23 @@
     "onlyThey": "Only {person} can give it back",
     "emptyTitle": "Nobody has reserved anything",
     "emptyBody": "Reserving is offered for files stored alongside the project, once the project is online. Pick such a file in Changed files to reserve it."
+  },
+  "sync": {
+    "stage": {
+      "preparing": "Getting ready…",
+      "checking": "Checking for changes…",
+      "getting": "Getting changes…",
+      "gettingCount": {
+        "one": "Getting 1 change…",
+        "other": "Getting {count} changes…"
+      },
+      "uploading": "Uploading…",
+      "retrying": "Someone uploaded first, trying once more…",
+      "finishing": "Finishing…",
+      "withPercent": "{stage} {percent} %"
+    },
+    "stop": "Stop syncing",
+    "stopped": "Sync stopped. Nothing was uploaded, and your work is as it was.",
+    "offline": "You're offline. Your work is saved here; sync when you're back online."
   }
 }

@@ -34,7 +34,9 @@
 #include "ui/dialogs/ShortcutsDialog.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/views/TimelineView.h"
+#include "core/errors/ErrorCatalog.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/Feedback.h"
 #include "ui/components/Inputs.h"
 #include "ui/shell/RailNav.h"
 #include "ui/shell/RailTimeline.h"
@@ -141,10 +143,30 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *checkNow = new IconButton(QStringLiteral("refresh"), Shortcuts::tip(core::L(QStringLiteral("rail.checkNow")), QStringLiteral("checkOnline")), this, false);
     connect(checkNow, &QToolButton::clicked, this, &RepositoryPage::checkOnline);
 
+    m_syncSpinner = new InlineSpinner(16, this);
+    m_syncStop = new IconButton(QStringLiteral("close"), core::L(QStringLiteral("sync.stop")), this, false);
+    m_syncProgress = new ProgressLine(this);
+    m_syncHint = new QLabel(this);
+    m_syncNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
     auto *syncRow = new QHBoxLayout;
     syncRow->setSpacing(themeSpace(QStringLiteral("xs")));
+    syncRow->addWidget(m_syncSpinner);
     syncRow->addWidget(m_sync, 1);
+    syncRow->addWidget(m_syncStop);
     syncRow->addWidget(checkNow);
+    m_syncSpinner->hide();
+    m_syncStop->hide();
+    m_syncProgress->hide();
+    connect(m_syncStop, &QToolButton::clicked, this, [this] {
+        if (m_syncing)
+            m_syncing->cancel();
+    });
+    m_syncHint->setWordWrap(true);
+    m_syncHint->setFont(themeFont(QStringLiteral("sm")));
+    m_syncHint->setForegroundRole(QPalette::PlaceholderText);
+    m_syncHint->hide();
+    m_syncNotice->setIconName(QStringLiteral("warning"));
+    m_syncNotice->hide();
 
     // ---- Notices ----
     // Each bar says what it is with a picture as well as with its colour (docs/07).
@@ -289,6 +311,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     railLayout->setSpacing(themeSpace(QStringLiteral("sm")));
     railLayout->addWidget(m_versionPicker);
     railLayout->addLayout(syncRow);
+    railLayout->addWidget(m_syncProgress);
+    railLayout->addWidget(m_syncHint);
     railLayout->addWidget(m_versionHint);
     railLayout->addSpacing(themeSpace(QStringLiteral("sm")));
     railLayout->addWidget(m_viewToggle);
@@ -311,6 +335,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     workspaceLayout->addWidget(m_visitNotice);
     workspaceLayout->addWidget(m_decisionNotice);
     workspaceLayout->addWidget(m_undoNotice);
+    workspaceLayout->addWidget(m_syncNotice);
     workspaceLayout->addWidget(m_screens, 1);
     workspace->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.workspaceMin"), 380));
 
@@ -690,6 +715,15 @@ void RepositoryPage::updateSyncButton()
     using Action = core::SyncAdvice::Action;
     using Blocker = core::SyncAdvice::Blocker;
     const core::SyncAdvice advice = core::adviseSync(m_state.status());
+    QString reason;
+    if (advice.blocker == Blocker::Visiting)
+        reason = core::ErrorCatalog::wording(QStringLiteral("guard_returnBeforeSyncing"), QStringLiteral("title"), {});
+    else if (advice.blocker == Blocker::Deciding)
+        reason = core::ErrorCatalog::wording(QStringLiteral("guard_decisionsWaiting"), QStringLiteral("title"), {});
+    m_syncHint->setText(reason);
+    m_syncHint->setVisible(!reason.isEmpty() && !m_syncing);
+    if (m_syncing || m_showingDone)
+        return; // the button is telling the sync's own story until it ends
     QString label;
     QString tip;
     QString icon;
@@ -774,17 +808,85 @@ void RepositoryPage::onSyncClicked()
 
 void RepositoryPage::startSync()
 {
-    onFinished(this, m_backend.sync(), [this] {
+    core::GitOperation *operation = m_backend.sync();
+    m_syncing = operation;
+    m_syncNotice->hide();
+    m_syncHint->hide();
+    connect(operation, &core::GitOperation::stageChanged, this, [this](const QString &stage, int count) {
+        showSyncStage(stage, count, -1);
+    });
+    connect(operation, &core::GitOperation::progress, this, [this](int percent, const QString &) {
+        showSyncStage(m_syncStage, m_syncCount, percent);
+    });
+    onFinished(this, operation, [this] {
         m_lastCheckProblem.clear();
-        if (m_state.status().needsDecisions())
+        const bool deciding = m_state.status().needsDecisions();
+        endSyncDisplay();
+        if (deciding) {
             m_tabBar->setCurrentIndex(ChangesTab);
+            updateSyncButton();
+            return;
+        }
+        // Information, not animation: shown for its 1.5 s even with animations off (docs/ui/08 §1).
+        m_showingDone = true;
+        m_sync->setIconName(QStringLiteral("check"));
+        m_sync->setText(core::L(QStringLiteral("project.upDate")));
+        QTimer::singleShot(1500, this, [this] {
+            m_showingDone = false;
+            updateSyncButton();
+        });
+    }, [this, operation](const core::UserFacingError &error) {
+        const bool stopped = operation && static_cast<core::ScriptedGitOperation *>(operation)->wasCancelled();
+        endSyncDisplay();
         updateSyncButton();
-    }, [this](const core::UserFacingError &error) {
+        if (stopped) {
+            m_syncNotice->setText(core::L(QStringLiteral("sync.stopped")));
+            m_syncNotice->clearButtons();
+            connect(m_syncNotice->addButton(core::L(QStringLiteral("project.ok"))), &QPushButton::clicked, m_syncNotice, &QWidget::hide);
+            m_syncNotice->show();
+            return;
+        }
         if (offerBigFileStorage(error))
             return; // the offer was taken: the files are stored separately and the upload ran again
+        if (error.kind == core::UserFacingError::Kind::NetworkUnavailable) {
+            m_syncNotice->setText(core::L(QStringLiteral("sync.offline")));
+            m_syncNotice->clearButtons();
+            connect(m_syncNotice->addButton(core::L(QStringLiteral("project.ok"))), &QPushButton::clicked, m_syncNotice, &QWidget::hide);
+            m_syncNotice->show();
+            return;
+        }
         if (error.isError())
             ErrorDialog::showError(error, this);
     });
+    showSyncStage(QStringLiteral("preparing"), 0, -1);
+}
+
+void RepositoryPage::showSyncStage(const QString &stage, int count, int percent)
+{
+    if (!m_syncing)
+        return;
+    m_syncStage = stage;
+    m_syncCount = count;
+    m_sync->setText(stageText(stage, count, percent));
+    m_sync->setIconName(stage == QLatin1StringView("uploading") ? QStringLiteral("publish") : QStringLiteral("sync"));
+    m_sync->setEnabled(false);
+    m_syncSpinner->show();
+    const bool stoppable = stage == QLatin1StringView("checking") || stage == QLatin1StringView("uploading")
+        || stage == QLatin1StringView("retrying");
+    m_syncStop->setVisible(stoppable);
+    m_syncProgress->setProgress(percent >= 0 ? percent / 100.0 : -1.0);
+    m_syncProgress->show();
+}
+
+void RepositoryPage::endSyncDisplay()
+{
+    m_syncing.clear();
+    m_syncStage.clear();
+    m_syncCount = 0;
+    m_syncSpinner->hide();
+    m_syncStop->hide();
+    m_syncProgress->stop();
+    m_syncProgress->hide();
 }
 
 // The upload was refused because a file is too big to sit inside a snapshot. Offer to store that

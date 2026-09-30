@@ -3,6 +3,7 @@
 #include "core/errors/UserFacingError.h"
 #include "core/model/PutAsideEntry.h"
 
+#include <QPointer>
 #include <QWidget>
 
 #include <functional>
@@ -15,6 +16,7 @@ class QStackedWidget;
 class QTimer;
 
 namespace gitease::core {
+class GitOperation;
 class IGitBackend;
 class RepositoryState;
 }
@@ -28,7 +30,10 @@ class AppSettings;
 
 namespace gitease::ui {
 
+class IconButton;
+class InlineSpinner;
 class PillButton;
+class ProgressLine;
 class RailNav;
 class RailTimeline;
 class SearchField;
@@ -84,6 +89,10 @@ private:
     void updateSyncButton();
     void onSyncClicked();
     void startSync();
+    /// Shows a running sync's stage on the button, the progress line and the Stop button.
+    void showSyncStage(const QString &stage, int count, int percent);
+    /// Puts the Sync button and everything around it back to rest after a sync ended.
+    void endSyncDisplay();
     bool offerBigFileStorage(const core::UserFacingError &error);
     void checkOnline();
 
@@ -97,6 +106,15 @@ private:
     core::RepositoryState &m_state;
     GitHubSession &m_session;
     PillButton *m_sync;
+    InlineSpinner *m_syncSpinner = nullptr;   ///< beside the button while a sync runs
+    IconButton *m_syncStop = nullptr;         ///< only while stopping is safe: checking and uploading
+    ProgressLine *m_syncProgress = nullptr;
+    QLabel *m_syncHint = nullptr;             ///< why Sync is disabled, visible without hovering (docs/ui/08 §4)
+    NoticeBar *m_syncNotice = nullptr;        ///< offline, or a sync that was stopped
+    QPointer<core::GitOperation> m_syncing;
+    QString m_syncStage;
+    int m_syncCount = 0;
+    bool m_showingDone = false;     ///< "Up to date" is on the button for its 1.5 s
     QTimer *m_checkTimer;
     QString m_lastCheckProblem;
     VersionPicker *m_versionPicker;

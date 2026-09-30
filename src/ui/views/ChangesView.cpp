@@ -1,5 +1,7 @@
+#include "ui/widgets/NoticeBar.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/views/ChangesView.h"
+#include "core/model/FileLock.h"
 #include "core/i18n/Localization.h"
 #include "ui/dialogs/BringBackDialog.h"
 #include "ui/theme/Icons.h"
@@ -298,6 +300,10 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     listHeader->addWidget(m_search, 2);
     listHeader->addWidget(m_arrangement);
     listHeader->addWidget(m_discardSelected);
+    m_saveNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
+    m_saveNotice->setIconName(QStringLiteral("lock"));
+    m_saveNotice->hide();
+    leftLayout->addWidget(m_saveNotice);
     leftLayout->addLayout(listHeader);
     leftLayout->addWidget(m_bulkBar);
     leftLayout->addWidget(m_files, 1);
@@ -639,14 +645,40 @@ void ChangesView::reserveOrGiveBack()
     const core::FileLock *lock = core::lockFor(m_state.locks(), m_currentPath);
     const bool giveBack = lock && lock->mine;
     setActionRunning(true);
+    // Never shown as done before the server agrees (docs/ui/08 §3).
+    m_reserveButton->setText(core::L(giveBack ? QStringLiteral("changes.givingBack") : QStringLiteral("changes.reserving")));
     const QString path = m_currentPath;
     core::GitOperation *operation = giveBack ? m_backend.unlockFile(path) : m_backend.lockFile(path);
-    onFinished(this, operation, [this] { setActionRunning(false); },
-               [this](const core::UserFacingError &error) {
-                   setActionRunning(false);
-                   if (error.isError())
-                       ErrorDialog::showError(error, this);
-               });
+    onFinished(this, operation, [this] {
+        setActionRunning(false);
+        updateReserveBar();
+    }, [this](const core::UserFacingError &error) {
+        setActionRunning(false);
+        updateReserveBar();
+        if (error.isError()) {
+            m_reserveText->setText(error.code.isEmpty() ? error.title()
+                                                        : core::L(QStringLiteral("changes.reserveFailed"),
+                                                                  {{QStringLiteral("problem"), error.title()}, {QStringLiteral("code"), error.code}}));
+        }
+    });
+}
+
+void ChangesView::offerSavingTheRest(const QString &message, const QList<core::FileChange> &files, const core::UserFacingError &error)
+{
+    const QStringList reserved = core::lockedByOthers(files, m_state.locks());
+    QList<core::FileChange> rest;
+    for (const core::FileChange &file : files) {
+        if (!reserved.contains(file.path))
+            rest.append(file);
+    }
+    m_saveNotice->setText(error.title() + QLatin1Char(' ') + core::Ln(QStringLiteral("changes.otherFilesCanBeSaved"), int(rest.size())));
+    m_saveNotice->clearButtons();
+    if (!rest.isEmpty()) {
+        QPushButton *saveRest = m_saveNotice->addButton(core::Ln(QStringLiteral("changes.saveTheOthers"), int(rest.size())));
+        connect(saveRest, &QPushButton::clicked, this, [this, message, rest] { saveFiles(message, rest); });
+    }
+    connect(m_saveNotice->addButton(core::L(QStringLiteral("project.ok"))), &QPushButton::clicked, m_saveNotice, &QWidget::hide);
+    m_saveNotice->show();
 }
 
 void ChangesView::loadPreview(bool pathChanged)
@@ -693,6 +725,7 @@ void ChangesView::save(const QString &message, bool andSync)
 
 void ChangesView::saveFiles(const QString &message, const QList<core::FileChange> &files)
 {
+    m_saveNotice->hide();
     setActionRunning(true);
     m_composer->setSaving(true);
     onFinished(this, m_backend.saveSnapshot(message, files),
@@ -705,10 +738,12 @@ void ChangesView::saveFiles(const QString &message, const QList<core::FileChange
                 emit syncRequested();
             }
         },
-        [this, message](const core::UserFacingError &error) {
+        [this, message, files](const core::UserFacingError &error) {
             m_composer->setSaving(false);
             setActionRunning(false);
-            if (error.kind == core::UserFacingError::Kind::IdentityMissing) {
+            if (error.id == QLatin1StringView("guard_oneFileReserved") || error.id == QLatin1StringView("guard_manyFilesReserved")) {
+                offerSavingTheRest(message, files, error);
+            } else if (error.kind == core::UserFacingError::Kind::IdentityMissing) {
                 askForIdentityThenSave(message);
             } else if (error.kind == core::UserFacingError::Kind::NeedsNewVersion) {
                 // Saving while visiting an old snapshot: start a version there first, then save.

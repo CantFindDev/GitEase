@@ -1,5 +1,7 @@
 #include "ui/OperationFeedback.h"
 
+#include "core/i18n/Localization.h"
+
 #include "core/service/GitOperation.h"
 #include "ui/dialogs/ErrorDialog.h"
 
@@ -35,6 +37,18 @@ void whenSucceeded(QWidget *dialogParent, core::GitOperation *operation, std::fu
         if (error.isError() && parent)
             ErrorDialog::showError(error, parent);
     });
+}
+
+QString stageText(const QString &stage, int count, int percent)
+{
+    if (stage.isEmpty())
+        return {};
+    QString text = stage == QLatin1StringView("getting") && count > 0
+        ? core::Ln(QStringLiteral("sync.stage.gettingCount"), count)
+        : core::L(QStringLiteral("sync.stage.%1").arg(stage));
+    if (percent >= 0)
+        text = core::L(QStringLiteral("sync.stage.withPercent"), {{QStringLiteral("stage"), text}, {QStringLiteral("percent"), percent}});
+    return text;
 }
 
 } // namespace gitease::ui

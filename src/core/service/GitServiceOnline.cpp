@@ -134,7 +134,13 @@ GitOperation *GitService::sync()
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     const QString version = status.versionName;
+    // Stopped half-way, the work put aside comes back and the sync is no longer pending.
+    operation->setCancelCleanup([this, root, version](ScriptedGitOperation &self) {
+        addFinishSyncSteps(self, root, version);
+        addStatusSteps(self);
+    });
     // Unsaved work would be in the way of the incoming changes; it comes back at the end.
+    operation->addStage(QStringLiteral("preparing"));
     SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("sync"), version);
     addSetConfigSteps(*operation, root, QStringLiteral("syncpending"), version);
     addSyncSteps(*operation, root, version, true);
@@ -145,6 +151,7 @@ GitOperation *GitService::sync()
 void GitService::addSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry)
 {
     const GitCommand fetch = progressCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--progress"), kRemote});
+    operation.addStage(mayRetry ? QStringLiteral("checking") : QStringLiteral("retrying"));
     operation.addCommand(fetch, [this, root, version, fetch](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded())
             addStopSyncSteps(self, root, version, GitErrorTranslator::translate(fetch, result));
@@ -187,6 +194,7 @@ void GitService::addSyncSteps(ScriptedGitOperation &operation, const QString &ro
                     addFinishSyncSteps(step, root, version);
                 return;
             }
+            step.addStage(QStringLiteral("getting"), online);
             if (mine == 0) {
                 // Only others saved snapshots: move ahead to them.
                 const GitCommand forward = writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--ff-only"), remoteRef(version)});
@@ -253,6 +261,7 @@ void GitService::addPushSteps(ScriptedGitOperation &operation, const QString &ro
 {
     const QString refspec = QStringLiteral("refs/heads/%1:refs/heads/%1").arg(version);
     const GitCommand push = progressCommand(root, {QStringLiteral("push"), QStringLiteral("--progress"), QStringLiteral("-u"), kRemote, refspec});
+    operation.addStage(QStringLiteral("uploading"));
     operation.addCommand(push, [this, root, version, mayRetry, push](ScriptedGitOperation &self, const GitResult &result) {
         if (result.succeeded()) {
             addFinishSyncSteps(self, root, version);
@@ -269,6 +278,7 @@ void GitService::addPushSteps(ScriptedGitOperation &operation, const QString &ro
 
 void GitService::addFinishSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version)
 {
+    operation.addStage(QStringLiteral("finishing"));
     addUnsetConfigSteps(operation, root, QStringLiteral("syncpending"));
     addAutoBringBackSteps(operation, root, version, true);
 }

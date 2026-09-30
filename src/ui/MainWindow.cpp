@@ -321,6 +321,10 @@ void MainWindow::followCurrentProject(core::IGitBackend *backend)
     m_currentProject.append(connect(queue, &core::OperationQueue::operationStarted, this,
                                     [this](core::GitOperation *operation) {
                                         m_statusBar->setBusy(true, operation->description());
+                                        connect(operation, &core::GitOperation::stageChanged, m_statusBar,
+                                                [this](const QString &stage, int count) {
+                                                    m_statusBar->setBusy(true, stageText(stage, count));
+                                                });
                                     }));
     m_currentProject.append(connect(queue, &core::OperationQueue::busyChanged, this, [this](bool busy) {
         if (!busy)

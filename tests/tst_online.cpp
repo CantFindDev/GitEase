@@ -276,6 +276,50 @@ private slots:
         QVERIFY(state().syncVersion.isEmpty());
     }
 
+    void syncReportsTheStepItIsOn()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("notes.txt"), "from the teammate\n", QStringLiteral("Teammate notes"));
+        runOk(m_service->checkOnline());
+
+        GitOperation *operation = m_service->sync();
+        QStringList stages;
+        int incoming = -1;
+        connect(operation, &GitOperation::stageChanged, this, [&](const QString &stage, int count) {
+            stages << stage;
+            if (stage == QLatin1StringView("getting"))
+                incoming = count;
+        });
+        runOk(operation);
+        QCOMPARE(stages, (QStringList{QStringLiteral("preparing"), QStringLiteral("checking"), QStringLiteral("getting"),
+                                      QStringLiteral("finishing")}));
+        QCOMPARE(incoming, 1);
+    }
+
+    void syncStoppedHalfWayPutsTheWorkBack()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("notes.txt"), "from the teammate\n", QStringLiteral("Teammate notes"));
+        m_repo->writeFile(QStringLiteral("story.txt"), "my unsaved line\n");
+        runOk(m_service->refreshStatus());
+
+        GitOperation *operation = m_service->sync();
+        connect(operation, &GitOperation::stageChanged, this, [operation](const QString &stage) {
+            if (stage == QLatin1StringView("checking"))
+                operation->cancel();
+        });
+        const auto outcome = track(operation);
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000);
+        QVERIFY(!outcome->succeeded());
+        QCOMPARE(outcome->error.kind, UserFacingError::Kind::None);
+
+        // Nothing came in, the unsaved work is back where it was, and no sync is left pending.
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("my unsaved line\n"));
+        QVERIFY(!m_repo->exists(QStringLiteral("notes.txt")));
+        QVERIFY(state().syncVersion.isEmpty());
+        QVERIFY(m_service->state()->putAside().isEmpty());
+    }
+
     void syncClearsWhatTheCheckShowedAsNewOnline()
     {
         runOk(m_service->publishProject(m_onlineUrl));

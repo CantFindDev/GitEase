@@ -262,7 +262,7 @@ void SnapshotComposer::updateButton()
     m_putAside->setEnabled(!m_saving && m_total > 0);
 
     if (m_saving) {
-        m_save->setText(core::L(QStringLiteral("composer.savingMore")));
+        m_save->setText(core::Ln(QStringLiteral("composer.savingCount"), m_chosen));
     } else {
         const QString count = core::Ln(QStringLiteral("composer.saveCount"), m_chosen, {{QStringLiteral("count"), m_chosen}});
         m_save->setText(saveAndSync() ? core::Ln(QStringLiteral("composer.saveSyncCount"), m_chosen, {{QStringLiteral("count"), m_chosen}})
