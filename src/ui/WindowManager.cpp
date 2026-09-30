@@ -30,7 +30,11 @@ WindowManager::~WindowManager()
 
 void WindowManager::start()
 {
-    createWindow()->show();
+    MainWindow *window = createWindow();
+    const QList<app::WindowState> remembered = m_settings.openWindows();
+    if (!remembered.isEmpty() && !remembered.first().geometry.isEmpty())
+        window->restoreGeometry(remembered.first().geometry);
+    window->show();
 }
 
 MainWindow *WindowManager::createWindow()

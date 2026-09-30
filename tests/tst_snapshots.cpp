@@ -296,6 +296,9 @@ private slots:
         QVERIFY(std::any_of(lines.cbegin(), lines.cend(), [](const DiffLine &l) {
             return l.type == DiffLine::Type::Added && l.text == QLatin1StringView("line 2");
         }));
+        // The folder's file is not in Git yet, so its id is the one it was last saved as.
+        QCOMPARE(diff.objectId.size(), 40);
+        QVERIFY(diff.objectIdIsLastSaved);
     }
 
     void previewLineEndingsOnly()
@@ -519,7 +522,10 @@ private slots:
 
         // Only the snapshots that touched the file, newest first.
         QList<Snapshot> history;
-        runOk(m_service->loadFileHistory(path, [&](const QList<Snapshot> &found) { history = found; }));
+        runOk(m_service->loadFileHistory(path, [&](const QList<FileVersion> &found) {
+            for (const FileVersion &version : found)
+                history.append(version.snapshot);
+        }));
         QCOMPARE(history.size(), 2);
         QCOMPARE(history.at(0).subject, QStringLiteral("second"));
         QCOMPARE(history.at(1).subject, QStringLiteral("first"));
@@ -549,6 +555,10 @@ private slots:
         QCOMPARE(repo.readFile(copy), QByteArray("one\n"));
         QCOMPARE(repo.readFile(path), QByteArray("mine, unsaved\n"));
         QVERIFY(changedPaths(m_service->state()->status()).contains(copy));
+        // It arrives unticked: nobody chose to save it yet.
+        const QModelIndex copyRow = m_service->state()->changedFiles()->indexForPath(copy);
+        QVERIFY(copyRow.isValid());
+        QCOMPARE(copyRow.data(Qt::CheckStateRole).value<Qt::CheckState>(), Qt::Unchecked);
 
         // Twice: a second name, never the first one overwritten.
         QString second;
@@ -556,6 +566,41 @@ private slots:
         QVERIFY(second != copy);
         QVERIFY2(second.endsWith(QStringLiteral(" 2).txt")), qPrintable(second));
         QCOMPARE(repo.readFile(second), QByteArray("one\n"));
+    }
+
+    void aFilesVersionsFollowItThroughARename()
+    {
+        TempRepo repo(QStringLiteral("adı değişen"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("old name.txt"), "first words\n");
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("Yeni/new name.txt"), "first words\n");
+        repo.git({QStringLiteral("rm"), QStringLiteral("-q"), QStringLiteral("old name.txt")});
+        repo.commitAll(QStringLiteral("renamed"));
+        repo.writeFile(QStringLiteral("Yeni/new name.txt"), "first words\nmore\n");
+        repo.commitAll(QStringLiteral("more"));
+        open(repo.root());
+
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+        const QString path = QStringLiteral("Yeni/new name.txt");
+        QList<FileVersion> versions;
+        runOk(m_service->loadFileHistory(path, [&](const QList<FileVersion> &found) { versions = found; }));
+        QCOMPARE(versions.size(), 3);
+        QCOMPARE(versions.last().snapshot.subject, QStringLiteral("first"));
+        QCOMPARE(versions.last().path, QStringLiteral("old name.txt"));
+        QCOMPARE(versions.first().path, path);
+
+        QString copy;
+        runOk(m_service->restoreFileAsCopy(versions.last().snapshot, path, [&](const QString &written) { copy = written; },
+                                           versions.last().path));
+        QCOMPARE(repo.readFile(copy), QByteArray("first words\n"));
+
+        runOk(m_service->restoreFileFromSnapshot(versions.last().snapshot, path, versions.last().path));
+        QCOMPARE(repo.readFile(path), QByteArray("first words\n"));
     }
 
 private:

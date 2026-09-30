@@ -3,6 +3,7 @@
 
 #include "core/i18n/Localization.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/MentionCompleter.h"
 #include "ui/components/Paint.h"
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
@@ -43,6 +44,9 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     , m_title(new QLineEdit(this))
     , m_description(new QPlainTextEdit(this))
     , m_hint(new QLabel(this))
+    , m_addNote(new PillButton(core::L(QStringLiteral("composer.addNote")), PillButton::Variant::Ghost, this))
+    , m_note(new QLineEdit(this))
+    , m_mentions(new MentionCompleter(m_note))
     , m_save(new SplitButton(core::L(QStringLiteral("composer.saveSnapshot")), core::L(QStringLiteral("composer.menuName")), this))
 {
     QFont titleFont = themeFont(QStringLiteral("lg"));
@@ -64,6 +68,19 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     // A line edit keeps its text 2 px in from its edge; the same margin here lines the two up.
     m_description->document()->setDocumentMargin(2);
     m_description->installEventFilter(this);
+
+    m_addNote->setIconName(QStringLiteral("edit-file"));
+    m_addNote->setToolTip(core::L(QStringLiteral("composer.addNoteHint")));
+    m_note->setFont(themeFont(QStringLiteral("md")));
+    m_note->setPlaceholderText(core::L(QStringLiteral("composer.notePlaceholder")));
+    m_note->setAccessibleName(core::L(QStringLiteral("composer.noteName")));
+    m_note->setClearButtonEnabled(true);
+    m_note->hide();
+    connect(m_addNote, &QPushButton::clicked, this, [this] {
+        m_addNote->hide();
+        m_note->show();
+        m_note->setFocus();
+    });
 
     m_hint->setFont(themeFont(QStringLiteral("sm")));
     m_hint->setForegroundRole(QPalette::PlaceholderText);
@@ -113,6 +130,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
 
     auto *bottom = new QHBoxLayout;
     bottom->setSpacing(themeSpace(QStringLiteral("sm")));
+    bottom->addWidget(m_addNote, 0, Qt::AlignVCenter);
     bottom->addWidget(m_hint, 1, Qt::AlignVCenter);
     bottom->addWidget(m_save, 0, Qt::AlignVCenter);
 
@@ -126,6 +144,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     layout->addWidget(m_title);
     layout->addSpacing(themeSpace(QStringLiteral("sm"))); // the rule is drawn in the middle of this
     layout->addWidget(m_description);
+    layout->addWidget(m_note);
     layout->addSpacing(themeSpace(QStringLiteral("sm")));
     layout->addLayout(bottom);
 
@@ -212,6 +231,24 @@ void SnapshotComposer::clearMessage()
 {
     m_title->clear();
     m_description->clear();
+    m_note->clear();
+    m_note->hide();
+    m_addNote->show();
+}
+
+QString SnapshotComposer::note() const
+{
+    return m_note->isVisible() ? m_note->text().trimmed() : QString();
+}
+
+QStringList SnapshotComposer::noteMentions() const
+{
+    return note().isEmpty() ? QStringList() : m_mentions->mentions();
+}
+
+void SnapshotComposer::setPeople(const QList<core::NotePerson> &people)
+{
+    m_mentions->setPeople(people);
 }
 
 QString SnapshotComposer::title() const

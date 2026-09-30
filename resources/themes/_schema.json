@@ -34,6 +34,7 @@
     "alpha.neutralBorder": "number",
     "alpha.panelFill": "number",
     "alpha.panelBorder": "number",
+    "alpha.titleButtonRest": "number",
     "space.xs": "number",
     "space.sm": "number",
     "space.md": "number",

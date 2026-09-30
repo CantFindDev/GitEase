@@ -3,6 +3,7 @@
 #include "core/model/FileDiff.h"
 #include "core/model/Snapshot.h"
 
+#include <QHash>
 #include <QPointer>
 
 #include <functional>
@@ -25,6 +26,7 @@ class AppSettings;
 
 namespace gitease::core {
 class IGitBackend;
+class RepositoryState;
 }
 
 namespace gitease::platform {
@@ -57,6 +59,10 @@ public:
 
     /// The file the Inspector is about. An empty path hides the header, for when nothing is chosen.
     void setPath(const QString &repoRelativePath);
+    /// Where the notes about files come from (docs/06): the open file's notes show under its
+    /// details, and follow the state as notes are read again. Null shows none.
+    void setNotesSource(const core::RepositoryState *state);
+
     /// Where the project folder is, asked when needed so the file can be opened; `platform` also
     /// allows showing it in the file manager. Without a folder neither is offered.
     void setProjectFolder(std::function<QString()> root, const platform::IPlatform *platform = nullptr);
@@ -72,8 +78,11 @@ public:
 
     /// Nothing chosen: "Pick a file to see it here".
     void showEmpty();
-    /// A folder is chosen: its name and how many changed files are inside.
-    void showFolder(const QString &repoRelativePath, int changedInside);
+    /// A folder is chosen: its name, how many changed files are inside (every file, when
+    /// `countsEveryFile`), and the biggest of `filesInside` (repository-relative) that have a
+    /// picture, as a grid of thumbnails.
+    void showFolder(const QString &repoRelativePath, int changedInside, const QStringList &filesInside = {},
+                    bool countsEveryFile = false);
     void showMessage(const QString &title, const QString &details = {});
     /// The header stays; a spinner appears only if loading takes longer than a moment.
     void showLoading();
@@ -90,12 +99,18 @@ private:
     void presentDiff(const core::FileDiff &diff);
     /// Puts the versions section back on "Now" for the screen's file, reading its history once.
     void resetVersions();
+    /// Writes out the first few past versions of a picture, model or video, for their thumbnails.
+    void extractVersionPictures();
+    /// Puts each version's thumbnail beside it in the picker, as far as they are ready.
+    void updateVersionIcons();
+    /// Shows the notes about the current file under its details, newest last, or hides the section.
+    void updateNotes();
     /// Fills the version picker from m_history, with "Now" first.
     void fillVersionPicker();
     /// Shows the version at `index` of the picker against now; 0 is the screen's own view.
     void pickVersion(int index);
     /// The snapshot picked in the version picker, or null for "Now".
-    const core::Snapshot *pickedVersion() const;
+    const core::FileVersion *pickedVersion() const;
     /// Puts the Rendered / Changes pair on screen for a file GitEase can render.
     void updateRenderToggle();
     /// Draws the current file the chosen way.
@@ -104,6 +119,13 @@ private:
     void showCard(const QString &note);
     /// Fills the details section from the current file, hiding rows with nothing to say.
     void updateDetails();
+    /// Puts the current thumbnail of each of m_folderPictures in its tile.
+    void fillFolderGrid();
+    /// The zoom of the picture or 3D viewer on screen (1 = life size for a picture, the fitted view
+    /// for a model); 0 when neither is shown.
+    qreal viewerZoom() const;
+    /// Zooms whichever of the two is on screen; 0 fits.
+    void setViewerZoom(qreal zoom);
     /// Gives the versions and details the room they need, up to a share of the height, until the
     /// person drags the split themselves.
     void fitLower();
@@ -153,6 +175,12 @@ private:
     InlineSpinner *m_spinner;
     QLabel *m_messageTitle;
     QLabel *m_messageDetails;
+    const core::RepositoryState *m_notesSource = nullptr;
+    QWidget *m_notesSection;         ///< the heading and the notes about the open file
+    QLabel *m_notesList;             ///< those notes, one paragraph each
+    QWidget *m_folderGrid;           ///< a folder's biggest pictures, under its name (docs/ui/06 §8)
+    QList<QLabel *> m_folderTiles;   ///< the grid's cells, in reading order
+    QStringList m_folderPictures;    ///< absolute paths the tiles show, parallel to the first tiles
     TextDiffView *m_text;
     ImageCompareView *m_images;
     BinaryCard *m_card;
@@ -161,9 +189,10 @@ private:
 
     core::IGitBackend *m_backend = nullptr;
     core::FileDiff m_screenDiff;    ///< what the screen asked to show, for going back to "Now"
-    QList<core::Snapshot> m_history;
+    QList<core::FileVersion> m_history;
     QString m_historyPath;          ///< the file m_history belongs to
     int m_versionRequest = 0;       ///< counts version loads, so a late answer never covers a newer one
+    QHash<QString, QString> m_versionFiles; ///< snapshot id -> its version written out for a thumbnail
     QWidget *m_versions;
     QLabel *m_versionStatusIcon;
     QLabel *m_versionStatus;
@@ -174,7 +203,8 @@ private:
 
     QScrollArea *m_lower;           ///< versions and details, below the split
     QGridLayout *m_details;
-    QList<QLabel *> m_detailValues; ///< Size, Kind, Dimensions, Stored, in grid order
+    QList<QLabel *> m_detailValues; ///< Size, Kind, Dimensions, Stored, Id, in grid order
+    IconButton *m_copyId = nullptr; ///< copies the Id row's value; shown with it
     QList<QLabel *> m_detailLabels;
     QVBoxLayout *m_extraSlot;
     QPointer<QWidget> m_extra;

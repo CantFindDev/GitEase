@@ -1,5 +1,7 @@
 #include "core/service/RepositoryState.h"
 
+#include <algorithm>
+
 #include "core/fs/PathUtils.h"
 #include "core/model/FileTreeModel.h"
 
@@ -55,7 +57,7 @@ void RepositoryState::setStatus(RepoStatus status)
     }
     m_caseCollisions = PathUtils::caseOnlyCollisions(paths);
 
-    m_changedFiles->setFiles(m_status.files);
+    m_changedFiles->setFiles(m_status.shownFiles());
     emit statusChanged();
 }
 
@@ -90,6 +92,34 @@ void RepositoryState::setLocks(QList<FileLock> locks)
     }
     m_changedFiles->setLocks(std::move(owners), std::move(mine));
     emit locksChanged();
+}
+
+void RepositoryState::setNotes(const NotesBySnapshot &grouped)
+{
+    const auto sameNotes = [](const QList<Note> &a, const QList<Note> &b) {
+        return a.size() == b.size()
+            && std::equal(a.cbegin(), a.cend(), b.cbegin(), [](const Note &x, const Note &y) {
+                   return x.entryId == y.entryId && x.notePath == y.notePath && x.text == y.text && x.mentions == y.mentions;
+               });
+    };
+    const bool same = grouped.size() == m_snapshotNotes.size()
+        && std::all_of(grouped.cbegin(), grouped.cend(), [&](const QList<Note> &notes) {
+               return !notes.isEmpty() && sameNotes(notes, m_snapshotNotes.value(notes.first().snapshotId));
+           });
+    if (same)
+        return;
+    m_snapshotNotes = grouped;
+    m_fileNotes = notesByFile(grouped);
+    emit fileNotesChanged();
+}
+
+QHash<QString, int> RepositoryState::noteCounts() const
+{
+    QHash<QString, int> counts;
+    counts.reserve(m_fileNotes.size());
+    for (auto it = m_fileNotes.cbegin(); it != m_fileNotes.cend(); ++it)
+        counts.insert(it.key(), int(it.value().size()));
+    return counts;
 }
 
 } // namespace gitease::core

@@ -358,6 +358,24 @@ void addConflictSteps(ScriptedGitOperation &operation, const QString &root, bool
     });
 }
 
+/// Reads Git's id for the content on the side shown (Advanced mode's Id row); nothing when it has none.
+void addObjectIdSteps(ScriptedGitOperation &operation, const QString &root, const Revisions &revisions, SharedDiff diff)
+{
+    const bool folder = revisions.after.isEmpty();
+    const QString revision = folder ? revisions.before : revisions.after;
+    if (revision.isEmpty() || diff->file.kind == ChangeKind::Deleted)
+        return;
+    const QString path = folder && !diff->file.originalPath.isEmpty() ? diff->file.originalPath : diff->file.path;
+    const GitCommand id = readOnlyCommand(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"), QStringLiteral("--quiet"),
+                                                 revision + QLatin1Char(':') + path});
+    operation.addCommand(id, [diff, folder](ScriptedGitOperation &, const GitResult &result) {
+        if (!result.succeeded())
+            return; // new on this side
+        diff->objectId = QString::fromUtf8(result.standardOutput).trimmed();
+        diff->objectIdIsLastSaved = folder;
+    });
+}
+
 } // namespace
 
 void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const FileChange &file,
@@ -370,6 +388,7 @@ void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, co
         addConflictSteps(operation, repositoryRoot, revisions.yoursIsStage3, diff, std::move(onResult));
         return;
     }
+    addObjectIdSteps(operation, repositoryRoot, revisions, diff);
     const FileDiff::Kind media = mediaKind(file.path);
     if (media != FileDiff::Kind::Binary) {
         const bool hasBefore = file.kind != ChangeKind::New && !revisions.before.isEmpty();

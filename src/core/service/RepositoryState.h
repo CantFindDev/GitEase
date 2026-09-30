@@ -4,6 +4,7 @@
 #include "core/model/FileLock.h"
 #include "core/model/PutAsideEntry.h"
 #include "core/model/RepoStatus.h"
+#include "core/notes/Notes.h"
 
 #include <QObject>
 
@@ -44,6 +45,15 @@ public:
     void setCaseMismatches(QList<CaseMismatch> mismatches);
     void setPutAside(QList<PutAsideEntry> entries);
     void setLocks(QList<FileLock> locks);
+    /// Every note of this version's history, by the snapshot it is about (docs/06); set when notes
+    /// are read. Also keeps them by file, for the file lists and the Inspector.
+    void setNotes(const NotesBySnapshot &grouped);
+    /// The notes on `snapshotId`, oldest first.
+    QList<Note> notesOn(const QString &snapshotId) const { return m_snapshotNotes.value(snapshotId); }
+    /// Every note about `path` across this version's history, oldest first.
+    QList<Note> notesAbout(const QString &path) const { return m_fileNotes.value(path); }
+    /// How many notes are about each file, for the file lists' marks.
+    QHash<QString, int> noteCounts() const;
 
 signals:
     void opened(const QString &root);
@@ -52,6 +62,8 @@ signals:
     void caseMismatchesChanged();
     void putAsideChanged();
     void locksChanged();
+    /// Notes were read again and something in them changed.
+    void fileNotesChanged();
 
 private:
     QString m_root;
@@ -62,6 +74,8 @@ private:
     QList<CaseMismatch> m_caseMismatches;
     QList<PutAsideEntry> m_putAside;
     QList<FileLock> m_locks;
+    QHash<QString, QList<Note>> m_fileNotes;
+    NotesBySnapshot m_snapshotNotes;
     FileTreeModel *m_changedFiles;
 };
 

@@ -36,7 +36,8 @@ public:
 
     GitOperation *loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult,
                            const QObject *requester = nullptr) override;
-    GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files) override;
+    GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files, const QString &note = {},
+                               const QStringList &noteMentions = {}) override;
     GitOperation *discardChanges(const QList<FileChange> &files,
                                  std::function<void(const QString &backupRef)> onBackup = {}) override;
     GitOperation *includeCaseRenames(const QList<CaseMismatch> &renames) override;
@@ -47,14 +48,18 @@ public:
     GitOperation *loadSnapshotDiff(const Snapshot &snapshot, const FileChange &file,
                                    std::function<void(const FileDiff &)> onResult,
                                    const QObject *requester = nullptr) override;
-    GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) override;
-    GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<Snapshot> &)> onResult,
+    GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path,
+                                          const QString &pathInSnapshot = {}) override;
+    GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<FileVersion> &)> onResult,
                                   int limit = 200) override;
+    GitOperation *extractFileVersion(const Snapshot &snapshot, const QString &pathInSnapshot,
+                                     std::function<void(const QString &file)> onResult) override;
     GitOperation *loadFileVersionDiff(const Snapshot &snapshot, const FileChange &file,
                                       std::function<void(const FileDiff &)> onResult,
                                       const QObject *requester = nullptr) override;
     GitOperation *restoreFileAsCopy(const Snapshot &snapshot, const QString &path,
-                                    std::function<void(const QString &copyPath)> onResult = {}) override;
+                                    std::function<void(const QString &copyPath)> onResult = {},
+                                    const QString &pathInSnapshot = {}) override;
 
     GitOperation *loadVersions(std::function<void(const QList<VersionInfo> &)> onResult) override;
     GitOperation *createVersion(const QString &name, const QString &fromSnapshotId = {}) override;
@@ -109,7 +114,10 @@ public:
                                          const QObject *requester = nullptr) override;
 
     GitOperation *loadNotes(std::function<void(const NoteSources &)> onResult) override;
-    GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text) override;
+    GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text,
+                          const QStringList &mentions = {}) override;
+    GitOperation *editNote(const Note &note, const QString &text, const QStringList &mentions = {}) override;
+    GitOperation *deleteNote(const Note &note) override;
 
     GitOperation *runConsoleCommand(const QStringList &arguments, bool lookOnly,
                                     std::function<void(const GitResult &)> onResult,
@@ -119,6 +127,9 @@ public:
     GitOperation *saveIdentity(const Identity &identity, bool forAllProjects) override;
 
 private:
+    /// Edits (a text) or deletes (none) the user's own `note`, as editNote and deleteNote describe.
+    GitOperation *changeNote(const Note &note, const std::optional<QString> &text, const QStringList &mentions);
+
     ScriptedGitOperation *newOperation(const QString &description);
     ScriptedGitOperation *blockedOperation(const QString &description, UserFacingError reason);
     GitOperation *enqueue(ScriptedGitOperation *operation);

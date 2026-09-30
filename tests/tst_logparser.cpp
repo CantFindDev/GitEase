@@ -22,6 +22,26 @@ QByteArray record(const QByteArray &id, const QByteArray &parents, const QByteAr
 class TestLogParser : public QObject {
     Q_OBJECT
 private slots:
+    void followPathsGiveEachSnapshotItsName()
+    {
+        const auto record = [](const QByteArray &id, const QList<QByteArray> &fields) {
+            QByteArray bytes = QByteArray(1, '\x01') + id + QByteArray(1, '\0') + QByteArray(1, '\n');
+            for (const QByteArray &field : fields)
+                bytes += field + QByteArray(1, '\0');
+            return bytes;
+        };
+        const QByteArray a(40, 'a');
+        const QByteArray b(40, 'b');
+        const QByteArray output = record(a, {"M", "new name.txt"}) + record(b, {"R100", "old.txt", "new name.txt"})
+                                  + record(QByteArray(40, 'c'), {"A", "old.txt"});
+        const auto paths = parseFollowPaths(output);
+        QVERIFY(paths.has_value());
+        QCOMPARE(paths->value(QString::fromLatin1(a)), QStringLiteral("new name.txt"));
+        QCOMPARE(paths->value(QString::fromLatin1(b)), QStringLiteral("new name.txt"));
+        QCOMPARE(paths->value(QStringLiteral("c").repeated(40)), QStringLiteral("old.txt"));
+        QVERIFY(!parseFollowPaths(record("short", {"M", "x"})).has_value());
+    }
+
     void snapshotsWithMultilineDescriptionsAndMerges()
     {
         const QByteArray output = record(kC, kA + ' ' + kB, "Merge Bot", 1758100000, "Merge branch 'cover-ideas'\n") + '\0'

@@ -2,7 +2,6 @@
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
 #include "ui/theme/Icons.h"
-#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
 #include "core/fs/PathUtils.h"
@@ -26,6 +25,7 @@
 #include "ui/views/ChangesView.h"
 #include "ui/views/IncomingView.h"
 #include "ui/views/NotesView.h"
+#include "ui/shell/StudioSelection.h"
 #include "ui/views/ProjectFilesView.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/views/GitConsoleView.h"
@@ -100,6 +100,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_moreMenu(new QMenu(this))
     , m_versionHint(new QLabel(this))
     , m_visitNotice(new NoticeBar(NoticeBar::Tone::Info, this))
+    , m_ignoreNotice(new NoticeBar(NoticeBar::Tone::Info, this))
     , m_decisionNotice(new NoticeBar(NoticeBar::Tone::Warning, this))
     , m_undoNotice(new NoticeBar(NoticeBar::Tone::Neutral, this))
     , m_tabBar(new RailNav(this))
@@ -115,6 +116,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_help(new HelpView(m_screens))
     , m_files(new ProjectFilesView(backend, settings, m_screens))
     , m_notes(new NotesView(backend, m_screens))
+    , m_selection(new StudioSelection(this))
     , m_reserved(new ReservedFilesView(backend, m_screens))
     , m_console(new GitConsoleView(backend, m_screens))
     , m_incoming(new IncomingView(backend, settings, m_screens))
@@ -179,6 +181,20 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
             [this] { whenSucceeded(this, m_backend.returnToLatest(), [] {}); });
     connect(m_visitNotice->addButton(core::L(QStringLiteral("project.keepWorkingHereMore"))), &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
     m_visitNotice->hide();
+    m_ignoreNotice->setIconName(QStringLiteral("filter"));
+    m_ignoreNotice->setText(core::L(QStringLiteral("project.ignoreListChanged")));
+    m_ignoreNotice->setToolTip(core::L(QStringLiteral("project.ignoreListChangedHint")));
+    connect(m_ignoreNotice->addButton(core::L(QStringLiteral("project.ignoreListSave"))), &QPushButton::clicked, this, [this] {
+        const QList<core::FileChange> changes = m_state.status().ignoreListChanges();
+        if (!changes.isEmpty())
+            whenSucceeded(this, m_backend.saveSnapshot(core::L(QStringLiteral("project.ignoreListSnapshot")), changes), [] {});
+    });
+    connect(m_ignoreNotice->addButton(core::L(QStringLiteral("project.ignoreListUndo"))), &QPushButton::clicked, this, [this] {
+        const QList<core::FileChange> changes = m_state.status().ignoreListChanges();
+        if (!changes.isEmpty())
+            whenSucceeded(this, m_backend.discardChanges(changes), [] {});
+    });
+    m_ignoreNotice->hide();
     m_decisionNotice->hide();
     m_undoNotice->hide();
 
@@ -277,11 +293,24 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     });
     connect(m_timeline, &RailTimeline::noteChosen, this, [this](const QString &snapshotId, int noteIndex) {
         m_notes->setGroups(m_timeline->noteGroups(), [this](const QString &userId) { return m_timeline->emailForUserId(userId); });
+        m_notes->setPeople(m_timeline->people());
         m_notes->showNote(snapshotId, noteIndex);
         m_tabBar->setCurrentIndex(NotesTab);
     });
+    m_changes->setSelection(m_selection);
+    m_history->setSelection(m_selection);
+    m_history->setEmailLookup([this](const QString &userId) { return m_timeline->emailForUserId(userId); });
+    connect(m_timeline, &RailTimeline::changedFilesChosen, this, [this] {
+        m_selection->setItem({core::RailItem::Kind::ChangedFiles, QString()});
+    });
+    connect(m_timeline, &RailTimeline::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
+        m_selection->setItem({core::RailItem::Kind::Snapshot, snapshot.id});
+    });
     connect(m_timeline, &RailTimeline::notesChanged, this, [this] {
         m_notes->setGroups(m_timeline->noteGroups(), [this](const QString &userId) { return m_timeline->emailForUserId(userId); });
+        m_notes->setPeople(m_timeline->people());
+        m_changes->setPeople(m_timeline->people());
+        m_history->setPeople(m_timeline->people());
     });
     connect(m_notes, &NotesView::snapshotRequested, this, [this](const core::Snapshot &snapshot) {
         m_timeline->selectSnapshot(snapshot.id);
@@ -344,6 +373,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     workspaceLayout->setContentsMargins(themeSpace(QStringLiteral("sm")), gutter, gutter, themeSpace(QStringLiteral("sm")));
     workspaceLayout->setSpacing(themeSpace(QStringLiteral("sm")));
     workspaceLayout->addWidget(m_visitNotice);
+    workspaceLayout->addWidget(m_ignoreNotice);
     workspaceLayout->addWidget(m_decisionNotice);
     workspaceLayout->addWidget(m_undoNotice);
     workspaceLayout->addWidget(m_syncNotice);
@@ -441,8 +471,6 @@ void RepositoryPage::showTab(int index)
     }
     if (index < 0 || index >= m_screens->count())
         return;
-    if (index != m_screens->currentIndex())
-        Motion::crossFade(m_screens);
     if (index == ChangesTab)
         m_timeline->selectChangedFiles();
     else if (index != HistoryTab && index != NotesTab && index != IncomingTab)
@@ -457,7 +485,7 @@ void RepositoryPage::showTab(int index)
 void RepositoryPage::updateTabs()
 {
     const core::RepoStatus &status = m_state.status();
-    const qsizetype changed = status.files.size();
+    const qsizetype changed = status.shownFiles().size();
     m_tabBar->setBadge(ChangesTab, changed > 0 ? QString::number(changed) : QString(), true);
     // Work waiting to be saved is the one thing the rail should point at (docs/ui/04 §7).
     m_tabBar->setIconColor(ChangesTab, changed > 0 ? QStringLiteral("color.state.modified") : QString());
@@ -482,6 +510,7 @@ void RepositoryPage::updateNotices()
 {
     const core::RepoStatus &status = m_state.status();
     m_visitNotice->setVisible(status.isVisiting());
+    m_ignoreNotice->setVisible(!status.ignoreListChanges().isEmpty() && !status.isVisiting() && !status.needsDecisions());
 
     const bool deciding = status.needsDecisions();
     m_decisionNotice->setVisible(deciding);

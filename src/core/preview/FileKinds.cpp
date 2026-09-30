@@ -7,6 +7,8 @@
 #include <QHash>
 #include <QLocale>
 
+#include <algorithm>
+
 namespace gitease::core {
 
 QString fileEnding(const QString &path)
@@ -69,6 +71,26 @@ QString kindName(const QString &path)
     };
     return L(QStringLiteral("kinds.category.%1").arg(byCategory.value(categoryFor(path))),
              {{QStringLiteral("ending"), ending.toUpper()}});
+}
+
+QStringList largestWithThumbnails(const QList<std::pair<QString, qint64>> &filesWithSizes, int count)
+{
+    QList<std::pair<QString, qint64>> candidates;
+    for (const auto &file : filesWithSizes) {
+        const FileCategory category = categoryFor(file.first);
+        if (category == FileCategory::Picture || category == FileCategory::Video || category == FileCategory::Model)
+            candidates.append(file);
+    }
+    const auto biggerFirst = [](const auto &a, const auto &b) {
+        return a.second != b.second ? a.second > b.second : a.first.compare(b.first, Qt::CaseInsensitive) < 0;
+    };
+    const qsizetype kept = std::min<qsizetype>(std::max(count, 0), candidates.size());
+    std::partial_sort(candidates.begin(), candidates.begin() + kept, candidates.end(), biggerFirst);
+    QStringList result;
+    result.reserve(kept);
+    for (qsizetype i = 0; i < kept; ++i)
+        result.append(candidates.at(i).first);
+    return result;
 }
 
 QString copyNameFor(const QString &path, const QDate &date, const std::function<bool(const QString &)> &taken)

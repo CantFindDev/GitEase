@@ -5,6 +5,8 @@
 #include "core/model/Snapshot.h"
 #include "ui/KeptWorkText.h"
 
+#include "core/notes/Notes.h"
+
 #include <QWidget>
 
 #include <functional>
@@ -13,6 +15,7 @@ class QComboBox;
 class QHBoxLayout;
 class QCheckBox;
 class QLabel;
+class QScrollArea;
 class QLineEdit;
 class QListView;
 class QPushButton;
@@ -33,6 +36,9 @@ class AppSettings;
 }
 
 namespace gitease::ui {
+
+class MentionCompleter;
+class StudioSelection;
 
 class DiffView;
 class FloatingPanel;
@@ -60,6 +66,13 @@ public:
 
     // Advanced mode adds what a Git user wants to see: the snapshot's short id and its refs
     // (docs/01). It also decides whether kept work can be thrown away.
+    /// The project tab's selection: a file picked in another screen stays picked here when the
+    /// chosen snapshot changed it too (docs/ui/03 §4).
+    void setSelection(StudioSelection *selection) { m_selection = selection; }
+    /// Who a note written here can tag with "@".
+    void setPeople(const QList<core::NotePerson> &people);
+    /// Turns a note's userId into its writer's email, so avatars match the rail's; may answer empty.
+    void setEmailLookup(std::function<QString(const QString &)> emailFor) { m_emailFor = std::move(emailFor); }
     void setAdvancedMode(bool advanced);
 
     // Hides the view's own list of snapshots, for when the Timeline rail is the list and this view
@@ -131,6 +144,8 @@ private:
     /// Shows the "Leave a note" box only for a saved snapshot of the version being worked on, and
     /// names the chosen file in its "about this file" switch.
     void updateNoteBox();
+    /// Lists the chosen snapshot's notes under its details, grouped by the file each is about.
+    void updateNotesByFile();
     /// Saves what is written in the note box as a note on the shown snapshot.
     void postNote();
     void rebuildActionButtons(int row);
@@ -138,6 +153,7 @@ private:
     app::AppSettings &m_settings;
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
+    StudioSelection *m_selection = nullptr;
     Mode m_mode;
     TimelineModel *m_model;
     core::FileTreeModel *m_files;
@@ -161,6 +177,10 @@ private:
     QWidget *m_descriptionCard;
     QLabel *m_description;
     QLabel *m_facts;
+    QScrollArea *m_notesByFile; ///< the snapshot's notes grouped by file as cards, scrolling past a few (docs/06)
+    QLabel *m_notesTitle;       ///< "Notes" and how many, over them
+    std::function<QString(const QString &)> m_emailFor;
+    MentionCompleter *m_noteMentions = nullptr;
     SearchField *m_fileSearch;
     SegmentedToggle *m_fileArrangement;
     QWidget *m_actions;

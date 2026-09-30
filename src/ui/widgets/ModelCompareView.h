@@ -24,6 +24,16 @@ public:
     // Lets go of both models, for when the preview moves on to something else.
     void clear();
 
+    /// How close the camera is, as a share of the fitted view (1 = both models fit); 0 when the
+    /// scene could not start.
+    qreal currentZoom() const;
+    /// Moves the camera to `zoom` times the fitted view; 0 fits both models again.
+    void setZoom(qreal zoom);
+
+signals:
+    /// The camera moved closer or further, by the wheel, the keys or setZoom.
+    void zoomChanged();
+
 private slots:
     // One side's loader finished. A slot, because the scene's QML signal is only known by name.
     void onSideLoaded(bool after, bool ok, const QString &error);

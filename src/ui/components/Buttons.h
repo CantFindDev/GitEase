@@ -25,6 +25,8 @@ public:
 
     // The registry icon shown beside the words; empty for none.
     void setIconName(const QString &name);
+    /// The icon's size in logical pixels; 0 (the default) follows the `icon.sm` token.
+    void setIconPixels(int pixels);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -42,6 +44,7 @@ protected:
 private:
     Variant m_variant;
     QString m_iconName;
+    int m_iconSize = 0; ///< 0 = the icon.sm token
     Motion::Tween *m_hover; // fades the hover surface in and out
 };
 

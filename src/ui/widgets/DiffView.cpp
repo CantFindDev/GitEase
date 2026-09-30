@@ -10,10 +10,10 @@
 #include "ui/components/Buttons.h"
 #include "ui/components/Feedback.h"
 #include "ui/OperationFeedback.h"
+#include "core/service/RepositoryState.h"
 #include "ui/preview/ThumbnailService.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/theme/Icons.h"
-#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/BinaryCard.h"
 #include "ui/widgets/ImageCompareView.h"
@@ -47,8 +47,20 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace gitease::ui {
 namespace {
+
+/// The folder grid: this many thumbnails across and down (docs/ui/06 §8).
+constexpr int kFolderGridColumns = 4;
+constexpr int kFolderGridRows = 2;
+/// How many of a folder's files are measured to find its biggest pictures; more are left out.
+constexpr int kFolderGridMaxFilesLooked = 2000;
+/// How many of a file's past versions get a thumbnail in the version picker, newest first.
+constexpr int kMaxVersionThumbnails = 12;
+/// How many of the notes about a file the Inspector lists, the newest ones.
+constexpr int kMaxInspectorNotes = 5;
 
 /// How long a load may take before the spinner appears, so a fast one never flashes (docs/ui/06 §3).
 constexpr int kSpinnerDelayMs = 150;
@@ -149,6 +161,9 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     , m_spinner(new InlineSpinner(16, m_messagePage))
     , m_messageTitle(new QLabel(m_messagePage))
     , m_messageDetails(new QLabel(m_messagePage))
+    , m_notesSection(new QWidget(this))
+    , m_notesList(new QLabel(m_notesSection))
+    , m_folderGrid(new QWidget(m_messagePage))
     , m_text(new TextDiffView(m_stack))
     , m_images(new ImageCompareView(m_stack))
     , m_card(new BinaryCard(m_stack))
@@ -180,23 +195,23 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_zoomButton->setToolTip(Shortcuts::tip(core::L(QStringLiteral("inspector.zoomHint")), QStringLiteral("zoomFit")));
     m_zoomButton->setAccessibleName(core::L(QStringLiteral("inspector.zoomHint")));
     auto *zoomMenu = new QMenu(m_zoomButton);
-    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoomFit")), this, [this] { m_images->setZoom(0); });
-    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoom100")), this, [this] { m_images->setZoom(1); });
-    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoom200")), this, [this] { m_images->setZoom(2); });
+    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoomFit")), this, [this] { setViewerZoom(0); });
+    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoom100")), this, [this] { setViewerZoom(1); });
+    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoom200")), this, [this] { setViewerZoom(2); });
     connect(m_zoomButton, &QToolButton::clicked, this, [this, zoomMenu] {
         zoomMenu->popup(m_zoomButton->mapToGlobal(QPoint(0, m_zoomButton->height())));
     });
     m_zoomButton->hide();
     connect(m_images, &ImageCompareView::zoomChanged, this, &DiffView::updateZoomReadout);
-    Shortcuts::add(this, QStringLiteral("zoomFit"), Qt::WidgetWithChildrenShortcut, [this] { m_images->setZoom(0); });
-    Shortcuts::add(this, QStringLiteral("zoomLifeSize"), Qt::WidgetWithChildrenShortcut, [this] { m_images->setZoom(1); });
+    Shortcuts::add(this, QStringLiteral("zoomFit"), Qt::WidgetWithChildrenShortcut, [this] { setViewerZoom(0); });
+    Shortcuts::add(this, QStringLiteral("zoomLifeSize"), Qt::WidgetWithChildrenShortcut, [this] { setViewerZoom(1); });
     Shortcuts::add(this, QStringLiteral("zoomIn"), Qt::WidgetWithChildrenShortcut, [this] {
-        if (const qreal zoom = m_images->currentZoom(); zoom > 0)
-            m_images->setZoom(zoom * 1.25);
+        if (const qreal zoom = viewerZoom(); zoom > 0)
+            setViewerZoom(zoom * 1.25);
     });
     Shortcuts::add(this, QStringLiteral("zoomOut"), Qt::WidgetWithChildrenShortcut, [this] {
-        if (const qreal zoom = m_images->currentZoom(); zoom > 0)
-            m_images->setZoom(zoom / 1.25);
+        if (const qreal zoom = viewerZoom(); zoom > 0)
+            setViewerZoom(zoom / 1.25);
     });
 
     auto *moreMenu = new QMenu(m_moreButton);
@@ -288,6 +303,21 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     messageLayout->addWidget(m_spinner, 0, Qt::AlignHCenter);
     messageLayout->addWidget(m_messageTitle);
     messageLayout->addWidget(m_messageDetails);
+    auto *grid = new QGridLayout(m_folderGrid);
+    grid->setContentsMargins(0, themeSpace(QStringLiteral("md")), 0, 0);
+    grid->setSpacing(themeSpace(QStringLiteral("sm")));
+    const int tile = Theme::instance().size(QStringLiteral("thumb.card"), 96);
+    for (int i = 0; i < kFolderGridColumns * kFolderGridRows; ++i) {
+        auto *cell = new QLabel(m_folderGrid);
+        cell->setFixedSize(tile, tile);
+        cell->setAlignment(Qt::AlignCenter);
+        cell->setAutoFillBackground(true);
+        cell->setBackgroundRole(QPalette::Base);
+        grid->addWidget(cell, i / kFolderGridColumns, i % kFolderGridColumns);
+        m_folderTiles.append(cell);
+    }
+    m_folderGrid->hide();
+    messageLayout->addWidget(m_folderGrid, 0, Qt::AlignHCenter);
     messageLayout->addStretch();
     messageLayout->setContentsMargins(themeSpace(QStringLiteral("xl")), themeSpace(QStringLiteral("lg")),
                                       themeSpace(QStringLiteral("xl")), themeSpace(QStringLiteral("lg")));
@@ -309,6 +339,10 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     connect(&ThumbnailService::instance(), &ThumbnailService::ready, this, [this](const QString &path) {
         if (!m_cardPicturePath.isEmpty() && path == m_cardPicturePath && m_stack->currentWidget() == m_card)
             m_card->setPicture(ThumbnailService::instance().thumbnail(path, kCardPictureSide));
+        if (m_folderGrid->isVisible() && m_folderPictures.contains(path))
+            fillFolderGrid();
+        if (m_versions->isVisible() && (path == fileOnDisk() || std::find(m_versionFiles.cbegin(), m_versionFiles.cend(), path) != m_versionFiles.cend()))
+            updateVersionIcons();
     });
     connect(m_card, &BinaryCard::openRequested, this, [this] {
         if (const QString onDisk = fileOnDisk(); !onDisk.isEmpty())
@@ -326,7 +360,8 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
 
     auto *lowerBody = new QWidget(m_lower);
     auto *lowerLayout = new QVBoxLayout(lowerBody);
-    lowerLayout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
+    const int lowerPad = themeSpace(QStringLiteral("md"));
+    lowerLayout->setContentsMargins(lowerPad, lowerPad, lowerPad, lowerPad);
     lowerLayout->setSpacing(themeSpace(QStringLiteral("sm")));
     QFont headingFont = themeFont(QStringLiteral("sm"));
     headingFont.setBold(true);
@@ -344,15 +379,18 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_versionPicker->setToolTip(core::L(QStringLiteral("inspector.versions.pickerHint")));
     m_versionPicker->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_versionPicker->setMinimumContentsLength(12);
+    m_versionPicker->setIconSize(QSize(Theme::instance().size(QStringLiteral("thumb.rail"), 20),
+                                       Theme::instance().size(QStringLiteral("thumb.rail"), 20)));
     connect(m_versionPicker, &QComboBox::activated, this, &DiffView::pickVersion);
     m_bringBackVersion->setIconName(QStringLiteral("restore"));
     m_bringBackVersion->setToolTip(core::L(QStringLiteral("inspector.versions.bringBackTip")));
     m_bringBackCopy->setIconName(QStringLiteral("copy"));
     m_bringBackCopy->setToolTip(core::L(QStringLiteral("inspector.versions.copyTip")));
     connect(m_bringBackVersion, &QPushButton::clicked, this, [this] {
-        const core::Snapshot *snapshot = pickedVersion();
-        if (!snapshot || !m_backend)
+        const core::FileVersion *version = pickedVersion();
+        if (!version || !m_backend)
             return;
+        const core::Snapshot *snapshot = &version->snapshot;
         QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("history.restoreFileQuestion")),
                         core::L(QStringLiteral("history.makeFileLookExactlyLikeDidQuestion"),
                                 {{QStringLiteral("file"), core::PathUtils::displayPath(m_path)}, {QStringLiteral("snapshot"), snapshot->subject}}),
@@ -362,11 +400,11 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
         box.setDefaultButton(restore);
         box.exec();
         if (box.clickedButton() == restore)
-            whenSucceeded(this, m_backend->restoreFileFromSnapshot(*snapshot, m_path), [] {});
+            whenSucceeded(this, m_backend->restoreFileFromSnapshot(*snapshot, m_path, version->path), [] {});
     });
     connect(m_bringBackCopy, &QPushButton::clicked, this, [this] {
-        if (const core::Snapshot *snapshot = pickedVersion(); snapshot && m_backend)
-            whenSucceeded(this, m_backend->restoreFileAsCopy(*snapshot, m_path), [] {});
+        if (const core::FileVersion *version = pickedVersion(); version && m_backend)
+            whenSucceeded(this, m_backend->restoreFileAsCopy(version->snapshot, m_path, {}, version->path), [] {});
     });
     auto *actionsRow = new QHBoxLayout(m_versionActions);
     actionsRow->setContentsMargins(0, 0, 0, 0);
@@ -386,6 +424,21 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_versions->hide();
     lowerLayout->addWidget(m_versions);
 
+    auto *notesHeading = new QLabel(core::L(QStringLiteral("inspector.notes")).toUpper(), m_notesSection);
+    notesHeading->setFont(headingFont);
+    notesHeading->setForegroundRole(QPalette::PlaceholderText);
+    m_notesList->setWordWrap(true);
+    m_notesList->setTextFormat(Qt::RichText);
+    m_notesList->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto *notesLayout = new QVBoxLayout(m_notesSection);
+    notesLayout->setContentsMargins(0, 0, 0, themeSpace(QStringLiteral("sm")));
+    notesLayout->setSpacing(themeSpace(QStringLiteral("xs")));
+    notesLayout->addWidget(notesHeading);
+    notesLayout->addWidget(m_notesList);
+    m_notesSection->setParent(lowerBody);
+    m_notesSection->hide();
+    lowerLayout->addWidget(m_notesSection);
+
     auto *detailsHeading = new QLabel(core::L(QStringLiteral("inspector.details")).toUpper(), lowerBody);
     detailsHeading->setFont(headingFont);
     detailsHeading->setForegroundRole(QPalette::PlaceholderText);
@@ -394,7 +447,8 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_details->setHorizontalSpacing(themeSpace(QStringLiteral("md")));
     m_details->setVerticalSpacing(themeSpace(QStringLiteral("xs")));
     const QStringList labels{core::L(QStringLiteral("inspector.detail.size")), core::L(QStringLiteral("inspector.detail.kind")),
-                             core::L(QStringLiteral("inspector.detail.dimensions")), core::L(QStringLiteral("inspector.detail.stored"))};
+                             core::L(QStringLiteral("inspector.detail.dimensions")), core::L(QStringLiteral("inspector.detail.stored")),
+                             core::L(QStringLiteral("inspector.detail.id"))};
     for (int row = 0; row < labels.size(); ++row) {
         auto *label = new QLabel(labels.at(row), lowerBody);
         label->setFont(themeFont(QStringLiteral("sm")));
@@ -403,9 +457,25 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
         value->setWordWrap(true);
         value->setTextInteractionFlags(Qt::TextSelectableByMouse);
         m_details->addWidget(label, row, 0, Qt::AlignLeft | Qt::AlignTop);
-        m_details->addWidget(value, row, 1);
         m_detailLabels.append(label);
         m_detailValues.append(value);
+        if (row + 1 < labels.size()) {
+            m_details->addWidget(value, row, 1);
+            continue;
+        }
+        // The Id row: Git's own id in the fixed-width face, with a button that copies it.
+        value->setFont(themeMonoFont(QStringLiteral("sm")));
+        value->setWordWrap(false);
+        m_copyId = new IconButton(QStringLiteral("copy"), core::L(QStringLiteral("inspector.detail.copyId")), lowerBody);
+        connect(m_copyId, &QToolButton::clicked, this, [this] { QGuiApplication::clipboard()->setText(m_diff.objectId); });
+        auto *idRow = new QHBoxLayout;
+        idRow->setContentsMargins(0, 0, 0, 0);
+        idRow->setSpacing(themeSpace(QStringLiteral("xs")));
+        idRow->addWidget(value);
+        idRow->addWidget(m_copyId);
+        idRow->addStretch();
+        m_details->addLayout(idRow, row, 1);
+        m_details->setAlignment(label, Qt::AlignLeft | Qt::AlignVCenter);
     }
     m_details->setColumnStretch(1, 1);
     lowerLayout->addLayout(m_details);
@@ -441,6 +511,34 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
 
     connect(&Theme::instance(), &Theme::changed, this, [this] { setPath(m_path); });
     showEmpty();
+}
+
+void DiffView::setNotesSource(const core::RepositoryState *state)
+{
+    if (m_notesSource)
+        disconnect(m_notesSource, nullptr, this, nullptr);
+    m_notesSource = state;
+    if (state)
+        connect(state, &core::RepositoryState::fileNotesChanged, this, &DiffView::updateNotes);
+    updateNotes();
+}
+
+void DiffView::updateNotes()
+{
+    const QList<core::Note> notes = m_notesSource && !m_path.isEmpty() ? m_notesSource->notesAbout(m_path) : QList<core::Note>();
+    m_notesSection->setVisible(!notes.isEmpty() && m_hasDiff);
+    if (notes.isEmpty())
+        return;
+    const QString muted = themeColor(QStringLiteral("color.text.muted")).name();
+    const QDateTime now = QDateTime::currentDateTime();
+    QStringList paragraphs;
+    for (const core::Note &note : notes.mid(std::max<qsizetype>(0, notes.size() - kMaxInspectorNotes))) {
+        paragraphs << QStringLiteral("<p style=\"margin:0 0 6px 0\"><b>%1</b> <span style=\"color:%2\">%3</span><br>%4</p>")
+                          .arg(note.author.toHtmlEscaped(), muted, TimelineDelegate::friendlyTime(note.when, now).toHtmlEscaped(),
+                               note.text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
+    }
+    m_notesList->setText(paragraphs.join(QString()));
+    fitLower();
 }
 
 void DiffView::setPath(const QString &repoRelativePath)
@@ -508,6 +606,7 @@ void DiffView::showNotice(const QString &iconName, const QString &title, const Q
 {
     m_spinnerDelay->stop();
     m_spinner->hide();
+    m_folderGrid->hide();
     if (iconName.isEmpty()) {
         m_messageIcon->clear();
         m_messageIcon->hide();
@@ -534,14 +633,53 @@ void DiffView::showEmpty()
     showNotice(QStringLiteral("eye"), core::L(QStringLiteral("inspector.emptyTitle")), core::L(QStringLiteral("inspector.emptyBody")));
 }
 
-void DiffView::showFolder(const QString &repoRelativePath, int changedInside)
+void DiffView::showFolder(const QString &repoRelativePath, int changedInside, const QStringList &filesInside,
+                          bool countsEveryFile)
 {
     m_hasDiff = false;
     setPath({});
     m_lower->hide();
     const QString name = repoRelativePath.section(QLatin1Char('/'), -1);
     showNotice(QStringLiteral("folder"), name.isEmpty() ? core::PathUtils::displayPath(repoRelativePath) : name,
-               core::Ln(QStringLiteral("inspector.folderBody"), changedInside));
+               countsEveryFile ? core::Ln(QStringLiteral("inspector.folderFilesBody"), changedInside)
+                               : core::Ln(QStringLiteral("inspector.folderBody"), changedInside));
+
+    const QString root = m_root ? m_root() : QString();
+    QList<std::pair<QString, qint64>> sized;
+    if (!root.isEmpty()) {
+        for (const QString &path : filesInside.mid(0, kFolderGridMaxFilesLooked)) {
+            const QFileInfo info(core::PathUtils::absolutePath(root, path));
+            if (info.isFile())
+                sized.append({info.absoluteFilePath(), info.size()});
+        }
+    }
+    m_folderPictures = core::largestWithThumbnails(sized, kFolderGridColumns * kFolderGridRows);
+    m_folderGrid->setVisible(!m_folderPictures.isEmpty());
+    fillFolderGrid();
+}
+
+void DiffView::fillFolderGrid()
+{
+    const int tile = Theme::instance().size(QStringLiteral("thumb.card"), 96);
+    const qreal ratio = devicePixelRatioF();
+    const QColor muted = themeColor(QStringLiteral("color.text.muted"));
+    for (int i = 0; i < m_folderTiles.size(); ++i) {
+        QLabel *cell = m_folderTiles.at(i);
+        cell->setVisible(i < m_folderPictures.size());
+        if (i >= m_folderPictures.size())
+            continue;
+        const QString &path = m_folderPictures.at(i);
+        QPixmap picture = ThumbnailService::instance().thumbnail(path, int(tile * ratio));
+        if (picture.isNull()) {
+            picture = Icons::instance().pixmap(fileKindIcon(path), tile / 3, muted);
+        } else {
+            picture = picture.scaled(QSize(tile, tile) * ratio, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            picture.setDevicePixelRatio(ratio);
+        }
+        cell->setPixmap(picture);
+        cell->setToolTip(QFileInfo(path).fileName());
+        cell->setAccessibleName(QFileInfo(path).fileName());
+    }
 }
 
 void DiffView::showMessage(const QString &title, const QString &details)
@@ -631,12 +769,55 @@ void DiffView::resetVersions()
     const int request = m_versionRequest;
     const QPointer<DiffView> self(this);
     const QString path = m_path;
-    onFinished(this, m_backend->loadFileHistory(path, [self, request, path](const QList<core::Snapshot> &history) {
+    onFinished(this, m_backend->loadFileHistory(path, [self, request, path](const QList<core::FileVersion> &history) {
         if (!self || request != self->m_versionRequest || path != self->m_path)
             return;
         self->m_history = history;
         self->fillVersionPicker();
+        self->extractVersionPictures();
     }), {}, [](const core::UserFacingError &) {});
+}
+
+void DiffView::extractVersionPictures()
+{
+    const core::FileCategory category = core::categoryFor(m_path);
+    if (!m_backend || (category != core::FileCategory::Picture && category != core::FileCategory::Video
+                       && category != core::FileCategory::Model))
+        return;
+    const QPointer<DiffView> self(this);
+    const QString path = m_path;
+    for (const core::FileVersion &version : m_history.mid(0, kMaxVersionThumbnails)) {
+        if (m_versionFiles.contains(version.snapshot.id + version.path))
+            continue;
+        const QString key = version.snapshot.id + version.path;
+        m_versionFiles.insert(key, QString());
+        onFinished(this, m_backend->extractFileVersion(version.snapshot, version.path, [self, key, path](const QString &file) {
+            if (!self)
+                return;
+            self->m_versionFiles.insert(key, file);
+            if (path == self->m_path)
+                self->updateVersionIcons();
+        }), {}, [](const core::UserFacingError &) {});
+    }
+}
+
+void DiffView::updateVersionIcons()
+{
+    const int side = Theme::instance().size(QStringLiteral("thumb.rail"), 20);
+    const int device = int(side * devicePixelRatioF());
+    ThumbnailService &thumbnails = ThumbnailService::instance();
+    const QString onDisk = fileOnDisk();
+    if (!onDisk.isEmpty() && m_versionPicker->count() > 0) {
+        if (const QPixmap now = thumbnails.thumbnail(onDisk, device); !now.isNull())
+            m_versionPicker->setItemIcon(0, QIcon(now));
+    }
+    for (int i = 0; i < m_history.size() && i + 1 < m_versionPicker->count(); ++i) {
+        const QString file = m_versionFiles.value(m_history.at(i).snapshot.id + m_history.at(i).path);
+        if (file.isEmpty())
+            continue;
+        if (const QPixmap picture = thumbnails.thumbnail(file, device); !picture.isNull())
+            m_versionPicker->setItemIcon(i + 1, QIcon(picture));
+    }
 }
 
 void DiffView::fillVersionPicker()
@@ -646,18 +827,20 @@ void DiffView::fillVersionPicker()
     const bool changed = !m_screenDiff.asFile && m_screenDiff.file.kind != core::ChangeKind::Deleted;
     m_versionPicker->addItem(core::L(changed ? QStringLiteral("inspector.versions.nowUnsaved") : QStringLiteral("inspector.versions.now")));
     const QDateTime now = QDateTime::currentDateTime();
-    for (const core::Snapshot &snapshot : std::as_const(m_history)) {
+    for (const core::FileVersion &version : std::as_const(m_history)) {
+        const core::Snapshot &snapshot = version.snapshot;
         m_versionPicker->addItem(core::L(QStringLiteral("inspector.versions.entry"),
                                          {{QStringLiteral("title"), snapshot.subject},
                                           {QStringLiteral("person"), snapshot.authorName},
                                           {QStringLiteral("when"), TimelineDelegate::friendlyTime(snapshot.when, now)}}));
     }
     m_versionPicker->setCurrentIndex(0);
+    updateVersionIcons();
     m_versionPicker->setVisible(!m_history.isEmpty());
     fitLower();
 }
 
-const core::Snapshot *DiffView::pickedVersion() const
+const core::FileVersion *DiffView::pickedVersion() const
 {
     const int index = m_versionPicker->currentIndex() - 1;
     return index >= 0 && index < m_history.size() ? &m_history.at(index) : nullptr;
@@ -666,8 +849,8 @@ const core::Snapshot *DiffView::pickedVersion() const
 void DiffView::pickVersion(int index)
 {
     ++m_versionRequest;
-    const core::Snapshot *snapshot = index > 0 ? pickedVersion() : nullptr;
-    if (!snapshot || !m_backend) {
+    const core::FileVersion *version = index > 0 ? pickedVersion() : nullptr;
+    if (!version || !m_backend) {
         m_versionActions->hide();
         presentDiff(m_screenDiff);
         return;
@@ -679,8 +862,10 @@ void DiffView::pickVersion(int index)
     fitLower();
     const int request = m_versionRequest;
     const QPointer<DiffView> self(this);
-    const QString title = snapshot->subject;
-    onFinished(this, m_backend->loadFileVersionDiff(*snapshot, core::FileChange{m_path, {}, core::ChangeKind::Modified},
+    const QString title = version->snapshot.subject;
+    const bool renamed = version->path != m_path;
+    const core::FileChange file{m_path, renamed ? version->path : QString(), renamed ? core::ChangeKind::Renamed : core::ChangeKind::Modified};
+    onFinished(this, m_backend->loadFileVersionDiff(version->snapshot, file,
                                                     [self, request, title](const core::FileDiff &loaded) {
         if (!self || request != self->m_versionRequest)
             return;
@@ -696,8 +881,6 @@ void DiffView::pickVersion(int index)
 
 void DiffView::presentDiff(const core::FileDiff &diff)
 {
-    if (isVisible())
-        Motion::crossFade(m_stack, QStringLiteral("fast"));
     m_spinnerDelay->stop();
     m_spinner->hide();
     m_diff = diff;
@@ -786,7 +969,7 @@ void DiffView::showChosenView()
         model->showModels(diff.beforeFile, diff.afterFile, before, after);
         m_stack->setCurrentWidget(model);
         m_caption->hide();
-        m_zoomButton->hide();
+        updateZoomReadout();
         return;
     }
     case ViewerKind::Binary:
@@ -831,6 +1014,7 @@ void DiffView::showChosenView()
 
 void DiffView::updateDetails()
 {
+    updateNotes();
     const QString size = sizeSummary(m_diff);
     QString dimensions;
     if (m_diff.kind == core::FileDiff::Kind::Image) {
@@ -847,12 +1031,19 @@ void DiffView::updateDetails()
         stored = core::L(QStringLiteral("inspector.storedSeparately"));
     else if (m_storage == Storage::Normally)
         stored = core::L(QStringLiteral("inspector.storedNormally"));
-    const QStringList values{size, core::kindName(m_diff.file.path), dimensions, stored};
+    QString id;
+    if (m_settings && m_settings->advancedMode() && !m_diff.objectId.isEmpty())
+        id = m_diff.objectIdIsLastSaved
+            ? core::L(QStringLiteral("inspector.detail.idLastSaved"), {{QStringLiteral("id"), m_diff.objectId.left(12)}})
+            : m_diff.objectId.left(12);
+    const QStringList values{size, core::kindName(m_diff.file.path), dimensions, stored, id};
     for (int row = 0; row < values.size(); ++row) {
         m_detailValues.at(row)->setText(values.at(row));
         m_detailValues.at(row)->setVisible(!values.at(row).isEmpty());
         m_detailLabels.at(row)->setVisible(!values.at(row).isEmpty());
     }
+    m_copyId->setVisible(!id.isEmpty());
+    m_detailValues.last()->setToolTip(m_diff.objectId);
     fitLower();
 }
 
@@ -867,10 +1058,27 @@ void DiffView::fitLower()
     m_split->setSizes({total - wanted, wanted});
 }
 
+qreal DiffView::viewerZoom() const
+{
+    if (m_stack->currentWidget() == m_images)
+        return m_images->currentZoom();
+    if (m_model && m_stack->currentWidget() == m_model)
+        return m_model->currentZoom();
+    return 0;
+}
+
+void DiffView::setViewerZoom(qreal zoom)
+{
+    if (m_model && m_stack->currentWidget() == m_model)
+        m_model->setZoom(zoom);
+    else
+        m_images->setZoom(zoom);
+}
+
 void DiffView::updateZoomReadout()
 {
-    const qreal zoom = m_images->currentZoom();
-    const bool shown = m_hasDiff && m_stack->currentWidget() == m_images && zoom > 0;
+    const qreal zoom = viewerZoom();
+    const bool shown = m_hasDiff && zoom > 0;
     m_zoomButton->setVisible(shown);
     if (shown)
         m_zoomButton->setText(QLocale().toString(qRound(zoom * 100)) + QStringLiteral(" %"));
@@ -932,6 +1140,7 @@ ModelCompareView *DiffView::modelView()
     if (!m_model) {
         m_model = new ModelCompareView(m_stack);
         m_stack->addWidget(m_model);
+        connect(m_model, &ModelCompareView::zoomChanged, this, &DiffView::updateZoomReadout);
     }
     return m_model;
 }

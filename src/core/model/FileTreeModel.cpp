@@ -46,10 +46,38 @@ QString groupName(ChangeKind kind)
     return {};
 }
 
+/// How many digits a run of digits is padded to for sorting, so "Level2" comes before "Level10".
+constexpr qsizetype kSortDigits = 12;
+
+/// `name` for sorting: case folded, and every run of digits padded with leading zeros, so names
+/// that differ in a number are in number order the way a person reads them.
+QString sortKeyFor(const QString &name)
+{
+    const QString folded = name.toCaseFolded();
+    QString key;
+    key.reserve(folded.size() + kSortDigits);
+    for (qsizetype i = 0; i < folded.size();) {
+        if (!folded.at(i).isDigit()) {
+            key.append(folded.at(i++));
+            continue;
+        }
+        qsizetype end = i;
+        while (end < folded.size() && folded.at(end).isDigit())
+            ++end;
+        const qsizetype length = end - i;
+        if (length < kSortDigits)
+            key.append(QString(kSortDigits - length, QLatin1Char('0')));
+        key.append(QStringView(folded).mid(i, length));
+        i = end;
+    }
+    return key;
+}
+
 } // namespace
 
 struct FileTreeModel::Node {
     QString name;         // shown text; may be "a/b" for collapsed folders
+    QString sortKey;      ///< name case-folded once, so sorting compares plain strings
     QString path;         // full repo-relative path
     int fileIndex = -1;   // index into m_files, or -1 for folders
     Node *parent = nullptr;
@@ -82,6 +110,8 @@ void FileTreeModel::setLocks(QHash<QString, QString> ownerByPath, QSet<QString> 
         return;
     updateCounts(m_root.get());
     emitChangedRecursively(m_root.get());
+    if (m_sortKey == SortKey::Reserved)
+        resort();
     emit checkedCountChanged();
 }
 
@@ -104,13 +134,97 @@ void FileTreeModel::setUnmarked(QSet<QString> paths)
         emitChangedRecursively(m_root.get());
 }
 
+void FileTreeModel::setNoteCounts(QHash<QString, int> countsByPath)
+{
+    if (countsByPath == m_noteCounts)
+        return;
+    m_noteCounts = std::move(countsByPath);
+    if (m_root)
+        emitChangedRecursively(m_root.get());
+}
+
 void FileTreeModel::setSizes(QHash<QString, qint64> bytesByPath)
 {
     if (bytesByPath == m_sizes)
         return;
     m_sizes = std::move(bytesByPath);
+    if (!m_root)
+        return;
+    emitChangedRecursively(m_root.get());
+    if (m_sortKey == SortKey::Size)
+        resort();
+}
+
+void FileTreeModel::setSort(SortKey key, Qt::SortOrder order)
+{
+    if (key == m_sortKey && order == m_sortOrder)
+        return;
+    m_sortKey = key;
+    m_sortOrder = order;
     if (m_root)
-        emitChangedRecursively(m_root.get());
+        resort();
+}
+
+bool FileTreeModel::before(const Node &a, const Node &b) const
+{
+    if (a.isFolder() != b.isFolder())
+        return a.isFolder();
+    const bool descending = m_sortOrder == Qt::DescendingOrder;
+    const int byName = a.sortKey.compare(b.sortKey);
+    if (a.isFolder() || m_sortKey == SortKey::Name)
+        return descending && m_sortKey == SortKey::Name ? byName > 0 : byName < 0;
+
+    int byKey = 0;
+    if (m_sortKey == SortKey::Size) {
+        const qint64 left = m_sizes.value(a.path, -1);
+        const qint64 right = m_sizes.value(b.path, -1);
+        byKey = left < right ? -1 : left > right ? 1 : 0;
+    } else {
+        const auto rank = [this](const QString &path) {
+            return !m_lockOwners.contains(path) ? 0 : m_myLocks.contains(path) ? 1 : 2;
+        };
+        byKey = rank(a.path) - rank(b.path);
+        if (byKey == 0)
+            byKey = m_lockOwners.value(a.path).compare(m_lockOwners.value(b.path), Qt::CaseInsensitive);
+    }
+    if (byKey != 0)
+        return descending ? byKey > 0 : byKey < 0;
+    return byName < 0;
+}
+
+void FileTreeModel::sortChildren(Node *node)
+{
+    // The What happened headings stay in reading order; only what is under them is sorted.
+    const bool headings = node == m_root.get() && m_grouping == Grouping::ByChange;
+    for (auto &child : node->children) {
+        if (child->sortKey.isEmpty())
+            child->sortKey = sortKeyFor(child->name);
+    }
+    if (!headings) {
+        std::stable_sort(node->children.begin(), node->children.end(),
+                         [this](const auto &a, const auto &b) { return before(*a, *b); });
+    }
+    for (int row = 0; row < int(node->children.size()); ++row) {
+        node->children[row]->row = row;
+        sortChildren(node->children[row].get());
+    }
+}
+
+void FileTreeModel::resort()
+{
+    emit layoutAboutToBeChanged({}, QAbstractItemModel::VerticalSortHint);
+    const QModelIndexList previous = persistentIndexList();
+    QList<const Node *> nodes;
+    nodes.reserve(previous.size());
+    for (const QModelIndex &index : previous)
+        nodes.append(nodeFor(index));
+    sortChildren(m_root.get());
+    QModelIndexList moved;
+    moved.reserve(nodes.size());
+    for (const Node *node : std::as_const(nodes))
+        moved.append(indexFor(node));
+    changePersistentIndexList(previous, moved);
+    emit layoutChanged({}, QAbstractItemModel::VerticalSortHint);
 }
 
 void FileTreeModel::setStoredSeparately(QSet<QString> paths)
@@ -151,7 +265,7 @@ int FileTreeModel::visibleFileCount() const
 void FileTreeModel::setFiles(QList<FileChange> files)
 {
     std::stable_sort(files.begin(), files.end(), [](const FileChange &a, const FileChange &b) {
-        return a.path.compare(b.path, Qt::CaseInsensitive) < 0;
+        return a.path < b.path;
     });
 
     // Forget choices for files that are no longer in the list.
@@ -160,6 +274,14 @@ void FileTreeModel::setFiles(QList<FileChange> files)
         present.insert(file.path);
     const int checkedBefore = checkedCount();
     m_unchecked.intersect(present);
+    for (auto it = m_untickOnArrival.begin(); it != m_untickOnArrival.end();) {
+        if (present.contains(*it)) {
+            m_unchecked.insert(*it);
+            it = m_untickOnArrival.erase(it);
+        } else {
+            ++it;
+        }
+    }
 
     if (files == m_files) {
         if (checkedCount() != checkedBefore) {
@@ -195,36 +317,38 @@ void FileTreeModel::rebuild()
         return;
     }
 
+    QHash<QString, Node *> folders;
+    const auto folderFor = [&](const QString &folderPath, const auto &self) -> Node * {
+        if (folderPath.isEmpty())
+            return m_root.get();
+        if (Node *known = folders.value(folderPath))
+            return known;
+        const qsizetype slash = folderPath.lastIndexOf(QLatin1Char('/'));
+        Node *parent = self(slash < 0 ? QString() : folderPath.left(slash), self);
+        auto child = std::make_unique<Node>();
+        child->name = folderPath.mid(slash + 1);
+        child->path = folderPath;
+        child->parent = parent;
+        Node *made = child.get();
+        parent->children.push_back(std::move(child));
+        folders.insert(folderPath, made);
+        return made;
+    };
     for (int i = 0; i < m_files.size(); ++i) {
-        if (!passesFilter(m_files.at(i)))
+        const FileChange &file = m_files.at(i);
+        if (!passesFilter(file))
             continue;
-        const QStringList parts = m_files.at(i).path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-        Node *folder = m_root.get();
-        QString folderPath;
-        for (int p = 0; p + 1 < parts.size(); ++p) {
-            folderPath = folderPath.isEmpty() ? parts.at(p) : folderPath + QLatin1Char('/') + parts.at(p);
-            auto it = std::find_if(folder->children.begin(), folder->children.end(), [&](const auto &child) {
-                return child->isFolder() && child->name == parts.at(p);
-            });
-            if (it == folder->children.end()) {
-                auto child = std::make_unique<Node>();
-                child->name = parts.at(p);
-                child->path = folderPath;
-                child->parent = folder;
-                folder->children.push_back(std::move(child));
-                it = std::prev(folder->children.end());
-            }
-            folder = it->get();
-        }
+        const qsizetype slash = file.path.lastIndexOf(QLatin1Char('/'));
+        Node *folder = folderFor(slash < 0 ? QString() : file.path.left(slash), folderFor);
         auto leaf = std::make_unique<Node>();
-        leaf->name = parts.isEmpty() ? m_files.at(i).path : parts.last();
-        leaf->path = m_files.at(i).path;
+        leaf->name = file.path.mid(slash + 1);
+        leaf->path = file.path;
         leaf->fileIndex = i;
         leaf->parent = folder;
         folder->children.push_back(std::move(leaf));
     }
 
-    // Collapse chains of single folders and order children: folders first, then files, by name.
+    // Collapse chains of single folders; the order comes from the sort afterwards.
     const auto tidy = [](Node *node, const auto &self) -> void {
         for (auto &child : node->children) {
             while (child->isFolder() && child->children.size() == 1 && child->children.front()->isFolder()) {
@@ -237,15 +361,9 @@ void FileTreeModel::rebuild()
             }
             self(child.get(), self);
         }
-        std::stable_sort(node->children.begin(), node->children.end(), [](const auto &a, const auto &b) {
-            if (a->isFolder() != b->isFolder())
-                return a->isFolder();
-            return a->name.compare(b->name, Qt::CaseInsensitive) < 0;
-        });
-        for (int row = 0; row < int(node->children.size()); ++row)
-            node->children[row]->row = row;
     };
     tidy(m_root.get(), tidy);
+    sortChildren(m_root.get());
     updateCounts(m_root.get());
 }
 
@@ -276,6 +394,7 @@ void FileTreeModel::rebuildWithoutFolders()
             if (passesFilter(m_files.at(i)))
                 addLeaf(m_root.get(), i);
         }
+        sortChildren(m_root.get());
         updateCounts(m_root.get());
         return;
     }
@@ -299,6 +418,7 @@ void FileTreeModel::rebuildWithoutFolders()
             addLeaf(group, i);
         }
     }
+    sortChildren(m_root.get());
     updateCounts(m_root.get());
 }
 
@@ -420,6 +540,11 @@ void FileTreeModel::setAllChecked(bool checked)
     emit checkedCountChanged();
 }
 
+void FileTreeModel::untickWhenListed(const QString &path)
+{
+    m_untickOnArrival.insert(path);
+}
+
 void FileTreeModel::emitChangedRecursively(const Node *node)
 {
     if (node->children.empty())
@@ -475,6 +600,8 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
             parts << L(QStringLiteral("files.a11y.reservedBy"), {{QStringLiteral("person"), *owner}});
         if (m_storedSeparately.contains(file->path))
             parts << L(QStringLiteral("files.a11y.storedAlongside"));
+        if (const int notes = m_noteCounts.value(file->path); notes > 0)
+            parts << Ln(QStringLiteral("files.a11y.notes"), notes, {{QStringLiteral("count"), notes}});
         if (m_checkable)
             parts << L(m_unchecked.contains(file->path) ? QStringLiteral("files.a11y.notTicked") : QStringLiteral("files.a11y.ticked"));
         return parts.join(QStringLiteral(", "));
@@ -511,6 +638,8 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
         return file && m_myLocks.contains(file->path);
     case TickableRole:
         return node->tickableCount > 0;
+    case NoteCountRole:
+        return file ? m_noteCounts.value(file->path) : 0;
     case SizeRole: {
         const auto size = file ? m_sizes.constFind(file->path) : m_sizes.constEnd();
         return size != m_sizes.constEnd() ? QVariant(*size) : QVariant();

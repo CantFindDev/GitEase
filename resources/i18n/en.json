@@ -185,7 +185,12 @@
     "reserved": "Reserved files",
     "reservedHint": "Files someone asked the others not to change",
     "console": "Git console",
-    "consoleHint": "Run Git commands yourself (Advanced mode)"
+    "consoleHint": "Run Git commands yourself (Advanced mode)",
+    "ignoreListChanged": "The list of files this project leaves out (.gitignore) was changed.",
+    "ignoreListChangedHint": "It is kept out of Changed files because it is not part of your work. Save it on its own so everyone gets the same list, or undo the change.",
+    "ignoreListSave": "Save this change",
+    "ignoreListUndo": "Undo the change",
+    "ignoreListSnapshot": "Update the list of files the project leaves out"
   },
   "changes": {
     "changedFile": "1 changed file",
@@ -318,7 +323,11 @@
     "savingCount": {
       "one": "Saving 1 file…",
       "other": "Saving {count} files…"
-    }
+    },
+    "addNote": "Add a note",
+    "addNoteHint": "Leave a note for your team with this snapshot; type @ to tag someone",
+    "notePlaceholder": "A note for your team (type @ to tag someone)",
+    "noteName": "Note for your team"
   },
   "fileTree": {
     "bothChanged": "Both changed",
@@ -338,7 +347,11 @@
     "groupDeleted": "Deleted files",
     "groupRenamed": "Moved or renamed",
     "groupBothChanged": "Changed in two places",
-    "storedSeparately": "stored alongside the project"
+    "storedSeparately": "stored alongside the project",
+    "notesHint": {
+      "one": "1 note about this file; open it to read it",
+      "other": "{count} notes about this file; open it to read them"
+    }
   },
   "preview": {
     "before": "Before",
@@ -490,6 +503,12 @@
     "fileCount": {
       "one": "{count} file",
       "other": "{count} files"
+    },
+    "notesHeading": "Notes",
+    "notesOnSnapshot": "About the snapshot as a whole",
+    "notesCount": {
+      "one": "1 note",
+      "other": "{count} notes"
     }
   },
   "historyRow": {
@@ -1591,6 +1610,16 @@
       "title": "The note couldn't be written",
       "message": "GitEase couldn't create the note's file in the project folder.",
       "suggestion": "Check that the project folder isn't read-only, then try again."
+    },
+    "guard_notYourNote": {
+      "title": "This is {person}'s note",
+      "message": "Only the person who wrote a note can change or delete it.",
+      "suggestion": "Reply with a note of your own instead."
+    },
+    "guard_noteGone": {
+      "title": "This note is no longer there",
+      "message": "It was changed or deleted since this list was read.",
+      "suggestion": "Look at the notes again; they are up to date now."
     }
   },
   "iconGallery": {
@@ -1730,7 +1759,9 @@
     "openProject": "Open a project",
     "openFolder": "Open a project folder…",
     "download": "Download a project…",
-    "onVersion": "On version {version}"
+    "onVersion": "On version {version}",
+    "tabBusy": "Working…",
+    "tabDecisions": "Waiting for your decisions"
   },
   "notes": {
     "snapshotTitle": "Note on \"{title}\"",
@@ -1749,7 +1780,30 @@
     "pickOne": "Choose a snapshot's heading or one of its notes to write another.",
     "showSnapshot": "Show the snapshot",
     "emptyTitle": "No notes yet",
-    "emptyBody": "Choose a snapshot and leave a note on it; everyone sees it after the next Sync."
+    "emptyBody": "Choose a snapshot and leave a note on it; everyone sees it after the next Sync.",
+    "editedTitle": "Changed a note",
+    "deletedTitle": "Deleted a note",
+    "edit": "Edit",
+    "delete": "Delete",
+    "cancelEdit": "Cancel",
+    "saveEdit": "Save changes",
+    "editing": "Changing your note. The old words stay in the project's history.",
+    "deleteQuestion": "Delete this note?",
+    "deleteBody": "It disappears for everyone. The old words stay in the project's history, like every saved change.",
+    "deleteConfirm": "Delete note",
+    "deleteKeep": "Keep it",
+    "searchPlaceholder": "Search notes, people, files…",
+    "searchHint": "Shows notes whose words, writer, file or snapshot title contain this",
+    "age": {
+      "any": "Any time",
+      "week": "Last 7 days",
+      "month": "Last 30 days",
+      "name": "How old the notes are"
+    },
+    "mentionsMe": "Mentions me",
+    "mentionsMeHint": "Only notes that tag you, by name or with @everyone",
+    "nothingMatches": "No note matches this",
+    "tagsYou": "@ you"
   },
   "files": {
     "title": "File tree",
@@ -1785,7 +1839,21 @@
         "deleted": "deleted",
         "renamed": "renamed",
         "conflicted": "waiting for your decision"
+      },
+      "notes": {
+        "one": "1 note",
+        "other": "{count} notes"
       }
+    },
+    "column": {
+      "header": "Sort the list",
+      "name": "Name",
+      "size": "Size",
+      "reserved": "Reserved",
+      "sortBy": "Sort by {column}",
+      "notSorted": "{column}, click to sort by it",
+      "sortedAscending": "{column}, sorted in ascending order",
+      "sortedDescending": "{column}, sorted in descending order"
     }
   },
   "layout": {
@@ -1851,7 +1919,10 @@
       "size": "Size",
       "kind": "Kind",
       "dimensions": "Dimensions",
-      "stored": "Stored"
+      "stored": "Stored",
+      "id": "Id",
+      "idLastSaved": "{id} (as last saved)",
+      "copyId": "Copy the id"
     },
     "dimensionsValue": "{width} × {height}",
     "dimensionsChanged": "was {before} → now {after}",
@@ -1877,7 +1948,12 @@
       "bringBackTip": "Makes the file look exactly as it did in that snapshot, saved as a new snapshot. Nothing in History changes.",
       "copy": "Bring back as a copy",
       "copyTip": "Saves that version next to the file under a new name. The file itself is not touched."
-    }
+    },
+    "folderFilesBody": {
+      "one": "1 file inside",
+      "other": "{count} files inside"
+    },
+    "notes": "Notes"
   },
   "kinds": {
     "noEnding": "File",

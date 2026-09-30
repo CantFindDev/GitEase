@@ -4,9 +4,11 @@
 #include "core/model/BringIn.h"
 #include "core/model/FileChange.h"
 #include "core/model/LargeFileSetup.h"
+#include "core/notes/Notes.h"
 #include "ui/KeptWorkText.h"
 
 #include <QSet>
+
 #include <QWidget>
 
 class QCheckBox;
@@ -31,6 +33,8 @@ class AppSettings;
 namespace gitease::ui {
 
 class EmptyState;
+class StudioSelection;
+class FileTableHeader;
 class SearchField;
 class SegmentedToggle;
 class IconButton;
@@ -45,6 +49,10 @@ class ChangesView final : public QWidget {
 public:
     /// Puts the keyboard in the file search, when there are files to search; false otherwise.
     bool focusSearch();
+    /// Who a note written while saving can tag with "@".
+    void setPeople(const QList<core::NotePerson> &people);
+    /// The project tab's selection, told which file is picked here (docs/ui/03 §4).
+    void setSelection(StudioSelection *selection) { m_selection = selection; }
 
     ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform,
                 app::AppSettings &settings, UndoPresenter undo, QWidget *parent = nullptr);
@@ -118,6 +126,8 @@ private:
     QLabel *m_bulkText;
     IconButton *m_discardSelected;  // Discard… for the selection, always visible beside the search
     QTreeView *m_files;
+    FileTableHeader *m_columns = nullptr; ///< the sortable column names above m_files
+    StudioSelection *m_selection = nullptr;
     EmptyState *m_emptyState;
     bool m_syncAfterSave = false;
     SnapshotComposer *m_composer;

@@ -6,8 +6,16 @@
 #include <QString>
 
 #include <algorithm>
+#include <iterator>
 
 namespace gitease::core {
+
+/// Whether `path` is a list of files Git leaves out (".gitignore", in any folder). GitEase keeps it
+/// out of Changed files and says so in a notice instead, because it is not the person's work.
+inline bool isIgnoreListPath(const QString &path)
+{
+    return path == QLatin1StringView(".gitignore") || path.endsWith(QLatin1StringView("/.gitignore"));
+}
 
 struct RepoStatus {
     QString versionName;        // current branch; empty when detached
@@ -33,6 +41,25 @@ struct RepoStatus {
     bool hasFirstSnapshot() const { return !headCommit.isEmpty(); }
     bool isVisiting() const { return detached && hasFirstSnapshot() && !replaying; }
     bool hasUnsavedChanges() const { return !files.isEmpty(); }
+    /// The changed files the Changed files list shows: every one but the ignore lists.
+    QList<FileChange> shownFiles() const
+    {
+        QList<FileChange> shown;
+        shown.reserve(files.size());
+        std::copy_if(files.cbegin(), files.cend(), std::back_inserter(shown), [](const FileChange &file) {
+            return !isIgnoreListPath(file.path) || file.kind == ChangeKind::Conflicted;
+        });
+        return shown;
+    }
+    /// The ignore lists that were changed by hand, which the page offers to save or undo.
+    QList<FileChange> ignoreListChanges() const
+    {
+        QList<FileChange> changed;
+        std::copy_if(files.cbegin(), files.cend(), std::back_inserter(changed), [](const FileChange &file) {
+            return isIgnoreListPath(file.path) && file.kind != ChangeKind::Conflicted;
+        });
+        return changed;
+    }
     bool hasConflicts() const
     {
         return std::any_of(files.cbegin(), files.cend(),

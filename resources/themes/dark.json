@@ -87,11 +87,11 @@
     ],
     "onAvatar": "#FFFFFF",
     "window": {
-      "close": "#B5524D",
-      "minimise": "#B08A3E",
-      "zoom": "#4A8F57",
+      "close": "#F25F5C",
+      "minimise": "#F2B544",
+      "zoom": "#3CC46A",
       "glyph": "#1C1E25",
-      "inactive": "#3E424D"
+      "inactive": "#6B707C"
     }
   },
   "alpha": {
@@ -100,7 +100,8 @@
     "neutralFill": 0.16,
     "neutralBorder": 0.45,
     "panelFill": 0.1,
-    "panelBorder": 0.35
+    "panelBorder": 0.35,
+    "titleButtonRest": 0.22
   },
   "space": {
     "xs": 4,

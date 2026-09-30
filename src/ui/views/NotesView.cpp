@@ -4,6 +4,10 @@
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
 #include "ui/OperationFeedback.h"
+#include "core/service/RepositoryState.h"
+#include "ui/components/Inputs.h"
+#include "ui/components/MentionCompleter.h"
+#include "core/model/Identity.h"
 #include "ui/components/Labels.h"
 #include "ui/components/Paint.h"
 #include "ui/theme/Icons.h"
@@ -12,6 +16,9 @@
 #include "ui/widgets/TimelineDelegate.h"
 
 #include <QAbstractListModel>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QMessageBox>
 #include <QDateTime>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -24,6 +31,8 @@
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
 #include <QVBoxLayout>
+
+#include <numeric>
 
 namespace gitease::ui {
 
@@ -204,6 +213,13 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     , m_text(new QLineEdit(this))
     , m_post(new QPushButton(core::L(QStringLiteral("notes.post")), this))
     , m_showSnapshot(new QPushButton(core::L(QStringLiteral("notes.showSnapshot")), this))
+    , m_edit(new QPushButton(core::L(QStringLiteral("notes.edit")), this))
+    , m_delete(new QPushButton(core::L(QStringLiteral("notes.delete")), this))
+    , m_cancelEdit(new QPushButton(core::L(QStringLiteral("notes.cancelEdit")), this))
+    , m_mentions(new MentionCompleter(m_text))
+    , m_search(new SearchField(core::L(QStringLiteral("notes.searchPlaceholder")), this))
+    , m_age(new QComboBox(this))
+    , m_mentionsMe(new QCheckBox(core::L(QStringLiteral("notes.mentionsMe")), this))
 {
     auto *title = new QLabel(core::L(QStringLiteral("notes.viewTitle")), this);
     QFont titleFont = themeFont(QStringLiteral("title"));
@@ -235,6 +251,25 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     m_post->setEnabled(false);
     m_showSnapshot->setIcon(themeIcon(QStringLiteral("snapshot")));
     connect(m_text, &QLineEdit::textChanged, this, [this](const QString &text) { m_post->setEnabled(!text.trimmed().isEmpty()); });
+    m_edit->setIcon(themeIcon(QStringLiteral("edit-file")));
+    m_delete->setIcon(themeIcon(QStringLiteral("discard")));
+    m_cancelEdit->hide();
+    connect(m_edit, &QPushButton::clicked, this, &NotesView::startEditing);
+    connect(m_delete, &QPushButton::clicked, this, &NotesView::deleteChosen);
+    connect(m_cancelEdit, &QPushButton::clicked, this, &NotesView::stopEditing);
+
+    m_search->setToolTip(core::L(QStringLiteral("notes.searchHint")));
+    connect(m_search, &SearchField::searchChanged, this, &NotesView::applyFilter);
+    m_age->addItem(core::L(QStringLiteral("notes.age.any")), 0);
+    m_age->addItem(core::L(QStringLiteral("notes.age.week")), 7);
+    m_age->addItem(core::L(QStringLiteral("notes.age.month")), 30);
+    m_age->setAccessibleName(core::L(QStringLiteral("notes.age.name")));
+    m_age->setToolTip(core::L(QStringLiteral("notes.age.name")));
+    connect(m_age, &QComboBox::currentIndexChanged, this, &NotesView::applyFilter);
+    m_mentionsMe->setToolTip(core::L(QStringLiteral("notes.mentionsMeHint")));
+    connect(m_mentionsMe, &QCheckBox::toggled, this, &NotesView::applyFilter);
+    connect(backend.state(), &core::RepositoryState::opened, this, &NotesView::readWhoIAm);
+    readWhoIAm();
     connect(m_text, &QLineEdit::returnPressed, this, &NotesView::postNote);
     connect(m_post, &QPushButton::clicked, this, &NotesView::postNote);
     connect(m_showSnapshot, &QPushButton::clicked, this, [this] {
@@ -245,15 +280,24 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     auto *header = new QHBoxLayout;
     header->addWidget(title);
     header->addWidget(m_count, 1, Qt::AlignBottom);
+    auto *filters = new QHBoxLayout;
+    filters->setSpacing(themeSpace(QStringLiteral("sm")));
+    filters->addWidget(m_search, 1);
+    filters->addWidget(m_age);
+    filters->addWidget(m_mentionsMe);
     auto *box = new QHBoxLayout;
     box->setSpacing(themeSpace(QStringLiteral("sm")));
     box->addWidget(m_text, 1);
     box->addWidget(m_post);
+    box->addWidget(m_cancelEdit);
+    box->addWidget(m_edit);
+    box->addWidget(m_delete);
     box->addWidget(m_showSnapshot);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     layout->setSpacing(themeSpace(QStringLiteral("sm")));
     layout->addLayout(header);
+    layout->addLayout(filters);
     layout->addWidget(m_stack, 1);
     layout->addWidget(m_target);
     layout->addLayout(box);
@@ -266,12 +310,106 @@ void NotesView::setGroups(const QList<NoteGroup> &groups, std::function<QString(
     const QString snapshotId = was ? was->snapshot.id : QString();
     const int noteRow = m_list->currentIndex().row();
     const int noteIndex = m_model->noteAt(noteRow) ? int(m_model->noteAt(noteRow) - was->notes.constData()) : -1;
-    m_model->setGroups(groups, std::move(emailFor));
-    m_stack->setCurrentWidget(m_model->isEmpty() ? static_cast<QWidget *>(m_empty) : m_list);
-    m_count->setText(core::Ln(QStringLiteral("notes.countAll"), m_model->noteCount(), {{QStringLiteral("count"), m_model->noteCount()}}));
+    m_allGroups = groups;
+    m_emailFor = std::move(emailFor);
+    applyFilter();
     if (!snapshotId.isEmpty())
         showNote(snapshotId, noteIndex);
     updateTarget();
+}
+
+void NotesView::setPeople(const QList<core::NotePerson> &people)
+{
+    m_mentions->setPeople(people);
+}
+
+void NotesView::applyFilter()
+{
+    const QString text = m_search->text().trimmed();
+    const int days = m_age->currentData().toInt();
+    const QDateTime since = days > 0 ? QDateTime::currentDateTime().addDays(-days) : QDateTime();
+    const bool onlyMine = m_mentionsMe->isChecked();
+    QList<NoteGroup> shown;
+    for (const NoteGroup &group : std::as_const(m_allGroups)) {
+        NoteGroup kept = group;
+        kept.notes.removeIf([&](const core::Note &note) {
+            const bool matches = text.isEmpty() || note.text.contains(text, Qt::CaseInsensitive)
+                || note.author.contains(text, Qt::CaseInsensitive) || note.file.contains(text, Qt::CaseInsensitive)
+                || group.snapshot.subject.contains(text, Qt::CaseInsensitive);
+            return !matches || (since.isValid() && note.when < since) || (onlyMine && !NoteCard::tagsMe(note));
+        });
+        if (!kept.notes.isEmpty())
+            shown.append(kept);
+    }
+    const bool filtered = !text.isEmpty() || days > 0 || onlyMine;
+    m_search->setMatchCount(filtered ? int(std::accumulate(shown.cbegin(), shown.cend(), qsizetype(0),
+                                                           [](qsizetype sum, const NoteGroup &g) { return sum + g.notes.size(); }))
+                                     : -1);
+    m_model->setGroups(shown, m_emailFor);
+    if (m_model->isEmpty() && filtered)
+        m_empty->setText(core::L(QStringLiteral("notes.nothingMatches")), QString());
+    else if (m_model->isEmpty())
+        m_empty->setText(core::L(QStringLiteral("notes.emptyTitle")), core::L(QStringLiteral("notes.emptyBody")));
+    m_stack->setCurrentWidget(m_model->isEmpty() ? static_cast<QWidget *>(m_empty) : m_list);
+    m_count->setText(core::Ln(QStringLiteral("notes.countAll"), m_model->noteCount(), {{QStringLiteral("count"), m_model->noteCount()}}));
+    updateTarget();
+}
+
+void NotesView::readWhoIAm()
+{
+    const QPointer<NotesView> self(this);
+    onFinished(this, m_backend.readIdentity([self](const core::Identity &identity) {
+        if (!self || identity.email.isEmpty())
+            return;
+        self->m_me = core::noteUserId(identity.email);
+        NoteCard::setMyUserId(self->m_me);
+        self->m_list->viewport()->update();
+        self->updateTarget();
+    }), {}, [](const core::UserFacingError &) {});
+}
+
+const core::Note *NotesView::myChosenNote() const
+{
+    const core::Note *note = m_model->noteAt(m_list->currentIndex().row());
+    return note && !m_me.isEmpty() && note->userId == m_me ? note : nullptr;
+}
+
+void NotesView::startEditing()
+{
+    const core::Note *note = myChosenNote();
+    if (!note)
+        return;
+    m_editing = *note;
+    m_text->setText(note->text);
+    m_text->setFocus();
+    m_post->setText(core::L(QStringLiteral("notes.saveEdit")));
+    m_cancelEdit->show();
+    updateTarget();
+}
+
+void NotesView::stopEditing()
+{
+    m_editing.reset();
+    m_text->clear();
+    m_post->setText(core::L(QStringLiteral("notes.post")));
+    m_cancelEdit->hide();
+    updateTarget();
+}
+
+void NotesView::deleteChosen()
+{
+    const core::Note *note = myChosenNote();
+    if (!note)
+        return;
+    QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("notes.deleteQuestion")),
+                    core::L(QStringLiteral("notes.deleteBody")), QMessageBox::NoButton, this);
+    QPushButton *remove = box.addButton(core::L(QStringLiteral("notes.deleteConfirm")), QMessageBox::DestructiveRole);
+    QPushButton *keep = box.addButton(core::L(QStringLiteral("notes.deleteKeep")), QMessageBox::RejectRole);
+    box.setDefaultButton(keep);
+    box.exec();
+    if (box.clickedButton() != remove)
+        return;
+    whenSucceeded(this, m_backend.deleteNote(*note), [] {});
 }
 
 void NotesView::showNote(const QString &snapshotId, int noteIndex)
@@ -289,8 +427,15 @@ void NotesView::showNote(const QString &snapshotId, int noteIndex)
 void NotesView::updateTarget()
 {
     const NoteGroup *group = m_model->groupAt(m_list->currentIndex().row());
-    m_text->setEnabled(group != nullptr);
+    m_text->setEnabled(group != nullptr || m_editing.has_value());
     m_showSnapshot->setEnabled(group != nullptr);
+    const bool mine = myChosenNote() != nullptr && !m_editing;
+    m_edit->setVisible(mine);
+    m_delete->setVisible(mine);
+    if (m_editing) {
+        m_target->setText(core::L(QStringLiteral("notes.editing")));
+        return;
+    }
     m_target->setText(group ? core::L(QStringLiteral("notes.target"), {{QStringLiteral("title"), group->snapshot.subject}})
                             : core::L(QStringLiteral("notes.pickOne")));
 }
@@ -299,11 +444,18 @@ void NotesView::postNote()
 {
     const NoteGroup *group = m_model->groupAt(m_list->currentIndex().row());
     const QString text = m_text->text().trimmed();
-    if (!group || text.isEmpty())
+    if (text.isEmpty() || (!group && !m_editing))
         return;
     m_post->setEnabled(false);
     QPointer<NotesView> self(this);
-    whenSucceeded(this, m_backend.addNote(group->snapshot, {}, text), [self] {
+    if (m_editing) {
+        whenSucceeded(this, m_backend.editNote(*m_editing, text, m_mentions->mentions()), [self] {
+            if (self)
+                self->stopEditing();
+        });
+        return;
+    }
+    whenSucceeded(this, m_backend.addNote(group->snapshot, {}, text, m_mentions->mentions()), [self] {
         if (self)
             self->m_text->clear();
     });

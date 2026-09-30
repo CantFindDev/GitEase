@@ -49,6 +49,7 @@ add_library(gitease_core STATIC
     core/preview/FileKinds.h           core/preview/FileKinds.cpp
     core/preview/EmbeddedPreview.h     core/preview/EmbeddedPreview.cpp
     core/model/Snapshot.h
+    core/model/Selection.h
     core/model/Timeline.h
     core/lfs/BigFiles.h                core/lfs/BigFiles.cpp
     core/lfs/LargeFileTypes.h          core/lfs/LargeFileTypes.cpp
@@ -164,11 +165,17 @@ add_library(gitease_ui STATIC
     ui/widgets/BinaryCard.h          ui/widgets/BinaryCard.cpp
     ui/preview/ThumbnailService.h    ui/preview/ThumbnailService.cpp
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
+    ui/widgets/FileTableHeader.h     ui/widgets/FileTableHeader.cpp
+    ui/widgets/NoteCardView.h        ui/widgets/NoteCardView.cpp
     ui/widgets/GraphView.h           ui/widgets/GraphView.cpp
     ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp
     ui/components/Paint.h            ui/components/Paint.cpp
     ui/components/HoverFader.h            ui/components/HoverFader.cpp
     ui/components/Buttons.h          ui/components/Buttons.cpp
+    ui/components/PageScale.h        ui/components/PageScale.cpp
+    ui/components/MentionCompleter.h ui/components/MentionCompleter.cpp
+    ui/components/RowDelegateBase.h  ui/components/RowDelegateBase.cpp
+    ui/shell/StudioSelection.h       ui/shell/StudioSelection.cpp
     ui/components/Inputs.h           ui/components/Inputs.cpp
     ui/components/Labels.h           ui/components/Labels.cpp
     ui/components/Feedback.h         ui/components/Feedback.cpp

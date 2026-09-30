@@ -29,6 +29,22 @@ QByteArray ordinary(const char *xy, const QByteArray &path)
 class TestStatusParser : public QObject {
     Q_OBJECT
 private slots:
+    void ignoreListsAreKeptOutOfChangedFiles()
+    {
+        RepoStatus status;
+        status.files = {{QStringLiteral(".gitignore"), {}, ChangeKind::Modified, '.', 'M'},
+                        {QStringLiteral("Art/.gitignore"), {}, ChangeKind::New, '?', '?'},
+                        {QStringLiteral("story.gitignore.txt"), {}, ChangeKind::Modified, '.', 'M'},
+                        {QStringLiteral("cover.png"), {}, ChangeKind::Modified, '.', 'M'}};
+        QCOMPARE(status.shownFiles().size(), 2);
+        QCOMPARE(status.ignoreListChanges().size(), 2);
+        QVERIFY(status.hasUnsavedChanges());
+
+        status.files.first().kind = ChangeKind::Conflicted;
+        QCOMPARE(status.shownFiles().size(), 3);
+        QCOMPARE(status.ignoreListChanges().size(), 1);
+    }
+
     void emptyOutputIsCleanRepository()
     {
         const auto status = parseStatus(QByteArray());

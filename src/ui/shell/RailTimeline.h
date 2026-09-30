@@ -124,8 +124,13 @@ public:
     /// How much of the "just arrived" highlight a snapshot still has, 1 when it has just come
     /// into the rail and 0 a second later (docs/ui/08 §6).
     qreal arrivalAmount(const QString &snapshotId) const;
+    /// How far a just-arrived snapshot's row has opened, eased from 0 to 1 over `motion.normal`;
+    /// 1 for every other row, and for all rows of a very long rail, which is never re-laid per frame.
+    qreal growAmount(const QString &snapshotId) const;
     /// Every snapshot of this history that has notes, newest first, for the Notes view.
     QList<NoteGroup> noteGroups() const;
+    /// Everyone who saved a snapshot in this history, once each, newest first: who a note can tag.
+    QList<core::NotePerson> people() const;
     /// The email behind a note's userId, when its writer saved a snapshot in this history.
     QString emailForUserId(const QString &userId) const { return m_model->emailForUserId(userId); }
 

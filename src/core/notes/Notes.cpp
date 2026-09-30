@@ -65,6 +65,8 @@ std::optional<NoteFile> parseNoteFile(const QByteArray &json)
         note.createdAt = readTime(entry.value(QStringLiteral("createdAt")));
         note.editedAt = readTime(entry.value(QStringLiteral("editedAt")));
         note.deleted = entry.value(QStringLiteral("deleted")).toBool(false);
+        for (const QJsonValue &mention : entry.value(QStringLiteral("mentions")).toArray())
+            note.mentions.append(mention.toString());
         file.entries.append(note);
     }
     return file;
@@ -74,14 +76,17 @@ QByteArray serializeNoteFile(const NoteFile &file)
 {
     QJsonArray entries;
     for (const NoteEntry &note : file.entries) {
-        entries.append(QJsonObject{
+        QJsonObject entry{
             {QStringLiteral("id"), note.id},
             {QStringLiteral("file"), note.file.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(note.file)},
             {QStringLiteral("text"), note.text},
             {QStringLiteral("createdAt"), writeTime(note.createdAt)},
             {QStringLiteral("editedAt"), writeTime(note.editedAt)},
             {QStringLiteral("deleted"), note.deleted},
-        });
+        };
+        if (!note.mentions.isEmpty())
+            entry.insert(QStringLiteral("mentions"), QJsonArray::fromStringList(note.mentions));
+        entries.append(entry);
     }
     const QJsonObject object{
         {QStringLiteral("schemaVersion"), file.schemaVersion},
@@ -94,6 +99,75 @@ QByteArray serializeNoteFile(const NoteFile &file)
         {QStringLiteral("entries"), entries},
     };
     return QJsonDocument(object).toJson(QJsonDocument::Indented);
+}
+
+std::optional<NoteFile> withEntryChanged(NoteFile file, const QString &entryId, const std::optional<QString> &text,
+                                         const QDateTime &now)
+{
+    const auto entry = std::find_if(file.entries.begin(), file.entries.end(),
+                                    [&entryId](const NoteEntry &candidate) { return candidate.id == entryId && !candidate.deleted; });
+    if (entry == file.entries.end())
+        return std::nullopt;
+    if (text) {
+        entry->text = text->trimmed();
+        entry->editedAt = now;
+    } else {
+        entry->text.clear();
+        entry->mentions.clear();
+        entry->deleted = true;
+        entry->editedAt = now;
+    }
+    return file;
+}
+
+QStringList mentionsIn(const QString &text, const QList<NotePerson> &people)
+{
+    QList<NotePerson> byLength = people;
+    std::sort(byLength.begin(), byLength.end(), [](const NotePerson &a, const NotePerson &b) { return a.name.size() > b.name.size(); });
+    const auto endsWord = [&text](qsizetype at) { return at >= text.size() || !text.at(at).isLetterOrNumber(); };
+    QStringList found;
+    for (qsizetype at = text.indexOf(QLatin1Char('@')); at >= 0; at = text.indexOf(QLatin1Char('@'), at + 1)) {
+        if (at > 0 && text.at(at - 1).isLetterOrNumber())
+            continue;
+        const QStringView rest = QStringView(text).mid(at + 1);
+        for (const QLatin1StringView everyone : {QLatin1StringView("everyone"), QLatin1StringView("all")}) {
+            if (rest.startsWith(everyone, Qt::CaseInsensitive) && endsWord(at + 1 + everyone.size())
+                && !found.contains(kEveryoneMention))
+                found.append(QString(kEveryoneMention));
+        }
+        for (const NotePerson &person : std::as_const(byLength)) {
+            if (!person.name.isEmpty() && rest.startsWith(person.name, Qt::CaseInsensitive) && endsWord(at + 1 + person.name.size())) {
+                if (!found.contains(person.userId))
+                    found.append(person.userId);
+                break;
+            }
+        }
+    }
+    return found;
+}
+
+QHash<QString, QList<Note>> notesByFile(const NotesBySnapshot &grouped)
+{
+    QHash<QString, QList<Note>> byFile;
+    for (const QList<Note> &notes : grouped) {
+        for (const Note &note : notes) {
+            if (!note.file.isEmpty())
+                byFile[note.file].append(note);
+        }
+    }
+    for (QList<Note> &notes : byFile)
+        std::stable_sort(notes.begin(), notes.end(), [](const Note &a, const Note &b) { return a.when < b.when; });
+    return byFile;
+}
+
+bool mentionsPerson(const Note &note, const QString &userId)
+{
+    return note.mentions.contains(kEveryoneMention) || (!userId.isEmpty() && note.mentions.contains(userId));
+}
+
+bool allEntriesDeleted(const NoteFile &file)
+{
+    return std::all_of(file.entries.cbegin(), file.entries.cend(), [](const NoteEntry &entry) { return entry.deleted; });
 }
 
 QString noteSnapshotMessage(const QString &title)
@@ -140,6 +214,7 @@ NotesBySnapshot groupNotes(const QList<std::pair<QString, NoteFile>> &files, con
             note.when = entry.createdAt.isValid() ? entry.createdAt : file.createdAt;
             note.edited = entry.editedAt.isValid();
             note.notePath = path;
+            note.mentions = entry.mentions;
             note.entryId = entry.id;
             grouped[target].append(note);
         }

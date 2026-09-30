@@ -1,6 +1,7 @@
 #include "ui/shell/WindowFrame.h"
 
 #include "core/i18n/Localization.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
 #include <QAbstractButton>
@@ -37,9 +38,12 @@ public:
         setToolTip(name);
         const int height = Theme::instance().size(QStringLiteral("titleButton"), 14);
         setFixedSize(height * 3 / 2 + 2, height + 2);
+        setAttribute(Qt::WA_Hover);
+        m_hover = new Motion::Tween(this);
     }
 
-    /// Shows the symbol at full strength, while the pointer is anywhere over the group.
+    /// Keeps the three in their colours, even in a window in the background, while the pointer is
+    /// anywhere over the group; only the button under the pointer fills.
     void setShowingSymbol(bool showing)
     {
         m_showingSymbol = showing;
@@ -53,20 +57,25 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         const bool active = window()->isActiveWindow() || m_showingSymbol;
-        QColor fill = theme.color(m_action == TitleAction::Close      ? QStringLiteral("color.window.close")
-                                  : m_action == TitleAction::Minimise ? QStringLiteral("color.window.minimise")
-                                                                      : QStringLiteral("color.window.zoom"));
-        if (!active)
-            fill = theme.color(QStringLiteral("color.window.inactive"));
+        const QColor hue = theme.color(!active ? QStringLiteral("color.window.inactive")
+                                       : m_action == TitleAction::Close    ? QStringLiteral("color.window.close")
+                                       : m_action == TitleAction::Minimise ? QStringLiteral("color.window.minimise")
+                                                                           : QStringLiteral("color.window.zoom"));
+        const qreal filled = m_hover->value();
+        const qreal restAlpha = theme.alpha(QStringLiteral("alpha.titleButtonRest"), 0.2);
+        QColor fill = hue;
+        fill.setAlphaF(restAlpha + (1.0 - restAlpha) * filled);
         if (isDown())
-            fill = fill.darker(115);
+            fill = fill.darker(112);
         const QRectF shape = QRectF(rect()).adjusted(1, 1, -1, -1);
         const qreal radius = theme.radius(QStringLiteral("sm"));
-        painter.setPen(QPen(fill.darker(120), 0.8));
+        painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
         painter.drawRoundedRect(shape, radius, radius);
-        QColor glyph = theme.color(QStringLiteral("color.window.glyph"));
-        glyph.setAlphaF(m_showingSymbol ? 1.0 : 0.6);
+        const QColor dark = theme.color(QStringLiteral("color.window.glyph"));
+        QColor glyph(int(hue.red() + (dark.red() - hue.red()) * filled), int(hue.green() + (dark.green() - hue.green()) * filled),
+                     int(hue.blue() + (dark.blue() - hue.blue()) * filled));
+        glyph.setAlphaF(active ? 1.0 : 0.7);
         painter.setPen(QPen(glyph, 1.2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
         painter.setBrush(Qt::NoBrush);
         const QPointF c = shape.center();
@@ -99,12 +108,15 @@ protected:
     {
         if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate)
             update();
+        if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverLeave)
+            m_hover->animateTo(event->type() == QEvent::HoverEnter ? 1.0 : 0.0);
         return QAbstractButton::event(event);
     }
 
 private:
     TitleAction m_action;
     bool m_showingSymbol = false;
+    Motion::Tween *m_hover; ///< 0 at rest (tinted), 1 filled with the colour
 };
 
 /// The three buttons together; hovering the group shows every symbol at once.

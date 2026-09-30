@@ -28,6 +28,7 @@ public:
         StoredSeparatelyRole,        // files: kept alongside the project rather than in its history
         TickableRole,                ///< false for a file somebody else reserved, and a folder of only those
         SizeRole,                    ///< files: bytes on disk as qint64, invalid when not known
+        NoteCountRole,               ///< files: how many notes are about the file, 0 for none
     };
 
     // How the rows are arranged. Folders is the default; the other two are what the toggle above
@@ -36,6 +37,13 @@ public:
         Folders,  // a folder tree, one row per folder
         Flat,     // one row per file, showing its whole path
         ByChange, // grouped under New / Edited / Deleted / Renamed
+    };
+
+    /// What files are ordered by inside their folder or group. Folders always come before files.
+    enum class SortKey {
+        Name,     ///< by name (in the flat list, by the whole path)
+        Size,     ///< by bytes on disk; files with no known size sort as the smallest
+        Reserved, ///< not reserved, then reserved by the user, then by someone else (by name)
     };
 
     explicit FileTreeModel(bool checkable, QObject *parent = nullptr);
@@ -61,6 +69,9 @@ public:
     /// marks only the ones that differ.
     void setUnmarked(QSet<QString> paths);
 
+    /// How many notes are about each file, by path (docs/06). Files left out have none.
+    void setNoteCounts(QHash<QString, int> countsByPath);
+
     /// How big each file is on disk, by path. Files left out show no size.
     void setSizes(QHash<QString, qint64> bytesByPath);
     bool hasSizes() const { return !m_sizes.isEmpty(); }
@@ -69,6 +80,11 @@ public:
     /// False for a file somebody else reserved: it cannot be ticked, so it is never saved by accident.
     /// The save itself still refuses it (lockedByOthers); this only says so before Save is pressed.
     bool isTickable(const QString &path) const;
+
+    /// Orders the rows without rebuilding them, so expansion and selection stay where they are.
+    void setSort(SortKey key, Qt::SortOrder order);
+    SortKey sortKey() const { return m_sortKey; }
+    Qt::SortOrder sortOrder() const { return m_sortOrder; }
 
     void setGrouping(Grouping grouping);
     Grouping grouping() const { return m_grouping; }
@@ -85,6 +101,9 @@ public:
     /// How many files could be ticked: every file but those somebody else reserved.
     int tickableCount() const;
     void setAllChecked(bool checked);
+    /// Leaves `path` unticked when it next appears in the list, e.g. a copy GitEase just wrote that
+    /// the person has not chosen to save yet. Forgotten once the file has been listed.
+    void untickWhenListed(const QString &path);
 
     QModelIndex index(int row, int column, const QModelIndex &parent = {}) const override;
     QModelIndex parent(const QModelIndex &child) const override;
@@ -107,6 +126,12 @@ private:
     // Whether the search box lets this file through.
     bool passesFilter(const FileChange &file) const;
     void updateCounts(Node *node);
+    /// Orders `node`'s children (and theirs) by the current sort and renumbers their rows.
+    void sortChildren(Node *node);
+    /// Whether `a` goes before `b` under the current sort.
+    bool before(const Node &a, const Node &b) const;
+    /// Re-sorts in place as a layout change, moving persistent indexes with their rows.
+    void resort();
     Node *nodeFor(const QModelIndex &index) const;
     QModelIndex indexFor(const Node *node) const;
     void collectFiles(const Node *node, QList<int> &fileIndexes) const;
@@ -114,13 +139,17 @@ private:
 
     bool m_checkable;
     Grouping m_grouping = Grouping::Folders;
+    SortKey m_sortKey = SortKey::Name;
+    Qt::SortOrder m_sortOrder = Qt::AscendingOrder;
     QString m_filter;
     QList<FileChange> m_files;
     QSet<QString> m_unchecked; // by path, so choices survive refreshes
+    QSet<QString> m_untickOnArrival; ///< paths to leave unticked when they first appear
     QSet<QString> m_storedSeparately;
     QHash<QString, QString> m_lockOwners;
     QSet<QString> m_myLocks;
     QHash<QString, qint64> m_sizes;
+    QHash<QString, int> m_noteCounts;
     QSet<QString> m_unmarked;
     std::unique_ptr<Node> m_root;
 };

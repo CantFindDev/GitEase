@@ -1,4 +1,5 @@
 #include "ui/pages/WelcomePage.h"
+#include "ui/components/PageScale.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
@@ -22,17 +23,29 @@
 #include <QPainter>
 #include <QScrollArea>
 #include <QUrl>
+#include <QGridLayout>
+#include <QResizeEvent>
 #include <QVBoxLayout>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
 
 namespace gitease::ui {
 namespace {
 
-/// The width of the left column, where the ways to start are, in logical pixels.
+/// The size both columns were drawn for, in logical pixels; a bigger window grows the whole page
+/// by pageScale, words, buttons, cards and gaps alike, rather than only the space around it.
+constexpr QSize kDesignSize(1120, 700);
+/// The narrowest a recent card gets before the grid drops a column, at the design size.
+constexpr int kCardMinWidth = 320;
+/// At most this many cards side by side, however wide the window.
+constexpr int kMaxCardColumns = 3;
+/// The share of the window's width and height kept free at the sides and the top.
+constexpr double kSideShare = 0.025;
+constexpr double kTopShare = 0.035;
+/// The left column, where the ways to start are, at the design size.
 constexpr int kStartColumnWidth = 360;
-/// The widest the recent cards get, so a maximised window does not stretch them across the screen.
-constexpr int kRecentColumnMaxWidth = 760;
 
 /// One recent project as a card: its name, where it is, when it was last opened, and a ✕ that shows
 /// on hover or keyboard focus. Clicking the card, Enter or Space opens it; Delete takes it off the list.
@@ -51,22 +64,19 @@ public:
         setToolTip(core::PathUtils::displayPath(project.folder));
 
         auto *icon = new QLabel(this);
-        icon->setPixmap(themeIconPixmap(QStringLiteral("folder"), Theme::instance().size(QStringLiteral("icon.lg"), 32),
-                                        QStringLiteral("color.text.muted")));
         auto *nameLabel = new QLabel(name, this);
-        QFont nameFont = themeFont(QStringLiteral("lg"));
-        nameFont.setBold(true);
-        nameLabel->setFont(nameFont);
         auto *whereLabel = new QLabel(core::PathUtils::shortPath(project.folder), this);
-        whereLabel->setFont(themeFont(QStringLiteral("sm")));
         whereLabel->setForegroundRole(QPalette::PlaceholderText);
         const QString when = project.lastOpened.isValid()
             ? core::L(QStringLiteral("welcome.lastOpened"),
                       {{QStringLiteral("when"), TimelineDelegate::friendlyTime(project.lastOpened, QDateTime::currentDateTime())}})
             : core::L(QStringLiteral("welcome.neverOpened"));
         auto *whenLabel = new QLabel(when, this);
-        whenLabel->setFont(themeFont(QStringLiteral("sm")));
         whenLabel->setForegroundRole(QPalette::PlaceholderText);
+        m_icon = icon;
+        m_name = nameLabel;
+        m_where = whereLabel;
+        m_when = whenLabel;
         for (QLabel *label : {icon, nameLabel, whereLabel, whenLabel})
             label->setAttribute(Qt::WA_TransparentForMouseEvents);
 
@@ -76,14 +86,26 @@ public:
         text->addWidget(whereLabel);
         text->addWidget(whenLabel);
         auto *layout = new QHBoxLayout(this);
-        const int pad = themeSpace(QStringLiteral("md"));
-        layout->setContentsMargins(pad, pad, pad, pad);
-        layout->setSpacing(themeSpace(QStringLiteral("md")));
         layout->addWidget(icon);
         layout->addLayout(text, 1);
         layout->addWidget(m_forget, 0, Qt::AlignTop);
         connect(m_forget, &QToolButton::clicked, this, [this] { m_remove(); });
         m_forget->setVisible(false);
+        setScale(1.0);
+    }
+
+    /// Grows the words, the folder picture and the room around them with the page (pageScale).
+    void setScale(double scale)
+    {
+        m_icon->setPixmap(themeIconPixmap(QStringLiteral("folder"), scaled(Theme::instance().size(QStringLiteral("icon.lg"), 32), scale),
+                                          QStringLiteral("color.text.muted")));
+        m_name->setFont(scaledFont(QStringLiteral("lg"), scale, true));
+        m_where->setFont(scaledFont(QStringLiteral("sm"), scale));
+        m_when->setFont(scaledFont(QStringLiteral("sm"), scale));
+        const int pad = scaled(themeSpace(QStringLiteral("md")), scale);
+        layout()->setContentsMargins(pad, pad, pad, pad);
+        layout()->setSpacing(pad);
+        updateGeometry();
     }
 
     QSize sizeHint() const override { return layout()->sizeHint(); }
@@ -148,6 +170,10 @@ private:
 
     IconButton *m_forget;
     std::function<void()> m_remove;
+    QLabel *m_icon = nullptr;
+    QLabel *m_name = nullptr;
+    QLabel *m_where = nullptr;
+    QLabel *m_when = nullptr;
 };
 
 } // namespace
@@ -163,8 +189,11 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     , m_dropHint(new QLabel(this))
     , m_recentTitle(new SectionLabel(QString(), this))
     , m_recentArea(new QWidget(this))
-    , m_recentCards(new QVBoxLayout(m_recentArea))
+    , m_recentCards(new QGridLayout(m_recentArea))
     , m_empty(new EmptyState(QStringLiteral("open-folder"), QString(), QString(), this))
+    , m_content(new QWidget(this))
+    , m_startColumn(new QWidget(m_content))
+    , m_recentColumn(new QWidget(m_content))
 {
     QFont titleFont = themeFont(QStringLiteral("hero"));
     titleFont.setBold(true);
@@ -187,6 +216,7 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     setAcceptDrops(true);
 
     auto *account = new AccountButton(session, this);
+    m_account = account;
     m_accountHint->setWordWrap(true);
     m_accountHint->setFont(themeFont(QStringLiteral("sm")));
     m_accountHint->setForegroundRole(QPalette::PlaceholderText);
@@ -195,43 +225,44 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     start->setSpacing(themeSpace(QStringLiteral("sm")));
     start->addWidget(m_title);
     start->addWidget(m_subtitle);
-    start->addSpacing(themeSpace(QStringLiteral("lg")));
+    m_startSpacers.append(new QSpacerItem(0, themeSpace(QStringLiteral("lg")), QSizePolicy::Minimum, QSizePolicy::Fixed));
+    start->addSpacerItem(m_startSpacers.last());
     start->addWidget(m_open);
     start->addWidget(m_download);
     start->addWidget(m_dropHint);
-    start->addSpacing(themeSpace(QStringLiteral("lg")));
+    m_startSpacers.append(new QSpacerItem(0, themeSpace(QStringLiteral("lg")), QSizePolicy::Minimum, QSizePolicy::Fixed));
+    start->addSpacerItem(m_startSpacers.last());
     start->addWidget(account, 0, Qt::AlignLeft);
     start->addWidget(m_accountHint);
     start->addStretch(1);
     start->addWidget(m_guide, 0, Qt::AlignLeft);
-    auto *startColumn = new QWidget(this);
-    startColumn->setLayout(start);
-    startColumn->setFixedWidth(kStartColumnWidth);
+    m_startColumn->setLayout(start);
+    m_startColumn->setFixedWidth(kStartColumnWidth);
 
     m_recentCards->setContentsMargins(0, 0, 0, 0);
     m_recentCards->setSpacing(themeSpace(QStringLiteral("sm")));
+    m_recentCards->setAlignment(Qt::AlignTop);
     m_recentArea->setAutoFillBackground(false);
     auto *scroll = new QScrollArea(this);
     scroll->setWidget(m_recentArea);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->viewport()->setAutoFillBackground(false);
-    auto *recentColumn = new QWidget(this);
-    recentColumn->setMaximumWidth(kRecentColumnMaxWidth);
-    auto *recent = new QVBoxLayout(recentColumn);
+    auto *recent = new QVBoxLayout(m_recentColumn);
     recent->setContentsMargins(0, 0, 0, 0);
     recent->setSpacing(themeSpace(QStringLiteral("sm")));
     recent->addWidget(m_recentTitle);
     recent->addWidget(scroll, 1);
     recent->addWidget(m_empty, 1);
 
-    auto *outer = new QHBoxLayout(this);
     const int pad = themeSpace(QStringLiteral("xl"));
-    outer->setContentsMargins(pad * 2, pad * 2, pad * 2, pad);
-    outer->setSpacing(pad * 2);
-    outer->addWidget(startColumn);
-    outer->addWidget(recentColumn, 1);
-    outer->addStretch(0);
+    auto *columns = new QHBoxLayout(m_content);
+    columns->setContentsMargins(0, 0, 0, 0);
+    columns->setSpacing(pad * 2);
+    columns->addWidget(m_startColumn);
+    columns->addWidget(m_recentColumn, 1);
+
+    setMinimumSize(m_content->minimumSizeHint().grownBy(margins()));
 
     connect(&core::Localization::instance(), &core::Localization::changed, this, &WelcomePage::applyWording);
     applyWording();
@@ -257,21 +288,85 @@ void WelcomePage::applyWording()
 void WelcomePage::setRecentProjects(const QList<app::RecentRepo> &projects)
 {
     m_recent = projects;
-    while (QLayoutItem *item = m_recentCards->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
+    qDeleteAll(m_cards);
+    m_cards.clear();
     for (const app::RecentRepo &project : projects) {
         const QString folder = project.folder;
         auto *card = new RecentCard(project, [this, folder] { emit recentProjectRemoved(folder); }, m_recentArea);
         connect(card, &QAbstractButton::clicked, this, [this, folder] { emit recentProjectChosen(folder); });
-        m_recentCards->addWidget(card);
+        card->setScale(m_scale);
+        m_cards.append(card);
     }
-    m_recentCards->addStretch(1);
+    m_cardColumns = 0;
+    placeCards();
     const bool any = !projects.isEmpty();
     m_recentTitle->setVisible(any);
     m_recentArea->parentWidget()->parentWidget()->setVisible(any);
     m_empty->setVisible(!any);
+}
+
+void WelcomePage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const QMargins base = margins();
+    const QMargins room(std::max(base.left(), int(width() * kSideShare)), std::max(base.top(), int(height() * kTopShare)),
+                        std::max(base.right(), int(width() * kSideShare)), base.bottom());
+    const QRect area = rect().marginsRemoved(room);
+    applyScale(pageScale(area.size(), kDesignSize));
+    m_content->setGeometry(area);
+    placeCards();
+}
+
+void WelcomePage::placeCards()
+{
+    const int gap = m_recentCards->spacing();
+    const int available = m_content->width() - m_startColumn->width() - m_content->layout()->spacing();
+    const int columns = std::clamp((available + gap) / (scaled(kCardMinWidth, m_scale) + gap), 1, kMaxCardColumns);
+    if (columns == m_cardColumns && m_recentCards->count() == m_cards.size())
+        return;
+    m_cardColumns = columns;
+    while (m_recentCards->count() > 0)
+        delete m_recentCards->takeAt(0);
+    for (int i = 0; i < m_cards.size(); ++i)
+        m_recentCards->addWidget(m_cards.at(i), i / columns, i % columns);
+    for (int column = 0; column < kMaxCardColumns; ++column)
+        m_recentCards->setColumnStretch(column, column < columns ? 1 : 0);
+}
+
+void WelcomePage::applyScale(double scale)
+{
+    if (std::abs(scale - m_scale) < 0.01 && m_scaledOnce)
+        return;
+    m_scale = scale;
+    m_scaledOnce = true;
+    m_title->setFont(scaledFont(QStringLiteral("hero"), scale, true));
+    m_subtitle->setFont(scaledFont(QStringLiteral("md"), scale));
+    for (PillButton *button : {m_open, m_download, m_guide}) {
+        button->setFont(scaledFont(QStringLiteral("md"), scale, button == m_open));
+        button->setIconPixels(scaled(Theme::instance().size(QStringLiteral("icon.sm"), 16), scale));
+        button->setMinimumHeight(scaled(Theme::instance().size(QStringLiteral("control"), 28) + 4, scale));
+    }
+    for (QWidget *small : {static_cast<QWidget *>(m_dropHint), static_cast<QWidget *>(m_accountHint)})
+        small->setFont(scaledFont(QStringLiteral("sm"), scale));
+    m_account->setFont(scaledFont(QStringLiteral("md"), scale));
+    m_recentTitle->setFont(scaledFont(QStringLiteral("sm"), scale, true));
+    m_startColumn->setFixedWidth(scaled(kStartColumnWidth, scale));
+    const int gap = scaled(themeSpace(QStringLiteral("sm")), scale);
+    m_startColumn->layout()->setSpacing(gap);
+    m_recentColumn->layout()->setSpacing(gap);
+    m_recentCards->setSpacing(gap);
+    m_content->layout()->setSpacing(scaled(themeSpace(QStringLiteral("xl")) * 3 / 2, scale));
+    for (QSpacerItem *spacer : m_startSpacers)
+        spacer->changeSize(0, scaled(themeSpace(QStringLiteral("lg")), scale), QSizePolicy::Minimum, QSizePolicy::Fixed);
+    m_startColumn->layout()->invalidate();
+    for (QWidget *card : std::as_const(m_cards))
+        static_cast<RecentCard *>(card)->setScale(scale);
+}
+
+QMargins WelcomePage::margins()
+{
+    const int pad = themeSpace(QStringLiteral("xl"));
+    return {pad, pad, pad, pad};
 }
 
 void WelcomePage::dragEnterEvent(QDragEnterEvent *event)

@@ -27,6 +27,8 @@
 #include "ui/components/Labels.h"
 #include "ui/components/RegionSplit.h"
 #include "ui/widgets/DiffView.h"
+#include "ui/shell/StudioSelection.h"
+#include "ui/widgets/FileTableHeader.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/SnapshotComposer.h"
 
@@ -113,6 +115,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_preview(new DiffView(&settings, this))
     , m_undo(std::move(undo))
 {
+    m_preview->setNotesSource(&m_state);
+    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_model.setNoteCounts(m_state.noteCounts()); });
     // ---- Warnings ----
     m_collisionWarning->setStyleSheet(QStringLiteral("QLabel { %1 padding: 8px; }").arg(warningStyle()));
     m_collisionWarning->setWordWrap(true);
@@ -306,7 +310,12 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->addWidget(m_saveNotice);
     leftLayout->addLayout(listHeader);
     leftLayout->addWidget(m_bulkBar);
-    leftLayout->addWidget(m_files, 1);
+    m_columns = new FileTableHeader(m_files, m_model, left);
+    auto *table = new QVBoxLayout;
+    table->setSpacing(0);
+    table->addWidget(m_columns);
+    table->addWidget(m_files, 1);
+    leftLayout->addLayout(table, 1);
     leftLayout->addWidget(m_emptyState, 1);
     leftLayout->addWidget(m_composer);
 
@@ -445,6 +454,11 @@ void ChangesView::updateWarnings()
     }
 }
 
+void ChangesView::setPeople(const QList<core::NotePerson> &people)
+{
+    m_composer->setPeople(people);
+}
+
 void ChangesView::updateCounts()
 {
     const int total = int(m_model.files().size());
@@ -471,6 +485,7 @@ void ChangesView::updateCounts()
     m_selectAll->setVisible(total > 0);
     updateSelectionActions();
     m_files->setVisible(total > 0 && !nothingMatches);
+    m_columns->setVisible(m_files->isVisibleTo(this));
     m_emptyState->setVisible(total == 0 || nothingMatches);
     m_search->setVisible(total > 0 || searching);
     m_arrangement->setVisible(total > 0 || searching);
@@ -530,14 +545,19 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
     if (current.data(core::FileTreeModel::IsFolderRole).toBool()) {
         m_currentPath.clear();
         ++m_previewRequest;
+        QStringList inside;
+        for (const core::FileChange &file : m_model.filesUnder(current))
+            inside.append(file.path);
         m_preview->showFolder(current.data(core::FileTreeModel::PathRole).toString(),
-                              current.data(core::FileTreeModel::FileCountRole).toInt());
+                              current.data(core::FileTreeModel::FileCountRole).toInt(), inside);
         updateReserveBar();
         return;
     }
     const QString path = current.data(core::FileTreeModel::PathRole).toString();
     const bool changed = path != m_currentPath;
     m_currentPath = path;
+    if (m_selection)
+        m_selection->setFile({core::FileSelection::Context::WorkingCopy, QString(), path});
     m_preview->setPath(path);
     updateDecisionButtons();
     updateReserveBar();
@@ -728,7 +748,7 @@ void ChangesView::saveFiles(const QString &message, const QList<core::FileChange
     m_saveNotice->hide();
     setActionRunning(true);
     m_composer->setSaving(true);
-    onFinished(this, m_backend.saveSnapshot(message, files),
+    onFinished(this, m_backend.saveSnapshot(message, files, m_composer->note(), m_composer->noteMentions()),
         [this] {
             m_composer->setSaving(false);
             m_composer->clearMessage();

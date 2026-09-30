@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -20,6 +21,8 @@ struct NoteEntry {
     QDateTime createdAt;
     QDateTime editedAt;    ///< invalid until the entry is edited
     bool deleted = false;
+    /// The people the message tags, by userId, or kEveryoneMention for "@everyone".
+    QStringList mentions;
 };
 
 /// A note file under .gitease/notes/<userId>/<uuid>.json, in docs/06's schema version 1.
@@ -46,7 +49,26 @@ struct Note {
     bool edited = false;
     QString notePath;      ///< the repository path of the note file it came from
     QString entryId;
+    QStringList mentions;  ///< userIds it tags, or kEveryoneMention
 };
+
+/// Someone who can be tagged in a note: the name they save snapshots under and their userId.
+struct NotePerson {
+    QString name;
+    QString userId;
+
+    bool operator==(const NotePerson &) const = default;
+};
+
+/// What "@everyone" (or "@all") is stored as in a note's mentions.
+inline constexpr QLatin1StringView kEveryoneMention{"everyone"};
+
+/// The people `text` tags: "@<name>" for any of `people` (the longest name that fits wins, case
+/// ignored), and "@everyone" or "@all" for everybody. Each person once, in the order tagged.
+QStringList mentionsIn(const QString &text, const QList<NotePerson> &people);
+
+/// Whether `note` tags the person with `userId`, by name or through "@everyone".
+bool mentionsPerson(const Note &note, const QString &userId);
 
 /// Notes grouped by the snapshot they are about, each list oldest first.
 using NotesBySnapshot = QHash<QString, QList<Note>>;
@@ -72,6 +94,14 @@ std::optional<NoteFile> parseNoteFile(const QByteArray &json);
 /// Writes a note file the way parseNoteFile reads it back, indented for people reading the repository.
 QByteArray serializeNoteFile(const NoteFile &file);
 
+/// `file` with its entry `entryId` given `text`, marked edited at `now`; with no text the entry is
+/// deleted instead (text emptied, kept in place for replies). Nullopt when no live entry has that id.
+std::optional<NoteFile> withEntryChanged(NoteFile file, const QString &entryId, const std::optional<QString> &text,
+                                         const QDateTime &now);
+
+/// Whether every entry of `file` is deleted, so the file itself can go (docs/06).
+bool allEntriesDeleted(const NoteFile &file);
+
 /// The description of a snapshot that only carries a note: a title, then GitEase's marker line.
 QString noteSnapshotMessage(const QString &title);
 
@@ -83,5 +113,8 @@ bool isNoteSnapshot(const Snapshot &snapshot);
 /// `history` is looked up by its title and time instead (a replayed snapshot). Deleted entries are left out.
 NotesBySnapshot groupNotes(const QList<std::pair<QString, NoteFile>> &files, const QHash<QString, QString> &addedIn,
                            const QList<Snapshot> &history);
+
+/// The notes about single files among `grouped`, by file path, oldest first.
+QHash<QString, QList<Note>> notesByFile(const NotesBySnapshot &grouped);
 
 } // namespace gitease::core

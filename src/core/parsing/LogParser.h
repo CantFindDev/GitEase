@@ -4,6 +4,7 @@
 #include "core/model/Snapshot.h"
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QStringList>
 
@@ -19,6 +20,15 @@ std::optional<QList<Snapshot>> parseLog(const QByteArray &output);
 
 // Parses `git diff-tree -r -z -M --name-status` output into changed files. nullopt if malformed.
 std::optional<QList<FileChange>> parseNameStatus(const QByteArray &output);
+
+/// Arguments for `git log --follow` that list, per snapshot, the name one file had in it; the
+/// caller appends `-- <path>`. parseFollowPaths() reads the output.
+QStringList followPathArguments();
+
+/// Parses followPathArguments() output (per snapshot: 0x01, its id, NUL, a newline, the status,
+/// NUL, the path, NUL, and a second path for a rename or copy) into snapshot id -> the file's name
+/// in it. nullopt if malformed.
+std::optional<QHash<QString, QString>> parseFollowPaths(const QByteArray &output);
 
 // Arguments for `git for-each-ref` that produce output parseVersionTips() understands.
 QStringList versionTipArguments();

@@ -2,12 +2,14 @@
 
 #include <QList>
 #include <QStringList>
+#include <QHash>
 #include <QWidget>
 
 #include <functional>
 
 class QMimeData;
 class QTabWidget;
+class QTimer;
 
 namespace gitease::core {
 class IGitBackend;
@@ -128,8 +130,13 @@ private:
     void addTab(const QString &root);
     void updateTabText(int index);
     // Puts a dot in the colour of the project's current version on its tab, so each tab says which
-    // version it is on without opening it (docs/ui/03 §2).
+    // version it is on without opening it (docs/ui/03 §2); a turning ring round it while the project
+    // is busy, and a warning mark instead while decisions are waiting.
     void updateTabVersion(core::IGitBackend *backend);
+    /// Follows whether a project is running something, for its tab's busy ring.
+    void watchBusy(core::IGitBackend *backend);
+    /// Whether `backend` has been busy long enough to show it (a quick status read never flickers).
+    bool showsBusy(core::IGitBackend *backend) const;
 
     BackendFactory m_makeBackend;
     const platform::IPlatform &m_platform;
@@ -137,6 +144,9 @@ private:
     app::AppSettings &m_settings;
     QTabWidget *m_tabs;
     QList<Tab> m_open; // parallel to the tab widget's own order
+    QHash<core::IGitBackend *, qint64> m_busySince; ///< busy projects, by when they started (ms since epoch)
+    QTimer *m_spinner;  ///< turns the busy rings while any project is busy
+    int m_spinPhase = 0; ///< the rings' angle, in degrees
 };
 
 } // namespace gitease::ui

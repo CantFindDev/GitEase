@@ -24,6 +24,7 @@
 #include <QPointer>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gitease::ui {
 namespace {
@@ -31,7 +32,20 @@ namespace {
 /// How long a new snapshot's highlight lasts, and when placeholder cards appear during a first load.
 constexpr qint64 kArrivalMs = 1000;
 constexpr qint64 kPlaceholderDelayMs = 150;
+/// How often a just-arrived row is redrawn while it opens and fades.
+constexpr int kArrivalFrameMs = 16;
 constexpr int kPlaceholderRows = 6;
+/// Past this many rows a new snapshot's row appears at once instead of opening, because opening
+/// lays the whole rail out again every frame.
+constexpr int kMaxRowsForGrowing = 3000;
+
+/// The full height of a snapshot or put-aside row in the rail.
+int snapshotRowHeight()
+{
+    const Theme &theme = Theme::instance();
+    return theme.rowHeight(QStringLiteral("row.timeline"), themeFont(QStringLiteral("md")), themeSpace(QStringLiteral("sm")))
+        + theme.size(QStringLiteral("rowGap"), 2);
+}
 
 // A row's facts in the colour of the text around them.
 QColor token(const char *name)
@@ -319,9 +333,12 @@ QSize RailDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
     case core::RailRow::Kind::IncomingSnapshot:
         break;
     }
-    return {width, theme.rowHeight(QStringLiteral("row.timeline"), themeFont(QStringLiteral("md")),
-                                   themeSpace(QStringLiteral("sm")))
-                       + theme.size(QStringLiteral("rowGap"), 2)};
+    const int full = snapshotRowHeight();
+    const auto *view = qobject_cast<const RailTimeline *>(option.widget);
+    const core::TimelineRow *entry = model->timelineRow(index.row());
+    if (!view || !entry)
+        return {width, full};
+    return {width, std::max(1, int(std::lround(full * view->growAmount(entry->snapshot.id))))};
 }
 
 void RailDelegate::paint(QPainter *painter, const QStyleOptionViewItem &viewOption, const QModelIndex &index) const
@@ -342,9 +359,18 @@ void RailDelegate::paint(QPainter *painter, const QStyleOptionViewItem &viewOpti
         paintAuthor(painter, option, *row);
         break;
     case core::RailRow::Kind::Snapshot:
-    case core::RailRow::Kind::PutAside:
+    case core::RailRow::Kind::PutAside: {
+        const auto *view = qobject_cast<const RailTimeline *>(option.widget);
+        const core::TimelineRow *entry = model->timelineRow(index.row());
+        const qreal grown = view && entry ? view->growAmount(entry->snapshot.id) : 1.0;
+        if (grown < 1.0) {
+            painter->setClipRect(option.rect);
+            painter->setOpacity(grown);
+            option.rect.setHeight(snapshotRowHeight());
+        }
         paintSnapshot(painter, option, *model, index.row());
         break;
+    }
     case core::RailRow::Kind::SectionLabel:
         paintSectionLabel(painter, option);
         break;
@@ -699,12 +725,17 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     , m_model(new RailModel(this))
     , m_arrivalTimer(new QTimer(this))
 {
-    m_arrivalTimer->setInterval(16);
+    m_arrivalTimer->setInterval(kArrivalFrameMs);
     connect(m_arrivalTimer, &QTimer::timeout, this, [this] {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const bool growing = std::any_of(m_arrivedAt.cbegin(), m_arrivedAt.cend(), [now](qint64 at) {
+            return now - at <= Motion::duration(QStringLiteral("normal")) + kArrivalFrameMs;
+        });
         m_arrivedAt.removeIf([now](const auto &entry) { return now - entry.value() > kArrivalMs; });
         if (m_arrivedAt.isEmpty())
             m_arrivalTimer->stop();
+        if (growing && m_model->rowCount() <= kMaxRowsForGrowing)
+            scheduleDelayedItemsLayout();
         viewport()->update();
     });
     setModel(m_model);
@@ -798,7 +829,7 @@ void RailTimeline::refreshCounts()
     }
     for (const core::TimelineRow &row : std::as_const(shown.rows))
         matches += row.isKept ? 0 : 1;
-    m_model->setContent(shown, int(status.files.size()), decide, m_showPutAside && m_filter.isEmpty(),
+    m_model->setContent(shown, int(status.shownFiles().size()), decide, m_showPutAside && m_filter.isEmpty(),
                         m_expandedIncoming, m_notes, m_collapsedNotes);
     emit matchCountChanged(matches);
     if (!incomingId.isEmpty())
@@ -811,6 +842,16 @@ void RailTimeline::refreshCounts()
         selectQuietly(m_model->rowForSnapshot(snapshotId));
     else if (wasCard)
         selectQuietly(0);
+}
+
+qreal RailTimeline::growAmount(const QString &snapshotId) const
+{
+    const auto at = m_arrivedAt.constFind(snapshotId);
+    const int span = Motion::duration(QStringLiteral("normal"));
+    if (at == m_arrivedAt.constEnd() || span <= 0 || m_model->rowCount() > kMaxRowsForGrowing)
+        return 1.0;
+    const qreal t = std::clamp(qreal(QDateTime::currentMSecsSinceEpoch() - *at) / span, 0.0, 1.0);
+    return 1.0 - std::pow(1.0 - t, 3.0);
 }
 
 qreal RailTimeline::arrivalAmount(const QString &snapshotId) const
@@ -892,6 +933,7 @@ void RailTimeline::reload()
                     snapshots.append(row.snapshot);
             }
             self->m_notes = core::groupNotes(sources.files, sources.addedIn, snapshots);
+            self->m_state.setNotes(self->m_notes);
         }), [this] {
             refreshCounts();
             emit notesChanged();
@@ -967,6 +1009,20 @@ const core::TimelineRow *RailTimeline::snapshotWithNotes(const QModelIndex &inde
     if (!rail || rail->kind != core::RailRow::Kind::Snapshot || rail->noteCount == 0)
         return nullptr;
     return m_model->timelineRow(index.row());
+}
+
+QList<core::NotePerson> RailTimeline::people() const
+{
+    QList<core::NotePerson> people;
+    QSet<QString> seen;
+    for (const core::TimelineRow &row : std::as_const(m_history.rows)) {
+        const QString &email = row.snapshot.authorEmail;
+        if (row.isKept || email.isEmpty() || seen.contains(email))
+            continue;
+        seen.insert(email);
+        people.append({row.snapshot.authorName, core::noteUserId(email)});
+    }
+    return people;
 }
 
 QList<NoteGroup> RailTimeline::noteGroups() const

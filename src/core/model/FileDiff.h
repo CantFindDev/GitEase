@@ -59,6 +59,11 @@ struct FileDiff {
     QString afterLabel;
     /// One file shown as it is rather than as a change (the File tree): no added-line colouring.
     bool asFile = false;
+    /// Git's id for the file's content on the side shown: the snapshot's version, or for the project
+    /// folder the version it was last saved as. Empty when that side has none.
+    QString objectId;
+    /// True when objectId is the last saved version rather than exactly what is shown.
+    bool objectIdIsLastSaved = false;
 };
 
 } // namespace gitease::core

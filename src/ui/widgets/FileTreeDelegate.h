@@ -4,16 +4,20 @@
 
 #include <QHash>
 #include <QPixmap>
-#include <QStyledItemDelegate>
+#include "ui/components/RowDelegateBase.h"
+
+namespace gitease::core {
+class FileTreeModel;
+}
 
 namespace gitease::ui {
 
 // Rows of a FileTreeModel: folders with an icon and file count, files with a colored
 // plain-language badge ("New", "Edited", ...). Checkboxes come from the platform style.
-class FileTreeDelegate final : public QStyledItemDelegate {
+class FileTreeDelegate final : public RowDelegateBase {
     Q_OBJECT
 public:
-    using QStyledItemDelegate::QStyledItemDelegate;
+    using RowDelegateBase::RowDelegateBase;
 
     // Where the project is on disk. With it, a row showing a picture shows the picture itself
     // instead of a generic icon; without it, everything falls back to icons.
@@ -22,6 +26,17 @@ public:
     /// Plain rows, as in a file browser, instead of a card per file: only hover and selection are
     /// drawn behind a row. The File tree uses it; Changed files keeps its cards.
     void setPlainRows(bool plain) { m_plainRows = plain; }
+
+    /// Where the Size and Reserved columns sit in a row, by their left and right edges; an empty
+    /// range for a column the row leaves out. FileTableHeader lines its names up with the same numbers.
+    struct Columns {
+        int sizeLeft = 0, sizeRight = -1;
+        int reservedLeft = 0, reservedRight = -1;
+        bool hasSize() const { return sizeRight >= sizeLeft; }
+        bool hasReserved() const { return reservedRight >= reservedLeft; }
+    };
+    /// The columns of a row spanning `rowRect` in a list backed by `model` (nullptr for none).
+    static Columns columnsFor(const QRect &rowRect, const core::FileTreeModel *model);
 
     static QString badgeText(core::ChangeKind kind);
     static QString longDescription(core::ChangeKind kind);

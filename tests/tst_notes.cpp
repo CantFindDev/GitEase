@@ -18,6 +18,8 @@ private slots:
     void userIdsAreStableAndIgnoreCase();
     void notesGroupUnderTheirSnapshotOldestFirst();
     void aReplayedTargetIsFoundByTitleAndTime();
+    void anEntryIsEditedOrDeletedInPlace();
+    void mentionsFindPeopleAndEveryone();
 
 private:
     static NoteFile sample();
@@ -133,6 +135,48 @@ void TestNotes::aReplayedTargetIsFoundByTitleAndTime()
     const NotesBySnapshot grouped = groupNotes({{QStringLiteral(".gitease/notes/u/1.json"), file}}, {}, history);
     QCOMPARE(grouped.value(QStringLiteral("new-id")).size(), 1);
     QVERIFY(!grouped.contains(QStringLiteral("abc")));
+}
+
+void TestNotes::anEntryIsEditedOrDeletedInPlace()
+{
+    const QDateTime now(QDate(2026, 9, 30), QTime(10, 0), QTimeZone::UTC);
+    const std::optional<NoteFile> edited = withEntryChanged(sample(), QStringLiteral("e1"), QStringLiteral("  fixed now  "), now);
+    QVERIFY(edited.has_value());
+    QCOMPARE(edited->entries.first().text, QStringLiteral("fixed now"));
+    QCOMPARE(edited->entries.first().editedAt, now);
+    QVERIFY(!allEntriesDeleted(*edited));
+
+    const std::optional<NoteFile> deleted = withEntryChanged(*edited, QStringLiteral("e1"), std::nullopt, now);
+    QVERIFY(deleted.has_value());
+    QVERIFY(deleted->entries.first().deleted);
+    QVERIFY(deleted->entries.first().text.isEmpty());
+    QVERIFY(allEntriesDeleted(*deleted));
+
+    QVERIFY(!withEntryChanged(*deleted, QStringLiteral("e1"), QStringLiteral("again"), now).has_value());
+    QVERIFY(!withEntryChanged(sample(), QStringLiteral("nope"), QStringLiteral("x"), now).has_value());
+}
+
+void TestNotes::mentionsFindPeopleAndEveryone()
+{
+    const QList<NotePerson> people{{QStringLiteral("Ada"), QStringLiteral("ada1")},
+                                   {QStringLiteral("Ada Lovelace"), QStringLiteral("ada2")},
+                                   {QStringLiteral("Çağrı"), QStringLiteral("cagri")}};
+    QCOMPARE(mentionsIn(QStringLiteral("@ada lovelace can you look? cc @Çağrı"), people),
+             (QStringList{QStringLiteral("ada2"), QStringLiteral("cagri")}));
+    QCOMPARE(mentionsIn(QStringLiteral("@Ada, then @Ada again"), people), QStringList{QStringLiteral("ada1")});
+    QCOMPARE(mentionsIn(QStringLiteral("heads up @everyone and @all"), people), QStringList{QString(kEveryoneMention)});
+    QVERIFY(mentionsIn(QStringLiteral("mail me at me@Ada.com or @Adam"), people).isEmpty());
+
+    Note note;
+    note.mentions = {QStringLiteral("ada2")};
+    QVERIFY(mentionsPerson(note, QStringLiteral("ada2")));
+    QVERIFY(!mentionsPerson(note, QStringLiteral("cagri")));
+    note.mentions = {QString(kEveryoneMention)};
+    QVERIFY(mentionsPerson(note, QStringLiteral("cagri")));
+
+    NoteFile file = sample();
+    file.entries.first().mentions = {QStringLiteral("ada2")};
+    QCOMPARE(parseNoteFile(serializeNoteFile(file))->entries.first().mentions, QStringList{QStringLiteral("ada2")});
 }
 
 QTEST_GUILESS_MAIN(TestNotes)

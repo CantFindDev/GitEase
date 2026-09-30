@@ -56,6 +56,7 @@ private:
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
     core::FileTreeModel *m_model;
+    QWidget *m_table = nullptr; ///< the tree under its sortable column names
     FileTreeDelegate *m_delegate;
     SegmentedToggle *m_side;
     QCheckBox *m_differences;

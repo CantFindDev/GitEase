@@ -122,4 +122,36 @@ QList<VersionTip> parseVersionTips(const QByteArray &output)
     return tips;
 }
 
+QStringList followPathArguments()
+{
+    return {QStringLiteral("log"), QStringLiteral("--follow"), QStringLiteral("-M"), QStringLiteral("-z"),
+            QStringLiteral("--name-status"), QStringLiteral("--format=%x01%H")};
+}
+
+std::optional<QHash<QString, QString>> parseFollowPaths(const QByteArray &output)
+{
+    QHash<QString, QString> paths;
+    const QList<QByteArray> records = output.split('\x01');
+    for (qsizetype r = 1; r < records.size(); ++r) {
+        QByteArray record = records.at(r);
+        const qsizetype end = record.indexOf('\0');
+        if (end != 40 && end != 64)
+            return std::nullopt;
+        const QString id = QString::fromLatin1(record.left(end));
+        QList<QByteArray> fields = record.mid(end + 1).split('\0');
+        while (!fields.isEmpty() && fields.last().isEmpty())
+            fields.removeLast();
+        if (!fields.isEmpty())
+            fields.first() = fields.first().trimmed();
+        if (fields.size() < 2 || fields.first().isEmpty())
+            return std::nullopt;
+        const char kind = fields.first().at(0);
+        const bool twoPaths = kind == 'R' || kind == 'C';
+        if (twoPaths && fields.size() < 3)
+            return std::nullopt;
+        paths.insert(id, QString::fromUtf8(fields.at(twoPaths ? 2 : 1)));
+    }
+    return paths;
+}
+
 } // namespace gitease::core

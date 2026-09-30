@@ -9,7 +9,10 @@
 #include "ui/pages/RepositoryPage.h"
 #include "core/history/TimelineLayout.h"
 #include "ui/components/Buttons.h"
+#include "core/service/GitOperation.h"
+#include "core/service/OperationQueue.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/AccountButton.h"
 #include "ui/widgets/TimelineDelegate.h"
@@ -30,6 +33,8 @@
 #include <QPainterPath>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QDateTime>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace gitease::ui {
@@ -37,6 +42,11 @@ namespace {
 
 /// What a dragged project tab carries: which strip it came from and which tab it was.
 constexpr QLatin1StringView kTabMime{"application/x-gitease-project-tab"};
+/// How long a project has to stay busy before its tab shows the ring, so a quick read never flickers.
+constexpr qint64 kBusyShowDelayMs = 400;
+/// How often the busy rings move, and how far each time.
+constexpr int kSpinIntervalMs = 40;
+constexpr int kSpinStepDegrees = 18;
 
 /// How far the pointer may stray above or below the strip while reordering before the drag turns
 /// into taking the tab out.
@@ -285,7 +295,16 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     , m_session(session)
     , m_settings(settings)
     , m_tabs(new ProjectTabWidget(this, this))
+    , m_spinner(new QTimer(this))
 {
+    m_spinner->setInterval(kSpinIntervalMs);
+    connect(m_spinner, &QTimer::timeout, this, [this] {
+        if (Motion::enabled())
+            m_spinPhase = (m_spinPhase + kSpinStepDegrees) % 360;
+        const QList<core::IGitBackend *> busy = m_busySince.keys();
+        for (core::IGitBackend *backend : busy)
+            updateTabVersion(backend);
+    });
     allStrips().append(this);
     m_tabs->setMovable(true);        // drag one project's tab into another order
     m_tabs->setTabsClosable(true);
@@ -340,18 +359,31 @@ void RepositoryTabs::updateTabVersion(core::IGitBackend *backend)
         const QString version = status.detached ? QString() : status.versionName;
         QPixmap dot(24, 24);
         dot.fill(Qt::transparent);
-        if (!version.isEmpty()) {
-            QPainter painter(&dot);
-            painter.setRenderHint(QPainter::Antialiasing);
+        QPainter painter(&dot);
+        painter.setRenderHint(QPainter::Antialiasing);
+        if (status.needsDecisions()) {
+            painter.drawPixmap(QRect(4, 4, 16, 16), Icons::instance().pixmap(QStringLiteral("conflict"), 16,
+                                                                             themeColor(QStringLiteral("color.state.conflict"))));
+        } else if (!version.isEmpty()) {
             painter.setPen(Qt::NoPen);
             painter.setBrush(TimelineDelegate::laneColor(core::versionColors({version}).value(version)));
-            painter.drawEllipse(QRectF(6, 6, 12, 12));
+            painter.drawEllipse(showsBusy(backend) ? QRectF(8, 8, 8, 8) : QRectF(6, 6, 12, 12));
         }
+        if (showsBusy(backend)) {
+            painter.setPen(QPen(themeColor(QStringLiteral("color.accent.text")), 2, Qt::SolidLine, Qt::RoundCap));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawArc(QRectF(3, 3, 18, 18), -m_spinPhase * 16, 270 * 16);
+        }
+        painter.end();
         m_tabs->setTabIcon(i, QIcon(dot));
-        m_tabs->setTabToolTip(i, version.isEmpty()
-                                     ? core::PathUtils::displayPath(m_open.at(i).root)
-                                     : core::PathUtils::displayPath(m_open.at(i).root) + QLatin1Char('\n')
-                                           + core::L(QStringLiteral("shell.onVersion"), {{QStringLiteral("version"), version}}));
+        QStringList tip{core::PathUtils::displayPath(m_open.at(i).root)};
+        if (!version.isEmpty())
+            tip << core::L(QStringLiteral("shell.onVersion"), {{QStringLiteral("version"), version}});
+        if (status.needsDecisions())
+            tip << core::L(QStringLiteral("shell.tabDecisions"));
+        if (showsBusy(backend))
+            tip << core::L(QStringLiteral("shell.tabBusy"));
+        m_tabs->setTabToolTip(i, tip.join(QLatin1Char('\n')));
     }
 }
 
@@ -427,6 +459,7 @@ void RepositoryTabs::addTab(const QString &root)
 
     core::IGitBackend *backend = tab.backend;
     connect(backend->state(), &core::RepositoryState::statusChanged, this, [this, backend] { updateTabVersion(backend); });
+    watchBusy(backend);
     whenSucceeded(this, backend->openRepository(root), [this, backend] {
         // The tab may have been dragged elsewhere, or closed, while the project was opening.
         int at = -1;
@@ -466,6 +499,8 @@ void RepositoryTabs::closeTab(int index)
     core::IGitBackend *backend = tab->backend;
     m_open.removeAt(index);
     m_tabs->removeTab(index);
+    disconnect(backend->queue(), nullptr, this, nullptr);
+    m_busySince.remove(backend);
     page->deleteLater();
     if (auto *object = dynamic_cast<QObject *>(backend))
         object->deleteLater();
@@ -508,6 +543,8 @@ RepositoryTabs::Detached RepositoryTabs::detachTab(int index)
     Detached tab = m_open.takeAt(index);
     m_tabs->removeTab(index);
     disconnect(tab.backend->state(), nullptr, this, nullptr);
+    disconnect(tab.backend->queue(), nullptr, this, nullptr);
+    m_busySince.remove(tab.backend);
     tab.page->setParent(nullptr);
     emit openProjectsChanged();
     if (m_tabs->count() == 0) {
@@ -535,8 +572,32 @@ void RepositoryTabs::adoptTab(const Detached &tab, int index)
     emit currentProjectChanged(tab.backend);
 }
 
+bool RepositoryTabs::showsBusy(core::IGitBackend *backend) const
+{
+    const auto since = m_busySince.constFind(backend);
+    return since != m_busySince.constEnd() && QDateTime::currentMSecsSinceEpoch() - *since >= kBusyShowDelayMs;
+}
+
+void RepositoryTabs::watchBusy(core::IGitBackend *backend)
+{
+    const auto follow = [this, backend](bool busy) {
+        if (busy)
+            m_busySince.insert(backend, QDateTime::currentMSecsSinceEpoch());
+        else
+            m_busySince.remove(backend);
+        if (m_busySince.isEmpty())
+            m_spinner->stop();
+        else if (!m_spinner->isActive())
+            m_spinner->start();
+        updateTabVersion(backend);
+    };
+    connect(backend->queue(), &core::OperationQueue::busyChanged, this, follow);
+    follow(backend->queue()->isBusy());
+}
+
 void RepositoryTabs::watchTab(core::IGitBackend *backend)
 {
+    watchBusy(backend);
     connect(backend->state(), &core::RepositoryState::statusChanged, this, [this, backend] { updateTabVersion(backend); });
     if (!backend->state()->isOpen()) {
         connect(backend->state(), &core::RepositoryState::opened, this, [this, backend] {

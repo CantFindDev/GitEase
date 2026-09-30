@@ -12,6 +12,7 @@
 #include "ui/components/RegionSplit.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/DiffView.h"
+#include "ui/widgets/FileTableHeader.h"
 #include "ui/widgets/FileTreeDelegate.h"
 
 #include <QCheckBox>
@@ -58,6 +59,10 @@ protected:
     }
 };
 
+/// A search opens every folder only up to this many matches; past it only the first two levels
+/// open, because opening a hundred thousand rows at once stalls the window.
+constexpr int kMaxFilesOpenedBySearch = 5000;
+
 /// Reads each file's size in the project folder; runs on a worker thread.
 QHash<QString, qint64> sizesOnDisk(const QString &root, const QStringList &paths)
 {
@@ -89,6 +94,8 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     , m_preview(new DiffView(&settings, this))
     , m_sizeWatcher(new QFutureWatcher<QHash<QString, qint64>>(this))
 {
+    m_preview->setNotesSource(&m_state);
+    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_model->setNoteCounts(m_state.noteCounts()); });
     m_side->addOption(QStringLiteral("folder"), core::L(QStringLiteral("files.sideLocal")));
     m_side->addOption(QStringLiteral("sync"), core::L(QStringLiteral("files.sideOnline")));
     m_side->setAccessibleName(core::L(QStringLiteral("files.sideName")));
@@ -100,15 +107,16 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     connect(m_search, &SearchField::searchChanged, this, [this](const QString &text) {
         m_model->setFilter(text);
         m_search->setMatchCount(text.isEmpty() ? -1 : m_model->visibleFileCount());
-        if (!text.isEmpty())
+        if (!text.isEmpty() && m_model->visibleFileCount() <= kMaxFilesOpenedBySearch)
             m_tree->expandAll();
+        else if (!text.isEmpty())
+            m_tree->expandToDepth(1);
         updateSummary();
     });
     m_summary->setFont(themeFont(QStringLiteral("sm")));
     m_summary->setForegroundRole(QPalette::PlaceholderText);
 
     m_delegate = new FileTreeDelegate(m_tree);
-    m_delegate->setPlainRows(true);
     m_tree->setModel(m_model);
     m_tree->setItemDelegate(m_delegate);
     m_tree->setHeaderHidden(true);
@@ -123,11 +131,13 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
             m_model->setSizes(m_diskSizes);
     });
 
-    m_stack->addWidget(m_tree);
+    m_table = FileTableHeader::withHeader(m_tree, *m_model, m_stack);
+    m_stack->addWidget(m_table);
     m_stack->addWidget(m_empty);
 
     auto *toolbar = new QHBoxLayout;
     toolbar->setSpacing(themeSpace(QStringLiteral("sm")));
+    toolbar->addWidget(m_summary);
     toolbar->addWidget(m_side);
     toolbar->addWidget(m_differences);
     toolbar->addWidget(m_search, 1);
@@ -136,13 +146,23 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->setSpacing(themeSpace(QStringLiteral("sm")));
     leftLayout->addLayout(toolbar);
-    leftLayout->addWidget(m_summary);
     leftLayout->addWidget(m_stack, 1);
 
-    auto *split = new RegionSplit(QStringLiteral("files"), left, m_preview, core::L(QStringLiteral("layout.viewerName")),
+    auto *right = new QWidget(this);
+    right->setObjectName(QStringLiteral("previewPane"));
+    right->setAttribute(Qt::WA_StyledBackground);
+    right->setStyleSheet(QStringLiteral("#previewPane { background: %1; border-radius: %2px; }")
+                             .arg(themeColor(QStringLiteral("color.bg.raised")).name())
+                             .arg(themeRadius(QStringLiteral("md"))));
+    auto *rightLayout = new QVBoxLayout(right);
+    const int pane = themeSpace(QStringLiteral("md"));
+    rightLayout->setContentsMargins(pane, pane, pane, pane);
+    rightLayout->addWidget(m_preview, 1);
+
+    auto *split = new RegionSplit(QStringLiteral("files"), left, right, core::L(QStringLiteral("layout.viewerName")),
                                   settings, this);
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(split);
 
     m_preview->showEmpty();
@@ -279,7 +299,7 @@ void ProjectFilesView::rebuildList()
         m_empty->setText(core::L(QStringLiteral("files.emptyTitle")), core::L(QStringLiteral("files.emptyBody")));
         m_stack->setCurrentWidget(m_empty);
     } else {
-        m_stack->setCurrentWidget(m_tree);
+        m_stack->setCurrentWidget(m_table);
     }
     updateSummary();
 }
@@ -299,7 +319,17 @@ void ProjectFilesView::showPreview(const QModelIndex &index)
 {
     const core::FileChange *file = m_model->fileAt(index);
     if (!file) {
-        m_preview->showEmpty();
+        if (!index.isValid()) {
+            m_preview->showEmpty();
+            return;
+        }
+        QStringList inside;
+        if (m_files.side == core::ProjectSide::ThisComputer) {
+            for (const core::FileChange &each : m_model->filesUnder(index))
+                inside.append(each.path);
+        }
+        m_preview->showFolder(index.data(core::FileTreeModel::PathRole).toString(),
+                              index.data(core::FileTreeModel::FileCountRole).toInt(), inside, true);
         return;
     }
     const bool marked = index.data(core::FileTreeModel::KindRole).isValid();

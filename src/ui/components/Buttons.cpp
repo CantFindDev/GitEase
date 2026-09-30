@@ -59,12 +59,21 @@ void PillButton::setIconName(const QString &name)
     update();
 }
 
+void PillButton::setIconPixels(int pixels)
+{
+    if (pixels == m_iconSize)
+        return;
+    m_iconSize = pixels;
+    updateGeometry();
+    update();
+}
+
 QSize PillButton::sizeHint() const
 {
     const int padding = themeSpace(QStringLiteral("md"));
     int width = fittingWidth(font(), text()) + 2 * padding;
     if (!m_iconName.isEmpty())
-        width += buttonIconSize() + themeSpace(QStringLiteral("sm"));
+        width += (m_iconSize > 0 ? m_iconSize : buttonIconSize()) + themeSpace(QStringLiteral("sm"));
     const int height = Theme::instance().rowHeight(QStringLiteral("control"), font(), themeSpace(QStringLiteral("xs")));
     return {width, height};
 }
@@ -161,7 +170,7 @@ void PillButton::paintEvent(QPaintEvent *)
     // The icon and the words, centred together in the label area.
     const QRect label = labelRect();
     const QColor ink = theme.color(inkToken());
-    const int iconSize = m_iconName.isEmpty() ? 0 : buttonIconSize();
+    const int iconSize = m_iconName.isEmpty() ? 0 : m_iconSize > 0 ? m_iconSize : buttonIconSize();
     const int gap = m_iconName.isEmpty() ? 0 : themeSpace(QStringLiteral("sm"));
     const int textWidth = std::min(fittingWidth(font(), text()),
                                    label.width() - iconSize - gap - 2 * themeSpace(QStringLiteral("sm")));

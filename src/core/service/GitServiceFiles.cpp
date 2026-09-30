@@ -3,12 +3,14 @@
 
 #include "core/errors/GitErrorTranslator.h"
 #include "core/fs/PathUtils.h"
+#include "core/fs/PreviewFiles.h"
 #include "core/preview/FileKinds.h"
 #include "core/service/ServiceSteps.h"
 #include "core/i18n/Localization.h"
 #include "core/parsing/LogParser.h"
 #include "core/service/DiffLoader.h"
 #include "core/service/GitOperation.h"
+#include "core/model/FileTreeModel.h"
 #include "core/service/RepositoryState.h"
 
 #include <QDir>
@@ -17,9 +19,28 @@
 #include <QSet>
 
 #include <memory>
+#include <optional>
 
 namespace gitease::core {
 namespace {
+
+/// The biggest past version written out for a thumbnail (docs/ui/06 §5).
+constexpr qint64 kMaxVersionPictureBytes = 64 * 1024 * 1024;
+
+/// The object id a Git LFS pointer file names, or nothing when `content` is not a pointer.
+std::optional<QString> lfsPointerId(const QByteArray &content)
+{
+    if (content.size() > 1024 || !content.startsWith("version https://git-lfs"))
+        return std::nullopt;
+    for (const QByteArray &line : content.split('\n')) {
+        if (line.startsWith("oid sha256:")) {
+            const QString id = QString::fromLatin1(line.mid(11).trimmed());
+            if (id.size() == 64)
+                return id;
+        }
+    }
+    return std::nullopt;
+}
 
 /// Reads `git ls-tree -r -z -l` output: "<mode> <type> <object> <size>\t<path>" per entry.
 /// Submodules and anything else that is not a file are left out, and so are note files.
@@ -96,13 +117,10 @@ GitOperation *GitService::loadProjectFiles(ProjectSide side, std::function<void(
     }
 
     auto gone = std::make_shared<QSet<QString>>();
-    const GitCommand deleted{{QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--deleted")}, root};
-    operation->addCommand(deleted, [gone](ScriptedGitOperation &, const GitResult &listed) {
-        if (listed.succeeded()) {
-            for (const QString &path : splitPaths(listed.standardOutput))
-                gone->insert(path);
-        }
-    });
+    for (const FileChange &change : m_state->status().files) {
+        if (change.kind == ChangeKind::Deleted)
+            gone->insert(change.path);
+    }
     const GitCommand list{{QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--cached"), QStringLiteral("--others"),
                            QStringLiteral("--exclude-standard")}, root};
     operation->addCommand(list, [list, result, gone](ScriptedGitOperation &self, const GitResult &listed) {
@@ -189,11 +207,12 @@ GitOperation *GitService::loadProjectFilePreview(const FileChange &file, Project
     return enqueue(operation);
 }
 
-GitOperation *GitService::loadFileHistory(const QString &path, std::function<void(const QList<Snapshot> &)> onResult,
+GitOperation *GitService::loadFileHistory(const QString &path, std::function<void(const QList<FileVersion> &)> onResult,
                                          int limit)
 {
     auto *operation = newOperation(L(QStringLiteral("operation.readingFileHistory")));
-    QStringList arguments{QStringLiteral("log"), QStringLiteral("--max-count=%1").arg(limit)};
+    const QString maxCount = QStringLiteral("--max-count=%1").arg(limit);
+    QStringList arguments{QStringLiteral("log"), QStringLiteral("--follow"), maxCount};
     arguments += logFormatArguments();
     arguments << QStringLiteral("--") << path;
     GitCommand log{arguments, m_state->root()};
@@ -210,7 +229,67 @@ GitOperation *GitService::loadFileHistory(const QString &path, std::function<voi
         else
             *found = std::move(*snapshots);
     });
-    operation->addAction([found, onResult](ScriptedGitOperation &) { onResult(*found); });
+
+    QStringList followArguments = followPathArguments();
+    followArguments << maxCount << QStringLiteral("--") << path;
+    GitCommand follow{followArguments, m_state->root()};
+    follow.extraEnvironment.insert(QStringLiteral("GIT_LITERAL_PATHSPECS"), QStringLiteral("1"));
+    auto names = std::make_shared<QHash<QString, QString>>();
+    operation->addCommand(follow, [names, follow](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded()) {
+            self.failWith(follow, result);
+            return;
+        }
+        std::optional<QHash<QString, QString>> parsed = parseFollowPaths(result.standardOutput);
+        if (!parsed)
+            self.failWith(GitErrorTranslator::unexpectedOutput(follow, result));
+        else
+            *names = std::move(*parsed);
+    });
+    operation->addAction([found, names, path, onResult](ScriptedGitOperation &) {
+        QList<FileVersion> versions;
+        versions.reserve(found->size());
+        for (const Snapshot &snapshot : std::as_const(*found))
+            versions.append({snapshot, names->value(snapshot.id, path)});
+        onResult(versions);
+    });
+    return enqueue(operation);
+}
+
+GitOperation *GitService::extractFileVersion(const Snapshot &snapshot, const QString &pathInSnapshot,
+                                            std::function<void(const QString &file)> onResult)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
+    const QString root = m_state->root();
+    const QString object = snapshot.id + QLatin1Char(':') + pathInSnapshot;
+    const QString suffix = QFileInfo(pathInSnapshot).suffix();
+    auto written = std::make_shared<QString>();
+    const GitCommand size{{QStringLiteral("cat-file"), QStringLiteral("-s"), object}, root};
+    operation->addCommand(size, [root, object, suffix, written](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded() || QString::fromUtf8(result.standardOutput).trimmed().toLongLong() > kMaxVersionPictureBytes)
+            return;
+        const GitCommand content{{QStringLiteral("cat-file"), QStringLiteral("blob"), object}, root};
+        self.addCommand(content, [root, suffix, written](ScriptedGitOperation &op, const GitResult &blob) {
+            if (!blob.succeeded())
+                return;
+            const std::optional<QString> oid = lfsPointerId(blob.standardOutput);
+            if (!oid) {
+                *written = PreviewFiles::store(blob.standardOutput, suffix);
+                return;
+            }
+            const GitCommand gitDir{{QStringLiteral("rev-parse"), QStringLiteral("--git-common-dir")}, root};
+            op.addCommand(gitDir, [root, suffix, written, id = *oid](ScriptedGitOperation &, const GitResult &dir) {
+                if (!dir.succeeded())
+                    return;
+                const QString folder = QDir(root).absoluteFilePath(QString::fromUtf8(dir.standardOutput).trimmed());
+                QFile local(QDir(folder).filePath(QStringLiteral("lfs/objects/%1/%2/%3").arg(id.left(2), id.mid(2, 2), id)));
+                if (local.size() > kMaxVersionPictureBytes || !local.open(QIODevice::ReadOnly))
+                    return;
+                *written = PreviewFiles::store(local.readAll(), suffix);
+            });
+        });
+    });
+    operation->addAction([written, onResult](ScriptedGitOperation &) { onResult(*written); });
     return enqueue(operation);
 }
 
@@ -226,7 +305,8 @@ GitOperation *GitService::loadFileVersionDiff(const Snapshot &snapshot, const Fi
 }
 
 GitOperation *GitService::restoreFileAsCopy(const Snapshot &snapshot, const QString &path,
-                                           std::function<void(const QString &copyPath)> onResult)
+                                           std::function<void(const QString &copyPath)> onResult,
+                                           const QString &pathInSnapshot)
 {
     const QString description = L(QStringLiteral("operation.bringingBackCopy"));
     if (path.isEmpty() || snapshot.id.isEmpty())
@@ -234,7 +314,8 @@ GitOperation *GitService::restoreFileAsCopy(const Snapshot &snapshot, const QStr
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     auto copy = std::make_shared<QString>();
-    const GitCommand show{{QStringLiteral("cat-file"), QStringLiteral("--filters"), snapshot.id + QLatin1Char(':') + path}, root};
+    const QString source = pathInSnapshot.isEmpty() ? path : pathInSnapshot;
+    const GitCommand show{{QStringLiteral("cat-file"), QStringLiteral("--filters"), snapshot.id + QLatin1Char(':') + source}, root};
     operation->addCommand(show, [root, path, snapshot, copy, show](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded()) {
             self.failWith(show, result);
@@ -249,7 +330,8 @@ GitOperation *GitService::restoreFileAsCopy(const Snapshot &snapshot, const QStr
         if (!out.open(QIODevice::WriteOnly | QIODevice::NewOnly) || out.write(result.standardOutput) != result.standardOutput.size())
             self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_otherVersionCopyNotWritten"), {}, out.errorString()));
     });
-    operation->addAction([copy, onResult](ScriptedGitOperation &) {
+    operation->addAction([copy, onResult, state = m_state](ScriptedGitOperation &) {
+        state->changedFiles()->untickWhenListed(*copy);
         if (onResult)
             onResult(*copy);
     });

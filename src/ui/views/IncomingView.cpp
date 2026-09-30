@@ -10,6 +10,7 @@
 #include "ui/components/RegionSplit.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/DiffView.h"
+#include "ui/widgets/FileTableHeader.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
 
@@ -76,7 +77,7 @@ IncomingView::IncomingView(core::IGitBackend &backend, app::AppSettings &setting
     fixedLayout->addLayout(actionRow);
     fixedLayout->addWidget(m_list);
     fixedLayout->addWidget(m_filesLabel);
-    fixedLayout->addWidget(m_tree, 1);
+    fixedLayout->addWidget(FileTableHeader::withHeader(m_tree, *m_files, fixed), 1);
 
     auto *regions = new RegionSplit(QStringLiteral("incoming"), fixed, m_preview, core::L(QStringLiteral("layout.viewerName")),
                                     settings, this);

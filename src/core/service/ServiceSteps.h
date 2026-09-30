@@ -2,11 +2,15 @@
 
 #include "core/errors/UserFacingError.h"
 #include "core/model/FileChange.h"
+#include "core/model/Snapshot.h"
 #include "core/process/GitCommand.h"
 
 #include <QList>
 #include <QString>
 #include <QStringList>
+
+#include <functional>
+#include <optional>
 
 // Building blocks shared by the GitService implementation files. Not part of the public API.
 namespace gitease::core {
@@ -35,6 +39,13 @@ void addIdentityCheckSteps(ScriptedGitOperation &operation, const QString &root)
 // Commits exactly `paths` with `message`. If there turns out to be nothing to save, fails with NotAllowed.
 void addCommitSteps(ScriptedGitOperation &operation, const QString &root, const QString &message,
                     const QStringList &paths);
+
+/// Reads who is saving and writes a new note file with one entry about `file` in `target` (no
+/// target: the snapshot about to be saved) tagging `mentions`, under .gitease/notes/, then calls
+/// `written` with its path.
+void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, const std::optional<Snapshot> &target,
+                       const QString &file, const QString &text, const QStringList &mentions,
+                       std::function<void(ScriptedGitOperation &, const QString &path)> written);
 
 // Commits everything that is staged (used to finish bringing in another version).
 void addCommitAllSteps(ScriptedGitOperation &operation, const QString &root, const QString &message);

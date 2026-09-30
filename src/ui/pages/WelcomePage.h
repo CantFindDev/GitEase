@@ -6,6 +6,8 @@
 #include <QWidget>
 
 class QLabel;
+class QGridLayout;
+class QSpacerItem;
 class QVBoxLayout;
 
 namespace gitease::ui {
@@ -38,8 +40,17 @@ protected:
     /// A project folder dragged onto the window opens it, which is how people expect to start.
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    /// Grows both columns with the window and keeps them together in its middle.
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
+    /// The room kept free around both columns.
+    static QMargins margins();
+    /// Sets every font, icon, width and gap on the page for `scale` (pageScale); cheap when unchanged.
+    void applyScale(double scale);
+    /// Puts the recent cards in as many columns as the width allows, row by row.
+    void placeCards();
+
     /// Reads every sentence from the wording files. Called again whenever they are reloaded.
     void applyWording();
 
@@ -56,8 +67,17 @@ private:
     QLabel *m_dropHint;
     QLabel *m_recentTitle;
     QWidget *m_recentArea;      ///< the scrolling column of recent cards
-    QVBoxLayout *m_recentCards;
+    QGridLayout *m_recentCards; ///< the recent cards, as many columns as fit (placeCards)
+    QList<QWidget *> m_cards;   ///< one per recent project, in order
+    int m_cardColumns = 0;      ///< columns the cards are placed in now; 0 = not placed yet
     EmptyState *m_empty;        ///< shown instead of the cards when there are none
+    QWidget *m_content;         ///< both columns, sized and centred by resizeEvent
+    QWidget *m_startColumn;     ///< the ways to start
+    QWidget *m_recentColumn;    ///< the recent projects
+    QWidget *m_account = nullptr; ///< the sign-in button
+    QList<QSpacerItem *> m_startSpacers; ///< the gaps in the left column, grown with the page
+    double m_scale = 1.0;       ///< how much the page is grown right now (pageScale)
+    bool m_scaledOnce = false;
     QList<app::RecentRepo> m_recent;
 };
 

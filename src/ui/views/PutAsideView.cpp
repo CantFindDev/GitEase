@@ -17,6 +17,7 @@
 #include "ui/KeptWorkText.h"
 #include "ui/OperationFeedback.h"
 #include "ui/widgets/DiffView.h"
+#include "ui/widgets/FileTableHeader.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
 
@@ -139,6 +140,8 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     , m_fileTree(new QTreeView(this))
     , m_preview(new DiffView(&settings, this))
 {
+    m_preview->setNotesSource(&m_state);
+    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_files->setNoteCounts(m_state.noteCounts()); });
     m_list->setAlternatingRowColors(false);
     m_list->setItemDelegate(new KeptCardDelegate(m_list));
     m_list->setFrameShape(QFrame::NoFrame);
@@ -214,7 +217,7 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     auto *files = new QWidget(this);
     auto *filesLayout = new QVBoxLayout(files);
     filesLayout->setContentsMargins(0, 0, 0, 0);
-    filesLayout->addWidget(m_fileTree, 1);
+    filesLayout->addWidget(FileTableHeader::withHeader(m_fileTree, *m_files, files), 1);
     files->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.inspectorMin"), 300));
     auto *content = new RegionSplit(QStringLiteral("putAside"), files, m_preview, core::L(QStringLiteral("layout.viewerName")),
                                     m_settings, this);

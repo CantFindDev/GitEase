@@ -21,6 +21,11 @@ Style compact();
 /// The Notes view, where the notes are what is being read.
 Style roomy();
 
+/// Who is using GitEase (their note userId), so a note tagging them carries an "@ you" mark.
+void setMyUserId(const QString &userId);
+/// Whether `note` tags the person using GitEase.
+bool tagsMe(const core::Note &note);
+
 /// How tall a card is at `cardWidth` pixels with its message wrapped.
 int height(const core::Note &note, int cardWidth, const Style &style);
 

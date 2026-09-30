@@ -44,6 +44,7 @@ class GitHubSession;
 class GitConsoleView;
 class HelpView;
 class NoticeBar;
+class StudioSelection;
 class IncomingView;
 class NotesView;
 class ProjectFilesView;
@@ -124,6 +125,7 @@ private:
     QMenu *m_moreMenu;
     QLabel *m_versionHint;
     NoticeBar *m_visitNotice;
+    NoticeBar *m_ignoreNotice; ///< .gitignore was changed by hand: save it on its own, or undo
     NoticeBar *m_decisionNotice;
     NoticeBar *m_undoNotice;
     bool m_undoRunning = false;
@@ -140,6 +142,7 @@ private:
     HelpView *m_help;
     ProjectFilesView *m_files; ///< File tree: the whole project, here or online, full width like the graph
     NotesView *m_notes;
+    StudioSelection *m_selection; ///< what is picked in this tab, shared by its screens (docs/ui/03 §4)
     ReservedFilesView *m_reserved; ///< every reservation in the project (docs/ui/05 §7)
     GitConsoleView *m_console;     ///< Advanced mode only
     bool m_consoleAvailable = false;

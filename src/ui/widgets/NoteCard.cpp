@@ -5,10 +5,14 @@
 #include "ui/theme/Theme.h"
 #include "ui/widgets/TimelineDelegate.h"
 
+#include <QAbstractTextDocumentLayout>
 #include <QDateTime>
 #include <QPainter>
+#include <QRegularExpression>
+#include <QTextDocument>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gitease::ui::NoteCard {
 namespace {
@@ -30,6 +34,29 @@ int textWidth(int cardWidth)
     return std::max(40, cardWidth - accentWidth() - 2 * themeSpace(QStringLiteral("sm")));
 }
 
+/// The person using GitEase, for the "@ you" mark.
+QString &myUserId()
+{
+    static QString id;
+    return id;
+}
+
+/// The message laid out `width` wide in `font`, every "@tag" in the accent colour.
+void layOut(QTextDocument &document, const QString &text, const QFont &font, int width)
+{
+    static const QRegularExpression tag(QStringLiteral("(^|[^\\w])(@[\\w.-]+)"), QRegularExpression::UseUnicodePropertiesOption);
+    const QString primary = Theme::instance().color(QStringLiteral("color.text.primary")).name();
+    const QString accent = Theme::instance().color(QStringLiteral("color.accent.text")).name();
+    QString html = text.toHtmlEscaped();
+    html.replace(tag, QStringLiteral("\\1<span style=\"color:%1\">\\2</span>").arg(accent));
+    html.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
+    document.setDocumentMargin(0);
+    document.setDefaultFont(font);
+    document.setDefaultStyleSheet(QStringLiteral("body { color: %1; }").arg(primary));
+    document.setHtml(QStringLiteral("<body>") + html + QStringLiteral("</body>"));
+    document.setTextWidth(width);
+}
+
 } // namespace
 
 Style compact()
@@ -42,11 +69,21 @@ Style roomy()
     return {QStringLiteral("md"), Theme::instance().size(QStringLiteral("avatar.md"), 24), themeSpace(QStringLiteral("sm"))};
 }
 
+void setMyUserId(const QString &userId)
+{
+    myUserId() = userId;
+}
+
+bool tagsMe(const core::Note &note)
+{
+    return core::mentionsPerson(note, myUserId());
+}
+
 int height(const core::Note &note, int cardWidth, const Style &style)
 {
-    const QRect text = QFontMetrics(themeFont(style.fontToken))
-                           .boundingRect(QRect(0, 0, textWidth(cardWidth), 1 << 20), Qt::TextWordWrap, note.text);
-    return headerHeight(style) + text.height() + 3 * style.padding;
+    QTextDocument document;
+    layOut(document, note.text, themeFont(style.fontToken), textWidth(cardWidth));
+    return headerHeight(style) + int(std::ceil(document.size().height())) + 3 * style.padding;
 }
 
 void paint(QPainter &painter, const QRect &card, const core::Note &note, const QString &email, const QColor &accent,
@@ -80,6 +117,8 @@ void paint(QPainter &painter, const QRect &card, const core::Note &note, const Q
     nameFont.setBold(true);
     const QFontMetrics nameMetrics(nameFont);
     QString meta = TimelineDelegate::friendlyTime(note.when, QDateTime::currentDateTime());
+    if (tagsMe(note))
+        meta = core::L(QStringLiteral("notes.tagsYou")) + QStringLiteral(" · ") + meta;
     if (note.edited)
         meta += QStringLiteral(" ") + core::L(QStringLiteral("rail.note.edited"));
     if (!note.file.isEmpty())
@@ -97,11 +136,12 @@ void paint(QPainter &painter, const QRect &card, const core::Note &note, const Q
     painter.drawText(QRect(metaLeft, inner.top(), metaWidth, header), Qt::AlignLeft | Qt::AlignVCenter,
                      QFontMetrics(small).elidedText(meta, Qt::ElideMiddle, metaWidth));
 
-    painter.setFont(body);
-    painter.setPen(theme.color(QStringLiteral("color.text.primary")));
-    painter.drawText(QRect(inner.left(), inner.top() + header + style.padding, textWidth(card.width()),
-                           inner.bottom() - inner.top() - header),
-                     Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, note.text);
+    QTextDocument document;
+    layOut(document, note.text, body, textWidth(card.width()));
+    painter.translate(inner.left(), inner.top() + header + style.padding);
+    QAbstractTextDocumentLayout::PaintContext context;
+    context.clip = QRectF(0, 0, textWidth(card.width()), inner.bottom() - inner.top() - header);
+    document.documentLayout()->draw(&painter, context);
     painter.restore();
 }
 

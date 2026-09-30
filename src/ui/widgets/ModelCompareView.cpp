@@ -9,6 +9,7 @@
 #include <QLocale>
 #include <QMetaObject>
 #include <QQmlError>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QToolButton>
@@ -88,6 +89,7 @@ ModelCompareView::ModelCompareView(QWidget *parent)
         connect(root, SIGNAL(sideLoaded(bool, bool, QString)), this, SLOT(onSideLoaded(bool, bool, QString)));
         connect(m_fit, &QToolButton::clicked, this, [root] { QMetaObject::invokeMethod(root, "fit"); });
         connect(m_wireframe, &QToolButton::toggled, this, [root](bool on) { root->setProperty("wireframe", on); });
+        QQmlProperty(root, QStringLiteral("zoom")).connectNotifySignal(this, SIGNAL(zoomChanged()));
     }
 
     auto *buttons = new QHBoxLayout;
@@ -241,6 +243,23 @@ void ModelCompareView::applyTheme()
     root->setProperty("gap", themeSpace(QStringLiteral("md")));
     root->setProperty("margin", themeSpace(QStringLiteral("sm")));
     m_scene->setClearColor(themeColor(QStringLiteral("color.bg.canvas")));
+}
+
+qreal ModelCompareView::currentZoom() const
+{
+    const QQuickItem *root = m_scene->isVisible() || m_scene->status() == QQuickWidget::Ready ? m_scene->rootObject() : nullptr;
+    return root ? root->property("zoom").toReal() : 0.0;
+}
+
+void ModelCompareView::setZoom(qreal zoom)
+{
+    QQuickItem *root = m_scene->rootObject();
+    if (!root)
+        return;
+    if (zoom <= 0)
+        QMetaObject::invokeMethod(root, "fit");
+    else
+        QMetaObject::invokeMethod(root, "zoomBy", Q_ARG(QVariant, zoom / std::max(currentZoom(), 0.0001)));
 }
 
 } // namespace gitease::ui

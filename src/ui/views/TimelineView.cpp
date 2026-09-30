@@ -26,6 +26,10 @@
 #include "ui/components/RegionSplit.h"
 #include "ui/widgets/GraphView.h"
 #include "ui/widgets/DiffView.h"
+#include "ui/shell/StudioSelection.h"
+#include "ui/components/MentionCompleter.h"
+#include "ui/widgets/FileTableHeader.h"
+#include "ui/widgets/NoteCardView.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
 #include "ui/theme/Icons.h"
@@ -102,6 +106,8 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_descriptionCard(new QWidget(this))
     , m_description(new QLabel(m_descriptionCard))
     , m_facts(new QLabel(this))
+    , m_notesByFile(new QScrollArea(this))
+    , m_notesTitle(new QLabel(this))
     , m_fileSearch(new SearchField(core::L(QStringLiteral("history.filterFiles")), this))
     , m_fileArrangement(new SegmentedToggle(this))
     , m_actions(new QWidget(this))
@@ -112,6 +118,8 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_restore(new QPushButton(core::L(QStringLiteral("history.restoreFileHowHereMore")), this))
     , m_preview(new DiffView(&settings, this))
 {
+    m_preview->setNotesSource(&m_state);
+    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_files->setNoteCounts(m_state.noteCounts()); });
     // ---- Left: what this list is + the snapshots ----
     m_heading->setTextFormat(Qt::RichText);
     m_heading->setWordWrap(true);
@@ -215,6 +223,18 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_facts->setForegroundRole(QPalette::PlaceholderText);
     m_facts->setWordWrap(true);
     m_facts->hide();
+    m_notesByFile->setWidgetResizable(true);
+    m_notesByFile->setFrameShape(QFrame::NoFrame);
+    m_notesByFile->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_notesByFile->viewport()->setAutoFillBackground(false);
+    m_notesByFile->setAccessibleName(core::L(QStringLiteral("history.notesHeading")));
+    m_notesByFile->hide();
+    QFont notesTitleFont = themeFont(QStringLiteral("sm"));
+    notesTitleFont.setBold(true);
+    m_notesTitle->setFont(notesTitleFont);
+    m_notesTitle->setForegroundRole(QPalette::PlaceholderText);
+    m_notesTitle->hide();
+    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, &TimelineView::updateNotesByFile);
 
     m_fileArrangement->addOption(QStringLiteral("tree-view"), core::L(QStringLiteral("changes.arrangeFolders")));
     m_fileArrangement->addOption(QStringLiteral("list-view"), core::L(QStringLiteral("changes.arrangeList")));
@@ -285,6 +305,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_noteText->setPlaceholderText(core::L(QStringLiteral("notes.placeholder")));
     m_noteText->setAccessibleName(core::L(QStringLiteral("notes.boxName")));
     m_noteText->setClearButtonEnabled(true);
+    m_noteMentions = new MentionCompleter(m_noteText);
     m_noteAboutFile = new QCheckBox(m_noteBox);
     m_noteAboutFile->setToolTip(core::L(QStringLiteral("notes.aboutFileHint")));
     m_notePost = new QPushButton(core::L(QStringLiteral("notes.post")), m_noteBox);
@@ -328,9 +349,11 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     detailsLayout->addWidget(m_hereLine);
     detailsLayout->addWidget(m_actions);
     detailsLayout->addWidget(m_facts);
+    detailsLayout->addWidget(m_notesTitle);
+    detailsLayout->addWidget(m_notesByFile);
     detailsLayout->addWidget(m_noteBox);
     detailsLayout->addLayout(filesRow);
-    detailsLayout->addWidget(m_fileTree, 1);
+    detailsLayout->addWidget(FileTableHeader::withHeader(m_fileTree, *m_files, this), 1);
     detailsLayout->addLayout(restoreRow);
 
     auto *layout = new QVBoxLayout(this);
@@ -908,7 +931,10 @@ void TimelineView::showSnapshot(const QModelIndex &index)
             return;
         self->m_files->setFiles(files);
         self->updateFileCount();
-        QModelIndex target = self->m_files->indexForPath(self->m_selectedFilePath);
+        QString wanted = self->m_selection ? core::keptFileSelection(self->m_selection->file().path, files) : QString();
+        if (wanted.isEmpty())
+            wanted = self->m_selectedFilePath;
+        QModelIndex target = self->m_files->indexForPath(wanted);
         if (!target.isValid())
             target = firstFile(*self->m_files);
         if (target.isValid())
@@ -959,12 +985,18 @@ void TimelineView::showFilePreview(const QModelIndex &index)
     updateRestoreButton();
     const core::FileChange *file = m_files->fileAt(index);
     if (!file) {
-        if (index.isValid())
-            m_preview->showFolder(index.data(core::FileTreeModel::PathRole).toString(),
-                                  index.data(core::FileTreeModel::FileCountRole).toInt());
+        if (!index.isValid())
+            return;
+        QStringList inside;
+        for (const core::FileChange &each : m_files->filesUnder(index))
+            inside.append(each.path);
+        m_preview->showFolder(index.data(core::FileTreeModel::PathRole).toString(),
+                              index.data(core::FileTreeModel::FileCountRole).toInt(), inside);
         return;
     }
     m_selectedFilePath = file->path;
+    if (m_selection)
+        m_selection->setFile({core::FileSelection::Context::Snapshot, m_snapshot.id, file->path});
     m_preview->setPath(file->path);
     const int request = ++m_request;
     m_preview->showLoading();
@@ -981,10 +1013,68 @@ void TimelineView::showFilePreview(const QModelIndex &index)
     });
 }
 
+void TimelineView::setPeople(const QList<core::NotePerson> &people)
+{
+    m_noteMentions->setPeople(people);
+}
+
+void TimelineView::updateNotesByFile()
+{
+    const bool onSnapshot = m_mode == Mode::CurrentVersion && !m_showingKept && !m_showingIncoming && !m_snapshot.id.isEmpty();
+    const QList<core::Note> notes = onSnapshot ? m_state.notesOn(m_snapshot.id) : QList<core::Note>();
+    m_notesByFile->setVisible(!notes.isEmpty());
+    m_notesTitle->setVisible(!notes.isEmpty());
+    if (notes.isEmpty())
+        return;
+    m_notesTitle->setText(core::Ln(QStringLiteral("history.notesCount"), notes.size(), {{QStringLiteral("count"), notes.size()}}).toUpper());
+
+    QStringList order;
+    QHash<QString, QList<const core::Note *>> byFile;
+    for (const core::Note &note : notes) {
+        if (!byFile.contains(note.file))
+            order.append(note.file);
+        byFile[note.file].append(&note);
+    }
+    auto *list = new QWidget;
+    list->setAutoFillBackground(false);
+    auto *layout = new QVBoxLayout(list);
+    layout->setContentsMargins(0, 0, themeSpace(QStringLiteral("sm")), 0);
+    layout->setSpacing(Theme::instance().size(QStringLiteral("rowGap"), 2) * 2);
+    const QColor accent = themeColor(QStringLiteral("color.accent.base"));
+    const int iconSize = Theme::instance().size(QStringLiteral("glyph"), 12);
+    for (const QString &file : std::as_const(order)) {
+        auto *heading = new QWidget(list);
+        auto *headingRow = new QHBoxLayout(heading);
+        headingRow->setContentsMargins(0, themeSpace(QStringLiteral("xs")), 0, 0);
+        headingRow->setSpacing(themeSpace(QStringLiteral("xs")));
+        auto *icon = new QLabel(heading);
+        icon->setPixmap(themeIconPixmap(file.isEmpty() ? QStringLiteral("snapshot") : fileKindIcon(file), iconSize,
+                                        QStringLiteral("color.text.muted")));
+        auto *name = new QLabel(file.isEmpty() ? core::L(QStringLiteral("history.notesOnSnapshot"))
+                                               : core::PathUtils::displayPath(file), heading);
+        name->setFont(themeFont(QStringLiteral("sm")));
+        name->setForegroundRole(QPalette::PlaceholderText);
+        name->setToolTip(file);
+        headingRow->addWidget(icon);
+        headingRow->addWidget(name, 1);
+        layout->addWidget(heading);
+        for (const core::Note *note : byFile.value(file))
+            layout->addWidget(new NoteCardView(*note, m_emailFor ? m_emailFor(note->userId) : QString(), accent, list));
+    }
+    layout->addStretch(1);
+    delete m_notesByFile->takeWidget();
+    m_notesByFile->setWidget(list);
+    const int cap = Theme::instance().size(QStringLiteral("pane.inspectorMin"), 300) * 2 / 3;
+    const int width = std::max(m_notesByFile->viewport()->width(), cap);
+    const int wanted = layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : list->sizeHint().height();
+    m_notesByFile->setFixedHeight(std::min(cap, wanted));
+}
+
 void TimelineView::updateNoteBox()
 {
     const bool onSnapshot = m_mode == Mode::CurrentVersion && !m_showingKept && !m_showingIncoming && !m_snapshot.id.isEmpty();
     m_noteBox->setVisible(onSnapshot);
+    updateNotesByFile();
     const core::FileChange *file = m_files->fileAt(m_fileTree->currentIndex());
     m_noteAboutFile->setVisible(file != nullptr);
     if (file) {
@@ -1004,7 +1094,7 @@ void TimelineView::postNote()
     const QString about = file && m_noteAboutFile->isChecked() ? file->path : QString();
     m_notePost->setEnabled(false);
     QPointer<TimelineView> self(this);
-    whenSucceeded(this, m_backend.addNote(m_snapshot, about, text), [self] {
+    whenSucceeded(this, m_backend.addNote(m_snapshot, about, text, m_noteMentions->mentions()), [self] {
         if (!self)
             return;
         self->m_noteText->clear();

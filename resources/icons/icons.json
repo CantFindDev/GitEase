@@ -78,6 +78,10 @@
       "file": "more.svg",
       "what": "a button that opens a menu"
     },
+    "note": {
+      "file": "note.svg",
+      "what": "a note someone left about a file or snapshot"
+    },
     "chevron-right": {
       "file": "chevron-right.svg",
       "what": "a closed folder row, and going forward"

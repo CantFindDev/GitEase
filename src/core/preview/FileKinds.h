@@ -23,6 +23,10 @@ QString fileEnding(const QString &path);
 /// the formats people know by name, otherwise the ending and the category.
 QString kindName(const QString &path);
 
+/// The `count` biggest files that can have a thumbnail (pictures, videos, 3D models), biggest
+/// first, from paths paired with their sizes in bytes; for a folder's grid (docs/ui/06 §8).
+QStringList largestWithThumbnails(const QList<std::pair<QString, qint64>> &filesWithSizes, int count);
+
 /// Which viewer the Inspector shows for one loaded file (docs/ui/06 §3).
 enum class ViewerKind {
     ImageCompare, ///< two pictures compared three ways

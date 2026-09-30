@@ -315,6 +315,54 @@ private slots:
         QCOMPARE(notes.first().file, QStringLiteral("story.txt"));
     }
 
+    void aNoteCanBeEditedDeletedAndSavedWithASnapshot()
+    {
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+        const auto notesOn = [this](const QString &subject) {
+            NoteSources sources;
+            const auto loaded = track(m_service->loadNotes([&sources](const NoteSources &result) { sources = result; }));
+            [&] { QTRY_VERIFY_WITH_TIMEOUT(loaded->finished, 30000); }();
+            QList<Snapshot> history;
+            for (const TimelineRow &row : loadTimeline(false).rows)
+                history.append(row.snapshot);
+            const Snapshot *target = nullptr;
+            for (const Snapshot &snapshot : history) {
+                if (snapshot.subject == subject)
+                    target = &snapshot;
+            }
+            return target ? groupNotes(sources.files, sources.addedIn, history).value(target->id) : QList<Note>();
+        };
+
+        const Snapshot story = *findSnapshot(loadTimeline(false), QStringLiteral("Story edit"));
+        runOk(m_service->addNote(story, {}, QStringLiteral("First words"), {QStringLiteral("someone")}));
+        QList<Note> notes = notesOn(QStringLiteral("Story edit"));
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.first().mentions, QStringList{QStringLiteral("someone")});
+
+        runOk(m_service->editNote(notes.first(), QStringLiteral("Better words")));
+        notes = notesOn(QStringLiteral("Story edit"));
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.first().text, QStringLiteral("Better words"));
+        QVERIFY(notes.first().edited);
+
+        runOk(m_service->deleteNote(notes.first()));
+        QVERIFY(notesOn(QStringLiteral("Story edit")).isEmpty());
+        QVERIFY(!m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).contains("json"));
+
+        m_repo->writeFile(QStringLiteral("story.txt"), "one\ntwo\nthree\n");
+        refresh();
+        runOk(m_service->saveSnapshot(QStringLiteral("Third line"), {*findFile(m_service->state()->status().files, QStringLiteral("story.txt"))},
+                                      QStringLiteral("Please read this one"), {QString(kEveryoneMention)}));
+        notes = notesOn(QStringLiteral("Third line"));
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.first().text, QStringLiteral("Please read this one"));
+        QCOMPARE(notes.first().mentions, QStringList{QString(kEveryoneMention)});
+    }
+
     void anEmptyNoteIsRefused()
     {
         const Timeline timeline = loadTimeline(false);

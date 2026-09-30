@@ -121,7 +121,8 @@ GitOperation *GitService::loadNotes(std::function<void(const NoteSources &)> onR
     return enqueue(operation);
 }
 
-GitOperation *GitService::addNote(const Snapshot &target, const QString &file, const QString &text)
+GitOperation *GitService::addNote(const Snapshot &target, const QString &file, const QString &text,
+                                  const QStringList &mentions)
 {
     const QString description = L(QStringLiteral("operation.savingNote"));
     const RepoStatus &status = m_state->status();
@@ -138,31 +139,123 @@ GitOperation *GitService::addNote(const Snapshot &target, const QString &file, c
     const QString root = m_state->root();
     addIdentityCheckSteps(*operation, root);
 
+    addWriteNoteSteps(*operation, root, target, file, text, mentions, [root, target](ScriptedGitOperation &self, const QString &path) {
+        self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+        addCommitSteps(self, root,
+                       noteSnapshotMessage(L(QStringLiteral("notes.snapshotTitle"), {{QStringLiteral("title"), target.subject}})),
+                       {path});
+    });
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::editNote(const Note &note, const QString &text, const QStringList &mentions)
+{
+    return changeNote(note, text, mentions);
+}
+
+GitOperation *GitService::deleteNote(const Note &note)
+{
+    return changeNote(note, std::nullopt, {});
+}
+
+GitOperation *GitService::changeNote(const Note &note, const std::optional<QString> &text, const QStringList &mentions)
+{
+    const QString description = L(QStringLiteral("operation.savingNote"));
+    const RepoStatus &status = m_state->status();
+    if (!m_state->isOpen() || note.notePath.isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteNeedsSnapshot"))));
+    if (status.isVisiting())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnToAddNote"))));
+    if (status.needsDecisions())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decideBeforeSaving"))));
+    if (text && text->trimmed().isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteEmpty"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    addIdentityCheckSteps(*operation, root);
+    auto email = std::make_shared<QString>();
+    operation->addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("user.email")}, root},
+                          [email](ScriptedGitOperation &, const GitResult &result) {
+                              if (result.succeeded())
+                                  *email = QString::fromUtf8(result.standardOutput).trimmed();
+                          });
+    operation->addAction([root, note, text, mentions, email](ScriptedGitOperation &self) {
+        const QString path = note.notePath;
+        QFile in(PathUtils::absolutePath(root, path));
+        std::optional<NoteFile> file = in.open(QIODevice::ReadOnly) ? parseNoteFile(in.readAll()) : std::nullopt;
+        in.close();
+        if (!file) {
+            self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+            return;
+        }
+        if (file->userId != noteUserId(*email)) {
+            self.failWith(blocked(QStringLiteral("guard_notYourNote"), {{QStringLiteral("person"), file->author}}));
+            return;
+        }
+        std::optional<NoteFile> changed = withEntryChanged(*file, note.entryId, text, QDateTime::currentDateTimeUtc());
+        if (!changed) {
+            self.failWith(blocked(QStringLiteral("guard_noteGone")));
+            return;
+        }
+        if (text) {
+            for (NoteEntry &entry : changed->entries) {
+                if (entry.id == note.entryId)
+                    entry.mentions = mentions;
+            }
+        }
+        const QString title = text ? L(QStringLiteral("notes.editedTitle")) : L(QStringLiteral("notes.deletedTitle"));
+        if (allEntriesDeleted(*changed)) {
+            self.addCommand(pathspecCommand(root, {QStringLiteral("rm"), QStringLiteral("-q")}, {path}));
+        } else {
+            QFile out(PathUtils::absolutePath(root, path));
+            if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(serializeNoteFile(*changed)) < 0) {
+                self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+                return;
+            }
+            out.close();
+            self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+        }
+        addCommitSteps(self, root, noteSnapshotMessage(title), {path});
+    });
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+namespace ServiceSteps {
+
+void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, const std::optional<Snapshot> &target,
+                       const QString &file, const QString &text, const QStringList &mentions,
+                       std::function<void(ScriptedGitOperation &, const QString &path)> written)
+{
     auto name = std::make_shared<QString>();
     auto email = std::make_shared<QString>();
     for (const auto &[key, into] : {std::pair{QStringLiteral("user.name"), name}, std::pair{QStringLiteral("user.email"), email}}) {
-        operation->addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), key}, root},
-                              [into](ScriptedGitOperation &, const GitResult &result) {
-                                  if (result.succeeded())
-                                      *into = QString::fromUtf8(result.standardOutput).trimmed();
-                              });
+        operation.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), key}, root},
+                             [into](ScriptedGitOperation &, const GitResult &result) {
+                                 if (result.succeeded())
+                                     *into = QString::fromUtf8(result.standardOutput).trimmed();
+                             });
     }
-
     const QString noteId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    operation->addAction([root, target, file, text, name, email, noteId](ScriptedGitOperation &self) {
+    operation.addAction([root, target, file, text, mentions, name, email, noteId, written](ScriptedGitOperation &self) {
         const QDateTime now = QDateTime::currentDateTimeUtc();
         NoteFile note;
         note.author = *name;
         note.userId = noteUserId(*email);
         note.createdAt = now;
-        note.targetCommit = target.id;
-        note.targetSubject = target.subject;
-        note.targetTime = target.when;
+        if (target) {
+            note.targetCommit = target->id;
+            note.targetSubject = target->subject;
+            note.targetTime = target->when;
+        }
         NoteEntry entry;
         entry.id = QStringLiteral("e1");
         entry.file = file;
         entry.text = text.trimmed();
         entry.createdAt = now;
+        entry.mentions = mentions;
         note.entries = {entry};
 
         const QString path = QString(kNotesFolder) + QLatin1Char('/') + note.userId + QLatin1Char('/') + noteId
@@ -175,13 +268,9 @@ GitOperation *GitService::addNote(const Snapshot &target, const QString &file, c
             return;
         }
         out.close();
-        self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
-        addCommitSteps(self, root,
-                       noteSnapshotMessage(L(QStringLiteral("notes.snapshotTitle"), {{QStringLiteral("title"), target.subject}})),
-                       {path});
+        written(self, path);
     });
-    addStatusSteps(*operation);
-    return enqueue(operation);
 }
 
+} // namespace ServiceSteps
 } // namespace gitease::core

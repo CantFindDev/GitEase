@@ -63,7 +63,10 @@ public:
                                    const QObject *requester = nullptr) = 0;
 
     // Saves exactly `files` as a new snapshot. Fails with IdentityMissing if no name/email is set.
-    virtual GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files) = 0;
+    /// `note`, when not empty, is saved in the same snapshot as a note about it (docs/06), tagging
+    /// `noteMentions` (userIds, or kEveryoneMention).
+    virtual GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files,
+                                       const QString &note = {}, const QStringList &noteMentions = {}) = 0;
 
     // Puts `files` back to how they were in the last snapshot, after making a safety backup.
     // `onBackup` receives the backup's ref (e.g. for an Undo button).
@@ -91,12 +94,21 @@ public:
                                            const QObject *requester = nullptr) = 0;
 
     // Puts `path` back to how it was in `snapshot` and saves that as a new snapshot.
-    // History is never rewritten; the current files are backed up first.
-    virtual GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) = 0;
+    // History is never rewritten; the current files are backed up first. `pathInSnapshot` is the
+    // file's name in `snapshot` when it has been renamed since; empty means `path`.
+    virtual GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path,
+                                                  const QString &pathInSnapshot = {}) = 0;
 
-    /// Every snapshot that changed `path`, newest first, at most `limit` of them. Read-only.
-    virtual GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<Snapshot> &)> onResult,
+    /// Every snapshot that changed `path`, newest first, at most `limit` of them, following it through
+    /// renames: each carries the name the file had in that snapshot. Read-only.
+    virtual GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<FileVersion> &)> onResult,
                                           int limit = 200) = 0;
+
+    /// Writes `pathInSnapshot` as it was in `snapshot` to a temporary file (core/fs/PreviewFiles)
+    /// for a thumbnail, and hands `onResult` its path; empty when it is over 64 MB, missing, or a
+    /// big file that was never downloaded (nothing is downloaded for a picture). Read-only.
+    virtual GitOperation *extractFileVersion(const Snapshot &snapshot, const QString &pathInSnapshot,
+                                             std::function<void(const QString &file)> onResult) = 0;
 
     /// `file` as it was in `snapshot` against the project folder now. A newer request from the same
     /// `requester` replaces a waiting one.
@@ -105,9 +117,11 @@ public:
                                               const QObject *requester = nullptr) = 0;
 
     /// Writes `path` as it was in `snapshot` beside it under a new name (core::copyNameFor), never
-    /// touching the original; `onResult` gets the new repository-relative path.
+    /// touching the original; `onResult` gets the new repository-relative path. `pathInSnapshot` is
+    /// the file's name in `snapshot` when it has been renamed since; empty means `path`.
     virtual GitOperation *restoreFileAsCopy(const Snapshot &snapshot, const QString &path,
-                                            std::function<void(const QString &copyPath)> onResult = {}) = 0;
+                                            std::function<void(const QString &copyPath)> onResult = {},
+                                            const QString &pathInSnapshot = {}) = 0;
 
     // ---- Versions ----
     // Unsaved work is never lost: switching away puts it aside automatically, and switching back
@@ -220,7 +234,14 @@ public:
     virtual GitOperation *loadNotes(std::function<void(const NoteSources &)> onResult) = 0;
     /// Writes a note about `target` (and `file` in it, when not empty) and saves only that note as a
     /// snapshot of its own, which the timeline shows under `target` instead of as a row.
-    virtual GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text) = 0;
+    virtual GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text,
+                                  const QStringList &mentions = {}) = 0;
+    /// Gives the user's own `note` new words, saved as a small snapshot of its own; the old words
+    /// stay in the history. Refused for somebody else's note.
+    virtual GitOperation *editNote(const Note &note, const QString &text, const QStringList &mentions = {}) = 0;
+    /// Empties the user's own `note` and marks it deleted (a file whose notes are all deleted goes),
+    /// saved as a small snapshot of its own. Refused for somebody else's note.
+    virtual GitOperation *deleteNote(const Note &note) = 0;
 
     // ---- The whole project (File tree) ----
 

@@ -354,7 +354,8 @@ GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(co
     return enqueue(operation);
 }
 
-GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileChange> &files)
+GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileChange> &files, const QString &note,
+                                       const QStringList &noteMentions)
 {
     const QString description = L(QStringLiteral("operation.savingSnapshot"));
     const RepoStatus &status = m_state->status();
@@ -407,8 +408,16 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
     if (!toAdd.isEmpty())
         operation->addCommand(pathspecCommand(root, {QStringLiteral("add"), QStringLiteral("--all")}, toAdd));
 
-    // 3. Commit only those paths; anything else stays as it is.
-    addCommitSteps(*operation, root, message, toCommit);
+    // 3. Commit only those paths (and the note, when there is one); anything else stays as it is.
+    if (note.trimmed().isEmpty()) {
+        addCommitSteps(*operation, root, message, toCommit);
+    } else {
+        addWriteNoteSteps(*operation, root, std::nullopt, QString(), note, noteMentions,
+                          [root, message, toCommit](ScriptedGitOperation &self, const QString &path) {
+                              self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+                              addCommitSteps(self, root, message, toCommit + QStringList{path});
+                          });
+    }
 
     addStatusSteps(*operation);
     return enqueue(operation);
@@ -685,7 +694,8 @@ GitOperation *GitService::loadSnapshotDiff(const Snapshot &snapshot, const FileC
     return enqueue(operation);
 }
 
-GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path)
+GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path,
+                                                const QString &pathInSnapshot)
 {
     const QString description = L(QStringLiteral("operation.restoringFile"));
     if (path.isEmpty() || snapshot.id.isEmpty())
@@ -701,9 +711,25 @@ GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, cons
 
     addIdentityCheckSteps(*operation, root);
     SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("restore"), currentVersionForKeeping());
-    operation->addCommand(pathspecCommand(root, {QStringLiteral("restore"), QStringLiteral("--source=") + snapshot.id,
-                                                 QStringLiteral("--staged"), QStringLiteral("--worktree")},
-                                          {path}));
+    if (pathInSnapshot.isEmpty() || pathInSnapshot == path) {
+        operation->addCommand(pathspecCommand(root, {QStringLiteral("restore"), QStringLiteral("--source=") + snapshot.id,
+                                                     QStringLiteral("--staged"), QStringLiteral("--worktree")},
+                                              {path}));
+    } else {
+        const GitCommand show{{QStringLiteral("cat-file"), QStringLiteral("--filters"), snapshot.id + QLatin1Char(':') + pathInSnapshot}, root};
+        operation->addCommand(show, [root, path, show](ScriptedGitOperation &self, const GitResult &result) {
+            if (!result.succeeded()) {
+                self.failWith(show, result);
+                return;
+            }
+            const QString absolute = PathUtils::absolutePath(root, path);
+            QDir().mkpath(QFileInfo(absolute).path());
+            QFile out(absolute);
+            if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(result.standardOutput) != result.standardOutput.size())
+                self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_otherVersionCopyNotWritten"), {}, out.errorString()));
+        });
+        operation->addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+    }
     addCommitSteps(*operation, root,
                    L(QStringLiteral("snapshotMessage.restoredFile"), {{QStringLiteral("file"), path}, {QStringLiteral("snapshot"), snapshot.subject}}), {path});
     addStatusSteps(*operation);

@@ -7,7 +7,10 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
 
+class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListView;
@@ -21,7 +24,9 @@ class IGitBackend;
 namespace gitease::ui {
 
 class EmptyState;
+class MentionCompleter;
 class NotesListModel;
+class SearchField;
 
 /// The notes on one snapshot, as the Notes view groups them.
 struct NoteGroup {
@@ -43,15 +48,30 @@ public:
     void setGroups(const QList<NoteGroup> &groups, std::function<QString(const QString &)> emailFor);
     /// Scrolls to and highlights one note, and makes its snapshot the one a new note goes on.
     void showNote(const QString &snapshotId, int noteIndex);
+    /// Who a note can tag with "@", offered while writing one.
+    void setPeople(const QList<core::NotePerson> &people);
 
 signals:
     /// "Show the snapshot" was pressed for the chosen group.
     void snapshotRequested(const gitease::core::Snapshot &snapshot);
 
 private:
-    /// Points the note box at the snapshot of the chosen row's group.
+    /// Points the note box at the snapshot of the chosen row's group, and offers Edit and Delete
+    /// on a note of the user's own.
     void updateTarget();
     void postNote();
+    /// Shows the groups that pass the search, the age and "Mentions me", in the list.
+    void applyFilter();
+    /// Asks who is using GitEase, for whose notes may be edited and which tag them.
+    void readWhoIAm();
+    /// Puts the chosen note's words in the box to be changed; Post then saves the change.
+    void startEditing();
+    /// Leaves editing, emptying the box.
+    void stopEditing();
+    /// Asks, then deletes the chosen note of the user's own.
+    void deleteChosen();
+    /// The note on the chosen row, when it is the user's own; null otherwise.
+    const core::Note *myChosenNote() const;
 
     core::IGitBackend &m_backend;
     NotesListModel *m_model;
@@ -63,6 +83,17 @@ private:
     QLineEdit *m_text;
     QPushButton *m_post;
     QPushButton *m_showSnapshot;
+    QPushButton *m_edit;
+    QPushButton *m_delete;
+    QPushButton *m_cancelEdit;
+    MentionCompleter *m_mentions;
+    SearchField *m_search;
+    QComboBox *m_age;
+    QCheckBox *m_mentionsMe;
+    QList<NoteGroup> m_allGroups;   ///< every group, before the filter
+    std::function<QString(const QString &)> m_emailFor;
+    QString m_me;                   ///< the user's note userId, empty until read
+    std::optional<core::Note> m_editing; ///< the note whose words the box holds, while editing
 };
 
 } // namespace gitease::ui

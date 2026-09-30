@@ -1,14 +1,26 @@
 #include "ui/pages/GitMissingPage.h"
 #include "core/i18n/Localization.h"
+#include "ui/components/PageScale.h"
 #include "ui/theme/Theme.h"
 
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace gitease::ui {
+namespace {
+
+/// The window size the page was drawn for; a bigger one grows it by pageScale.
+constexpr QSize kDesignSize(960, 600);
+/// How wide the words and buttons run at the design size.
+constexpr int kColumnWidth = 560;
+
+} // namespace
 
 GitMissingPage::GitMissingPage(QWidget *parent)
     : QWidget(parent)
@@ -35,20 +47,44 @@ GitMissingPage::GitMissingPage(QWidget *parent)
     buttons->addWidget(m_checkAgainButton);
     buttons->addStretch();
 
-    auto *column = new QVBoxLayout;
+    m_column = new QWidget(this);
+    auto *column = new QVBoxLayout(m_column);
+    column->setContentsMargins(0, 0, 0, 0);
     column->addStretch(1);
     column->addWidget(m_title);
     column->addWidget(m_body);
-    column->addSpacing(12);
+    m_gap = new QSpacerItem(0, themeSpace(QStringLiteral("md")), QSizePolicy::Minimum, QSizePolicy::Fixed);
+    column->addSpacerItem(m_gap);
     column->addLayout(buttons);
     column->addStretch(2);
 
     auto *outer = new QHBoxLayout(this);
     outer->addStretch(1);
-    outer->addLayout(column, 3);
+    outer->addWidget(m_column, 0);
     outer->addStretch(1);
 
+    applyScale(1.0);
     showSearching();
+}
+
+void GitMissingPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    applyScale(pageScale(event->size(), kDesignSize));
+}
+
+void GitMissingPage::applyScale(double scale)
+{
+    m_title->setFont(scaledFont(QStringLiteral("hero"), scale, true));
+    m_body->setFont(scaledFont(QStringLiteral("md"), scale));
+    for (QPushButton *button : {m_downloadButton, m_checkAgainButton})
+    {
+        button->setFont(scaledFont(QStringLiteral("md"), scale));
+        button->setMinimumHeight(scaled(Theme::instance().size(QStringLiteral("control"), 28), scale));
+    }
+    m_column->setFixedWidth(std::min(scaled(kColumnWidth, scale), std::max(0, width() - 2 * themeSpace(QStringLiteral("xl")))));
+    m_gap->changeSize(0, scaled(themeSpace(QStringLiteral("md")), scale), QSizePolicy::Minimum, QSizePolicy::Fixed);
+    layout()->invalidate();
 }
 
 void GitMissingPage::showSearching()

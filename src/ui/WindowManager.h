@@ -36,7 +36,7 @@ public:
                   ThemeController &theme, GitHubSession &session, QObject *parent = nullptr);
     ~WindowManager() override;
 
-    /// Shows the first window while git is being looked for.
+    /// Shows the first window, at the size and place it was left in, while git is being looked for.
     void start();
     void showSearchingForGit();
     void showGitMissing(const core::GitInstallation &installation);

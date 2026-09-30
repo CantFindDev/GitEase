@@ -1,0 +1,36 @@
+#include "ui/components/RowDelegateBase.h"
+
+#include "ui/components/HoverFader.h"
+#include "ui/components/Paint.h"
+#include "ui/theme/Theme.h"
+
+#include <QPainter>
+
+namespace gitease::ui {
+
+QRect RowDelegateBase::cardRect(const QStyleOptionViewItem &option)
+{
+    const int gap = Theme::instance().size(QStringLiteral("rowGap"), 2);
+    return option.rect.adjusted(0, gap / 2, 0, -(gap - gap / 2));
+}
+
+QRect RowDelegateBase::paintRowBackground(QPainter &painter, const QStyleOptionViewItem &option, RowSurface surface,
+                                          const QString &fillToken)
+{
+    const bool selected = option.state.testFlag(QStyle::State_Selected);
+    const qreal hover = selected ? 0.0 : HoverFader::amount(option);
+    const QRect card = cardRect(option);
+    if (surface == RowSurface::Card || selected || hover > 0) {
+        CardStyle style;
+        style.radiusToken = QStringLiteral("sm");
+        style.fillToken = fillToken;
+        style.selected = selected;
+        style.hoverAmount = hover;
+        paintCard(painter, card, style);
+    }
+    if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange))
+        paintFocusRing(painter, card, Theme::instance().radius(QStringLiteral("sm")));
+    return card;
+}
+
+} // namespace gitease::ui

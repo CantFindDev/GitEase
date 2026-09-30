@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/notes/Notes.h"
+
 #include <QWidget>
 
 class QActionGroup;
@@ -10,6 +12,8 @@ class QPlainTextEdit;
 
 namespace gitease::ui {
 
+class MentionCompleter;
+class PillButton;
 class SplitButton;
 
 // What you write about a snapshot, and the Save button, under the changed files (docs/ui/05 §1a):
@@ -43,6 +47,13 @@ public:
     QString title() const;
     QString description() const;
 
+    /// The note for the team saved with the snapshot (docs/06); empty when none was written.
+    QString note() const;
+    /// Who that note tags (userIds, or kEveryoneMention).
+    QStringList noteMentions() const;
+    /// Who a note can tag with "@".
+    void setPeople(const QList<core::NotePerson> &people);
+
 signals:
     // `andSync`: sync straight after the snapshot is saved.
     void saveRequested(const QString &message, bool andSync);
@@ -62,6 +73,9 @@ private:
     QLineEdit *m_title;
     QPlainTextEdit *m_description;
     QLabel *m_hint;
+    PillButton *m_addNote;   ///< opens the note field; hidden while it is open
+    QLineEdit *m_note;       ///< a note for the team, saved in the same snapshot
+    MentionCompleter *m_mentions;
     SplitButton *m_save;
     QAction *m_saveOnly;
     QAction *m_saveSync;

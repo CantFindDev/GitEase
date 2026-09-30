@@ -1,6 +1,8 @@
 #include "core/model/FileTreeModel.h"
+#include "core/model/Selection.h"
 
 #include <QAbstractItemModelTester>
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -266,6 +268,123 @@ private slots:
         QCOMPARE(model.indexForPath(QStringLiteral("README.md")).data(Role::SizeRole).toLongLong(), 4096);
         QVERIFY(!model.indexForPath(QStringLiteral("old-draft.txt")).data(Role::SizeRole).isValid());
         QVERIFY(!model.index(0, 0).data(Role::SizeRole).isValid());
+    }
+
+    void sortingOrdersFilesAndKeepsFoldersFirst()
+    {
+        FileTreeModel model(true);
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        model.setFiles(sampleFiles());
+        model.setSizes({{QStringLiteral("README.md"), 10}, {QStringLiteral("old-draft.txt"), 500}});
+
+        model.setSort(FileTreeModel::SortKey::Name, Qt::DescendingOrder);
+        QCOMPARE(childNames(model), (QStringList{QStringLiteral("chapters"), QStringLiteral("art/characters"),
+                                                 QStringLiteral("README.md"), QStringLiteral("old-draft.txt")}));
+
+        model.setSort(FileTreeModel::SortKey::Size, Qt::DescendingOrder);
+        QCOMPARE(childNames(model), (QStringList{QStringLiteral("art/characters"), QStringLiteral("chapters"),
+                                                 QStringLiteral("old-draft.txt"), QStringLiteral("README.md")}));
+
+        // A new size re-sorts by itself while the list is ordered by size.
+        model.setSizes({{QStringLiteral("README.md"), 900}, {QStringLiteral("old-draft.txt"), 500}});
+        QCOMPARE(childNames(model).mid(2), (QStringList{QStringLiteral("README.md"), QStringLiteral("old-draft.txt")}));
+    }
+
+    void aFileStaysChosenWhenTheNextItemHasItToo()
+    {
+        const QList<FileChange> snapshotFiles{change(QStringLiteral("Art/belly.blend")), change(QStringLiteral("notes.txt"))};
+        QCOMPARE(keptFileSelection(QStringLiteral("Art/belly.blend"), snapshotFiles), QStringLiteral("Art/belly.blend"));
+        QVERIFY(keptFileSelection(QStringLiteral("Art/head.blend"), snapshotFiles).isEmpty());
+        QVERIFY(keptFileSelection(QString(), snapshotFiles).isEmpty());
+    }
+
+    void namesSortInNumberOrder()
+    {
+        FileTreeModel model(false);
+        model.setGrouping(FileTreeModel::Grouping::Flat);
+        model.setFiles({change(QStringLiteral("Level10.txt")), change(QStringLiteral("level2.txt")), change(QStringLiteral("Level1.txt"))});
+        QCOMPARE(childNames(model), (QStringList{QStringLiteral("Level1.txt"), QStringLiteral("level2.txt"), QStringLiteral("Level10.txt")}));
+    }
+
+    void sortingByReservationPutsOthersFirstWhenDescending()
+    {
+        FileTreeModel model(true);
+        model.setGrouping(FileTreeModel::Grouping::Flat);
+        model.setFiles(sampleFiles());
+        model.setLocks({{QStringLiteral("README.md"), QStringLiteral("Ada")},
+                        {QStringLiteral("chapters/chapter-2.txt"), QStringLiteral("Me")}},
+                       {QStringLiteral("chapters/chapter-2.txt")});
+        model.setSort(FileTreeModel::SortKey::Reserved, Qt::DescendingOrder);
+        const QStringList names = childNames(model);
+        QCOMPARE(names.at(0), QStringLiteral("README.md"));
+        QCOMPARE(names.at(1), QStringLiteral("chapters/chapter-2.txt"));
+    }
+
+    void sortingKeepsSelectionOnItsFile()
+    {
+        FileTreeModel model(true);
+        model.setGrouping(FileTreeModel::Grouping::Flat);
+        model.setFiles(sampleFiles());
+        const QPersistentModelIndex readme(model.indexForPath(QStringLiteral("README.md")));
+        model.setSort(FileTreeModel::SortKey::Name, Qt::DescendingOrder);
+        QVERIFY(readme.isValid());
+        QCOMPARE(readme.data(Role::PathRole).toString(), QStringLiteral("README.md"));
+        QCOMPARE(QModelIndex(readme), model.indexForPath(QStringLiteral("README.md")));
+    }
+
+    void sortingByChangeKeepsTheHeadingsInReadingOrder()
+    {
+        FileTreeModel model(true);
+        model.setGrouping(FileTreeModel::Grouping::ByChange);
+        model.setFiles(sampleFiles());
+        const QString firstHeading = model.index(0, 0).data(Qt::DisplayRole).toString();
+        model.setSort(FileTreeModel::SortKey::Name, Qt::DescendingOrder);
+        QCOMPARE(model.index(0, 0).data(Qt::DisplayRole).toString(), firstHeading);
+    }
+
+    void aFileAskedToArriveUntickedDoesSoOnce()
+    {
+        FileTreeModel model(true);
+        model.setFiles(sampleFiles());
+        model.untickWhenListed(QStringLiteral("hero (copy).png"));
+        QList<FileChange> more = sampleFiles();
+        more.append(change(QStringLiteral("hero (copy).png"), ChangeKind::New));
+        model.setFiles(more);
+        QCOMPARE(checkState(model.indexForPath(QStringLiteral("hero (copy).png"))), Qt::Unchecked);
+        QCOMPARE(model.checkedCount(), 6);
+
+        // Ticked by hand, it stays ticked through the next refresh.
+        model.setData(model.indexForPath(QStringLiteral("hero (copy).png")), Qt::Checked, Qt::CheckStateRole);
+        model.setFiles(more);
+        QCOMPARE(checkState(model.indexForPath(QStringLiteral("hero (copy).png"))), Qt::Checked);
+    }
+
+    void aHundredThousandFilesStayQuick()
+    {
+        QList<FileChange> files;
+        files.reserve(100000);
+        for (int i = 0; i < 80000; ++i)
+            files.append(change(QStringLiteral("Assets/Level%1/Props/prop_%2.fbx").arg(i % 400).arg(i)));
+        for (int i = 0; i < 20000; ++i)
+            files.append(change(QStringLiteral("Textures/tex_%1.png").arg(i)));
+        FileTreeModel model(false);
+        QElapsedTimer timer;
+        timer.start();
+        model.setFiles(files);
+        const qint64 built = timer.restart();
+        const QModelIndex found = model.indexForPath(QStringLiteral("Textures/tex_19999.png"));
+        model.setSort(FileTreeModel::SortKey::Name, Qt::DescendingOrder);
+        const qint64 used = timer.elapsed();
+        qInfo("100,000 files: built in %lld ms, found and re-sorted in %lld ms", built, used);
+        QVERIFY(found.isValid());
+        QCOMPARE(model.visibleFileCount(), 100000);
+#ifdef NDEBUG
+        const qint64 budget = 1000;
+#else
+        const qint64 budget = 4000;
+#endif
+        QVERIFY2(built < budget, qPrintable(QStringLiteral("building took %1 ms").arg(built)));
+        QVERIFY2(used < budget, qPrintable(QStringLiteral("finding and sorting took %1 ms").arg(used)));
     }
 
     void readOnlyTreeHasNoCheckboxes()

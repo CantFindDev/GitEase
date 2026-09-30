@@ -21,6 +21,15 @@ struct Snapshot {
     bool operator==(const Snapshot &) const = default;
 };
 
+/// A snapshot that changed one file, with the file's name in that snapshot: it may have been
+/// renamed since, so `path` is what to read from `snapshot`.
+struct FileVersion {
+    Snapshot snapshot;
+    QString path;
+
+    bool operator==(const FileVersion &) const = default;
+};
+
 // A version (branch) and the snapshot it currently points at.
 struct VersionTip {
     QString name;

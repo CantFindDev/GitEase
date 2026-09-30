@@ -20,6 +20,7 @@ private slots:
     void initTestCase();
     void endingsIgnoreCaseAndDotfiles();
     void categoriesFollowTheEnding();
+    void folderGridTakesTheBiggestPictures();
     void kindNamesPreferTheirOwnName();
     void viewerForEachKindOfFile();
     void deletedFilesKeepTheirContentWhenItIsWorthSeeing();
@@ -220,6 +221,17 @@ void TestInspector::blenderPreviewIsReadFromItsBlock()
     QBuffer empty(&noPreview);
     QVERIFY(empty.open(QIODevice::ReadOnly));
     QVERIFY(!core::blendThumbnail(empty));
+}
+
+void TestInspector::folderGridTakesTheBiggestPictures()
+{
+    const QList<std::pair<QString, qint64>> files{
+        {QStringLiteral("notes.txt"), 9000}, {QStringLiteral("a.png"), 10}, {QStringLiteral("b.psd"), 500},
+        {QStringLiteral("c.fbx"), 300},      {QStringLiteral("d.mp4"), 300}, {QStringLiteral("e.jpg"), 1}};
+    QCOMPARE(core::largestWithThumbnails(files, 3),
+             (QStringList{QStringLiteral("b.psd"), QStringLiteral("c.fbx"), QStringLiteral("d.mp4")}));
+    QCOMPARE(core::largestWithThumbnails(files, 20).size(), 5);
+    QVERIFY(core::largestWithThumbnails(files, 0).isEmpty());
 }
 
 QTEST_MAIN(TestInspector)
