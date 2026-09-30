@@ -33,6 +33,8 @@ public:
 
     // Empties both fields, after a snapshot was saved.
     void clearMessage();
+    /// Puts the keyboard in the title, as the C shortcut does.
+    void focusTitle();
 
     // The whole description as Git stores it: the title, then a blank line and the rest when
     // there is one. Empty when no title has been written.

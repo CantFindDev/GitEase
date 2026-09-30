@@ -1,71 +1,61 @@
 #include "ui/views/HelpView.h"
+
 #include "core/i18n/Localization.h"
-
-#include "ui/views/ErrorLibraryView.h"
-#include "ui/views/GitConsoleView.h"
+#include "ui/components/Inputs.h"
+#include "ui/components/Labels.h"
 #include "ui/theme/Theme.h"
+#include "ui/views/ErrorLibraryView.h"
 
-#include <QHBoxLayout>
-#include <QListWidget>
 #include <QStackedWidget>
 #include <QTextBrowser>
+#include <QTextDocument>
 #include <QVBoxLayout>
 
 namespace gitease::ui {
-namespace {
 
-QString guideText()
-{
-    return core::L(QStringLiteral("help.guide"));
-}
-
-} // namespace
-
-HelpView::HelpView(core::IGitBackend &backend, QWidget *parent)
+HelpView::HelpView(QWidget *parent)
     : QWidget(parent)
-    , m_sections(new QListWidget(this))
+    , m_switch(new SegmentedToggle(this))
     , m_pages(new QStackedWidget(this))
     , m_errors(new ErrorLibraryView(this))
 {
+    auto *header = new PaneHeader(QStringLiteral("help"), core::L(QStringLiteral("project.help")), this);
+    m_switch->addOption(QStringLiteral("help"), core::L(QStringLiteral("help.howGiteaseWorks")));
+    m_switch->addOption(QStringLiteral("search"), core::L(QStringLiteral("help.whatDoesErrorMeanQuestion")));
+    m_switch->setAccessibleName(core::L(QStringLiteral("help.switcherName")));
+    m_switch->setToolTip(core::L(QStringLiteral("help.shortGuidePlainWords")));
+    header->addAction(m_switch);
+
     auto *guide = new QTextBrowser(this);
     guide->setOpenExternalLinks(true);
-    guide->setHtml(guideText());
-
-    m_sections->addItem(core::L(QStringLiteral("help.howGiteaseWorks")));
-    m_sections->addItem(core::L(QStringLiteral("help.whatDoesErrorMeanQuestion")));
-    m_sections->addItem(core::L(QStringLiteral("help.runGitCommandAdvanced")));
-    m_sections->setMaximumWidth(260);
-    m_sections->setCurrentRow(0);
-    m_sections->item(0)->setToolTip(core::L(QStringLiteral("help.shortGuidePlainWords")));
-    m_sections->item(1)->setToolTip(core::L(QStringLiteral("help.lookUpAnyMessageGiteaseShowed")));
-    m_sections->item(2)->setToolTip(core::L(QStringLiteral("help.peopleWhoKnowGitRunCommands")));
+    guide->setFrameShape(QFrame::NoFrame);
+    guide->viewport()->setAutoFillBackground(false);
+    guide->document()->setDefaultStyleSheet(QStringLiteral("h2 { font-size: %1pt; } h3 { font-size: %2pt; margin-top: %3px; }")
+                                                .arg(themeFont(QStringLiteral("hero")).pointSizeF())
+                                                .arg(themeFont(QStringLiteral("title")).pointSizeF())
+                                                .arg(themeSpace(QStringLiteral("md"))));
+    guide->setHtml(core::L(QStringLiteral("help.guide")));
 
     m_pages->addWidget(guide);
     m_pages->addWidget(m_errors);
-    m_pages->addWidget(new GitConsoleView(backend, this));
-    connect(m_sections, &QListWidget::currentRowChanged, m_pages, &QStackedWidget::setCurrentIndex);
+    connect(m_switch, &SegmentedToggle::currentIndexChanged, m_pages, &QStackedWidget::setCurrentIndex);
 
-    auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
-    layout->addWidget(m_sections);
-    layout->addWidget(m_pages, 1);
-}
+    auto *card = new Card(this);
+    auto *cardLayout = new QVBoxLayout(card);
+    const int pad = themeSpace(QStringLiteral("lg"));
+    cardLayout->setContentsMargins(pad, pad, pad, pad);
+    cardLayout->addWidget(m_pages);
 
-void HelpView::setAdvancedMode(bool advanced)
-{
-    // The section is taken out of the list rather than greyed out: Simple mode does not have
-    // destructive or expert things sitting there disabled (docs/01).
-    const int consoleRow = 2;
-    QListWidgetItem *item = m_sections->item(consoleRow);
-    if (item)
-        item->setHidden(!advanced);
-    if (!advanced && m_sections->currentRow() == consoleRow)
-        m_sections->setCurrentRow(0);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(themeSpace(QStringLiteral("md")));
+    layout->addWidget(header);
+    layout->addWidget(card, 1);
 }
 
 void HelpView::showError(const QString &query)
 {
-    m_sections->setCurrentRow(1);
+    m_switch->setCurrentIndex(1);
     m_errors->search(query);
 }
 

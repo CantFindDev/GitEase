@@ -36,12 +36,14 @@ class VersionPicker;
 class SegmentedToggle;
 class ChangesView;
 class GitHubSession;
+class GitConsoleView;
 class HelpView;
 class NoticeBar;
 class IncomingView;
 class NotesView;
 class ProjectFilesView;
 class PutAsideView;
+class ReservedFilesView;
 class TimelineView;
 
 // The open project, in the Studio frame (docs/ui/03): a rail on the left with the version picker
@@ -58,7 +60,14 @@ public:
     void setAdvancedMode(bool advanced);
 
 private:
-    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, IncomingTab };
+    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, IncomingTab, ReservedTab, ConsoleTab };
+
+    /// Shows or hides the Git console section with Advanced mode; hidden, it is gone, not greyed.
+    void setConsoleAvailable(bool available);
+    /// Adds the project-wide keyboard shortcuts (ui::Shortcuts, scope Project).
+    void addShortcuts();
+    /// Shows how many files are reserved on the Reserved files card.
+    void updateReservedBadge();
 
     void onOpened();
     void onStatusChanged();
@@ -111,6 +120,11 @@ private:
     HelpView *m_help;
     ProjectFilesView *m_files; ///< File tree: the whole project, here or online, full width like the graph
     NotesView *m_notes;
+    ReservedFilesView *m_reserved; ///< every reservation in the project (docs/ui/05 §7)
+    GitConsoleView *m_console;     ///< Advanced mode only
+    bool m_consoleAvailable = false;
+    QPushButton *m_undoButton = nullptr; ///< the undo bar's Undo, which Ctrl+Z presses
+    SearchField *m_railSearch = nullptr;
     IncomingView *m_incoming;  ///< what is online and not here yet, with the same Sync as the rail        ///< every note on this version's snapshots, grouped under each snapshot
 
     QList<core::VersionInfo> m_versions;

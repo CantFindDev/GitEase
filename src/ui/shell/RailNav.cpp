@@ -1,4 +1,5 @@
 #include "ui/shell/RailNav.h"
+#include "ui/shell/Shortcuts.h"
 
 #include "ui/components/Paint.h"
 #include "ui/theme/Icons.h"
@@ -38,7 +39,7 @@ void RailNavCard::setHint(const QString &hint)
 {
     m_hint = hint;
     setAccessibleDescription(hint);
-    setToolTip(hint);
+    setToolTip(m_shortcutId.isEmpty() ? hint : Shortcuts::tip(hint, m_shortcutId));
     update();
 }
 
@@ -182,6 +183,18 @@ void RailNav::setTitle(int index, const QString &title)
 {
     if (RailNavCard *card = m_cards.value(index))
         card->setTitle(title);
+}
+
+void RailNavCard::setShortcutId(const QString &id)
+{
+    m_shortcutId = id;
+    setToolTip(Shortcuts::tip(m_hint, id));
+}
+
+void RailNav::setShortcutId(int index, const QString &id)
+{
+    if (RailNavCard *card = m_cards.value(index))
+        card->setShortcutId(id);
 }
 
 void RailNav::setHint(int index, const QString &hint)

@@ -1,4 +1,5 @@
 #include "ui/components/Labels.h"
+#include "ui/components/Paint.h"
 
 #include "ui/components/Buttons.h"
 #include "ui/theme/Icons.h"
@@ -77,6 +78,21 @@ void PaneHeader::addAction(QWidget *widget)
     m_actions->addWidget(widget);
 }
 
+Card::Card(QWidget *parent)
+    : QWidget(parent)
+{
+    setAttribute(Qt::WA_StyledBackground, false);
+}
+
+void Card::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    CardStyle style;
+    style.outlined = true;
+    paintCard(painter, QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), style);
+}
+
 SectionLabel::SectionLabel(const QString &text, QWidget *parent)
     : QLabel(text, parent)
 {
@@ -113,8 +129,12 @@ EmptyState::EmptyState(const QString &iconName, const QString &title, const QStr
     m_layout->addStretch(1);
     m_layout->setSpacing(themeSpace(QStringLiteral("sm")));
     m_layout->addWidget(m_icon, 0, Qt::AlignHCenter);
-    m_layout->addWidget(m_title, 0, Qt::AlignHCenter);
-    m_layout->addWidget(m_body, 0, Qt::AlignHCenter);
+    m_layout->addWidget(m_title);
+    auto *bodyRow = new QHBoxLayout;
+    bodyRow->addStretch(1);
+    bodyRow->addWidget(m_body, 100);
+    bodyRow->addStretch(1);
+    m_layout->addLayout(bodyRow);
     m_layout->addStretch(1);
 }
 

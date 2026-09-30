@@ -1,3 +1,4 @@
+#include "ui/shell/Shortcuts.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Labels.h"
 #include "ui/components/Paint.h"
@@ -161,11 +162,16 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     m_title->setText(core::L(QStringLiteral("putAside.heading")));
     m_details->setForegroundRole(QPalette::PlaceholderText);
 
-    m_bringBack->setToolTip(core::L(QStringLiteral("bringBack.allTip")));
+    m_bringBack->setToolTip(Shortcuts::tip(core::L(QStringLiteral("bringBack.allTip")), QStringLiteral("bringBack")));
+    Shortcuts::add(this, QStringLiteral("bringBack"), Qt::WidgetWithChildrenShortcut, [this] {
+        QPushButton *target = m_bringBackSelected->isVisible() && m_bringBackSelected->isEnabled() ? m_bringBackSelected : m_bringBack;
+        if (target->isVisible() && target->isEnabled())
+            target->click();
+    });
     connect(m_bringBack, &QPushButton::clicked, this, [this] {
         BringBackDialog::bringBack(this, m_backend, m_current, {}, m_undo);
     });
-    m_bringBackSelected->setToolTip(core::L(QStringLiteral("bringBack.selectedTip")));
+    m_bringBackSelected->setToolTip(Shortcuts::tip(core::L(QStringLiteral("bringBack.selectedTip")), QStringLiteral("bringBack")));
     connect(m_bringBackSelected, &QPushButton::clicked, this, [this] {
         QStringList paths;
         for (const core::FileChange &file : m_files->checkedFiles())
@@ -177,6 +183,13 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     setAdvancedMode(m_settings.advancedMode());
 
     m_fileTree->setModel(m_files);
+    Shortcuts::add(m_fileTree, QStringLiteral("keptTick"), Qt::WidgetShortcut, [this] {
+        const QModelIndex current = m_fileTree->currentIndex();
+        if (!current.isValid() || !(m_files->flags(current) & Qt::ItemIsUserCheckable))
+            return;
+        const bool ticked = current.data(Qt::CheckStateRole).toInt() == Qt::Checked;
+        m_files->setData(current, ticked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
+    });
     m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); });
     m_fileTree->setItemDelegate(new FileTreeDelegate(m_fileTree));
     m_fileTree->setHeaderHidden(true);

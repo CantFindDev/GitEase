@@ -41,6 +41,9 @@ class SnapshotComposer;
 class ChangesView final : public QWidget {
     Q_OBJECT
 public:
+    /// Puts the keyboard in the file search, when there are files to search; false otherwise.
+    bool focusSearch();
+
     ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform,
                 app::AppSettings &settings, UndoPresenter undo, QWidget *parent = nullptr);
 

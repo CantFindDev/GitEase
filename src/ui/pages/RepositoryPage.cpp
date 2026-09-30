@@ -28,7 +28,11 @@
 #include "ui/views/NotesView.h"
 #include "ui/views/ProjectFilesView.h"
 #include "ui/views/PutAsideView.h"
+#include "ui/views/GitConsoleView.h"
 #include "ui/views/HelpView.h"
+#include "ui/views/ReservedFilesView.h"
+#include "ui/dialogs/ShortcutsDialog.h"
+#include "ui/shell/Shortcuts.h"
 #include "ui/views/TimelineView.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Inputs.h"
@@ -105,9 +109,11 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_history(new TimelineView(backend, platform, TimelineView::Mode::CurrentVersion, settings, m_screens))
     , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, settings, m_screens))
     , m_putAside(new PutAsideView(backend, settings, m_screens))
-    , m_help(new HelpView(backend, m_screens))
+    , m_help(new HelpView(m_screens))
     , m_files(new ProjectFilesView(backend, settings, m_screens))
     , m_notes(new NotesView(backend, m_screens))
+    , m_reserved(new ReservedFilesView(backend, m_screens))
+    , m_console(new GitConsoleView(backend, m_screens))
     , m_incoming(new IncomingView(backend, settings, m_screens))
 {
     // The project's name lives on its tab and its folder in the tab's tooltip; the rail footer opens
@@ -132,7 +138,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
 
     m_sync->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(m_sync, &QPushButton::clicked, this, &RepositoryPage::onSyncClicked);
-    auto *checkNow = new IconButton(QStringLiteral("refresh"), core::L(QStringLiteral("rail.checkNow")), this, false);
+    auto *checkNow = new IconButton(QStringLiteral("refresh"), Shortcuts::tip(core::L(QStringLiteral("rail.checkNow")), QStringLiteral("checkOnline")), this, false);
     connect(checkNow, &QToolButton::clicked, this, &RepositoryPage::checkOnline);
 
     auto *syncRow = new QHBoxLayout;
@@ -162,11 +168,16 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->addTab(core::L(QStringLiteral("project.fileTree")), core::L(QStringLiteral("project.fileTreeHint")), QStringLiteral("folder"));
     m_tabBar->addTab(core::L(QStringLiteral("project.notes")), core::L(QStringLiteral("project.notesHint")), QStringLiteral("edit-file"));
     m_tabBar->addTab(core::L(QStringLiteral("rail.incoming.label")), core::L(QStringLiteral("rail.incoming.hint")), QStringLiteral("get"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.reserved")), core::L(QStringLiteral("project.reservedHint")), QStringLiteral("lock"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.console")), core::L(QStringLiteral("project.consoleHint")), QStringLiteral("console"));
+    m_tabBar->setShortcutId(ReservedTab, QStringLiteral("sectionReserved"));
+    m_tabBar->setShortcutId(HelpTab, QStringLiteral("sectionHelp"));
+    m_tabBar->setShortcutId(ConsoleTab, QStringLiteral("sectionConsole"));
     // One screen at a time, in the order of the Tab enum; the rail chooses which (docs/07).
     for (QWidget *screen : {static_cast<QWidget *>(m_changes), static_cast<QWidget *>(m_history),
                             static_cast<QWidget *>(m_allVersions), static_cast<QWidget *>(m_putAside),
                             static_cast<QWidget *>(m_help), static_cast<QWidget *>(m_files), static_cast<QWidget *>(m_notes),
-                            static_cast<QWidget *>(m_incoming)}) {
+                            static_cast<QWidget *>(m_incoming), static_cast<QWidget *>(m_reserved), static_cast<QWidget *>(m_console)}) {
         screen->setMinimumSize(320, 200);
         m_screens->addWidget(screen);
     }
@@ -188,6 +199,9 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_viewToggle->addOption(QStringLiteral("versions"), core::L(QStringLiteral("rail.sections.allVersions")));
     m_viewToggle->addOption(QStringLiteral("folder"), core::L(QStringLiteral("rail.sections.fileTree")));
     m_viewToggle->setAccessibleName(core::L(QStringLiteral("rail.sections.switcherName")));
+    m_viewToggle->setToolTip(Shortcuts::tip(core::L(QStringLiteral("rail.sections.timeline")), QStringLiteral("sectionChanges")) + QLatin1Char('\n')
+                             + Shortcuts::tip(core::L(QStringLiteral("rail.sections.allVersions")), QStringLiteral("sectionAllVersions")) + QLatin1Char('\n')
+                             + Shortcuts::tip(core::L(QStringLiteral("rail.sections.fileTree")), QStringLiteral("sectionFileTree")));
     connect(m_viewToggle, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
         if (index == 1) {
             m_tabBar->setCurrentIndex(AllVersionsTab);
@@ -199,6 +213,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         }
     });
     auto *railSearch = new SearchField(core::L(QStringLiteral("rail.search.placeholder")), this);
+    m_railSearch = railSearch;
     connect(railSearch, &SearchField::searchChanged, m_timeline, &RailTimeline::setFilter);
     connect(m_timeline, &RailTimeline::matchCountChanged, railSearch, [railSearch](int count) {
         railSearch->setMatchCount(railSearch->text().isEmpty() ? -1 : count);
@@ -263,11 +278,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_settings.setRailShowsPutAside(on);
         m_timeline->setShowPutAside(on);
     });
-    const QList<QKeySequence> tabKeys{QKeySequence(Qt::CTRL | Qt::Key_1), QKeySequence(Qt::CTRL | Qt::Key_2),
-                                      QKeySequence(Qt::CTRL | Qt::Key_3), QKeySequence(Qt::CTRL | Qt::Key_4),
-                                      QKeySequence(Qt::CTRL | Qt::Key_5)};
-    for (int i = 0; i < tabKeys.size(); ++i)
-        connect(new QShortcut(tabKeys[i], this), &QShortcut::activated, this, [this, i] { m_tabBar->setCurrentIndex(i); });
+    addShortcuts();
 
     // The rail on the left, the workspace on the right, separated by space rather than a line.
     const int gutter = themeSpace(QStringLiteral("lg"));
@@ -342,13 +353,15 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         }
     });
     setAdvancedMode(settings.advancedMode());
+    connect(&m_state, &core::RepositoryState::locksChanged, this, &RepositoryPage::updateReservedBadge);
+    updateReservedBadge();
     showTab(m_tabBar->currentIndex());
     onOpened();
 }
 
 void RepositoryPage::setAdvancedMode(bool advanced)
 {
-    m_help->setAdvancedMode(advanced);
+    setConsoleAvailable(advanced);
     m_history->setAdvancedMode(advanced);
     m_allVersions->setAdvancedMode(advanced);
     m_putAside->setAdvancedMode(advanced);
@@ -564,7 +577,7 @@ void RepositoryPage::updateVersionHint()
         : core::L(QStringLiteral("project.switchPickAnotherVersionListUnsaved"), {{QStringLiteral("version"), status.versionName}});
     m_versionHint->setText(blocker);
     m_versionHint->setVisible(!blocker.isEmpty());
-    m_versionPicker->setToolTip(general);
+    m_versionPicker->setToolTip(Shortcuts::tip(general, QStringLiteral("pickVersion")));
 }
 
 void RepositoryPage::rebuildBringInMenu()
@@ -739,7 +752,7 @@ void RepositoryPage::updateSyncButton()
     if (!m_lastCheckProblem.isEmpty() && advice.enabled())
         tip += QLatin1Char('\n') + core::L(QStringLiteral("project.lastCheckNewChangesDidntWork"), {{QStringLiteral("problem"), m_lastCheckProblem}});
     m_sync->setText(label);
-    m_sync->setToolTip(tip);
+    m_sync->setToolTip(Shortcuts::tip(tip, QStringLiteral("sync")));
     m_sync->setEnabled(advice.enabled());
     m_incoming->setSync(label, icon, advice.enabled(), tip);
 }
@@ -813,6 +826,8 @@ void RepositoryPage::showUndo(const QString &message, std::function<void()> undo
     m_undoNotice->clearButtons();
     QPushButton *button = m_undoNotice->addButton(core::L(QStringLiteral("project.undo")));
     button->setIcon(themeIcon(QStringLiteral("undo")));
+    button->setToolTip(Shortcuts::tip(core::L(QStringLiteral("project.undo")), QStringLiteral("undo")));
+    m_undoButton = button;
     connect(button, &QPushButton::clicked, this, [this, undo = std::move(undo)] {
         m_undoNotice->hide();
         // Undo is itself an operation, and it must not be the one that hides its own bar first.
@@ -823,6 +838,54 @@ void RepositoryPage::showUndo(const QString &message, std::function<void()> undo
     QPushButton *dismiss = m_undoNotice->addButton(core::L(QStringLiteral("project.ok")));
     connect(dismiss, &QPushButton::clicked, m_undoNotice, &QWidget::hide);
     m_undoNotice->show();
+}
+
+void RepositoryPage::setConsoleAvailable(bool available)
+{
+    m_consoleAvailable = available;
+    m_tabBar->setCardVisible(ConsoleTab, available);
+    if (!available && m_tabBar->currentIndex() == ConsoleTab)
+        m_tabBar->setCurrentIndex(ChangesTab);
+}
+
+void RepositoryPage::addShortcuts()
+{
+    const auto section = [this](const QString &id, int tab) {
+        Shortcuts::add(this, id, Qt::WindowShortcut, [this, tab] {
+            if (tab != ConsoleTab || m_consoleAvailable)
+                m_tabBar->setCurrentIndex(tab);
+        });
+    };
+    section(QStringLiteral("sectionChanges"), ChangesTab);
+    section(QStringLiteral("sectionAllVersions"), AllVersionsTab);
+    section(QStringLiteral("sectionFileTree"), FilesTab);
+    section(QStringLiteral("sectionReserved"), ReservedTab);
+    section(QStringLiteral("sectionHelp"), HelpTab);
+    section(QStringLiteral("sectionConsole"), ConsoleTab);
+    Shortcuts::add(this, QStringLiteral("search"), Qt::WindowShortcut, [this] {
+        if (m_tabBar->currentIndex() == ChangesTab && m_changes->focusSearch())
+            return;
+        m_railSearch->setFocus(Qt::ShortcutFocusReason);
+        m_railSearch->selectAll();
+    });
+    Shortcuts::add(this, QStringLiteral("sync"), Qt::WindowShortcut, [this] {
+        if (m_sync->isEnabled())
+            onSyncClicked();
+    });
+    Shortcuts::add(this, QStringLiteral("checkOnline"), Qt::WindowShortcut, [this] { checkOnline(); });
+    Shortcuts::add(this, QStringLiteral("pickVersion"), Qt::WindowShortcut, [this] { m_versionPicker->openPopup(); });
+    Shortcuts::add(this, QStringLiteral("newVersion"), Qt::WindowShortcut, [this] { startNewVersion(); });
+    Shortcuts::add(this, QStringLiteral("undo"), Qt::WindowShortcut, [this] {
+        if (m_undoNotice->isVisible() && m_undoButton)
+            m_undoButton->click();
+    });
+    Shortcuts::add(this, QStringLiteral("shortcuts"), Qt::WindowShortcut, [this] { ShortcutsDialog(this).exec(); });
+}
+
+void RepositoryPage::updateReservedBadge()
+{
+    const qsizetype reserved = m_state.locks().size();
+    m_tabBar->setBadge(ReservedTab, reserved > 0 ? QString::number(reserved) : QString());
 }
 
 } // namespace gitease::ui

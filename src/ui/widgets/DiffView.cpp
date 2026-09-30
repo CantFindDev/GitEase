@@ -11,6 +11,7 @@
 #include "ui/components/Feedback.h"
 #include "ui/OperationFeedback.h"
 #include "ui/preview/ThumbnailService.h"
+#include "ui/shell/Shortcuts.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/BinaryCard.h"
@@ -175,7 +176,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_zoomButton->setFont(themeFont(QStringLiteral("sm")));
     m_zoomButton->setIcon(themeIcon(QStringLiteral("search"), QStringLiteral("color.text.muted")));
     m_zoomButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_zoomButton->setToolTip(core::L(QStringLiteral("inspector.zoomHint")));
+    m_zoomButton->setToolTip(Shortcuts::tip(core::L(QStringLiteral("inspector.zoomHint")), QStringLiteral("zoomFit")));
     m_zoomButton->setAccessibleName(core::L(QStringLiteral("inspector.zoomHint")));
     auto *zoomMenu = new QMenu(m_zoomButton);
     zoomMenu->addAction(core::L(QStringLiteral("inspector.zoomFit")), this, [this] { m_images->setZoom(0); });
@@ -186,12 +187,16 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     });
     m_zoomButton->hide();
     connect(m_images, &ImageCompareView::zoomChanged, this, &DiffView::updateZoomReadout);
-    auto *fitKey = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_0), this);
-    fitKey->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(fitKey, &QShortcut::activated, this, [this] { m_images->setZoom(0); });
-    auto *lifeSizeKey = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_1), this);
-    lifeSizeKey->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(lifeSizeKey, &QShortcut::activated, this, [this] { m_images->setZoom(1); });
+    Shortcuts::add(this, QStringLiteral("zoomFit"), Qt::WidgetWithChildrenShortcut, [this] { m_images->setZoom(0); });
+    Shortcuts::add(this, QStringLiteral("zoomLifeSize"), Qt::WidgetWithChildrenShortcut, [this] { m_images->setZoom(1); });
+    Shortcuts::add(this, QStringLiteral("zoomIn"), Qt::WidgetWithChildrenShortcut, [this] {
+        if (const qreal zoom = m_images->currentZoom(); zoom > 0)
+            m_images->setZoom(zoom * 1.25);
+    });
+    Shortcuts::add(this, QStringLiteral("zoomOut"), Qt::WidgetWithChildrenShortcut, [this] {
+        if (const qreal zoom = m_images->currentZoom(); zoom > 0)
+            m_images->setZoom(zoom / 1.25);
+    });
 
     auto *moreMenu = new QMenu(m_moreButton);
     connect(moreMenu, &QMenu::aboutToShow, this, [this, moreMenu] {

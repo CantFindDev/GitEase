@@ -1,3 +1,4 @@
+#include "ui/shell/Shortcuts.h"
 #include "ui/views/ChangesView.h"
 #include "core/i18n/Localization.h"
 #include "ui/dialogs/BringBackDialog.h"
@@ -129,16 +130,17 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_renameBanner->hide();
 
     // ---- Left: changed files + composer ----
-    m_selectAll->setToolTip(core::L(QStringLiteral("changes.tickUntickAllFiles")));
+    m_selectAll->setToolTip(Shortcuts::tip(core::L(QStringLiteral("changes.tickUntickAllFiles")), QStringLiteral("tickAll")));
     QFont selectAllFont = m_selectAll->font();
     selectAllFont.setBold(true);
     m_selectAll->setFont(selectAllFont);
     connect(m_selectAll, &QCheckBox::clicked, this, [this] {
-        m_model.setAllChecked(m_model.checkedCount() != int(m_model.files().size()));
+        m_model.setAllChecked(m_model.checkedCount() < m_model.tickableCount());
     });
 
     // ---- Finding one file among many, and how the list is arranged ----
-    m_search->setToolTip(core::L(QStringLiteral("changes.searchHint")));
+    m_search->setToolTip(Shortcuts::tip(core::L(QStringLiteral("changes.searchHint")), QStringLiteral("search")));
+    m_discardSelected->setToolTip(Shortcuts::tip(core::L(QStringLiteral("changes.discardSelectedHint")), QStringLiteral("discard")));
     connect(m_search, &SearchField::searchChanged, this, [this](const QString &text) {
         m_model.setFilter(text);
         updateCounts();
@@ -185,6 +187,33 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_bulkBar->hide();
 
     m_files->setModel(&m_model);
+    Shortcuts::add(m_files, QStringLiteral("tick"), Qt::WidgetShortcut, [this] {
+        const QList<core::FileChange> files = selectedFiles();
+        if (files.isEmpty())
+            return;
+        const bool ticked = m_files->currentIndex().data(Qt::CheckStateRole).toInt() == Qt::Checked;
+        setChecked(files, !ticked);
+    });
+    Shortcuts::add(this, QStringLiteral("tickAll"), Qt::WidgetWithChildrenShortcut, [this] {
+        m_model.setAllChecked(m_model.checkedCount() < m_model.tickableCount());
+    });
+    Shortcuts::add(this, QStringLiteral("writeTitle"), Qt::WidgetWithChildrenShortcut, [this] {
+        if (m_composer->isVisible())
+            m_composer->focusTitle();
+    });
+    Shortcuts::add(this, QStringLiteral("discard"), Qt::WidgetWithChildrenShortcut, [this] {
+        if (m_discardSelected->isVisible() && m_discardSelected->isEnabled())
+            confirmAndDiscard(selectedFiles());
+    });
+    Shortcuts::add(this, QStringLiteral("putAside"), Qt::WidgetWithChildrenShortcut, [this] {
+        if (!m_model.files().isEmpty() && !m_state.status().needsDecisions())
+            putAside();
+    });
+    Shortcuts::add(this, QStringLiteral("openFile"), Qt::WidgetWithChildrenShortcut, [this] {
+        const QString absolute = core::PathUtils::absolutePath(m_state.root(), m_currentPath);
+        if (!m_currentPath.isEmpty() && QFileInfo::exists(absolute))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(absolute));
+    });
     auto *fileDelegate = new FileTreeDelegate(m_files);
     m_files->setItemDelegate(fileDelegate);
     connect(&m_state, &core::RepositoryState::opened, fileDelegate,
@@ -332,6 +361,15 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(&m_model, &QAbstractItemModel::modelReset, this, &ChangesView::onListRebuilt);
     connect(&m_state, &core::RepositoryState::locksChanged, this, &ChangesView::updateReserveBar);
     onOpened();
+}
+
+bool ChangesView::focusSearch()
+{
+    if (!m_search->isVisible())
+        return false;
+    m_search->setFocus(Qt::ShortcutFocusReason);
+    m_search->selectAll();
+    return true;
 }
 
 void ChangesView::onOpened()

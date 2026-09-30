@@ -34,6 +34,16 @@ private:
     QHBoxLayout *m_actions;
 };
 
+/// A raised, rounded surface that holds other widgets, painted from the card tokens (docs/ui/07 §0).
+class Card final : public QWidget {
+    Q_OBJECT
+public:
+    explicit Card(QWidget *parent = nullptr);
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+};
+
 // A small, bold, muted heading over a group ("VERSIONS", "PUT ASIDE"). The capitals come from the
 // wording file, never from code, because upper-casing is language-specific (docs/ui/10 §1).
 class SectionLabel final : public QLabel {

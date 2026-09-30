@@ -42,6 +42,7 @@ ErrorLibraryView::ErrorLibraryView(QWidget *parent)
     titleFont.setBold(true);
     m_title->setFont(titleFont);
     m_code->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_code->setFont(themeMonoFont(QStringLiteral("md")));
     m_code->setForegroundRole(QPalette::PlaceholderText);
     for (QLabel *label : {m_title, m_message, m_suggestion, m_phrases}) {
         label->setWordWrap(true);

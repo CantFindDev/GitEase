@@ -246,8 +246,12 @@ private slots:
         QCOMPARE(checkState(art), Qt::Checked);
         model.setAllChecked(true);
         QCOMPARE(model.checkedCount(), 5);
+        // "Everything ticked" means everything that can be: the tick-all toggle then unticks.
+        QCOMPARE(model.tickableCount(), 5);
+        QVERIFY(!(model.checkedCount() < model.tickableCount()));
 
         model.setLocks({}, {});
+        QCOMPARE(model.tickableCount(), 6);
         QVERIFY(model.isTickable(QStringLiteral("art/characters/hero.png")));
         QCOMPARE(model.checkedCount(), 6);
     }

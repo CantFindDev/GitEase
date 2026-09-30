@@ -1,3 +1,5 @@
+#include "ui/dialogs/ShortcutsDialog.h"
+#include "ui/shell/Shortcuts.h"
 #include "ui/MainWindow.h"
 #include "core/i18n/Localization.h"
 #include "core/log/Log.h"
@@ -153,6 +155,8 @@ void MainWindow::createMenus()
         m_platform.revealInFileManager(core::Log::currentFile());
     });
     logsAction->setToolTip(core::L(QStringLiteral("menu.showLogsHint")));
+    QAction *keysAction = helpMenu->addAction(core::L(QStringLiteral("menu.shortcutsMenu")), this, [this] { ShortcutsDialog(this).exec(); });
+    keysAction->setToolTip(Shortcuts::tip(core::L(QStringLiteral("menu.shortcutsHint")), QStringLiteral("shortcuts")));
 #ifndef NDEBUG
     // Debug builds only: every icon the registry knows, with its name, so one can be picked by
     // looking rather than by guessing (docs/09).

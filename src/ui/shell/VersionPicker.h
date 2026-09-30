@@ -38,6 +38,8 @@ public:
     void setMenus(QMenu *bringIn, QMenu *more);
     // Whether starting a version and bringing changes in are possible right now.
     void setFooterEnabled(bool newVersion, bool bringIn, bool more);
+    /// Opens the list of versions under the picker, as a click or the V shortcut does.
+    void openPopup();
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -52,7 +54,6 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    void openPopup();
     // Fills the popup's list with the versions matching the search.
     void fillList(const QString &filter);
 

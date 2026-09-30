@@ -67,6 +67,11 @@ void FileTreeModel::setLocks(QHash<QString, QString> ownerByPath, QSet<QString> 
     emit checkedCountChanged();
 }
 
+int FileTreeModel::tickableCount() const
+{
+    return int(std::count_if(m_files.cbegin(), m_files.cend(), [this](const FileChange &file) { return isTickable(file.path); }));
+}
+
 bool FileTreeModel::isTickable(const QString &path) const
 {
     return !m_lockOwners.contains(path) || m_myLocks.contains(path);

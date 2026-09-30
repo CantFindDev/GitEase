@@ -1,3 +1,4 @@
+#include "ui/shell/Shortcuts.h"
 #include "ui/widgets/SnapshotComposer.h"
 
 #include "core/i18n/Localization.h"
@@ -83,7 +84,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_saveOnly->setChecked(true);
     m_save->menu()->addSeparator();
     m_putAside = m_save->menu()->addAction(core::L(QStringLiteral("composer.putAsideInstead")));
-    m_putAside->setToolTip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")));
+    m_putAside->setToolTip(Shortcuts::tip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")), QStringLiteral("putAside")));
     m_save->menu()->setToolTipsVisible(true);
     connect(m_putAside, &QAction::triggered, this, &SnapshotComposer::putAsideRequested);
     connect(modes, &QActionGroup::triggered, this, [this] {
@@ -278,6 +279,11 @@ void SnapshotComposer::updateButton()
         m_hint->setText(core::L(QStringLiteral("composer.hint"),
                                 {{QStringLiteral("shortcut"), QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)}}));
     m_hint->setVisible(width() > 420 || !ready);
+}
+
+void SnapshotComposer::focusTitle()
+{
+    m_title->setFocus(Qt::ShortcutFocusReason);
 }
 
 } // namespace gitease::ui

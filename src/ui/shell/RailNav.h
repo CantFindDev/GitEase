@@ -23,6 +23,8 @@ public:
     void setIconName(const QString &name);
     // One line only, the explanation left to the tooltip, for sections at the foot of the rail.
     void setCompact(bool compact);
+    /// The ui::Shortcuts id that reaches this section, named in the tooltip.
+    void setShortcutId(const QString &id);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -36,6 +38,7 @@ private:
     QString m_iconName;
     bool m_attention = false;
     bool m_compact = false;
+    QString m_shortcutId;
 };
 
 // The rail's list of sections -- Changed files, History, All versions, Put aside, Help -- which is
@@ -55,6 +58,8 @@ public:
     // Leaves a section out of the list while it stays a section the page can choose, for sections
     // the rail shows in another way (the timeline list, the All versions switch).
     void setCardVisible(int index, bool visible);
+    /// Names the shortcut that reaches section `index` in its tooltip.
+    void setShortcutId(int index, const QString &id);
     // Makes every card one line high (see RailNavCard::setCompact).
     void setCompact(bool compact);
 

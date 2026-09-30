@@ -82,6 +82,8 @@ public:
 
     QList<FileChange> checkedFiles() const;
     int checkedCount() const;
+    /// How many files could be ticked: every file but those somebody else reserved.
+    int tickableCount() const;
     void setAllChecked(bool checked);
 
     QModelIndex index(int row, int column, const QModelIndex &parent = {}) const override;

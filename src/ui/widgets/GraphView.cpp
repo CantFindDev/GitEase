@@ -968,7 +968,7 @@ void GraphView::drawDots(QPainter *painter, int firstRow, int lastRow, qreal dot
 void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal opacity)
 {
     const Theme &theme = Theme::instance();
-    const qreal radius = theme.radius(QStringLiteral("md"));
+    const qreal radius = theme.radius(QStringLiteral("sm"));
     if (radius != m_cardRadius) {
         m_cardRadius = radius;
         m_cardBody = QPainterPath();
@@ -979,12 +979,12 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
     }
     const QColor ink = theme.color(QStringLiteral("color.text.primary"));
     const QColor muted = theme.color(QStringLiteral("color.text.muted"));
-    const QColor raised = theme.color(QStringLiteral("color.bg.raised"));
+    const QColor raised = theme.color(QStringLiteral("color.bg.panel"));
     const QColor hovered = theme.color(QStringLiteral("color.bg.hover"));
     const QColor selectedFill = theme.color(QStringLiteral("color.bg.selected"));
     const QColor outline = theme.color(QStringLiteral("color.line.subtle"));
     const QColor keptColor = theme.color(QStringLiteral("color.keptWork"));
-    QFont titleFont = font();
+    QFont titleFont = themeFont(QStringLiteral("md"));
     titleFont.setBold(true);
     const QFontMetrics titleMetrics(titleFont);
     const QFont smallFont = themeFont(QStringLiteral("sm"));

@@ -1,3 +1,4 @@
+#include "ui/shell/Shortcuts.h"
 #include "ui/views/TimelineView.h"
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
@@ -373,9 +374,12 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
             m_graph->setFocusVersion(index <= 0 ? QString() : m_versionFocus->itemData(index).toString());
         });
         toolbar->addWidget(m_versionFocus, 0, Qt::AlignTop);
-        addTool(QStringLiteral("zoom-out"), core::L(QStringLiteral("graph.zoomOut")), [this] { m_graph->zoomBy(1 / 1.25); });
-        addTool(QStringLiteral("zoom-in"), core::L(QStringLiteral("graph.zoomIn")), [this] { m_graph->zoomBy(1.25); });
-        addTool(QStringLiteral("fit"), core::L(QStringLiteral("graph.fit")), [this] { m_graph->fitGraph(); });
+        addTool(QStringLiteral("zoom-out"), Shortcuts::tip(core::L(QStringLiteral("graph.zoomOut")), QStringLiteral("graphZoomOut")),
+                [this] { m_graph->zoomBy(1 / 1.25); });
+        addTool(QStringLiteral("zoom-in"), Shortcuts::tip(core::L(QStringLiteral("graph.zoomIn")), QStringLiteral("graphZoomIn")),
+                [this] { m_graph->zoomBy(1.25); });
+        addTool(QStringLiteral("fit"), Shortcuts::tip(core::L(QStringLiteral("graph.fit")), QStringLiteral("graphFit")),
+                [this] { m_graph->fitGraph(); });
         m_heading->setToolTip(core::L(QStringLiteral("graph.clickHint")));
 
         auto *canvas = new QWidget(this);
