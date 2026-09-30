@@ -28,6 +28,16 @@ public:
     void showImages(const QByteArray &before, qint64 beforeSize, const QByteArray &after, qint64 afterSize,
                     const QString &beforeTitle, const QString &afterTitle);
 
+    /// The scale the pictures are drawn at now (1 = one picture pixel per screen pixel), 0 while
+    /// there is no picture yet.
+    qreal currentZoom() const;
+    /// Draws the pictures at `zoom`; 0 fits them to the space again.
+    void setZoom(qreal zoom);
+
+signals:
+    /// currentZoom() changed: a new picture, the wheel, a double-click or a resize.
+    void zoomChanged();
+
 protected:
     void paintEvent(QPaintEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;

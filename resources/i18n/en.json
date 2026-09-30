@@ -974,7 +974,9 @@
     "loadingNotes": "Reading notes…",
     "savingNote": "Saving your note…",
     "loadingProjectFiles": "Listing the project's files…",
-    "comparingWithOnline": "Comparing with the online copy…"
+    "comparingWithOnline": "Comparing with the online copy…",
+    "readingFileHistory": "Reading this file's history",
+    "bringingBackCopy": "Bringing back an older version as a copy"
   },
   "snapshotMessage": {
     "bigFileSetup": "Set up how big files are stored",
@@ -1774,6 +1776,106 @@
     "fileCount": {
       "one": "{count} file changes",
       "other": "{count} files change"
+    }
+  },
+  "inspector": {
+    "more": "More for this file",
+    "popOut": "Open in a window of its own",
+    "close": "Close this file",
+    "open": "Open",
+    "openHint": "Open it in the program your computer uses for this kind of file",
+    "openMenu": "Open",
+    "showInFolder": "Show in the file manager",
+    "copyPicture": "Copy picture",
+    "zoomHint": "How big the picture is drawn. Click to change it.",
+    "zoomFit": "Fit (Ctrl+0)",
+    "zoom100": "100 % (Ctrl+1)",
+    "zoom200": "200 %",
+    "emptyTitle": "Pick a file to see it here",
+    "emptyBody": "Pictures, Markdown and text show up large; everything else shows its details.",
+    "folderBody": {
+      "one": "1 changed file inside",
+      "other": "{count} changed files inside"
+    },
+    "projectFolder": "Project folder",
+    "failedNote": "GitEase couldn't show this file.",
+    "tooBigNote": "Too big to preview here",
+    "deletedNote": "This file was deleted",
+    "state": {
+      "new": "New",
+      "modified": "Modified",
+      "deleted": "Deleted",
+      "renamed": "Renamed",
+      "conflicted": "Waiting for your decision"
+    },
+    "details": "Details",
+    "detail": {
+      "size": "Size",
+      "kind": "Kind",
+      "dimensions": "Dimensions",
+      "stored": "Stored"
+    },
+    "dimensionsValue": "{width} × {height}",
+    "dimensionsChanged": "was {before} → now {after}",
+    "storedSeparately": "alongside the project",
+    "storedNormally": "the normal way",
+    "windowTitle": "{file} — GitEase",
+    "copyLabel": "from {date}",
+    "versions": {
+      "heading": "Versions",
+      "statusNew": "This file is new",
+      "statusChanged": "Changed since your last save",
+      "statusDeleted": "Deleted. The last saved version is still in History",
+      "statusDeciding": "Waiting for your decision",
+      "pickerName": "Version of this file",
+      "pickerHint": "Every snapshot that changed this file. Pick one to see it next to what the file is now.",
+      "now": "Now",
+      "nowUnsaved": "Now (unsaved)",
+      "entry": "{title} · {person} · {when}",
+      "thenSide": "In \"{snapshot}\"",
+      "nowSide": "Now",
+      "bringBack": "Bring back this version",
+      "bringBackKeepingUnsaved": "Bring back this version (your unsaved changes are kept in a backup)",
+      "bringBackTip": "Makes the file look exactly as it did in that snapshot, saved as a new snapshot. Nothing in History changes.",
+      "copy": "Bring back as a copy",
+      "copyTip": "Saves that version next to the file under a new name. The file itself is not touched."
+    }
+  },
+  "kinds": {
+    "noEnding": "File",
+    "category": {
+      "picture": "{ending} picture",
+      "video": "{ending} video",
+      "model": "{ending} 3D model",
+      "audio": "{ending} sound",
+      "text": "{ending} document",
+      "code": "{ending} code file",
+      "archive": "{ending} archive",
+      "other": "{ending} file"
+    },
+    "named": {
+      "psd": "Photoshop document",
+      "psb": "Photoshop large document",
+      "ai": "Illustrator drawing",
+      "kra": "Krita painting",
+      "xcf": "GIMP picture",
+      "clip": "Clip Studio painting",
+      "blend": "Blender file",
+      "fbx": "FBX 3D model",
+      "max": "3ds Max scene",
+      "ma": "Maya scene",
+      "mb": "Maya scene",
+      "md": "Markdown document",
+      "markdown": "Markdown document",
+      "docx": "Word document",
+      "doc": "Word document",
+      "pdf": "PDF document",
+      "txt": "Plain text",
+      "fountain": "Screenplay",
+      "unitypackage": "Unity package",
+      "exr": "OpenEXR picture",
+      "gltf": "glTF 3D model",
+      "glb": "glTF 3D model"
     }
   }
 }

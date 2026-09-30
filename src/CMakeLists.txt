@@ -5,7 +5,7 @@ add_library(gitease_platform STATIC platform/IPlatform.h platform/Keychain.h
                                     platform/BundledRuntime.h platform/BundledRuntime.cpp)
 if(WIN32)
     target_sources(gitease_platform PRIVATE platform/platform_win.cpp platform/keychain_win.cpp)
-    target_link_libraries(gitease_platform PRIVATE advapi32)
+    target_link_libraries(gitease_platform PRIVATE advapi32 ole32 shell32)
 elseif(APPLE)
     target_sources(gitease_platform PRIVATE platform/platform_mac.cpp platform/keychain_mac.cpp)
     target_link_libraries(gitease_platform PRIVATE "-framework Security" "-framework CoreFoundation")
@@ -46,6 +46,8 @@ add_library(gitease_core STATIC
     core/model/SyncAdvice.h
     core/model/FolderInspection.h
     core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
+    core/preview/FileKinds.h           core/preview/FileKinds.cpp
+    core/preview/EmbeddedPreview.h     core/preview/EmbeddedPreview.cpp
     core/model/Snapshot.h
     core/model/Timeline.h
     core/lfs/BigFiles.h                core/lfs/BigFiles.cpp
@@ -155,6 +157,8 @@ add_library(gitease_ui STATIC
     ui/widgets/NoteCard.h            ui/widgets/NoteCard.cpp
     ui/widgets/NoticeBar.h           ui/widgets/NoticeBar.cpp
     ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
+    ui/widgets/BinaryCard.h          ui/widgets/BinaryCard.cpp
+    ui/preview/ThumbnailService.h    ui/preview/ThumbnailService.cpp
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
     ui/widgets/GraphView.h           ui/widgets/GraphView.cpp
     ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp

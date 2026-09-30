@@ -495,6 +495,69 @@ private slots:
         QVERIFY(m_service->state()->caseMismatches().isEmpty());
     }
 
+    // ---- A file's own versions (docs/ui/06 §4) ----
+
+    void aFilesVersionsCanBeComparedAndBroughtBackAsACopy()
+    {
+        TempRepo repo(QStringLiteral("sürümler ğ"));
+        QVERIFY(repo.isValid());
+        const QString path = QStringLiteral("Karakterler/göbek.txt");
+        repo.writeFile(path, "one\n");
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("other.txt"), "x\n");
+        repo.commitAll(QStringLiteral("unrelated"));
+        repo.writeFile(path, "two\n");
+        repo.commitAll(QStringLiteral("second"));
+        repo.writeFile(path, "mine, unsaved\n");
+        open(repo.root());
+
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+
+        // Only the snapshots that touched the file, newest first.
+        QList<Snapshot> history;
+        runOk(m_service->loadFileHistory(path, [&](const QList<Snapshot> &found) { history = found; }));
+        QCOMPARE(history.size(), 2);
+        QCOMPARE(history.at(0).subject, QStringLiteral("second"));
+        QCOMPARE(history.at(1).subject, QStringLiteral("first"));
+
+        // An old version against what is in the folder now.
+        FileDiff diff;
+        runOk(m_service->loadFileVersionDiff(history.at(1), FileChange{path, {}, ChangeKind::Modified},
+                                             [&](const FileDiff &loaded) { diff = loaded; }));
+        QCOMPARE(diff.kind, FileDiff::Kind::Text);
+        QStringList removed;
+        QStringList added;
+        for (const DiffHunk &hunk : diff.hunks) {
+            for (const DiffLine &line : hunk.lines) {
+                if (line.type == DiffLine::Type::Removed)
+                    removed << line.text;
+                else if (line.type == DiffLine::Type::Added)
+                    added << line.text;
+            }
+        }
+        QCOMPARE(removed, QStringList{QStringLiteral("one")});
+        QCOMPARE(added, QStringList{QStringLiteral("mine, unsaved")});
+
+        // Brought back as a copy beside it: the original, unsaved work and all, is untouched.
+        QString copy;
+        runOk(m_service->restoreFileAsCopy(history.at(1), path, [&](const QString &written) { copy = written; }));
+        QVERIFY2(copy.startsWith(QStringLiteral("Karakterler/göbek (")) && copy.endsWith(QStringLiteral(").txt")), qPrintable(copy));
+        QCOMPARE(repo.readFile(copy), QByteArray("one\n"));
+        QCOMPARE(repo.readFile(path), QByteArray("mine, unsaved\n"));
+        QVERIFY(changedPaths(m_service->state()->status()).contains(copy));
+
+        // Twice: a second name, never the first one overwritten.
+        QString second;
+        runOk(m_service->restoreFileAsCopy(history.at(1), path, [&](const QString &written) { second = written; }));
+        QVERIFY(second != copy);
+        QVERIFY2(second.endsWith(QStringLiteral(" 2).txt")), qPrintable(second));
+        QCOMPARE(repo.readFile(second), QByteArray("one\n"));
+    }
+
 private:
     RepoStatus open(const QString &root)
     {

@@ -177,10 +177,12 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     setAdvancedMode(m_settings.advancedMode());
 
     m_fileTree->setModel(m_files);
+    m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); });
     m_fileTree->setItemDelegate(new FileTreeDelegate(m_fileTree));
     m_fileTree->setHeaderHidden(true);
     m_fileTree->setUniformRowHeights(true);
     connect(m_fileTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &PutAsideView::showFilePreview);
+    connect(m_preview, &DiffView::closeRequested, m_fileTree->selectionModel(), &QItemSelectionModel::clear);
     connect(m_files, &QAbstractItemModel::modelReset, m_fileTree, &QTreeView::expandAll);
 
     // Top to bottom: what is kept, as cards; the chosen entry's name and actions; its files beside
@@ -335,6 +337,7 @@ void PutAsideView::showFilePreview(const QModelIndex &index)
     if (!file)
         return;
     const int request = ++m_request;
+    m_preview->setPath(file->path);
     m_preview->showLoading();
     QPointer<PutAsideView> self(this);
     onFinished(this, m_backend.loadPutAsideDiff(m_current, *file, [self, request](const core::FileDiff &diff) {
@@ -342,7 +345,7 @@ void PutAsideView::showFilePreview(const QModelIndex &index)
             self->m_preview->showDiff(diff);
     }, this), {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
-            m_preview->showMessage(error.title(), error.message());
+            m_preview->showFailed(error.title(), error.message(), error.code);
     });
 }
 

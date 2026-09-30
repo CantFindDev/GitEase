@@ -40,13 +40,13 @@ signals:
 private:
     /// Where the Decide… button of a file both sides changed sits in `rowRect`.
     static QRect decideButtonRect(const QRect &rowRect, const QFont &font);
-    // The picture for `repoRelativePath` at `size`, or a null pixmap when it isn't one, is too big,
-    // or can't be read. Thumbnails are remembered, because a row is repainted constantly.
+    /// The thumbnail for `repoRelativePath` at `size` logical pixels from ThumbnailService, or a null
+    /// pixmap while it is being made or when the file has none; the view repaints when one arrives.
     QPixmap thumbnail(const QString &repoRelativePath, int size) const;
 
     QString m_root;
     bool m_plainRows = false;
-    mutable QHash<QString, QPixmap> m_thumbnails;
+    mutable bool m_listening = false; ///< connected to ThumbnailService::ready
 };
 
 } // namespace gitease::ui

@@ -64,6 +64,16 @@ void AppSettings::setProjectsFolder(const QString &folder)
     m_settings.setValue(kProjectsFolderKey, folder);
 }
 
+QByteArray AppSettings::inspectorSplit() const
+{
+    return m_settings.value(QStringLiteral("studio/inspectorSplit")).toByteArray();
+}
+
+void AppSettings::setInspectorSplit(const QByteArray &state)
+{
+    m_settings.setValue(QStringLiteral("studio/inspectorSplit"), state);
+}
+
 QString AppSettings::regionArrangement(const QString &screen) const
 {
     return m_settings.value(QStringLiteral("layout/v2/") + screen).toString();

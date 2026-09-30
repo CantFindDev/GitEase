@@ -7,6 +7,8 @@
 #include "core/fs/PathUtils.h"
 #include "core/model/FileTreeModel.h"
 #include "core/parsing/DiffParser.h"
+#include "core/preview/FileKinds.h"
+#include "ui/preview/ThumbnailService.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -29,7 +31,6 @@ constexpr int kPadding = 6;
 
 // Above this, a picture is left to the preview pane: decoding it for a 16-pixel row is not worth
 // the wait in a list that repaints while the person scrolls.
-constexpr qint64 kMaxThumbnailBytes = 20 * 1024 * 1024;
 
 /// Below this row width the Size column is left out, so the name keeps its room. The row is what
 /// the delegate can measure; 420 px of row is about the 640 px of workspace docs/ui/05 §1c names.
@@ -43,73 +44,6 @@ core::ChangeKind kindOf(const QModelIndex &index)
 bool isFolder(const QModelIndex &index)
 {
     return index.data(core::FileTreeModel::IsFolderRole).toBool();
-}
-
-// Which picture a file gets from its name. The kinds match the big-file presets, so a project full
-// of .psd files reads as pictures rather than as rows of identical page icons.
-QString iconForPath(const QString &path)
-{
-    const QString suffix = path.section(QLatin1Char('.'), -1).toLower();
-    static const QHash<QString, QString> bySuffix{
-        {QStringLiteral("png"), QStringLiteral("file-image")},
-        {QStringLiteral("jpg"), QStringLiteral("file-image")},
-        {QStringLiteral("jpeg"), QStringLiteral("file-image")},
-        {QStringLiteral("gif"), QStringLiteral("file-image")},
-        {QStringLiteral("bmp"), QStringLiteral("file-image")},
-        {QStringLiteral("webp"), QStringLiteral("file-image")},
-        {QStringLiteral("tif"), QStringLiteral("file-image")},
-        {QStringLiteral("tiff"), QStringLiteral("file-image")},
-        {QStringLiteral("svg"), QStringLiteral("file-image")},
-        {QStringLiteral("psd"), QStringLiteral("file-image")},
-        {QStringLiteral("psb"), QStringLiteral("file-image")},
-        {QStringLiteral("ai"), QStringLiteral("file-image")},
-        {QStringLiteral("xcf"), QStringLiteral("file-image")},
-        {QStringLiteral("kra"), QStringLiteral("file-image")},
-        {QStringLiteral("clip"), QStringLiteral("file-image")},
-        {QStringLiteral("mp4"), QStringLiteral("file-video")},
-        {QStringLiteral("mov"), QStringLiteral("file-video")},
-        {QStringLiteral("avi"), QStringLiteral("file-video")},
-        {QStringLiteral("mkv"), QStringLiteral("file-video")},
-        {QStringLiteral("webm"), QStringLiteral("file-video")},
-        {QStringLiteral("m4v"), QStringLiteral("file-video")},
-        {QStringLiteral("wmv"), QStringLiteral("file-video")},
-        {QStringLiteral("mpg"), QStringLiteral("file-video")},
-        {QStringLiteral("mpeg"), QStringLiteral("file-video")},
-        {QStringLiteral("tga"), QStringLiteral("file-image")},
-        {QStringLiteral("stl"), QStringLiteral("file-3d")},
-        {QStringLiteral("ply"), QStringLiteral("file-3d")},
-        {QStringLiteral("dae"), QStringLiteral("file-3d")},
-        {QStringLiteral("wav"), QStringLiteral("file-audio")},
-        {QStringLiteral("mp3"), QStringLiteral("file-audio")},
-        {QStringLiteral("ogg"), QStringLiteral("file-audio")},
-        {QStringLiteral("flac"), QStringLiteral("file-audio")},
-        {QStringLiteral("blend"), QStringLiteral("file-3d")},
-        {QStringLiteral("fbx"), QStringLiteral("file-3d")},
-        {QStringLiteral("obj"), QStringLiteral("file-3d")},
-        {QStringLiteral("gltf"), QStringLiteral("file-3d")},
-        {QStringLiteral("glb"), QStringLiteral("file-3d")},
-        {QStringLiteral("zip"), QStringLiteral("file-archive")},
-        {QStringLiteral("rar"), QStringLiteral("file-archive")},
-        {QStringLiteral("7z"), QStringLiteral("file-archive")},
-        {QStringLiteral("tar"), QStringLiteral("file-archive")},
-        {QStringLiteral("gz"), QStringLiteral("file-archive")},
-        {QStringLiteral("txt"), QStringLiteral("file-text")},
-        {QStringLiteral("md"), QStringLiteral("file-text")},
-        {QStringLiteral("rtf"), QStringLiteral("file-text")},
-        {QStringLiteral("doc"), QStringLiteral("file-text")},
-        {QStringLiteral("docx"), QStringLiteral("file-text")},
-        {QStringLiteral("cpp"), QStringLiteral("file-code")},
-        {QStringLiteral("h"), QStringLiteral("file-code")},
-        {QStringLiteral("py"), QStringLiteral("file-code")},
-        {QStringLiteral("js"), QStringLiteral("file-code")},
-        {QStringLiteral("ts"), QStringLiteral("file-code")},
-        {QStringLiteral("json"), QStringLiteral("file-code")},
-        {QStringLiteral("cs"), QStringLiteral("file-code")},
-        {QStringLiteral("html"), QStringLiteral("file-code")},
-        {QStringLiteral("css"), QStringLiteral("file-code")},
-        {QStringLiteral("sh"), QStringLiteral("file-code")},
-    };
-    return bySuffix.value(suffix, QStringLiteral("file"));
 }
 
 /// The model behind `index` when it is a FileTreeModel, for what it knows about every row at once.
@@ -134,36 +68,27 @@ void FileTreeDelegate::setRepositoryRoot(const QString &root)
     if (root == m_root)
         return;
     m_root = root;
-    m_thumbnails.clear();
 }
 
 QPixmap FileTreeDelegate::thumbnail(const QString &repoRelativePath, int size) const
 {
-    if (m_root.isEmpty() || !core::isPreviewableImagePath(repoRelativePath))
+    if (m_root.isEmpty())
         return {};
-    const QString key = repoRelativePath + QLatin1Char('|') + QString::number(size);
-    const auto cached = m_thumbnails.constFind(key);
-    if (cached != m_thumbnails.constEnd())
-        return *cached;
-
-    const QString absolute = core::PathUtils::absolutePath(m_root, repoRelativePath);
-    const QFileInfo info(absolute);
-    // A picture nobody would thumbnail anyway: a huge file would stall the list while it decodes.
-    QPixmap scaled;
-    if (info.isFile() && info.size() <= kMaxThumbnailBytes) {
-        QImageReader reader(absolute);
-        reader.setAutoTransform(true);
-        const QSize source = reader.size();
-        if (source.isValid()) {
-            reader.setScaledSize(source.scaled(size, size, Qt::KeepAspectRatio));
-            const QImage image = reader.read();
-            if (!image.isNull())
-                scaled = QPixmap::fromImage(image);
-        }
+    const core::FileCategory category = core::categoryFor(repoRelativePath);
+    if (category != core::FileCategory::Picture && category != core::FileCategory::Video && category != core::FileCategory::Model)
+        return {};
+    ThumbnailService &service = ThumbnailService::instance();
+    if (!m_listening) {
+        m_listening = true;
+        connect(&service, &ThumbnailService::ready, this, [this] {
+            if (auto *view = qobject_cast<QAbstractItemView *>(parent()))
+                view->viewport()->update();
+        });
     }
-    // A failure is remembered too, so a file that cannot be read is not decoded on every repaint.
-    m_thumbnails.insert(key, scaled);
-    return scaled;
+    const qreal ratio = qApp->devicePixelRatio();
+    QPixmap picture = service.thumbnail(core::PathUtils::absolutePath(m_root, repoRelativePath), int(size * ratio));
+    picture.setDevicePixelRatio(ratio);
+    return picture;
 }
 
 QString FileTreeDelegate::badgeText(core::ChangeKind kind)
@@ -293,7 +218,7 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
             fitted.moveCenter(iconRect.center());
             painter->drawPixmap(fitted, picture);
         } else {
-            painter->drawPixmap(iconRect, Icons::instance().pixmap(iconForPath(path), iconSize, muted));
+            painter->drawPixmap(iconRect, Icons::instance().pixmap(fileKindIcon(path), iconSize, muted));
         }
         textRect.setLeft(textRect.left() + iconSize + kPadding);
 

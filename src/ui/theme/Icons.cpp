@@ -1,5 +1,6 @@
 #include "ui/theme/Icons.h"
 
+#include "core/preview/FileKinds.h"
 #include "core/resources/ResourcePaths.h"
 #include "ui/theme/Theme.h"
 
@@ -222,6 +223,29 @@ QIcon themeIcon(const QString &name, const QString &colorToken)
 QPixmap themeIconPixmap(const QString &name, int size, const QString &colorToken)
 {
     return Icons::instance().pixmap(name, size, colorToken);
+}
+
+QString fileKindIcon(const QString &path)
+{
+    switch (core::categoryFor(path)) {
+    case core::FileCategory::Picture:
+        return QStringLiteral("file-image");
+    case core::FileCategory::Video:
+        return QStringLiteral("file-video");
+    case core::FileCategory::Model:
+        return QStringLiteral("file-3d");
+    case core::FileCategory::Audio:
+        return QStringLiteral("file-audio");
+    case core::FileCategory::Text:
+        return QStringLiteral("file-text");
+    case core::FileCategory::Code:
+        return QStringLiteral("file-code");
+    case core::FileCategory::Archive:
+        return QStringLiteral("file-archive");
+    case core::FileCategory::Other:
+        break;
+    }
+    return QStringLiteral("file");
 }
 
 } // namespace gitease::ui

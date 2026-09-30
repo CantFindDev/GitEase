@@ -303,8 +303,17 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     const int pane = themeSpace(QStringLiteral("md"));
     rightLayout->setContentsMargins(pane, pane, pane, pane);
     rightLayout->addWidget(m_decisionButtons);
-    rightLayout->addWidget(m_reserveBar);
     rightLayout->addWidget(m_preview, 1);
+    m_preview->setDetailsExtra(m_reserveBar);
+    m_preview->setProjectFolder([this] { return m_state.root(); }, &m_platform);
+    m_preview->setFileVersions(&m_backend);
+    connect(m_preview, &DiffView::closeRequested, this, [this] {
+        m_files->selectionModel()->clear();
+        m_currentPath.clear();
+        ++m_previewRequest;
+        updateDecisionButtons();
+        updateReserveBar();
+    });
 
     auto *regions = new RegionSplit(QStringLiteral("changes"), left, right, core::L(QStringLiteral("layout.viewerName")),
                                     settings, this);
@@ -332,7 +341,7 @@ void ChangesView::onOpened()
     m_largeFiles = {};
     m_setupHead.clear(); // onStatusChanged() reads the new project's setup
     ++m_previewRequest;
-    m_preview->showMessage(core::L(QStringLiteral("changes.selectFileSeeWhatChanged")));
+    m_preview->showEmpty();
     onStatusChanged();
 }
 
@@ -467,7 +476,7 @@ void ChangesView::onListRebuilt()
     }
     m_currentPath.clear();
     ++m_previewRequest;
-    m_preview->showMessage(core::L(QStringLiteral("changes.selectFileSeeWhatChanged")));
+    m_preview->showEmpty();
 }
 
 void ChangesView::onCurrentChanged(const QModelIndex &current)
@@ -476,11 +485,10 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
         return; // cleared by a list rebuild; onListRebuilt() decides what to show
     if (current.data(core::FileTreeModel::IsFolderRole).toBool()) {
         m_currentPath.clear();
-        m_preview->setPath({});
         ++m_previewRequest;
-        const int count = current.data(core::FileTreeModel::FileCountRole).toInt();
-        m_preview->showMessage(core::PathUtils::displayPath(current.data(core::FileTreeModel::PathRole).toString()),
-                               count == 1 ? core::L(QStringLiteral("changes.changedFile")) : core::L(QStringLiteral("changes.countChangedFiles"), {{QStringLiteral("count"), count}}));
+        m_preview->showFolder(current.data(core::FileTreeModel::PathRole).toString(),
+                              current.data(core::FileTreeModel::FileCountRole).toInt());
+        updateReserveBar();
         return;
     }
     const QString path = current.data(core::FileTreeModel::PathRole).toString();
@@ -630,7 +638,7 @@ void ChangesView::loadPreview(bool pathChanged)
     }, this);
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_previewRequest)
-            m_preview->showMessage(error.title(), error.message());
+            m_preview->showFailed(error.title(), error.message(), error.code);
     });
 }
 

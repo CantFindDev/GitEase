@@ -94,6 +94,21 @@ public:
     // History is never rewritten; the current files are backed up first.
     virtual GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) = 0;
 
+    /// Every snapshot that changed `path`, newest first, at most `limit` of them. Read-only.
+    virtual GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<Snapshot> &)> onResult,
+                                          int limit = 200) = 0;
+
+    /// `file` as it was in `snapshot` against the project folder now. A newer request from the same
+    /// `requester` replaces a waiting one.
+    virtual GitOperation *loadFileVersionDiff(const Snapshot &snapshot, const FileChange &file,
+                                              std::function<void(const FileDiff &)> onResult,
+                                              const QObject *requester = nullptr) = 0;
+
+    /// Writes `path` as it was in `snapshot` beside it under a new name (core::copyNameFor), never
+    /// touching the original; `onResult` gets the new repository-relative path.
+    virtual GitOperation *restoreFileAsCopy(const Snapshot &snapshot, const QString &path,
+                                            std::function<void(const QString &copyPath)> onResult = {}) = 0;
+
     // ---- Versions ----
     // Unsaved work is never lost: switching away puts it aside automatically, and switching back
     // brings it back automatically when nothing else changed in between.

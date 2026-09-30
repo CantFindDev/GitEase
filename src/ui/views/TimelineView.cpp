@@ -79,7 +79,7 @@ QString colored(const QString &text, int colorIndex)
 
 } // namespace
 
-TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform &, Mode mode,
+TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform &platform, Mode mode,
                            app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
     , m_settings(settings)
@@ -251,6 +251,12 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_filesLabel->setForegroundRole(QPalette::PlaceholderText);
 
     m_fileTree->setModel(m_files);
+    m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); }, &platform);
+    connect(m_preview, &DiffView::closeRequested, this, [this] {
+        m_fileTree->selectionModel()->clear();
+        m_selectedFilePath.clear();
+        updateRestoreButton();
+    });
     m_fileTree->setItemDelegate(new FileTreeDelegate(m_fileTree));
     m_fileTree->setHeaderHidden(true);
     m_fileTree->setUniformRowHeights(true);
@@ -508,7 +514,7 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
     });
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
-            m_preview->showMessage(error.title(), error.message());
+            m_preview->showFailed(error.title(), error.message(), error.code);
     });
 }
 
@@ -948,12 +954,9 @@ void TimelineView::showFilePreview(const QModelIndex &index)
     updateRestoreButton();
     const core::FileChange *file = m_files->fileAt(index);
     if (!file) {
-        m_preview->setPath({});
-        if (index.isValid()) {
-            const int count = index.data(core::FileTreeModel::FileCountRole).toInt();
-            m_preview->showMessage(core::PathUtils::displayPath(index.data(core::FileTreeModel::PathRole).toString()),
-                                   count == 1 ? core::L(QStringLiteral("history.changedFile")) : core::L(QStringLiteral("history.countChangedFiles"), {{QStringLiteral("count"), count}}));
-        }
+        if (index.isValid())
+            m_preview->showFolder(index.data(core::FileTreeModel::PathRole).toString(),
+                                  index.data(core::FileTreeModel::FileCountRole).toInt());
         return;
     }
     m_selectedFilePath = file->path;

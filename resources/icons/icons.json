@@ -282,6 +282,7 @@
       "file": "log.svg",
       "what": "the log file GitEase writes"
     },
+    "pop-out": {"file": "pop-out.svg", "what": "opening a viewer in a window of its own"},
     "play": {
       "file": "play.svg",
       "what": "play a video: a triangle pointing right"

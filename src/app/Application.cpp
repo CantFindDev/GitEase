@@ -7,6 +7,7 @@
 #include "core/process/GitLocator.h"
 #include "core/service/GitService.h"
 #include "platform/IPlatform.h"
+#include "ui/preview/ThumbnailService.h"
 #include "ui/WindowManager.h"
 #include "ui/ThemeController.h"
 #include "ui/theme/Icons.h"
@@ -41,6 +42,7 @@ void Application::start(const QString &folderToOpen)
 {
     m_folderToOpen = folderToOpen;
     m_platform->prepareApplication();
+    ui::ThumbnailService::instance().setPlatform(m_platform.get());
 
     // Wording comes from resources/i18n before any window is built, so nothing is shown untranslated.
     // GITEASE_LANGUAGE lets a language be tried without a Settings control yet (Phase 8).

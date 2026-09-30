@@ -1,4 +1,5 @@
 #include "ui/views/IncomingView.h"
+#include "core/service/RepositoryState.h"
 
 #include "core/i18n/Localization.h"
 #include "core/model/FileTreeModel.h"
@@ -82,7 +83,9 @@ IncomingView::IncomingView(core::IGitBackend &backend, app::AppSettings &setting
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     layout->addWidget(regions);
-    m_preview->showMessage(core::L(QStringLiteral("files.pickFile")));
+    m_preview->showEmpty();
+    m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); });
+    connect(m_preview, &DiffView::closeRequested, m_tree->selectionModel(), &QItemSelectionModel::clear);
 }
 
 void IncomingView::setSync(const QString &text, const QString &iconName, bool enabled, const QString &toolTip)
@@ -100,8 +103,7 @@ void IncomingView::showRun(const QList<core::Snapshot> &snapshots)
     m_order.clear();
     m_files->setFiles({});
     m_list->clear();
-    m_preview->setPath({});
-    m_preview->showMessage(core::L(QStringLiteral("files.pickFile")));
+    m_preview->showEmpty();
     if (snapshots.isEmpty())
         return;
     const QDateTime now = QDateTime::currentDateTime();
@@ -175,7 +177,7 @@ void IncomingView::showPreview(const QModelIndex &index)
             self->m_preview->showDiff(diff);
     }, this), [] {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_previewRequest)
-            m_preview->showMessage(error.title(), error.message());
+            m_preview->showFailed(error.title(), error.message(), error.code);
     });
 }
 

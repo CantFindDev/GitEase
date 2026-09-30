@@ -91,6 +91,12 @@ public:
     // is one anybody runs, GitEase relies on the Reduce animations switch in Settings.
     bool prefersReducedMotion() const override { return false; }
 
+    std::optional<SystemPicture> systemThumbnail(const QString &, int) const override
+    {
+        // TODO: QLThumbnailGenerator (QuickLookThumbnailing) needs an Objective-C++ file; until then macOS gets the embedded previews and kind icons.
+        return std::nullopt;
+    }
+
     void prepareApplication() const override {}
 
     bool storeSecret(const QString &service, const QString &account, const QByteArray &secret) const override

@@ -20,6 +20,14 @@ struct GitInstallHelp {
     QUrl downloadUrl;
 };
 
+/// A picture handed across the platform layer as plain pixels, so the interface needs no Qt Gui:
+/// 32-bit premultiplied ARGB words in the machine's byte order, rows from the top down.
+struct SystemPicture {
+    int width = 0;
+    int height = 0;
+    QByteArray pixels;
+};
+
 // Everything that differs between Windows, macOS and Linux lives behind this interface.
 // Exactly one implementation (platform_win/mac/linux.cpp) is compiled in, chosen by CMake.
 class IPlatform {
@@ -45,6 +53,10 @@ public:
     virtual bool isFileInUse(const QString &absolutePath) const = 0;
 
     virtual void revealInFileManager(const QString &absolutePath) const = 0;
+
+    /// The thumbnail the operating system keeps or makes for a file, about `side` pixels across,
+    /// or nothing. Runs on a worker thread, never shows a window, and never falls back to an icon.
+    virtual std::optional<SystemPicture> systemThumbnail(const QString &absolutePath, int side) const = 0;
 
     // Widget style key to use (empty = Qt's default for this OS). Must support light and dark.
     virtual QString preferredWidgetStyle() const = 0;

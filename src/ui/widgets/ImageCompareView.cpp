@@ -53,6 +53,7 @@ ImageCompareView::ImageCompareView(QWidget *parent)
         m_before.decoded = m_after.decoded = true;
         m_decoding = false;
         update();
+        emit zoomChanged();
     });
 
     struct ButtonSetup {
@@ -125,6 +126,7 @@ void ImageCompareView::showImages(const QByteArray &before, qint64 beforeSize, c
 void ImageCompareView::setMode(Mode mode)
 {
     m_mode = mode;
+    emit zoomChanged();
     m_sideBySide->setChecked(mode == Mode::SideBySide);
     m_swipeButton->setChecked(mode == Mode::Swipe);
     m_onion->setChecked(mode == Mode::OnionSkin);
@@ -137,6 +139,29 @@ void ImageCompareView::resetView()
     m_pan = {};
     m_swipe = 0.5;
     update();
+    emit zoomChanged();
+}
+
+qreal ImageCompareView::currentZoom() const
+{
+    const Side &reference = m_after.image.isNull() ? m_before : m_after;
+    if (reference.image.isNull())
+        return 0;
+    if (m_zoom > 0)
+        return m_zoom;
+    QRect area = canvas();
+    if (m_before.exists && m_after.exists && m_mode == Mode::SideBySide)
+        area.setWidth((area.width() - kMargin) / 2);
+    return placed(reference, area).width() / std::max(1, reference.image.width());
+}
+
+void ImageCompareView::setZoom(qreal zoom)
+{
+    m_zoom = zoom <= 0 ? 0 : std::clamp(zoom, kMinZoom, kMaxZoom);
+    if (m_zoom == 0)
+        m_pan = {};
+    update();
+    emit zoomChanged();
 }
 
 QRect ImageCompareView::canvas() const
@@ -302,6 +327,7 @@ void ImageCompareView::wheelEvent(QWheelEvent *event)
     const qreal step = event->angleDelta().y() > 0 ? 1.15 : 1 / 1.15;
     m_zoom = std::clamp(m_zoom * step, kMinZoom, kMaxZoom);
     update();
+    emit zoomChanged();
     event->accept();
 }
 
@@ -357,6 +383,8 @@ void ImageCompareView::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     update();
+    if (m_zoom <= 0)
+        emit zoomChanged();
 }
 
 } // namespace gitease::ui

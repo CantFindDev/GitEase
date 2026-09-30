@@ -90,6 +90,9 @@ private:
 QIcon themeIcon(const QString &name,
                 const QString &colorToken = QStringLiteral("color.text.primary"));
 
+/// The registry icon for a file's kind, from its name ("file-image" for a .psd, "file" when unknown).
+QString fileKindIcon(const QString &path);
+
 // Shorthand for Icons::instance().pixmap(...).
 QPixmap themeIconPixmap(const QString &name, int size,
                         const QString &colorToken = QStringLiteral("color.text.primary"));

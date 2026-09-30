@@ -46,6 +46,10 @@ public:
     /// core::writeArrangement. Empty until the person moves something.
     QString regionArrangement(const QString &screen) const;
     void setRegionArrangement(const QString &screen, const QString &arrangement);
+    /// The Inspector's split between its viewer and its versions and details, as QSplitter::saveState
+    /// wrote it; empty until the person moves the split. Shared by every screen.
+    QByteArray inspectorSplit() const;
+    void setInspectorSplit(const QByteArray &state);
     /// Puts every screen back to its default arrangement ("Reset the layout").
     void forgetRegionArrangements();
     /// Deletes what the old docking system saved (layout/preset, layout/state): it could describe

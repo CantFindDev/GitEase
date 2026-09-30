@@ -1,72 +1,186 @@
 #pragma once
 
 #include "core/model/FileDiff.h"
+#include "core/model/Snapshot.h"
 
+#include <QPointer>
+
+#include <functional>
 #include <QWidget>
 
+class QComboBox;
+class QGridLayout;
 class QLabel;
+class QScrollArea;
+class QSplitter;
 class QStackedWidget;
 class QTextBrowser;
+class QTimer;
 class QToolButton;
+class QVBoxLayout;
 
 namespace gitease::app {
 class AppSettings;
 }
 
+namespace gitease::core {
+class IGitBackend;
+}
+
+namespace gitease::platform {
+class IPlatform;
+}
+
 namespace gitease::ui {
 
+class BinaryCard;
+class IconButton;
 class ImageCompareView;
+class InlineSpinner;
+class PillButton;
 class ModelCompareView;
 class TextDiffView;
 class VideoCompareView;
 
-// The preview pane: picks the text view, the picture view or a plain-language message.
+/// The Inspector (docs/ui/06): one file, large. A header naming the file and where it stands, the
+/// viewer that suits it, and below a movable split the file's details. Every screen's Content
+/// Viewer is one of these; the class keeps its old name so the screens did not have to change.
 class DiffView final : public QWidget {
     Q_OBJECT
 public:
-    // `settings` remembers whether a kind of file is shown rendered; passing nothing means the
-    // choice lasts as long as the window does.
+    /// How a file is stored, as far as the screen showing it knows.
+    enum class Storage { Unknown, Separately, Normally };
+
+    /// `settings` remembers per kind of file whether it is shown rendered, and the split; passing
+    /// nothing means those choices last as long as the window does.
     explicit DiffView(app::AppSettings *settings = nullptr, QWidget *parent = nullptr);
 
-    // The file the preview is about, as a trail of folders ending in its name. An empty path hides
-    // the trail, for the moments when nothing is selected.
+    /// The file the Inspector is about. An empty path hides the header, for when nothing is chosen.
     void setPath(const QString &repoRelativePath);
+    /// Where the project folder is, asked when needed so the file can be opened; `platform` also
+    /// allows showing it in the file manager. Without a folder neither is offered.
+    void setProjectFolder(std::function<QString()> root, const platform::IPlatform *platform = nullptr);
+    /// How the current file is stored; shown as the Stored detail. Reset by every new path.
+    void setStorage(Storage storage);
+    /// Puts `widget` under the details, e.g. the reservation bar. The Inspector does not own it.
+    void setDetailsExtra(QWidget *widget);
+    /// Lets the Inspector show the file's own versions (docs/ui/06 §4), read through `backend`.
+    /// Only for screens whose files are the project folder's; null hides the section.
+    void setFileVersions(core::IGitBackend *backend);
+    /// Hides the pop-out and close buttons, for the Inspector inside a pop-out window.
+    void setPoppedOut(bool poppedOut);
 
+    /// Nothing chosen: "Pick a file to see it here".
+    void showEmpty();
+    /// A folder is chosen: its name and how many changed files are inside.
+    void showFolder(const QString &repoRelativePath, int changedInside);
     void showMessage(const QString &title, const QString &details = {});
+    /// The header stays; a spinner appears only if loading takes longer than a moment.
     void showLoading();
+    /// Loading failed: the file's card with "GitEase couldn't show this file" and the error's code.
+    void showFailed(const QString &title, const QString &message, const QString &code);
     void showDiff(const core::FileDiff &diff);
 
+signals:
+    /// The ✕ in the header was pressed; the screen clears its file selection.
+    void closeRequested();
+
 private:
-    // Puts the Rendered / Changes pair on screen for a file GitEase can render, and hides it for
-    // everything else.
+    /// Shows `diff` in the header, the viewer and the details, leaving the versions section alone.
+    void presentDiff(const core::FileDiff &diff);
+    /// Puts the versions section back on "Now" for the screen's file, reading its history once.
+    void resetVersions();
+    /// Fills the version picker from m_history, with "Now" first.
+    void fillVersionPicker();
+    /// Shows the version at `index` of the picker against now; 0 is the screen's own view.
+    void pickVersion(int index);
+    /// The snapshot picked in the version picker, or null for "Now".
+    const core::Snapshot *pickedVersion() const;
+    /// Puts the Rendered / Changes pair on screen for a file GitEase can render.
     void updateRenderToggle();
-    // Draws the current file the chosen way.
+    /// Draws the current file the chosen way.
     void showChosenView();
-    // Stops a playing video and lets go of a loaded model, unless that is what `next` is.
+    /// Shows the card for the current file with `note` under its sizes.
+    void showCard(const QString &note);
+    /// Fills the details section from the current file, hiding rows with nothing to say.
+    void updateDetails();
+    /// Gives the versions and details the room they need, up to a share of the height, until the
+    /// person drags the split themselves.
+    void fitLower();
+    /// Shows the zoom readout for pictures, with the scale they are drawn at.
+    void updateZoomReadout();
+    /// Puts a sentence on the message page, with an icon or the spinner above it.
+    void showNotice(const QString &iconName, const QString &title, const QString &details);
+    /// Stops a playing video and lets go of a loaded model, unless that is what `next` is.
     void releaseMedia(QWidget *next);
-    // The video and 3D viewers, made the first time one is needed: each starts a media player or a
-    // QML engine, which a preview that never shows a video or a model should not pay for.
+    /// Opens the current file in its own window (docs/ui/06 §2).
+    void popOut();
+    /// The current file in the project folder, or empty when it is not there.
+    QString fileOnDisk() const;
+    /// The video and 3D viewers, made the first time one is needed.
     VideoCompareView *videoView();
     ModelCompareView *modelView();
 
     app::AppSettings *m_settings;
-    core::FileDiff m_diff;        // what is being shown, so the toggle can redraw it
-    bool m_canRender = false;     // this file is one GitEase knows how to render
-    bool m_rendered = false;      // and the person wants it rendered rather than as changes
-    QWidget *m_header;            // the breadcrumb and the Rendered / Changes pair
+    const platform::IPlatform *m_platform = nullptr;
+    std::function<QString()> m_root;
+    QString m_path;
+    Storage m_storage = Storage::Unknown;
+    core::FileDiff m_diff;
+    bool m_hasDiff = false;
+    bool m_canRender = false;
+    bool m_rendered = false;
+    int m_loading = 0;              ///< counts loads, so a late spinner never covers a newer file
+
+    QWidget *m_header;
+    QLabel *m_name;
+    QLabel *m_stateIcon;
+    QLabel *m_where;
+    QToolButton *m_zoomButton;
+    IconButton *m_moreButton;
+    IconButton *m_popOutButton;
+    IconButton *m_closeButton;
+
+    QSplitter *m_split;
+    QWidget *m_toolbar;             ///< the Rendered / Changes pair
     QToolButton *m_renderedButton;
     QToolButton *m_sourceButton;
     QTextBrowser *m_renderedView;
-    QLabel *m_breadcrumb; // where the file lives: folder > folder > name
-    QLabel *m_caption; // names the two sides when they aren't simply before/now
+    QLabel *m_caption;
     QStackedWidget *m_stack;
     QWidget *m_messagePage;
+    QLabel *m_messageIcon;
+    InlineSpinner *m_spinner;
     QLabel *m_messageTitle;
     QLabel *m_messageDetails;
     TextDiffView *m_text;
     ImageCompareView *m_images;
+    BinaryCard *m_card;
     VideoCompareView *m_video = nullptr;
     ModelCompareView *m_model = nullptr;
+
+    core::IGitBackend *m_backend = nullptr;
+    core::FileDiff m_screenDiff;    ///< what the screen asked to show, for going back to "Now"
+    QList<core::Snapshot> m_history;
+    QString m_historyPath;          ///< the file m_history belongs to
+    int m_versionRequest = 0;       ///< counts version loads, so a late answer never covers a newer one
+    QWidget *m_versions;
+    QLabel *m_versionStatusIcon;
+    QLabel *m_versionStatus;
+    QComboBox *m_versionPicker;
+    QWidget *m_versionActions;
+    PillButton *m_bringBackVersion;
+    PillButton *m_bringBackCopy;
+
+    QScrollArea *m_lower;           ///< versions and details, below the split
+    QGridLayout *m_details;
+    QList<QLabel *> m_detailValues; ///< Size, Kind, Dimensions, Stored, in grid order
+    QList<QLabel *> m_detailLabels;
+    QVBoxLayout *m_extraSlot;
+    QPointer<QWidget> m_extra;
+    QTimer *m_spinnerDelay;
+    QString m_cardPicturePath;      ///< the file whose thumbnail the card is waiting for
+    bool m_splitMoved = false;      ///< the person dragged the split, so fitLower() leaves it alone
 };
 
 } // namespace gitease::ui

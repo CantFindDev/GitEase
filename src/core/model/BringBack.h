@@ -63,6 +63,7 @@ BringBackPlan planBringBack(const QList<FileChange> &entryFiles, const QSet<QStr
                             const BringBackRequest &request);
 
 /// A free name beside `path` carrying `label`: "art/cover (label).psd", then "(label 2)", and so on.
+/// Only the last ending moves (".tar.gz" moves whole); a dotfile keeps its name in front.
 /// `taken` answers whether a repository-relative path is already used.
 QString sideCopyPath(const QString &path, const QString &label, const std::function<bool(const QString &)> &taken);
 

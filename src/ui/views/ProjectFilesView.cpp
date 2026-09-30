@@ -145,7 +145,9 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     layout->addWidget(split);
 
-    m_preview->showMessage(core::L(QStringLiteral("files.pickFile")));
+    m_preview->showEmpty();
+    m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); });
+    connect(m_preview, &DiffView::closeRequested, m_tree->selectionModel(), &QItemSelectionModel::clear);
     connect(&m_state, &core::RepositoryState::opened, this, [this] {
         m_loadedFor.clear();
         if (m_active)
@@ -297,14 +299,14 @@ void ProjectFilesView::showPreview(const QModelIndex &index)
 {
     const core::FileChange *file = m_model->fileAt(index);
     if (!file) {
-        m_preview->setPath({});
-        m_preview->showMessage(core::L(QStringLiteral("files.pickFile")));
+        m_preview->showEmpty();
         return;
     }
     const bool marked = index.data(core::FileTreeModel::KindRole).isValid();
     const core::ProjectSide side = m_files.side;
     const bool compare = m_differences->isChecked() && marked;
     m_preview->setPath(file->path);
+    m_preview->setFileVersions(side == core::ProjectSide::ThisComputer ? &m_backend : nullptr);
     m_preview->showLoading();
     const int request = ++m_request;
     QPointer<ProjectFilesView> self(this);
@@ -313,7 +315,7 @@ void ProjectFilesView::showPreview(const QModelIndex &index)
             self->m_preview->showDiff(diff);
     }, this), [] {}, [this, request](const core::UserFacingError &error) {
         if (error.isError() && request == m_request)
-            m_preview->showMessage(error.title(), error.message());
+            m_preview->showFailed(error.title(), error.message(), error.code);
     });
 }
 

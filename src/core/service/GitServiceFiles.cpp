@@ -2,12 +2,18 @@
 // GitService: the whole project as the File tree shows it, on this computer or online.
 
 #include "core/errors/GitErrorTranslator.h"
+#include "core/fs/PathUtils.h"
+#include "core/preview/FileKinds.h"
+#include "core/service/ServiceSteps.h"
 #include "core/i18n/Localization.h"
 #include "core/parsing/LogParser.h"
 #include "core/service/DiffLoader.h"
 #include "core/service/GitOperation.h"
 #include "core/service/RepositoryState.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QSet>
 
 #include <memory>
@@ -180,6 +186,74 @@ GitOperation *GitService::loadProjectFilePreview(const FileChange &file, Project
         onResult(result);
     });
     replacePendingDiff(requester, operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::loadFileHistory(const QString &path, std::function<void(const QList<Snapshot> &)> onResult,
+                                         int limit)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.readingFileHistory")));
+    QStringList arguments{QStringLiteral("log"), QStringLiteral("--max-count=%1").arg(limit)};
+    arguments += logFormatArguments();
+    arguments << QStringLiteral("--") << path;
+    GitCommand log{arguments, m_state->root()};
+    log.extraEnvironment.insert(QStringLiteral("GIT_LITERAL_PATHSPECS"), QStringLiteral("1"));
+    auto found = std::make_shared<QList<Snapshot>>();
+    operation->addCommand(log, [found, log](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded()) {
+            self.failWith(log, result);
+            return;
+        }
+        std::optional<QList<Snapshot>> snapshots = parseLog(result.standardOutput);
+        if (!snapshots)
+            self.failWith(GitErrorTranslator::unexpectedOutput(log, result));
+        else
+            *found = std::move(*snapshots);
+    });
+    operation->addAction([found, onResult](ScriptedGitOperation &) { onResult(*found); });
+    return enqueue(operation);
+}
+
+GitOperation *GitService::loadFileVersionDiff(const Snapshot &snapshot, const FileChange &file,
+                                             std::function<void(const FileDiff &)> onResult, const QObject *requester)
+{
+    replacePendingDiff(requester, nullptr);
+    auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
+    const DiffLoader::Revisions revisions{snapshot.id, QString()};
+    DiffLoader::addSteps(*operation, m_state->root(), file, revisions, std::move(onResult));
+    replacePendingDiff(requester, operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::restoreFileAsCopy(const Snapshot &snapshot, const QString &path,
+                                           std::function<void(const QString &copyPath)> onResult)
+{
+    const QString description = L(QStringLiteral("operation.bringingBackCopy"));
+    if (path.isEmpty() || snapshot.id.isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noFileToRestore"))));
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    auto copy = std::make_shared<QString>();
+    const GitCommand show{{QStringLiteral("cat-file"), QStringLiteral("--filters"), snapshot.id + QLatin1Char(':') + path}, root};
+    operation->addCommand(show, [root, path, snapshot, copy, show](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded()) {
+            self.failWith(show, result);
+            return;
+        }
+        *copy = copyNameFor(path, snapshot.when.date(), [&root](const QString &candidate) {
+            return QFileInfo::exists(PathUtils::absolutePath(root, candidate));
+        });
+        const QString absolute = PathUtils::absolutePath(root, *copy);
+        QDir().mkpath(QFileInfo(absolute).path());
+        QFile out(absolute);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::NewOnly) || out.write(result.standardOutput) != result.standardOutput.size())
+            self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_otherVersionCopyNotWritten"), {}, out.errorString()));
+    });
+    operation->addAction([copy, onResult](ScriptedGitOperation &) {
+        if (onResult)
+            onResult(*copy);
+    });
+    addStatusSteps(*operation);
     return enqueue(operation);
 }
 

@@ -63,12 +63,20 @@ BringBackPlan planBringBack(const QList<FileChange> &entryFiles, const QSet<QStr
 
 QString sideCopyPath(const QString &path, const QString &label, const std::function<bool(const QString &)> &taken)
 {
-    const QFileInfo info(path);
-    const QString folder = info.path() == QLatin1StringView(".") ? QString() : info.path() + QLatin1Char('/');
-    const QString suffix = info.completeSuffix().isEmpty() ? QString() : QLatin1Char('.') + info.completeSuffix();
+    const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+    const QString folder = path.left(slash + 1);
+    const QString name = path.mid(slash + 1);
+    qsizetype dot = name.lastIndexOf(QLatin1Char('.'));
+    if (dot > 0) {
+        const qsizetype previous = name.lastIndexOf(QLatin1Char('.'), dot - 1);
+        if (previous > 0 && name.mid(previous + 1, dot - previous - 1).compare(QLatin1StringView("tar"), Qt::CaseInsensitive) == 0)
+            dot = previous;
+    }
+    const QString stem = dot > 0 ? name.left(dot) : name;
+    const QString suffix = dot > 0 ? name.mid(dot) : QString();
     for (int n = 1;; ++n) {
         const QString tag = n == 1 ? label : QStringLiteral("%1 %2").arg(label).arg(n);
-        const QString candidate = folder + info.baseName() + QStringLiteral(" (") + tag + QLatin1Char(')') + suffix;
+        const QString candidate = folder + stem + QStringLiteral(" (") + tag + QLatin1Char(')') + suffix;
         if (!taken(candidate))
             return candidate;
     }

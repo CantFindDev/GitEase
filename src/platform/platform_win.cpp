@@ -17,9 +17,45 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <shobjidl.h>
 
 namespace gitease::platform {
 namespace {
+
+/// The pixels of `bitmap` as 32-bit premultiplied ARGB, top row first. Shell thumbnails without
+/// transparency come with every alpha at 0, so those are made opaque.
+std::optional<SystemPicture> bitmapPixels(HBITMAP bitmap)
+{
+    BITMAP info{};
+    if (GetObjectW(bitmap, sizeof(info), &info) == 0 || info.bmWidth <= 0 || info.bmHeight == 0)
+        return std::nullopt;
+    SystemPicture picture;
+    picture.width = info.bmWidth;
+    picture.height = info.bmHeight < 0 ? -info.bmHeight : info.bmHeight;
+    picture.pixels.resize(qsizetype(picture.width) * picture.height * 4);
+    BITMAPINFO layout{};
+    layout.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    layout.bmiHeader.biWidth = picture.width;
+    layout.bmiHeader.biHeight = -picture.height;
+    layout.bmiHeader.biPlanes = 1;
+    layout.bmiHeader.biBitCount = 32;
+    layout.bmiHeader.biCompression = BI_RGB;
+    HDC screen = GetDC(nullptr);
+    const int rows = GetDIBits(screen, bitmap, 0, UINT(picture.height), picture.pixels.data(), &layout, DIB_RGB_COLORS);
+    ReleaseDC(nullptr, screen);
+    if (rows != picture.height)
+        return std::nullopt;
+    auto *words = reinterpret_cast<quint32 *>(picture.pixels.data());
+    const qsizetype count = qsizetype(picture.width) * picture.height;
+    bool anyAlpha = false;
+    for (qsizetype i = 0; i < count && !anyAlpha; ++i)
+        anyAlpha = (words[i] >> 24) != 0;
+    if (!anyAlpha) {
+        for (qsizetype i = 0; i < count; ++i)
+            words[i] |= 0xff000000u;
+    }
+    return picture;
+}
 
 
 class WindowsPlatform final : public IPlatform {
@@ -88,6 +124,26 @@ public:
         explorer.setNativeArguments(
             QStringLiteral("/select,\"%1\"").arg(QDir::toNativeSeparators(absolutePath)));
         explorer.startDetached();
+    }
+
+    std::optional<SystemPicture> systemThumbnail(const QString &absolutePath, int side) const override
+    {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        const bool ownsCom = SUCCEEDED(com);
+        std::optional<SystemPicture> picture;
+        IShellItemImageFactory *factory = nullptr;
+        const std::wstring path = QDir::toNativeSeparators(absolutePath).toStdWString();
+        if (SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&factory))) && factory) {
+            HBITMAP bitmap = nullptr;
+            if (SUCCEEDED(factory->GetImage(SIZE{side, side}, SIIGBF_BIGGERSIZEOK | SIIGBF_THUMBNAILONLY, &bitmap)) && bitmap) {
+                picture = bitmapPixels(bitmap);
+                DeleteObject(bitmap);
+            }
+            factory->Release();
+        }
+        if (ownsCom)
+            CoUninitialize();
+        return picture;
     }
 
     QString preferredWidgetStyle() const override

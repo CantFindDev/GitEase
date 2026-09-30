@@ -1,0 +1,110 @@
+#include "core/preview/FileKinds.h"
+
+#include "core/i18n/Localization.h"
+#include "core/model/BringBack.h"
+#include "core/parsing/DiffParser.h"
+
+#include <QHash>
+#include <QLocale>
+
+namespace gitease::core {
+
+QString fileEnding(const QString &path)
+{
+    const QString name = path.section(QLatin1Char('/'), -1);
+    const qsizetype dot = name.lastIndexOf(QLatin1Char('.'));
+    if (dot <= 0)
+        return {};
+    return name.mid(dot + 1).toLower();
+}
+
+FileCategory categoryFor(const QString &path)
+{
+    using C = FileCategory;
+    static const QHash<QString, FileCategory> byEnding{
+        {QStringLiteral("png"), C::Picture}, {QStringLiteral("jpg"), C::Picture}, {QStringLiteral("jpeg"), C::Picture},
+        {QStringLiteral("gif"), C::Picture}, {QStringLiteral("bmp"), C::Picture}, {QStringLiteral("webp"), C::Picture},
+        {QStringLiteral("tif"), C::Picture}, {QStringLiteral("tiff"), C::Picture}, {QStringLiteral("svg"), C::Picture},
+        {QStringLiteral("psd"), C::Picture}, {QStringLiteral("psb"), C::Picture}, {QStringLiteral("ai"), C::Picture},
+        {QStringLiteral("xcf"), C::Picture}, {QStringLiteral("kra"), C::Picture}, {QStringLiteral("clip"), C::Picture},
+        {QStringLiteral("tga"), C::Picture}, {QStringLiteral("exr"), C::Picture}, {QStringLiteral("hdr"), C::Picture},
+        {QStringLiteral("mp4"), C::Video}, {QStringLiteral("mov"), C::Video}, {QStringLiteral("avi"), C::Video},
+        {QStringLiteral("mkv"), C::Video}, {QStringLiteral("webm"), C::Video}, {QStringLiteral("m4v"), C::Video},
+        {QStringLiteral("wmv"), C::Video}, {QStringLiteral("mpg"), C::Video}, {QStringLiteral("mpeg"), C::Video},
+        {QStringLiteral("stl"), C::Model}, {QStringLiteral("ply"), C::Model}, {QStringLiteral("dae"), C::Model},
+        {QStringLiteral("blend"), C::Model}, {QStringLiteral("fbx"), C::Model}, {QStringLiteral("obj"), C::Model},
+        {QStringLiteral("gltf"), C::Model}, {QStringLiteral("glb"), C::Model}, {QStringLiteral("usd"), C::Model},
+        {QStringLiteral("usdz"), C::Model}, {QStringLiteral("max"), C::Model}, {QStringLiteral("ma"), C::Model},
+        {QStringLiteral("mb"), C::Model},
+        {QStringLiteral("wav"), C::Audio}, {QStringLiteral("mp3"), C::Audio}, {QStringLiteral("ogg"), C::Audio},
+        {QStringLiteral("flac"), C::Audio}, {QStringLiteral("aif"), C::Audio}, {QStringLiteral("aiff"), C::Audio},
+        {QStringLiteral("m4a"), C::Audio},
+        {QStringLiteral("txt"), C::Text}, {QStringLiteral("md"), C::Text}, {QStringLiteral("markdown"), C::Text},
+        {QStringLiteral("rtf"), C::Text}, {QStringLiteral("doc"), C::Text}, {QStringLiteral("docx"), C::Text},
+        {QStringLiteral("pdf"), C::Text}, {QStringLiteral("fountain"), C::Text},
+        {QStringLiteral("cpp"), C::Code}, {QStringLiteral("h"), C::Code}, {QStringLiteral("hpp"), C::Code},
+        {QStringLiteral("c"), C::Code}, {QStringLiteral("py"), C::Code}, {QStringLiteral("js"), C::Code},
+        {QStringLiteral("ts"), C::Code}, {QStringLiteral("json"), C::Code}, {QStringLiteral("cs"), C::Code},
+        {QStringLiteral("html"), C::Code}, {QStringLiteral("css"), C::Code}, {QStringLiteral("sh"), C::Code},
+        {QStringLiteral("xml"), C::Code}, {QStringLiteral("yaml"), C::Code}, {QStringLiteral("yml"), C::Code},
+        {QStringLiteral("lua"), C::Code}, {QStringLiteral("gd"), C::Code}, {QStringLiteral("shader"), C::Code},
+        {QStringLiteral("zip"), C::Archive}, {QStringLiteral("rar"), C::Archive}, {QStringLiteral("7z"), C::Archive},
+        {QStringLiteral("tar"), C::Archive}, {QStringLiteral("gz"), C::Archive}, {QStringLiteral("unitypackage"), C::Archive},
+    };
+    return byEnding.value(fileEnding(path), C::Other);
+}
+
+QString kindName(const QString &path)
+{
+    const QString ending = fileEnding(path);
+    if (ending.isEmpty())
+        return L(QStringLiteral("kinds.noEnding"));
+    if (Localization::instance().has(QStringLiteral("kinds.named.%1").arg(ending)))
+        return L(QStringLiteral("kinds.named.%1").arg(ending));
+    static const QHash<FileCategory, QString> byCategory{
+        {FileCategory::Picture, QStringLiteral("picture")}, {FileCategory::Video, QStringLiteral("video")},
+        {FileCategory::Model, QStringLiteral("model")},     {FileCategory::Audio, QStringLiteral("audio")},
+        {FileCategory::Text, QStringLiteral("text")},       {FileCategory::Code, QStringLiteral("code")},
+        {FileCategory::Archive, QStringLiteral("archive")}, {FileCategory::Other, QStringLiteral("other")},
+    };
+    return L(QStringLiteral("kinds.category.%1").arg(byCategory.value(categoryFor(path))),
+             {{QStringLiteral("ending"), ending.toUpper()}});
+}
+
+QString copyNameFor(const QString &path, const QDate &date, const std::function<bool(const QString &)> &taken)
+{
+    const bool thisYear = date.year() == QDate::currentDate().year();
+    const QString day = QLocale().toString(date, thisYear ? QStringLiteral("d MMM") : QStringLiteral("d MMM yyyy"));
+    return sideCopyPath(path, L(QStringLiteral("inspector.copyLabel"), {{QStringLiteral("date"), day}}), taken);
+}
+
+ViewerKind viewerFor(const FileDiff &diff, bool renderMarkdown)
+{
+    using Kind = FileDiff::Kind;
+    const bool deleted = diff.file.kind == ChangeKind::Deleted || (diff.afterSize < 0 && diff.beforeSize >= 0);
+    switch (diff.kind) {
+    case Kind::Text:
+        if (renderMarkdown && isMarkdownPath(diff.file.path) && !diff.afterData.isEmpty())
+            return ViewerKind::Markdown;
+        return diff.hunks.isEmpty() ? ViewerKind::Message : ViewerKind::TextDiff;
+    case Kind::Image:
+        return ViewerKind::ImageCompare;
+    case Kind::Video:
+        return deleted ? ViewerKind::Missing : ViewerKind::Video;
+    case Kind::Model:
+        return deleted ? ViewerKind::Missing : ViewerKind::Model3D;
+    case Kind::Binary:
+        return deleted ? ViewerKind::Missing : ViewerKind::Binary;
+    case Kind::TooLarge:
+        return deleted ? ViewerKind::Missing : ViewerKind::TooBig;
+    case Kind::LineEndingsOnly:
+    case Kind::PermissionsOnly:
+    case Kind::RenameOnly:
+    case Kind::Conflicted:
+    case Kind::NoChanges:
+        return ViewerKind::Message;
+    }
+    return ViewerKind::Message;
+}
+
+} // namespace gitease::core

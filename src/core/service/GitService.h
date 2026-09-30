@@ -48,6 +48,13 @@ public:
                                    std::function<void(const FileDiff &)> onResult,
                                    const QObject *requester = nullptr) override;
     GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path) override;
+    GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<Snapshot> &)> onResult,
+                                  int limit = 200) override;
+    GitOperation *loadFileVersionDiff(const Snapshot &snapshot, const FileChange &file,
+                                      std::function<void(const FileDiff &)> onResult,
+                                      const QObject *requester = nullptr) override;
+    GitOperation *restoreFileAsCopy(const Snapshot &snapshot, const QString &path,
+                                    std::function<void(const QString &copyPath)> onResult = {}) override;
 
     GitOperation *loadVersions(std::function<void(const QList<VersionInfo> &)> onResult) override;
     GitOperation *createVersion(const QString &name, const QString &fromSnapshotId = {}) override;
