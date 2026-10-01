@@ -24,9 +24,13 @@ public:
     void setBusy(bool busy, const QString &description = {});
 
 private:
+    /// Shows the dot between the sync words and the reservations only while both are there.
+    void updateSeparator();
+
     QLabel *m_versionLabel;
     QLabel *m_syncLabel;
     QLabel *m_lockLabel;
+    QLabel *m_lockSeparator; ///< " · " between the sync words and the reservations
     QLabel *m_activityLabel;
     ProgressLine *m_activityBar; ///< a thin moving line beside the words: what is running, not how far
 };

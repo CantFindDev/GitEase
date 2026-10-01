@@ -239,6 +239,9 @@ public:
     /// Writes a note about `file` that waits on disk, unsaved, and goes with the next snapshot that
     /// saves `file`; it then belongs to that snapshot's version of the file (docs/06).
     virtual GitOperation *holdFileNote(const QString &file, const QString &text, const QStringList &mentions = {}) = 0;
+    /// Gives a waiting note (holdFileNote) new words, or with none removes it; nothing is saved, as
+    /// the note never was. Refused for a note that is no longer waiting.
+    virtual GitOperation *changeHeldNote(const Note &note, const std::optional<QString> &text) = 0;
     /// Gives the user's own `note` new words, saved as a small snapshot of its own; the old words
     /// stay in the history. Refused for somebody else's note.
     virtual GitOperation *editNote(const Note &note, const QString &text, const QStringList &mentions = {}) = 0;

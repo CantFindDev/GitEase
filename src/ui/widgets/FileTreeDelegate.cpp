@@ -8,6 +8,7 @@
 #include "core/fs/PathUtils.h"
 #include "core/model/FileBadges.h"
 #include "core/model/FileTreeModel.h"
+#include "core/model/People.h"
 #include "core/parsing/DiffParser.h"
 #include "core/preview/FileKinds.h"
 #include "ui/preview/ThumbnailService.h"
@@ -66,6 +67,13 @@ core::FileFacts FileTreeDelegate::factsOf(const QModelIndex &index)
     return facts;
 }
 
+int FileTreeDelegate::namePillWidth(const QString &name)
+{
+    const int padding = themeSpace(QStringLiteral("xs"));
+    return std::min(fittingWidth(themeFont(QStringLiteral("sm")), name) + 2 * padding,
+                    Theme::instance().size(QStringLiteral("column.size"), 96));
+}
+
 int FileTreeDelegate::badgeRowWidth(const QList<core::FileBadge> &badges)
 {
     const Theme &theme = Theme::instance();
@@ -78,7 +86,7 @@ int FileTreeDelegate::badgeRowWidth(const QList<core::FileBadge> &badges)
         if (badge.kind == core::FileBadge::Kind::Notes)
             width += 2 + fittingWidth(small, QString::number(badge.count));
         else if (badge.kind == core::FileBadge::Kind::Reserved && !badge.mine)
-            width += gap + theme.size(QStringLiteral("avatar.sm"), 20);
+            width += gap + namePillWidth(badge.person);
         width += gap;
     }
     return std::max(0, width - gap);
@@ -107,16 +115,28 @@ void FileTreeDelegate::paintBadges(QPainter &painter, const QRect &rect, const Q
             break;
         }
         case core::FileBadge::Kind::Reserved: {
+            const QColor personal = theme.avatarColor(core::People::avatarIndex(QString(), badge.person, theme.avatarColorCount()));
             painter.drawPixmap(QRect(x, top, glyph, glyph),
                                Icons::instance().pixmap(QStringLiteral("lock"), glyph,
-                                                        theme.color(badge.mine ? QStringLiteral("color.state.reservedMine")
-                                                                               : QStringLiteral("color.state.reserved"))));
+                                                        badge.mine ? theme.color(QStringLiteral("color.state.reservedMine")) : personal));
             x += glyph;
             if (!badge.mine) {
-                const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
                 x += gap;
-                paintAvatar(painter, QRectF(x, rect.center().y() - avatar / 2.0, avatar, avatar), badge.person, QString());
-                x += avatar;
+                const int pillWidth = namePillWidth(badge.person);
+                const int pillHeight = QFontMetrics(small).height();
+                const QRectF pill(x, rect.center().y() - pillHeight / 2.0, pillWidth, pillHeight);
+                painter.save();
+                painter.setRenderHint(QPainter::Antialiasing);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(personal);
+                const qreal corner = theme.radius(QStringLiteral("sm"));
+                painter.drawRoundedRect(pill, corner, corner);
+                painter.setFont(small);
+                painter.setPen(theme.color(QStringLiteral("color.onAvatar")));
+                painter.drawText(pill, Qt::AlignCenter, QFontMetrics(small).elidedText(badge.person, Qt::ElideRight,
+                                                                                     pillWidth - 2 * themeSpace(QStringLiteral("xs"))));
+                painter.restore();
+                x += pillWidth;
             }
             break;
         }

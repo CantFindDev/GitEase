@@ -12,6 +12,7 @@ AppStatusBar::AppStatusBar(QWidget *parent)
     , m_versionLabel(new QLabel(this))
     , m_syncLabel(new QLabel(this))
     , m_lockLabel(new QLabel(this))
+    , m_lockSeparator(new QLabel(QStringLiteral("·"), this))
     , m_activityLabel(new QLabel(this))
     , m_activityBar(new ProgressLine(this))
 {
@@ -22,7 +23,9 @@ AppStatusBar::AppStatusBar(QWidget *parent)
     m_activityBar->setFixedWidth(Theme::instance().size(QStringLiteral("column.size"), 96));
 
     addWidget(m_versionLabel);
+    m_lockSeparator->setForegroundRole(QPalette::PlaceholderText);
     addWidget(m_syncLabel);
+    addWidget(m_lockSeparator);
     addWidget(m_lockLabel);
     addPermanentWidget(m_activityBar);
     addPermanentWidget(m_activityLabel);
@@ -51,6 +54,7 @@ void AppStatusBar::showRepositoryStatus(const core::RepoStatus &status)
     else
         m_syncLabel->setText(core::L(QStringLiteral("statusBar.countNewOthersCountYoursUpload"), {{QStringLiteral("count"), status.behindCount}, {QStringLiteral("count2"), status.aheadCount}}));
     m_syncLabel->setVisible(true);
+    updateSeparator();
 }
 
 void AppStatusBar::showLocks(const QList<core::FileLock> &locks)
@@ -61,6 +65,7 @@ void AppStatusBar::showLocks(const QList<core::FileLock> &locks)
             ++mine;
     }
     m_lockLabel->setVisible(!locks.isEmpty());
+    updateSeparator();
     if (locks.isEmpty()) {
         m_lockLabel->clear();
         return;
@@ -83,6 +88,7 @@ void AppStatusBar::clearRepository()
     m_versionLabel->setVisible(false);
     m_syncLabel->setVisible(false);
     m_lockLabel->setVisible(false);
+    updateSeparator();
 }
 
 void AppStatusBar::setBusy(bool busy, const QString &description)
@@ -94,6 +100,12 @@ void AppStatusBar::setBusy(bool busy, const QString &description)
         m_activityBar->setProgress(-1.0);
     else
         m_activityBar->stop();
+}
+
+void AppStatusBar::updateSeparator()
+{
+    m_lockSeparator->setVisible(m_syncLabel->isVisibleTo(this) && m_lockLabel->isVisibleTo(this)
+                                && !m_syncLabel->text().isEmpty());
 }
 
 } // namespace gitease::ui

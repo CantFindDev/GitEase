@@ -75,6 +75,8 @@ QSize PillButton::sizeHint() const
     if (!m_iconName.isEmpty())
         width += (m_iconSize > 0 ? m_iconSize : buttonIconSize()) + (text().isEmpty() ? 0 : themeSpace(QStringLiteral("sm")));
     const int height = Theme::instance().rowHeight(QStringLiteral("control"), font(), themeSpace(QStringLiteral("xs")));
+    if (text().isEmpty() && !m_iconName.isEmpty())
+        return {height, height};
     return {width, height};
 }
 
@@ -191,7 +193,12 @@ void PillButton::paintEvent(QPaintEvent *)
     const int textWidth = std::min(fittingWidth(font(), text()),
                                    label.width() - iconSize - gap - 2 * themeSpace(QStringLiteral("sm")));
     const int left = label.left() + (label.width() - iconSize - gap - textWidth) / 2;
-    if (iconSize > 0) {
+    if (iconSize > 0 && text().isEmpty()) {
+        const QPointF middle = QRectF(label).center();
+        const QPixmap glyph = Icons::instance().pixmap(m_iconName, iconSize, ink);
+        painter.drawPixmap(QRectF(middle.x() - iconSize / 2.0, middle.y() - iconSize / 2.0, iconSize, iconSize), glyph,
+                           QRectF(QPointF(), QSizeF(glyph.size())));
+    } else if (iconSize > 0) {
         painter.drawPixmap(QRect(left, label.center().y() - iconSize / 2 + 1, iconSize, iconSize),
                            Icons::instance().pixmap(m_iconName, iconSize, ink));
     }

@@ -595,8 +595,24 @@ void DiffView::updateNotes()
         delete item;
     }
     const QColor accent = themeColor(QStringLiteral("color.state.note"));
-    for (const core::Note &note : notes.mid(std::max<qsizetype>(0, notes.size() - kMaxInspectorNotes)))
-        m_notesList->addWidget(new NoteCardView(note, QString(), accent, m_notesSection));
+    for (const core::Note &note : notes.mid(std::max<qsizetype>(0, notes.size() - kMaxInspectorNotes))) {
+        if (!m_holdsNotes) {
+            m_notesList->addWidget(new NoteCardView(note, QString(), accent, m_notesSection));
+            continue;
+        }
+        auto *row = new QWidget(m_notesSection);
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(themeSpace(QStringLiteral("xs")));
+        rowLayout->addWidget(new NoteCardView(note, QString(), accent, row), 1);
+        auto *change = new IconButton(QStringLiteral("edit-file"), core::L(QStringLiteral("inspector.editWaitingNote")), row);
+        auto *remove = new IconButton(QStringLiteral("discard"), core::L(QStringLiteral("inspector.removeWaitingNote")), row);
+        connect(change, &QToolButton::clicked, this, [this, note] { editHeldNote(note); });
+        connect(remove, &QToolButton::clicked, this, [this, note] { removeHeldNote(note); });
+        rowLayout->addWidget(change, 0, Qt::AlignTop);
+        rowLayout->addWidget(remove, 0, Qt::AlignTop);
+        m_notesList->addWidget(row);
+    }
     fitLower();
 }
 
@@ -614,11 +630,39 @@ void DiffView::openNoteBox()
     fitLower();
 }
 
+void DiffView::editHeldNote(const core::Note &note)
+{
+    m_editingHeld = note;
+    m_noteRefs->setStoredText(note.text);
+    m_notePost->setText(core::L(QStringLiteral("notes.saveEdit")));
+    openNoteBox();
+}
+
+void DiffView::removeHeldNote(const core::Note &note)
+{
+    if (!m_backend)
+        return;
+    QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("notes.deleteQuestion")),
+                    core::L(QStringLiteral("notes.removeWaitingBody")), QMessageBox::NoButton, this);
+    QPushButton *remove = box.addButton(core::L(QStringLiteral("notes.deleteConfirm")), QMessageBox::DestructiveRole);
+    QPushButton *keep = box.addButton(core::L(QStringLiteral("notes.deleteKeep")), QMessageBox::RejectRole);
+    box.setDefaultButton(keep);
+    box.exec();
+    if (box.clickedButton() != remove)
+        return;
+    whenSucceeded(this, m_backend->changeHeldNote(note, std::nullopt), [] {});
+}
+
 void DiffView::closeNoteBox()
 {
-    const bool draft = !m_noteText->text().trimmed().isEmpty();
-    if (!draft)
+    const bool editing = m_editingHeld.has_value();
+    m_editingHeld.reset();
+    m_notePost->setText(core::L(QStringLiteral("notes.post")));
+    const bool draft = !editing && !m_noteText->text().trimmed().isEmpty();
+    if (!draft) {
         m_noteText->clear();
+        m_noteRefs->clear();
+    }
     m_leaveNote->setText(core::L(draft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.leaveNote")));
     const bool hadFocus = m_noteBox->isAncestorOf(QApplication::focusWidget());
     m_noteOpen = false;
@@ -636,7 +680,9 @@ void DiffView::postNote()
         return;
     m_notePost->setEnabled(false);
     QPointer<DiffView> self(this);
-    core::GitOperation *operation = m_holdsNotes ? m_backend->holdFileNote(m_path, text) : m_backend->addNote(target, m_path, text);
+    core::GitOperation *operation = m_editingHeld ? m_backend->changeHeldNote(*m_editingHeld, text)
+                                  : m_holdsNotes ? m_backend->holdFileNote(m_path, text)
+                                                 : m_backend->addNote(target, m_path, text);
     whenSucceeded(this, operation, [self] {
         if (!self)
             return;

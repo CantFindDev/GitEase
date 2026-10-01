@@ -14,6 +14,7 @@
 #include <QFileInfo>
 #include <QUuid>
 
+#include <algorithm>
 #include <memory>
 
 namespace gitease::core {
@@ -161,6 +162,45 @@ GitOperation *GitService::holdFileNote(const QString &file, const QString &text,
     const QString root = m_state->root();
     addIdentityCheckSteps(*operation, root);
     addWriteNoteSteps(*operation, root, std::nullopt, file, text, mentions, [](ScriptedGitOperation &, const QString &) {});
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::changeHeldNote(const Note &note, const std::optional<QString> &text)
+{
+    const QString description = L(QStringLiteral("operation.savingNote"));
+    const QList<Note> &waiting = m_state->pendingNotes();
+    const bool held = std::any_of(waiting.cbegin(), waiting.cend(), [&note](const Note &candidate) {
+        return candidate.notePath == note.notePath && candidate.entryId == note.entryId;
+    });
+    if (!m_state->isOpen() || !held)
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteGone"))));
+    if (text && text->trimmed().isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteEmpty"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    operation->addAction([root, note, text](ScriptedGitOperation &self) {
+        const QString absolute = PathUtils::absolutePath(root, note.notePath);
+        QFile in(absolute);
+        std::optional<NoteFile> file = in.open(QIODevice::ReadOnly) ? parseNoteFile(in.readAll()) : std::nullopt;
+        in.close();
+        std::optional<NoteFile> changed = file ? withEntryChanged(*file, note.entryId, text, QDateTime()) : std::nullopt;
+        if (!changed) {
+            self.failWith(blocked(QStringLiteral("guard_noteGone")));
+            return;
+        }
+        for (NoteEntry &entry : changed->entries)
+            entry.editedAt = QDateTime();
+        if (allEntriesDeleted(*changed)) {
+            if (!QFile::remove(absolute))
+                self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+            return;
+        }
+        QFile out(absolute);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(serializeNoteFile(*changed)) < 0)
+            self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+    });
     addStatusSteps(*operation);
     return enqueue(operation);
 }

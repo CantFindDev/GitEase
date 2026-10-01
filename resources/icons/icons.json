@@ -74,6 +74,10 @@
       "file": "snapshot.svg",
       "what": "a saved snapshot"
     },
+    "save": {
+      "file": "save.svg",
+      "what": "the Save button: saving the ticked files as a snapshot (a floppy disk)"
+    },
     "more": {
       "file": "more.svg",
       "what": "a button that opens a menu"

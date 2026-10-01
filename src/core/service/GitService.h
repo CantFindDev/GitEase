@@ -117,6 +117,7 @@ public:
     GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text,
                           const QStringList &mentions = {}) override;
     GitOperation *holdFileNote(const QString &file, const QString &text, const QStringList &mentions = {}) override;
+    GitOperation *changeHeldNote(const Note &note, const std::optional<QString> &text) override;
     GitOperation *editNote(const Note &note, const QString &text, const QStringList &mentions = {}) override;
     GitOperation *deleteNote(const Note &note) override;
 

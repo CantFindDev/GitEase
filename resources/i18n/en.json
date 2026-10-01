@@ -1820,6 +1820,7 @@
     "saveEdit": "Save changes",
     "editing": "Changing your note. The old words stay in the project's history.",
     "deleteQuestion": "Delete this note?",
+    "removeWaitingBody": "It has not been saved yet, so it can't be brought back.",
     "deleteBody": "It disappears for everyone. The old words stay in the project's history, like every saved change.",
     "deleteConfirm": "Delete note",
     "deleteKeep": "Keep it",
@@ -1968,6 +1969,8 @@
     "notes": "Notes",
     "leaveNoteRow": "Add a note to this file",
     "leaveNoteRowNextSave": "Add a note to this file; it goes with your next save",
+    "editWaitingNote": "Change this note before it is saved",
+    "removeWaitingNote": "Remove this note; it has not been saved yet",
     "notesNextSave": "Notes for your next save"
   },
   "kinds": {

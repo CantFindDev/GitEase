@@ -412,6 +412,30 @@ private slots:
         QCOMPARE(notes.first().text, QStringLiteral("Check the ending"));
     }
 
+    void aWaitingNoteCanBeChangedOrRemoved()
+    {
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+        m_repo->writeFile(QStringLiteral("story.txt"), "changed\n");
+        refresh();
+        const RepositoryState &state = *m_service->state();
+        runOk(m_service->holdFileNote(QStringLiteral("story.txt"), QStringLiteral("First words")));
+        QCOMPARE(state.pendingNotes().size(), 1);
+        const QByteArray headBefore = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        runOk(m_service->changeHeldNote(state.pendingNotes().first(), QStringLiteral("Better words")));
+        QCOMPARE(state.pendingNotes().size(), 1);
+        QCOMPARE(state.pendingNotes().first().text, QStringLiteral("Better words"));
+        QVERIFY(!state.pendingNotes().first().edited);
+
+        runOk(m_service->changeHeldNote(state.pendingNotes().first(), std::nullopt));
+        QVERIFY(state.pendingNotes().isEmpty());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), headBefore);
+    }
+
 private:
     Timeline loadTimeline(bool allVersions)
     {

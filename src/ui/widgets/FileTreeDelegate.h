@@ -41,9 +41,12 @@ public:
 
     /// What a file row's badges are drawn from (core::badgesFor).
     static core::FileFacts factsOf(const QModelIndex &index);
+    /// How wide the pill naming who reserved a file is drawn: the name, at most a size column wide.
+    static int namePillWidth(const QString &name);
     /// How wide `badges` are drawn after a name, so the name can elide before any badge is cut.
     static int badgeRowWidth(const QList<core::FileBadge> &badges);
-    /// Draws `badges` left to right from `rect`'s left edge, centred in its height.
+    /// Draws `badges` left to right from `rect`'s left edge, centred in its height. A file someone
+    /// else reserved shows the lock and a pill with their name, both in that person's colour.
     static void paintBadges(QPainter &painter, const QRect &rect, const QList<core::FileBadge> &badges);
 
     static QString badgeText(core::ChangeKind kind);

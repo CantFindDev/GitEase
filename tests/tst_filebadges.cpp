@@ -17,7 +17,7 @@ private slots:
         QVERIFY(!looksDecayed({}));
     }
 
-    void orderIsNotesThenReservedThenStored()
+    void orderIsNotesThenStoredThenReserved()
     {
         FileFacts facts;
         facts.storedSeparately = true;
@@ -27,9 +27,9 @@ private slots:
         QCOMPARE(badges.size(), 3);
         QCOMPARE(badges.at(0).kind, FileBadge::Kind::Notes);
         QCOMPARE(badges.at(0).count, 2);
-        QCOMPARE(badges.at(1).kind, FileBadge::Kind::Reserved);
-        QCOMPARE(badges.at(1).person, QStringLiteral("Ada"));
-        QCOMPARE(badges.at(2).kind, FileBadge::Kind::StoredSeparately);
+        QCOMPARE(badges.at(1).kind, FileBadge::Kind::StoredSeparately);
+        QCOMPARE(badges.at(2).kind, FileBadge::Kind::Reserved);
+        QCOMPARE(badges.at(2).person, QStringLiteral("Ada"));
     }
 
     void anySubsetKeepsTheOrder()

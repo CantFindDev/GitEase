@@ -95,7 +95,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_hint->setWordWrap(true);
 
     // The main part saves (and syncs, when that was chosen); the menu part holds the other ways.
-    m_save->setIconName(QStringLiteral("snapshot"));
+    m_save->setIconName(QStringLiteral("save"));
     m_save->setToolTip(core::L(QStringLiteral("composer.saveTickedFilesSnapshotShortcut"),
                                {{QStringLiteral("shortcut"),
                                  QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)}}));

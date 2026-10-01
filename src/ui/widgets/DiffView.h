@@ -131,6 +131,10 @@ private:
     void closeNoteBox();
     /// Saves the note about the open file with the snapshot setNoteTarget names.
     void postNote();
+    /// Puts a waiting note's words in the note box; posting then changes that note.
+    void editHeldNote(const core::Note &note);
+    /// Asks, then removes a waiting note, which was never saved.
+    void removeHeldNote(const core::Note &note);
     /// Fills the version picker from m_history, with "Now" first.
     void fillVersionPicker();
     /// Shows the version at `index` of the picker against now; 0 is the screen's own view.
@@ -215,6 +219,7 @@ private:
     std::function<core::Snapshot()> m_noteTarget;
     std::function<QList<core::Note>(const QString &path)> m_notesFor;
     bool m_holdsNotes = false;
+    std::optional<core::Note> m_editingHeld; ///< the waiting note the note box is changing, if any
     QLabel *m_notesHeading;          ///< "NOTES", or "NOTES FOR YOUR NEXT SAVE" while holding notes
     QLabel *m_leaveNoteLabel;
     bool m_noteOpen = false;

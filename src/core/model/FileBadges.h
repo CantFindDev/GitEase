@@ -26,7 +26,8 @@ struct FileBadge {
 };
 
 /// The badges a file shows after its name, in the one fixed order every file list uses: notes,
-/// then reserved, then stored alongside the project. New kinds go at the end. Pure.
+/// then stored alongside the project, then reserved, which is always last (its name pill ends the
+/// row). New kinds go before reserved. Pure.
 QList<FileBadge> badgesFor(const FileFacts &facts);
 
 /// Whether a file's row is drawn faded: someone else reserved it, so it cannot be saved here.
