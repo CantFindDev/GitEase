@@ -20,6 +20,7 @@ private slots:
     void aReplayedTargetIsFoundByTitleAndTime();
     void anEntryIsEditedOrDeletedInPlace();
     void mentionsFindPeopleAndEveryone();
+    void pendingNotesBelongToNoSnapshotYet();
 
 private:
     static NoteFile sample();
@@ -177,6 +178,21 @@ void TestNotes::mentionsFindPeopleAndEveryone()
     NoteFile file = sample();
     file.entries.first().mentions = {QStringLiteral("ada2")};
     QCOMPARE(parseNoteFile(serializeNoteFile(file))->entries.first().mentions, QStringList{QStringLiteral("ada2")});
+}
+
+void TestNotes::pendingNotesBelongToNoSnapshotYet()
+{
+    NoteFile waiting = sample();
+    waiting.targetCommit.clear();
+    NoteFile gone = sample();
+    gone.targetCommit.clear();
+    gone.entries.first().deleted = true;
+    const QList<Note> notes = pendingNotes({{QStringLiteral(".gitease/notes/u/w.json"), waiting},
+                                            {QStringLiteral(".gitease/notes/u/g.json"), gone}});
+    QCOMPARE(notes.size(), 1);
+    QVERIFY(notes.first().snapshotId.isEmpty());
+    QCOMPARE(notes.first().file, QStringLiteral("Assets/Ağaç.png"));
+    QCOMPARE(notes.first().notePath, QStringLiteral(".gitease/notes/u/w.json"));
 }
 
 QTEST_GUILESS_MAIN(TestNotes)

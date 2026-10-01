@@ -160,6 +160,18 @@ QHash<QString, QList<Note>> notesByFile(const NotesBySnapshot &grouped)
     return byFile;
 }
 
+QList<Note> pendingNotes(const QList<std::pair<QString, NoteFile>> &files)
+{
+    const QString waiting = QStringLiteral("pending");
+    QHash<QString, QString> addedIn;
+    for (const auto &[path, file] : files)
+        addedIn.insert(path, waiting);
+    QList<Note> notes = groupNotes(files, addedIn, {}).value(waiting);
+    for (Note &note : notes)
+        note.snapshotId.clear();
+    return notes;
+}
+
 bool mentionsPerson(const Note &note, const QString &userId)
 {
     return note.mentions.contains(kEveryoneMention) || (!userId.isEmpty() && note.mentions.contains(userId));

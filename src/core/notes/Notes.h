@@ -117,4 +117,8 @@ NotesBySnapshot groupNotes(const QList<std::pair<QString, NoteFile>> &files, con
 /// The notes about single files among `grouped`, by file path, oldest first.
 QHash<QString, QList<Note>> notesByFile(const NotesBySnapshot &grouped);
 
+/// The notes in note files written but not saved yet, oldest first. Their snapshotId is empty: they
+/// belong to the snapshot that saves them (docs/06, a file note left from Changed files).
+QList<Note> pendingNotes(const QList<std::pair<QString, NoteFile>> &files);
+
 } // namespace gitease::core

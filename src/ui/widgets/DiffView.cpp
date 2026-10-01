@@ -434,28 +434,29 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_versions->setParent(lowerBody);
     m_versions->hide();
 
-    auto *notesHeading = new QLabel(core::L(QStringLiteral("inspector.notes")).toUpper(), m_notesSection);
-    notesHeading->setFont(headingFont);
-    notesHeading->setForegroundRole(QPalette::PlaceholderText);
+    m_notesHeading = new QLabel(core::L(QStringLiteral("inspector.notes")).toUpper(), m_notesSection);
+    m_notesHeading->setFont(headingFont);
+    m_notesHeading->setForegroundRole(QPalette::PlaceholderText);
     m_notesList->setContentsMargins(0, 0, 0, 0);
     m_notesList->setSpacing(themeSpace(QStringLiteral("xs")));
     auto *notesLayout = new QVBoxLayout(m_notesSection);
     notesLayout->setContentsMargins(0, 0, 0, themeSpace(QStringLiteral("sm")));
     notesLayout->setSpacing(themeSpace(QStringLiteral("xs")));
-    notesLayout->addWidget(notesHeading);
+    notesLayout->addWidget(m_notesHeading);
     notesLayout->addLayout(m_notesList);
     m_notesSection->setParent(lowerBody);
     m_notesSection->hide();
 
-    auto *leaveNoteLabel = new QLabel(core::L(QStringLiteral("inspector.leaveNoteRow")), m_leaveNoteRow);
-    leaveNoteLabel->setFont(themeFont(QStringLiteral("sm")));
-    leaveNoteLabel->setForegroundRole(QPalette::PlaceholderText);
+    m_leaveNoteLabel = new QLabel(core::L(QStringLiteral("inspector.leaveNoteRow")), m_leaveNoteRow);
+    m_leaveNoteLabel->setFont(themeFont(QStringLiteral("sm")));
+    m_leaveNoteLabel->setForegroundRole(QPalette::PlaceholderText);
+    m_leaveNoteLabel->setWordWrap(true);
     m_leaveNote->setIconName(QStringLiteral("edit-file"));
     connect(m_leaveNote, &QPushButton::clicked, this, &DiffView::openNoteBox);
     auto *leaveNoteLayout = new QHBoxLayout(m_leaveNoteRow);
     leaveNoteLayout->setContentsMargins(0, 0, 0, 0);
     leaveNoteLayout->setSpacing(themeSpace(QStringLiteral("sm")));
-    leaveNoteLayout->addWidget(leaveNoteLabel, 1, Qt::AlignVCenter);
+    leaveNoteLayout->addWidget(m_leaveNoteLabel, 1, Qt::AlignVCenter);
     leaveNoteLayout->addWidget(m_leaveNote, 0, Qt::AlignVCenter);
     m_leaveNoteRow->setParent(lowerBody);
     m_leaveNoteRow->hide();
@@ -566,11 +567,27 @@ void DiffView::setNotesSource(const core::RepositoryState *state)
     updateNotes();
 }
 
+void DiffView::setNotesScope(std::function<QList<core::Note>(const QString &path)> notesFor)
+{
+    m_notesFor = std::move(notesFor);
+    updateNotes();
+}
+
+void DiffView::setHoldsNotes(bool hold)
+{
+    m_holdsNotes = hold;
+    m_notesHeading->setText(core::L(hold ? QStringLiteral("inspector.notesNextSave") : QStringLiteral("inspector.notes")).toUpper());
+    m_leaveNoteLabel->setText(core::L(hold ? QStringLiteral("inspector.leaveNoteRowNextSave") : QStringLiteral("inspector.leaveNoteRow")));
+    updateNotes();
+}
+
 void DiffView::updateNotes()
 {
-    const QList<core::Note> notes = m_notesSource && !m_path.isEmpty() ? m_notesSource->notesAbout(m_path) : QList<core::Note>();
+    QList<core::Note> notes;
+    if (m_notesSource && !m_path.isEmpty())
+        notes = m_notesFor ? m_notesFor(m_path) : m_notesSource->notesAbout(m_path);
     m_notesSection->setVisible(!notes.isEmpty() && m_hasDiff);
-    const bool canLeave = m_hasDiff && m_backend && m_noteTarget && !m_noteTarget().id.isEmpty();
+    const bool canLeave = m_hasDiff && m_backend && (m_holdsNotes || (m_noteTarget && !m_noteTarget().id.isEmpty()));
     m_leaveNoteRow->setVisible(canLeave);
     m_noteBox->setVisible(canLeave && m_noteOpen);
     while (QLayoutItem *item = m_notesList->takeAt(0)) {
@@ -615,11 +632,12 @@ void DiffView::postNote()
 {
     const QString text = m_noteRefs->storedText();
     const core::Snapshot target = m_noteTarget ? m_noteTarget() : core::Snapshot();
-    if (text.isEmpty() || target.id.isEmpty() || !m_backend || m_path.isEmpty())
+    if (text.isEmpty() || (!m_holdsNotes && target.id.isEmpty()) || !m_backend || m_path.isEmpty())
         return;
     m_notePost->setEnabled(false);
     QPointer<DiffView> self(this);
-    whenSucceeded(this, m_backend->addNote(target, m_path, text), [self] {
+    core::GitOperation *operation = m_holdsNotes ? m_backend->holdFileNote(m_path, text) : m_backend->addNote(target, m_path, text);
+    whenSucceeded(this, operation, [self] {
         if (!self)
             return;
         self->m_noteText->clear();
@@ -1215,6 +1233,8 @@ void DiffView::releaseMedia(QWidget *next)
         m_video->stop();
     if (m_audio && next != m_audio)
         m_audio->stop();
+    if (m_midi && next != m_midi)
+        m_midi->stop();
     if (m_model && next != m_model)
         m_model->clear();
 }

@@ -27,6 +27,10 @@ public:
     void setIconName(const QString &name);
     /// The icon's size in logical pixels; 0 (the default) follows the `icon.sm` token.
     void setIconPixels(int pixels);
+    /// A colour token for the words and icon while enabled, in place of the variant's own, also
+    /// laid faintly under the button like the window buttons' tint (Put aside, Discard…); empty
+    /// restores the variant's.
+    void setInkToken(const QString &token);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -44,6 +48,7 @@ protected:
 private:
     Variant m_variant;
     QString m_iconName;
+    QString m_ink;      ///< setInkToken's colour; empty = the variant's
     int m_iconSize = 0; ///< 0 = the icon.sm token
     Motion::Tween *m_hover; // fades the hover surface in and out
 };

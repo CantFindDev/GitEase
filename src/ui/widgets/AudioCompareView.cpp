@@ -185,8 +185,8 @@ AudioCompareView::AudioCompareView(QWidget *parent)
     transport->setSpacing(themeSpace(QStringLiteral("sm")));
     transport->addWidget(m_play);
     transport->addWidget(m_stop);
-    transport->addWidget(m_seek, 1);
     transport->addWidget(m_time);
+    transport->addStretch(1);
     transport->addWidget(m_which);
     auto *speaker = new QLabel(this);
     speaker->setPixmap(themeIcon(QStringLiteral("volume"), QStringLiteral("color.text.muted"))
@@ -199,6 +199,7 @@ AudioCompareView::AudioCompareView(QWidget *parent)
     layout->setContentsMargins(margin, margin, margin, margin);
     layout->setSpacing(themeSpace(QStringLiteral("sm")));
     layout->addWidget(m_waves, 1);
+    layout->addWidget(m_seek);
     layout->addLayout(transport);
 }
 

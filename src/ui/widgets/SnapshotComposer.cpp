@@ -45,7 +45,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     , m_title(new QLineEdit(this))
     , m_description(new QPlainTextEdit(this))
     , m_hint(new QLabel(this))
-    , m_addNote(new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Ghost, this))
+    , m_addNote(new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Secondary, this))
     , m_noteBox(new QWidget(this))
     , m_note(new QLineEdit(m_noteBox))
     , m_mentions(new MentionCompleter(m_note))
@@ -73,6 +73,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_description->installEventFilter(this);
 
     m_addNote->setIconName(QStringLiteral("edit-file"));
+    m_addNote->setInkToken(QStringLiteral("color.state.note"));
     m_addNote->setToolTip(core::L(QStringLiteral("composer.addNoteHint")));
     m_note->setFont(themeFont(QStringLiteral("md")));
     m_note->setPlaceholderText(core::L(QStringLiteral("composer.notePlaceholder")));
@@ -108,6 +109,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_saveOnly->setChecked(true);
     m_putAside = new PillButton(core::L(QStringLiteral("composer.putAside")), PillButton::Variant::Secondary, this);
     m_putAside->setIconName(QStringLiteral("put-aside"));
+    m_putAside->setInkToken(QStringLiteral("color.action.putAside"));
     m_wordy.append({m_putAside, m_putAside->text()});
     m_putAside->setToolTip(Shortcuts::tip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")), QStringLiteral("putAside")));
     connect(m_putAside, &QPushButton::clicked, this, &SnapshotComposer::putAsideRequested);
@@ -138,16 +140,9 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_actions = new QHBoxLayout;
     m_actions->setSpacing(themeSpace(QStringLiteral("sm")));
     m_actions->addWidget(m_save, 0, Qt::AlignVCenter);
+    m_actions->addWidget(m_addNote, 0, Qt::AlignVCenter);
     m_actions->addWidget(m_putAside, 0, Qt::AlignVCenter);
     m_actions->addStretch(1);
-
-    auto *noteLabel = new QLabel(core::L(QStringLiteral("composer.leaveNoteRow")), this);
-    noteLabel->setFont(themeFont(QStringLiteral("sm")));
-    noteLabel->setForegroundRole(QPalette::PlaceholderText);
-    auto *noteRow = new QHBoxLayout;
-    noteRow->setSpacing(themeSpace(QStringLiteral("sm")));
-    noteRow->addWidget(noteLabel, 1, Qt::AlignVCenter);
-    noteRow->addWidget(m_addNote, 0, Qt::AlignVCenter);
 
     // Roomier at the sides than top and bottom, like a card's text; the title, the rule under it
     // and the description share one left edge, and the button row sits a clear step below.
@@ -162,8 +157,6 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     layout->addSpacing(themeSpace(QStringLiteral("sm")));
     layout->addLayout(m_actions);
     layout->addWidget(m_hint);
-    layout->addSpacing(themeSpace(QStringLiteral("sm")));
-    layout->addLayout(noteRow);
     layout->addWidget(m_noteBox);
 
     fitDescription();
@@ -271,7 +264,8 @@ void SnapshotComposer::closeNote()
     const bool draft = !m_note->text().trimmed().isEmpty();
     if (!draft)
         m_note->clear();
-    m_addNote->setText(core::L(draft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.leaveNote")));
+    m_noteDraft = draft;
+    fitActions();
     const bool hadFocus = m_noteBox->isAncestorOf(QApplication::focusWidget());
     m_noteBox->hide();
     m_addNote->show();
@@ -338,7 +332,7 @@ void SnapshotComposer::updateButton()
 {
     // The description is optional; only the title decides whether there is something to save.
     const bool ready = !m_saving && m_chosen > 0 && !title().isEmpty();
-    m_save->setEnabled(!m_saving && m_chosen > 0 && !title().isEmpty());
+    m_save->setEnabled(ready);
     m_putAside->setEnabled(!m_saving && m_total > 0);
 
     if (m_saving) {
@@ -350,15 +344,15 @@ void SnapshotComposer::updateButton()
     }
     m_save->updateGeometry();
 
-    // The line beside the button says how to save, or why saving can't happen yet (docs/ui/08 §4).
-    if (m_chosen == 0 && m_total > 0)
+    // The line under the button says how to save, or that no file is ticked; a missing title shows
+    // only as the greyed Save (owner 2026-10-01).
+    const bool noFiles = m_chosen == 0 && m_total > 0;
+    if (noFiles)
         m_hint->setText(core::L(QStringLiteral("composer.needFiles")));
-    else if (title().isEmpty() && m_total > 0)
-        m_hint->setText(core::L(QStringLiteral("composer.needTitle")));
     else
         m_hint->setText(core::L(QStringLiteral("composer.hint"),
                                 {{QStringLiteral("shortcut"), QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)}}));
-    m_hint->setVisible(!ready || width() > Theme::instance().size(QStringLiteral("pane.inspectorMin"), 300));
+    m_hint->setVisible(noFiles || (ready && width() > Theme::instance().size(QStringLiteral("pane.inspectorMin"), 300)));
 }
 
 void SnapshotComposer::setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles)
@@ -377,16 +371,23 @@ void SnapshotComposer::addAction(QWidget *action)
 void SnapshotComposer::fitActions()
 {
     const int room = width() - 2 * themeSpace(QStringLiteral("lg"));
-    int needed = m_save->sizeHint().width();
+    const QString noteText = core::L(m_noteDraft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.leaveNote"));
+    const auto wordyWidth = [this](const PillButton *button, const QString &text) {
+        return button->fontMetrics().horizontalAdvance(text) + 2 * themeSpace(QStringLiteral("xl")) + m_actions->spacing();
+    };
+    int needed = m_save->sizeHint().width() + wordyWidth(m_addNote, noteText);
     for (const Wordy &wordy : std::as_const(m_wordy))
-        needed += wordy.button->fontMetrics().horizontalAdvance(wordy.text) + 2 * themeSpace(QStringLiteral("xl"))
-            + m_actions->spacing();
+        needed += wordyWidth(wordy.button, wordy.text);
     const bool compact = needed > room;
     for (const Wordy &wordy : std::as_const(m_wordy)) {
         const QString text = compact ? QString() : wordy.text;
         if (wordy.button->text() != text)
             wordy.button->setText(text);
     }
+    const QString shownNote = compact ? QString() : noteText;
+    if (m_addNote->text() != shownNote)
+        m_addNote->setText(shownNote);
+    m_addNote->setToolTip(core::L(m_noteDraft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.addNoteHint")));
 }
 
 void SnapshotComposer::resizeEvent(QResizeEvent *event)

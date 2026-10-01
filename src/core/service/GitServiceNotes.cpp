@@ -149,6 +149,22 @@ GitOperation *GitService::addNote(const Snapshot &target, const QString &file, c
     return enqueue(operation);
 }
 
+GitOperation *GitService::holdFileNote(const QString &file, const QString &text, const QStringList &mentions)
+{
+    const QString description = L(QStringLiteral("operation.savingNote"));
+    if (!m_state->isOpen() || file.isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteNeedsSnapshot"))));
+    if (text.trimmed().isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteEmpty"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    addIdentityCheckSteps(*operation, root);
+    addWriteNoteSteps(*operation, root, std::nullopt, file, text, mentions, [](ScriptedGitOperation &, const QString &) {});
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
 GitOperation *GitService::editNote(const Note &note, const QString &text, const QStringList &mentions)
 {
     return changeNote(note, text, mentions);

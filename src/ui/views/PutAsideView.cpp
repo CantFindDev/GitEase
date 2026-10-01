@@ -141,7 +141,7 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     , m_preview(new DiffView(&settings, this))
 {
     m_preview->setNotesSource(&m_state);
-    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_files->setNoteCounts(m_state.noteCounts()); });
+    m_preview->setNotesScope([](const QString &) { return QList<core::Note>(); });
     m_list->setAlternatingRowColors(false);
     m_list->setItemDelegate(new KeptCardDelegate(m_list));
     m_list->setFrameShape(QFrame::NoFrame);

@@ -129,6 +129,7 @@ private:
     QWidget *m_bulkBar;             // shown while several files are selected
     QLabel *m_bulkText;
     PillButton *m_discardSelected;  // Discard… for the selection, in the composer's action row
+    PillButton *m_discardDeciding; // the same Discard… beside the count while the composer hides for decisions
     QTreeView *m_files;
     FileTableHeader *m_columns = nullptr; ///< the sortable column names above m_files
     StudioSelection *m_selection = nullptr;

@@ -317,18 +317,17 @@
       "one": "Save {count} file and sync",
       "other": "Save {count} files and sync"
     },
-    "needTitle": "Write a title first",
     "needFiles": "Tick at least one file",
     "hint": "Enter moves to the description · {shortcut} saves",
     "savingCount": {
       "one": "Saving 1 file…",
       "other": "Saving {count} files…"
     },
-    "leaveNote": "Leave note",
-    "leaveNoteRow": "Leave a note on this snapshot",
+    "leaveNote": "Add note",
+    "leaveNoteRow": "Add a note to this snapshot",
     "editNoteDraft": "Edit note (draft)",
     "closeNote": "Close the note; what you wrote stays as a draft",
-    "addNoteHint": "Leave a note for your team with this snapshot; type @ to tag someone",
+    "addNoteHint": "Add a note for your team with this snapshot; type @ to tag someone",
     "notePlaceholder": "A note for your team (type @ to tag someone)",
     "noteName": "Note for your team"
   },
@@ -1595,12 +1594,12 @@
       "suggestion": "Look in Changed files: the work is there if it was brought back."
     },
     "guard_noteNeedsSnapshot": {
-      "title": "Nothing to leave a note on yet",
+      "title": "Nothing to add a note to yet",
       "message": "Notes go on a saved snapshot, and this project has none yet.",
       "suggestion": "Save a snapshot first."
     },
     "guard_returnToAddNote": {
-      "title": "Return to latest to leave a note",
+      "title": "Return to latest to add a note",
       "message": "You're looking at an old snapshot. A note is saved as a small snapshot of its own, which only a version can hold.",
       "suggestion": "Press Return to latest, then write the note."
     },
@@ -1694,6 +1693,10 @@
       },
       "none": "No changes",
       "looking": "Looking for changes…",
+      "reservedByYou": {
+        "one": "{count} reserved by you",
+        "other": "{count} reserved by you"
+      },
       "toDecide": {
         "one": "{count} to decide",
         "other": "{count} to decide"
@@ -1793,11 +1796,11 @@
   },
   "notes": {
     "snapshotTitle": "Note on \"{title}\"",
-    "placeholder": "Leave a note on this snapshot…",
+    "placeholder": "Add a note to this snapshot…",
     "boxName": "Note on this snapshot",
     "aboutFile": "About {file}",
     "aboutFileHint": "Tick to attach the note to the file chosen below instead of the whole snapshot.",
-    "post": "Leave note",
+    "post": "Add note",
     "viewTitle": "Notes",
     "countAll": {
       "one": "{count} note",
@@ -1808,7 +1811,7 @@
     "pickOne": "Choose a snapshot's heading or one of its notes to write another.",
     "showSnapshot": "Show the snapshot",
     "emptyTitle": "No notes yet",
-    "emptyBody": "Choose a snapshot and leave a note on it; everyone sees it after the next Sync.",
+    "emptyBody": "Choose a snapshot and add a note to it; everyone sees it after the next Sync.",
     "editedTitle": "Changed a note",
     "deletedTitle": "Deleted a note",
     "edit": "Edit",
@@ -1963,7 +1966,9 @@
       "other": "{count} files inside"
     },
     "notes": "Notes",
-    "leaveNoteRow": "Leave a note on this file"
+    "leaveNoteRow": "Add a note to this file",
+    "leaveNoteRowNextSave": "Add a note to this file; it goes with your next save",
+    "notesNextSave": "Notes for your next save"
   },
   "kinds": {
     "noEnding": "File",
@@ -2101,10 +2106,12 @@
   },
   "audio": {
     "wavesName": "The sound before and now; click to jump there",
-    "rollName": "The notes before and now",
+    "rollName": "The notes before and now; click to jump there",
     "cantRead": "GitEase can't read this sound",
     "play": "Play",
     "pause": "Pause",
+    "playPiano": "Play, as a piano",
+    "pianoMissing": "The piano sound that plays MIDI files is missing from this copy of GitEase",
     "stop": "Stop and go back to the start",
     "seek": "Where in the sound",
     "volume": "Volume",

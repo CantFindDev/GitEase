@@ -38,7 +38,7 @@
       "conflict": "#FB923C",
       "other": "#9EA3AE",
       "reserved": "#C9B6FF",
-      "note": "#FF8A80",
+      "note": "#C084FC",
       "reservedMine": "#9EA3AE"
     },
     "audio": {
@@ -92,6 +92,10 @@
       "#5B5F6B"
     ],
     "onAvatar": "#FFFFFF",
+    "action": {
+      "putAside": "#F2B544",
+      "discard": "#F25F5C"
+    },
     "window": {
       "close": "#F25F5C",
       "minimise": "#F2B544",

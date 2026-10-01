@@ -373,6 +373,45 @@ private slots:
         QVERIFY(!added->succeeded());
     }
 
+    void aFileNoteWaitsForTheNextSaveOfItsFile()
+    {
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+        m_repo->writeFile(QStringLiteral("story.txt"), "one\ntwo\nending\n");
+        m_repo->writeFile(QStringLiteral("other.txt"), "other\n");
+        refresh();
+        runOk(m_service->holdFileNote(QStringLiteral("story.txt"), QStringLiteral("Check the ending")));
+
+        const RepositoryState &state = *m_service->state();
+        QCOMPARE(state.pendingNotes().size(), 1);
+        QCOMPARE(state.pendingNotes().first().file, QStringLiteral("story.txt"));
+        QVERIFY(state.pendingNotes().first().snapshotId.isEmpty());
+        for (const FileChange &file : state.status().files)
+            QVERIFY(!isNotePath(file.path));
+
+        runOk(m_service->saveSnapshot(QStringLiteral("Other"), {*findFile(state.status().files, QStringLiteral("other.txt"))}));
+        QCOMPARE(state.pendingNotes().size(), 1);
+        QVERIFY(!m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).contains("json"));
+
+        runOk(m_service->saveSnapshot(QStringLiteral("Ending"), {*findFile(state.status().files, QStringLiteral("story.txt"))}));
+        QVERIFY(state.pendingNotes().isEmpty());
+        NoteSources sources;
+        runOk(m_service->loadNotes([&sources](const NoteSources &result) { sources = result; }));
+        const Timeline timeline = loadTimeline(false);
+        QList<Snapshot> history;
+        for (const TimelineRow &row : timeline.rows)
+            history.append(row.snapshot);
+        const Snapshot *ending = findSnapshot(timeline, QStringLiteral("Ending"));
+        QVERIFY(ending);
+        const QList<Note> notes = groupNotes(sources.files, sources.addedIn, history).value(ending->id);
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.first().file, QStringLiteral("story.txt"));
+        QCOMPARE(notes.first().text, QStringLiteral("Check the ending"));
+    }
+
 private:
     Timeline loadTimeline(bool allVersions)
     {

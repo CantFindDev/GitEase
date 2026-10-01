@@ -54,6 +54,17 @@ public:
     QList<Note> notesAbout(const QString &path) const { return m_fileNotes.value(path); }
     /// How many notes are about each file, for the file lists' marks.
     QHash<QString, int> noteCounts() const;
+    /// The notes about `path` on `snapshotId` only, oldest first: a note belongs to that snapshot's file.
+    QList<Note> notesAboutOn(const QString &path, const QString &snapshotId) const;
+    /// How many notes on `snapshotId` are about each file.
+    QHash<QString, int> noteCountsOn(const QString &snapshotId) const;
+    /// File notes written from Changed files that wait for the next save of their file, oldest first.
+    const QList<Note> &pendingNotes() const { return m_pendingNotes; }
+    void setPendingNotes(QList<Note> notes);
+    /// The waiting notes about `path`, oldest first.
+    QList<Note> pendingNotesAbout(const QString &path) const;
+    /// How many waiting notes are about each file.
+    QHash<QString, int> pendingNoteCounts() const;
 
 signals:
     void opened(const QString &root);
@@ -76,6 +87,7 @@ private:
     QList<FileLock> m_locks;
     QHash<QString, QList<Note>> m_fileNotes;
     NotesBySnapshot m_snapshotNotes;
+    QList<Note> m_pendingNotes;
     FileTreeModel *m_changedFiles;
 };
 

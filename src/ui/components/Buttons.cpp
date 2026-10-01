@@ -73,7 +73,7 @@ QSize PillButton::sizeHint() const
     const int padding = themeSpace(QStringLiteral("md"));
     int width = fittingWidth(font(), text()) + 2 * padding;
     if (!m_iconName.isEmpty())
-        width += (m_iconSize > 0 ? m_iconSize : buttonIconSize()) + themeSpace(QStringLiteral("sm"));
+        width += (m_iconSize > 0 ? m_iconSize : buttonIconSize()) + (text().isEmpty() ? 0 : themeSpace(QStringLiteral("sm")));
     const int height = Theme::instance().rowHeight(QStringLiteral("control"), font(), themeSpace(QStringLiteral("xs")));
     return {width, height};
 }
@@ -81,6 +81,12 @@ QSize PillButton::sizeHint() const
 QSize PillButton::minimumSizeHint() const
 {
     return sizeHint();
+}
+
+void PillButton::setInkToken(const QString &token)
+{
+    m_ink = token;
+    update();
 }
 
 QRect PillButton::labelRect() const
@@ -92,6 +98,8 @@ QString PillButton::inkToken() const
 {
     if (!isEnabled())
         return QStringLiteral("color.text.disabled");
+    if (!m_ink.isEmpty())
+        return m_ink;
     switch (m_variant) {
     case Variant::Primary:
         return QStringLiteral("color.text.onAccent");
@@ -157,6 +165,14 @@ void PillButton::paintEvent(QPaintEvent *)
         if (pressed || isChecked())
             style.fillToken = QStringLiteral("color.bg.selected");
         paintCard(painter, area, style);
+        if (!m_ink.isEmpty() && isEnabled()) {
+            const qreal rest = theme.alpha(QStringLiteral("alpha.titleButtonRest"), 0.2) / 2;
+            QColor tint = theme.color(m_ink);
+            tint.setAlphaF(float(rest + rest * hover));
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(tint);
+            painter.drawRoundedRect(area.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+        }
         if (hover > 0 && !pressed && !isChecked()) {
             // The hover surface laid over the resting one, as far as the fade has got.
             style.hovered = true;
@@ -171,7 +187,7 @@ void PillButton::paintEvent(QPaintEvent *)
     const QRect label = labelRect();
     const QColor ink = theme.color(inkToken());
     const int iconSize = m_iconName.isEmpty() ? 0 : m_iconSize > 0 ? m_iconSize : buttonIconSize();
-    const int gap = m_iconName.isEmpty() ? 0 : themeSpace(QStringLiteral("sm"));
+    const int gap = m_iconName.isEmpty() || text().isEmpty() ? 0 : themeSpace(QStringLiteral("sm"));
     const int textWidth = std::min(fittingWidth(font(), text()),
                                    label.width() - iconSize - gap - 2 * themeSpace(QStringLiteral("sm")));
     const int left = label.left() + (label.width() - iconSize - gap - textWidth) / 2;

@@ -108,6 +108,7 @@ private:
     int m_chosen = 0;
     int m_total = 0;
     bool m_saving = false;
+    bool m_noteDraft = false;     ///< the closed note box holds words: the button reads "Edit note (draft)"
     int m_descriptionHeight = 0; // the height the description is growing or shrinking to
     bool m_focused = false; // a field inside has focus: the card shows its outline
 };

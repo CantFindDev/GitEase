@@ -98,7 +98,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_summary(new QLabel(this))
     , m_bulkBar(new QWidget(this))
     , m_bulkText(new QLabel(m_bulkBar))
-    , m_discardSelected(new PillButton(core::L(QStringLiteral("changes.discardDots")), PillButton::Variant::Secondary, this))
+    , m_discardSelected(new PillButton(core::L(QStringLiteral("changes.discardDots")), PillButton::Variant::Danger, this))
+    , m_discardDeciding(new PillButton(core::L(QStringLiteral("changes.discardDots")), PillButton::Variant::Danger, this))
     , m_files(new QTreeView(this))
     , m_emptyState(new EmptyState(QStringLiteral("check"), core::L(QStringLiteral("changes.emptyTitle")),
                                   core::L(QStringLiteral("changes.emptyBody")), this))
@@ -117,7 +118,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_undo(std::move(undo))
 {
     m_preview->setNotesSource(&m_state);
-    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_model.setNoteCounts(m_state.noteCounts()); });
+    m_preview->setNotesScope([this](const QString &path) { return m_state.pendingNotesAbout(path); });
+    m_preview->setHoldsNotes(true);
+    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_model.setNoteCounts(m_state.pendingNoteCounts()); });
     // ---- Warnings ----
     m_collisionWarning->setStyleSheet(QStringLiteral("QLabel { %1 padding: 8px; }").arg(warningStyle()));
     m_collisionWarning->setWordWrap(true);
@@ -182,8 +185,12 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(bulkTick, &QPushButton::clicked, this, [this] { setChecked(selectedFiles(), true); });
     connect(bulkUntick, &QPushButton::clicked, this, [this] { setChecked(selectedFiles(), false); });
     connect(bulkDiscard, &QPushButton::clicked, this, [this] { confirmAndDiscard(selectedFiles()); });
-    m_discardSelected->setIconName(QStringLiteral("discard"));
-    connect(m_discardSelected, &QPushButton::clicked, this, [this] { confirmAndDiscard(selectedFiles()); });
+    for (PillButton *discard : {m_discardSelected, m_discardDeciding}) {
+        discard->setIconName(QStringLiteral("discard"));
+        discard->setInkToken(QStringLiteral("color.action.discard"));
+        discard->setToolTip(m_discardSelected->toolTip());
+        connect(discard, &QPushButton::clicked, this, [this] { confirmAndDiscard(selectedFiles()); });
+    }
     auto *bulkLayout = new QHBoxLayout(m_bulkBar);
     bulkLayout->setContentsMargins(themeSpace(QStringLiteral("sm")), 0, 0, 0);
     bulkLayout->setSpacing(themeSpace(QStringLiteral("xs")));
@@ -210,7 +217,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
             m_composer->focusTitle();
     });
     Shortcuts::add(this, QStringLiteral("discard"), Qt::WidgetWithChildrenShortcut, [this] {
-        if (m_discardSelected->isVisible() && m_discardSelected->isEnabled())
+        if ((m_discardSelected->isVisible() || m_discardDeciding->isVisible()) && m_discardSelected->isEnabled())
             confirmAndDiscard(selectedFiles());
     });
     Shortcuts::add(this, QStringLiteral("putAside"), Qt::WidgetWithChildrenShortcut, [this] {
@@ -307,6 +314,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     countRow->addWidget(m_selectAll);
     countRow->addWidget(m_summary);
     countRow->addStretch(1);
+    countRow->addWidget(m_discardDeciding);
     m_saveNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
     m_saveNotice->setIconName(QStringLiteral("lock"));
     m_saveNotice->hide();
@@ -517,8 +525,11 @@ void ChangesView::updateSelectionActions()
     m_bulkText->setText(core::Ln(QStringLiteral("changes.bulkSelected"), int(files.size()), {{QStringLiteral("count"), files.size()}}));
     m_bulkBar->setEnabled(idle);
     // Deciding happens with the decision buttons, never by throwing one side away here.
-    m_discardSelected->setEnabled(idle && !files.isEmpty() && !anyConflicted);
+    const bool canDiscard = idle && !files.isEmpty() && !anyConflicted;
+    m_discardSelected->setEnabled(canDiscard);
     m_discardSelected->setVisible(!m_model.files().isEmpty());
+    m_discardDeciding->setEnabled(canDiscard);
+    m_discardDeciding->setVisible(!m_model.files().isEmpty() && m_state.status().needsDecisions());
 }
 
 void ChangesView::onListRebuilt()

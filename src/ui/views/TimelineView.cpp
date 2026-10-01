@@ -125,7 +125,9 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_preview(new DiffView(&settings, this))
 {
     m_preview->setNotesSource(&m_state);
-    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_files->setNoteCounts(m_state.noteCounts()); });
+    m_preview->setNotesScope([this](const QString &path) {
+        return m_showingKept || m_showingIncoming ? QList<core::Note>() : m_state.notesAboutOn(path, m_snapshot.id);
+    });
     // ---- Left: what this list is + the snapshots ----
     m_heading->setTextFormat(Qt::RichText);
     m_heading->setWordWrap(true);
@@ -336,17 +338,16 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_noteText->installEventFilter(this);
     m_noteBox->setVisible(false);
     m_leaveNoteRow = new QWidget(this);
-    auto *leaveNoteLabel = new QLabel(core::L(QStringLiteral("composer.leaveNoteRow")), m_leaveNoteRow);
-    leaveNoteLabel->setFont(themeFont(QStringLiteral("sm")));
-    leaveNoteLabel->setForegroundRole(QPalette::PlaceholderText);
-    m_leaveNote = new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Ghost, m_leaveNoteRow);
+    m_leaveNote = new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Secondary, m_leaveNoteRow);
     m_leaveNote->setIconName(QStringLiteral("edit-file"));
+    m_leaveNote->setInkToken(QStringLiteral("color.state.note"));
+    m_leaveNote->setToolTip(core::L(QStringLiteral("composer.leaveNoteRow")));
     connect(m_leaveNote, &QPushButton::clicked, this, &TimelineView::openNoteBox);
     auto *leaveNoteLayout = new QHBoxLayout(m_leaveNoteRow);
     leaveNoteLayout->setContentsMargins(0, 0, 0, 0);
     leaveNoteLayout->setSpacing(themeSpace(QStringLiteral("sm")));
-    leaveNoteLayout->addWidget(leaveNoteLabel, 1, Qt::AlignVCenter);
     leaveNoteLayout->addWidget(m_leaveNote, 0, Qt::AlignVCenter);
+    leaveNoteLayout->addStretch(1);
     m_leaveNoteRow->setVisible(false);
 
     auto *details = new QWidget(this);
@@ -1067,6 +1068,7 @@ void TimelineView::updateNotesByFile()
 {
     const bool onSnapshot = m_mode == Mode::CurrentVersion && !m_showingKept && !m_showingIncoming && !m_snapshot.id.isEmpty();
     const QList<core::Note> notes = onSnapshot ? m_state.notesOn(m_snapshot.id) : QList<core::Note>();
+    m_files->setNoteCounts(m_showingKept || m_showingIncoming ? QHash<QString, int>() : m_state.noteCountsOn(m_snapshot.id));
     m_notesByFile->setVisible(!notes.isEmpty());
     m_notesTitle->setVisible(!notes.isEmpty());
     if (notes.isEmpty())

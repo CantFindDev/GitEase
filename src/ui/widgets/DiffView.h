@@ -2,6 +2,7 @@
 
 #include "core/model/FileDiff.h"
 #include "core/model/Snapshot.h"
+#include "core/notes/Notes.h"
 
 #include <QHash>
 #include <QPointer>
@@ -70,6 +71,12 @@ public:
     /// Which snapshot a note left on the open file is saved with: the one on screen, or the latest
     /// one; a target with no id hides "Leave a note on this file" (NT-3).
     void setNoteTarget(std::function<core::Snapshot()> target) { m_noteTarget = std::move(target); }
+    /// Which notes about the open file show: a snapshot's own, or the ones waiting for the next save.
+    /// Unset shows every note about the file across the history (the File tree).
+    void setNotesScope(std::function<QList<core::Note>(const QString &path)> notesFor);
+    /// Notes written here wait on disk and go with the next save of the file (Changed files, NT-3)
+    /// instead of going on a saved snapshot.
+    void setHoldsNotes(bool hold);
     /// Where the "#" file list comes from: the files to offer first, then every project file.
     void setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles);
 
@@ -206,6 +213,10 @@ private:
     PillButton *m_notePost;
     FileRefCompleter *m_noteRefs;
     std::function<core::Snapshot()> m_noteTarget;
+    std::function<QList<core::Note>(const QString &path)> m_notesFor;
+    bool m_holdsNotes = false;
+    QLabel *m_notesHeading;          ///< "NOTES", or "NOTES FOR YOUR NEXT SAVE" while holding notes
+    QLabel *m_leaveNoteLabel;
     bool m_noteOpen = false;
     QWidget *m_folderGrid;           ///< a folder's biggest pictures, under its name (docs/ui/06 §8)
     QList<QLabel *> m_folderTiles;   ///< the grid's cells, in reading order

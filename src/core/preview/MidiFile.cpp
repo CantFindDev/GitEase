@@ -70,6 +70,9 @@ private:
     bool m_failed = false;
 };
 
+/// MIDI channel 10, counted from 0: the General MIDI drum channel.
+constexpr int kDrumChannel = 9;
+
 /// A note while it sounds, before its end has been read.
 struct OpenNote {
     quint32 startTick;
@@ -83,6 +86,7 @@ struct TickNote {
     int velocity;
     quint32 start;
     quint32 end;
+    bool drum;
 };
 
 } // namespace
@@ -155,13 +159,13 @@ std::optional<MidiSong> readMidi(const QByteArray &data)
             if (sounding.isEmpty())
                 continue;
             const OpenNote started = sounding.takeFirst();
-            tickNotes.append({track, first & 0x7F, started.velocity, started.startTick, tick});
+            tickNotes.append({track, first & 0x7F, started.velocity, started.startTick, tick, channel == kDrumChannel});
         }
         if (events.failed())
             return std::nullopt;
         for (auto it = open.cbegin(); it != open.cend(); ++it) {
             for (const OpenNote &left : it.value())
-                tickNotes.append({track, it.key() % 128, left.velocity, left.startTick, tick});
+                tickNotes.append({track, it.key() % 128, left.velocity, left.startTick, tick, it.key() / 128 == kDrumChannel});
         }
         at = end;
     }
@@ -194,13 +198,29 @@ std::optional<MidiSong> readMidi(const QByteArray &data)
     for (const TickNote &note : std::as_const(tickNotes)) {
         const double start = secondsAt(note.start);
         const double end = secondsAt(note.end);
-        song.notes.append({note.track, note.pitch, note.velocity, start, end});
+        song.notes.append({note.track, note.pitch, note.velocity, start, end, note.drum});
         song.length = std::max(song.length, end);
     }
     std::sort(song.notes.begin(), song.notes.end(), [](const MidiNote &a, const MidiNote &b) {
         return a.start != b.start ? a.start < b.start : a.pitch < b.pitch;
     });
     return song;
+}
+
+QList<MidiCue> pianoCues(const MidiSong &song)
+{
+    QList<MidiCue> cues;
+    cues.reserve(song.notes.size() * 2);
+    for (const MidiNote &note : song.notes) {
+        if (note.drum)
+            continue;
+        cues.append({note.start, note.pitch, std::max(1, note.velocity)});
+        cues.append({note.end, note.pitch, 0});
+    }
+    std::stable_sort(cues.begin(), cues.end(), [](const MidiCue &a, const MidiCue &b) {
+        return a.time != b.time ? a.time < b.time : (a.velocity == 0) > (b.velocity == 0);
+    });
+    return cues;
 }
 
 } // namespace gitease::core

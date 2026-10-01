@@ -236,6 +236,9 @@ public:
     /// snapshot of its own, which the timeline shows under `target` instead of as a row.
     virtual GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text,
                                   const QStringList &mentions = {}) = 0;
+    /// Writes a note about `file` that waits on disk, unsaved, and goes with the next snapshot that
+    /// saves `file`; it then belongs to that snapshot's version of the file (docs/06).
+    virtual GitOperation *holdFileNote(const QString &file, const QString &text, const QStringList &mentions = {}) = 0;
     /// Gives the user's own `note` new words, saved as a small snapshot of its own; the old words
     /// stay in the history. Refused for somebody else's note.
     virtual GitOperation *editNote(const Note &note, const QString &text, const QStringList &mentions = {}) = 0;

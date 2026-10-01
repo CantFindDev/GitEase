@@ -52,6 +52,9 @@ public:
     /// True until the project's first status is read, so the card does not claim "No changes" early.
     bool waiting() const { return m_waiting; }
     void setWaiting(bool waiting) { m_waiting = waiting; }
+    /// Files the person using GitEase has reserved, anywhere in the project; the card lists them after the count.
+    int reservedByYou() const { return m_reservedByYou; }
+    void setReservedByYou(int count) { m_reservedByYou = count; }
 
     // The rail row showing `snapshotId` / kept work `ref`, or -1.
     int rowForSnapshot(const QString &snapshotId) const;
@@ -72,6 +75,7 @@ private:
     int m_changedFiles = 0;
     int m_toDecide = 0;
     bool m_waiting = true;
+    int m_reservedByYou = 0;
 };
 
 // Paints the rail's rows: the Changed files card, author headers, snapshot cards on the version's

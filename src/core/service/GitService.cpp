@@ -300,7 +300,19 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
             if (!status->detached)
                 status->visitReturnVersion.clear(); // left over from a visit ended by another tool
             const bool hasSnapshot = status->hasFirstSnapshot();
+            QList<std::pair<QString, NoteFile>> waiting;
+            for (const FileChange &file : std::as_const(status->files)) {
+                if (!isNotePath(file.path) || file.kind != ChangeKind::New)
+                    continue;
+                QFile json(PathUtils::absolutePath(root, file.path));
+                if (!json.open(QIODevice::ReadOnly))
+                    continue;
+                if (std::optional<NoteFile> parsed = parseNoteFile(json.readAll()))
+                    waiting.append({file.path, std::move(*parsed)});
+            }
+            status->files.removeIf([](const FileChange &file) { return isNotePath(file.path); });
             m_state->setPutAside(std::move(*kept));
+            m_state->setPendingNotes(pendingNotes(waiting));
             m_state->setStatus(std::move(*status));
             if (hasSnapshot && m_state->caseSensitive() == false)
                 addCaseMismatchSteps(step, root);
@@ -405,10 +417,18 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
         if (!file.originalPath.isEmpty())
             toCommit.append(file.originalPath);
     }
+    // File notes left from Changed files go with the snapshot that saves their file (docs/06).
+    QStringList waitingNotes;
+    for (const Note &waiting : m_state->pendingNotes()) {
+        if (toCommit.contains(waiting.file) && !waitingNotes.contains(waiting.notePath))
+            waitingNotes.append(waiting.notePath);
+    }
+    toAdd += waitingNotes;
+    toCommit += waitingNotes;
     if (!toAdd.isEmpty())
         operation->addCommand(pathspecCommand(root, {QStringLiteral("add"), QStringLiteral("--all")}, toAdd));
 
-    // 3. Commit only those paths (and the note, when there is one); anything else stays as it is.
+    // 3. Commit only those paths (and the notes, when there are some); anything else stays as it is.
     if (note.trimmed().isEmpty()) {
         addCommitSteps(*operation, root, message, toCommit);
     } else {

@@ -32,6 +32,8 @@ public:
                    const QString &afterLabel);
     /// Stops playing and decoding, for when another file is chosen or the view goes away.
     void stop();
+    /// "0:12" for `ms`; the MIDI viewer's transport shows time the same way.
+    static QString clock(qint64 ms);
 
 protected:
     void hideEvent(QHideEvent *event) override;
@@ -59,8 +61,6 @@ private:
     void updateTransport();
     /// "WAV, 44100 Hz, Mono, 00:02.351" for one side, once decoding has found its format.
     static QString factsLine(const Side &side);
-    /// "0:12" for `ms`.
-    static QString clock(qint64 ms);
 
     Side m_sides[2];
     Waves *m_waves;

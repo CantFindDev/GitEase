@@ -23,6 +23,7 @@ void RepositoryState::open(const QString &root, std::optional<bool> caseSensitiv
     m_caseMismatches.clear();
     m_putAside.clear();
     m_locks.clear();
+    m_pendingNotes.clear();
     m_changedFiles->setLocks({}, {}); // no lock marks left over from the project before
     m_changedFiles->setFiles({});
     emit opened(root);
@@ -39,6 +40,7 @@ void RepositoryState::close()
     m_caseMismatches.clear();
     m_putAside.clear();
     m_locks.clear();
+    m_pendingNotes.clear();
     m_changedFiles->setLocks({}, {}); // no lock marks left over from the project before
     m_changedFiles->setFiles({});
     emit closed();
@@ -111,6 +113,57 @@ void RepositoryState::setNotes(const NotesBySnapshot &grouped)
     m_snapshotNotes = grouped;
     m_fileNotes = notesByFile(grouped);
     emit fileNotesChanged();
+}
+
+QList<Note> RepositoryState::notesAboutOn(const QString &path, const QString &snapshotId) const
+{
+    QList<Note> notes;
+    for (const Note &note : m_snapshotNotes.value(snapshotId)) {
+        if (note.file == path)
+            notes.append(note);
+    }
+    return notes;
+}
+
+QHash<QString, int> RepositoryState::noteCountsOn(const QString &snapshotId) const
+{
+    QHash<QString, int> counts;
+    for (const Note &note : m_snapshotNotes.value(snapshotId)) {
+        if (!note.file.isEmpty())
+            ++counts[note.file];
+    }
+    return counts;
+}
+
+void RepositoryState::setPendingNotes(QList<Note> notes)
+{
+    const auto same = [](const Note &a, const Note &b) {
+        return a.notePath == b.notePath && a.entryId == b.entryId && a.text == b.text && a.file == b.file;
+    };
+    if (notes.size() == m_pendingNotes.size() && std::equal(notes.cbegin(), notes.cend(), m_pendingNotes.cbegin(), same))
+        return;
+    m_pendingNotes = std::move(notes);
+    emit fileNotesChanged();
+}
+
+QList<Note> RepositoryState::pendingNotesAbout(const QString &path) const
+{
+    QList<Note> notes;
+    for (const Note &note : m_pendingNotes) {
+        if (note.file == path)
+            notes.append(note);
+    }
+    return notes;
+}
+
+QHash<QString, int> RepositoryState::pendingNoteCounts() const
+{
+    QHash<QString, int> counts;
+    for (const Note &note : m_pendingNotes) {
+        if (!note.file.isEmpty())
+            ++counts[note.file];
+    }
+    return counts;
 }
 
 QHash<QString, int> RepositoryState::noteCounts() const

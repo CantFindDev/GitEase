@@ -219,7 +219,7 @@ private:
     QLabel *m_filesLabel;
     QTreeView *m_fileTree;
     QPushButton *m_restore;
-    QWidget *m_leaveNoteRow;    ///< "Leave a note on this snapshot  [Leave note]" (owner feedback 2026-10-01)
+    QWidget *m_leaveNoteRow;    ///< the single [Add note] button under the details (owner feedback 2026-10-01)
     PillButton *m_leaveNote;    ///< opens the note box; reads "Edit note (draft)" while a draft waits
     QString m_noteFor;          ///< the snapshot the note box belongs to; another one empties it
     bool m_noteOpen = false;

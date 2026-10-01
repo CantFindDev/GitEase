@@ -215,7 +215,10 @@ QString RailModel::accessibleText(int row) const
         return core::L(QStringLiteral("rail.changed.title")) + QStringLiteral(": ")
             + (m_changedFiles > 0 ? core::Ln(QStringLiteral("rail.changed.count"), m_changedFiles,
                                              {{QStringLiteral("count"), m_changedFiles}})
-                                  : core::L(QStringLiteral("rail.changed.none")));
+                                  : core::L(QStringLiteral("rail.changed.none")))
+            + (m_reservedByYou > 0 ? QStringLiteral(", ") + core::Ln(QStringLiteral("rail.changed.reservedByYou"), m_reservedByYou,
+                                                                       {{QStringLiteral("count"), m_reservedByYou}})
+                                   : QString());
     case core::RailRow::Kind::AuthorHeader:
         return core::Ln(QStringLiteral("rail.row.author"), rail->runLength,
                         {{QStringLiteral("author"), rail->author},
@@ -413,7 +416,7 @@ void RailDelegate::paintChangedFiles(QPainter *painter, const QStyleOptionViewIt
     painter->drawText(QRect(textLeft, inner.top(), inner.right() - textLeft, titleMetrics.height()),
                       Qt::AlignLeft | Qt::AlignVCenter, core::L(QStringLiteral("rail.changed.title")));
 
-    // "10 files", then "· 2 to decide" in the decision colour when there are some.
+    // "10 files · 1 reserved by you", then "· 2 to decide" in the decision colour when there are some.
     const QFont small = themeFont(QStringLiteral("sm"));
     painter->setFont(small);
     const QFontMetrics smallMetrics(small);
@@ -422,14 +425,19 @@ void RailDelegate::paintChangedFiles(QPainter *painter, const QStyleOptionViewIt
                                                  {{QStringLiteral("count"), model.changedFiles()}})
         : model.waiting() ? core::L(QStringLiteral("rail.changed.looking"))
                           : core::L(QStringLiteral("rail.changed.none"));
+    if (model.reservedByYou() > 0)
+        count += QStringLiteral(" · ") + core::Ln(QStringLiteral("rail.changed.reservedByYou"), model.reservedByYou(),
+                                                  {{QStringLiteral("count"), model.reservedByYou()}});
     painter->setPen(theme.color(QStringLiteral("color.text.muted")));
-    painter->drawText(QRect(textLeft, y, inner.right() - textLeft, smallMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter, count);
-    if (model.toDecide() > 0) {
-        const int after = textLeft + smallMetrics.horizontalAdvance(count);
+    painter->drawText(QRect(textLeft, y, inner.right() - textLeft, smallMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                      smallMetrics.elidedText(count, Qt::ElideRight, inner.right() - textLeft));
+    const int after = textLeft + smallMetrics.horizontalAdvance(count);
+    if (model.toDecide() > 0 && after < inner.right()) {
+        const QString decide = QStringLiteral(" · ") + core::Ln(QStringLiteral("rail.changed.toDecide"), model.toDecide(),
+                                                                {{QStringLiteral("count"), model.toDecide()}});
         painter->setPen(theme.color(QStringLiteral("color.state.conflict")));
         painter->drawText(QRect(after, y, inner.right() - after, smallMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                          QStringLiteral(" · ") + core::Ln(QStringLiteral("rail.changed.toDecide"), model.toDecide(),
-                                                                {{QStringLiteral("count"), model.toDecide()}}));
+                          smallMetrics.elidedText(decide, Qt::ElideRight, inner.right() - after));
     }
 }
 
@@ -740,6 +748,7 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
             reload();
     });
     connect(&m_state, &core::RepositoryState::putAsideChanged, this, &RailTimeline::reload);
+    connect(&m_state, &core::RepositoryState::locksChanged, this, &RailTimeline::refreshCounts);
     connect(&Theme::instance(), &Theme::changed, viewport(), QOverload<>::of(&QWidget::update));
     reload();
 }
@@ -787,6 +796,8 @@ void RailTimeline::refreshCounts()
     for (const core::TimelineRow &row : std::as_const(shown.rows))
         matches += row.isKept ? 0 : 1;
     m_model->setWaiting(!m_state.hasStatus());
+    m_model->setReservedByYou(int(std::count_if(m_state.locks().cbegin(), m_state.locks().cend(),
+                                                [](const core::FileLock &lock) { return lock.mine; })));
     m_model->setContent(shown, int(status.shownFiles().size()), decide, m_showPutAside && m_filter.isEmpty(),
                         m_notes, m_notesOpenFor);
     emit matchCountChanged(matches);

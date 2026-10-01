@@ -116,6 +116,10 @@ target_include_directories(gitease_psd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gitease_psd PUBLIC Qt6::Gui)
 gitease_enable_warnings(gitease_psd)
 
+# ---- tsf: TinySoundFont (MIT, third_party/TinySoundFont), which plays MIDI files as piano ----
+add_library(gitease_tsf STATIC ui/media/TinySoundFont.cpp)
+target_include_directories(gitease_tsf SYSTEM PUBLIC "${CMAKE_SOURCE_DIR}/third_party/TinySoundFont")
+
 # ---- ui: widgets and dialogs ----
 add_library(gitease_ui STATIC
     ui/MainWindow.h                  ui/MainWindow.cpp
@@ -199,12 +203,13 @@ add_library(gitease_ui STATIC
     ui/widgets/ModelMeasure.h        ui/widgets/ModelMeasure.cpp
     ui/widgets/AudioCompareView.h    ui/widgets/AudioCompareView.cpp
     ui/widgets/MidiRollView.h        ui/widgets/MidiRollView.cpp
+    ui/media/PianoPlayer.h           ui/media/PianoPlayer.cpp
     ui/widgets/VideoCompareView.h    ui/widgets/VideoCompareView.cpp
     ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp
 )
 target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings gitease_psd
-                                 PRIVATE Qt6::Concurrent Qt6::Svg Qt6::Multimedia Qt6::MultimediaWidgets
+                                 PRIVATE Qt6::Concurrent Qt6::Svg Qt6::Multimedia Qt6::MultimediaWidgets gitease_tsf
                                          Qt6::Quick Qt6::QuickWidgets
                                          # the 3D importer, read directly to measure a model (ModelMeasure)
                                          Qt6::Quick3DAssetImportPrivate Qt6::Quick3DAssetUtilsPrivate

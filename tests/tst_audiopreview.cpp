@@ -88,6 +88,16 @@ private slots:
         QCOMPARE(song->notes.at(1).start, 0.5);
         QCOMPARE(song->notes.at(1).end, 1.5);
         QCOMPARE(song->length, 1.5);
+        QVERIFY(!song->notes.at(0).drum);
+    }
+
+    void pianoCuesFollowTimeAndLeaveDrumsOut()
+    {
+        MidiSong song;
+        song.notes = {{0, 60, 100, 0.0, 0.5, false}, {0, 60, 80, 0.5, 1.0, false}, {1, 36, 90, 0.2, 0.3, true}};
+        const QList<MidiCue> cues = pianoCues(song);
+        const QList<MidiCue> expected{{0.0, 60, 100}, {0.5, 60, 0}, {0.5, 60, 80}, {1.0, 60, 0}};
+        QCOMPARE(cues, expected);
     }
 
     void refusesWhatIsNotMidi()

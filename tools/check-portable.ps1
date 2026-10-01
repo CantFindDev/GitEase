@@ -22,7 +22,7 @@ $qtInc = @("-isystem", "$Qt\include")
 foreach ($module in "QtCore", "QtGui", "QtWidgets", "QtConcurrent", "QtNetwork", "QtSvg", "QtTest",
                    "QtMultimedia", "QtMultimediaWidgets", "QtQml", "QtQmlIntegration", "QtQmlMeta", "QtQmlModels",
                    "QtQuick", "QtQuickWidgets", "QtOpenGL") { $qtInc += @("-isystem", "$Qt\include\$module") }
-$projectInc = @("-I$repo\src", "-I$repo\tests", "-I$Build\src\generated")
+$projectInc = @("-I$repo\src", "-I$repo\tests", "-I$Build\src\generated", "-isystem", "$repo\third_party\TinySoundFont")
 
 # Keychain sources need each system's own SDK (Security.framework, libsecret); CI compiles them.
 $files = Get-ChildItem "$repo\src", "$repo\tests" -Recurse -Filter *.cpp | Where-Object { $_.Name -notmatch "^(platform_win|keychain_\w+)\.cpp$" }
