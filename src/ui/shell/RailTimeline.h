@@ -49,6 +49,9 @@ public:
     const core::Timeline &history() const { return m_history; }
     int changedFiles() const { return m_changedFiles; }
     int toDecide() const { return m_toDecide; }
+    /// True until the project's first status is read, so the card does not claim "No changes" early.
+    bool waiting() const { return m_waiting; }
+    void setWaiting(bool waiting) { m_waiting = waiting; }
 
     // The rail row showing `snapshotId` / kept work `ref`, or -1.
     int rowForSnapshot(const QString &snapshotId) const;
@@ -68,6 +71,7 @@ private:
     QList<core::RailRow> m_rows;
     int m_changedFiles = 0;
     int m_toDecide = 0;
+    bool m_waiting = true;
 };
 
 // Paints the rail's rows: the Changed files card, author headers, snapshot cards on the version's

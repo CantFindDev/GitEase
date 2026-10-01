@@ -61,6 +61,24 @@ int laneIndent()
     return Theme::instance().size(QStringLiteral("lane.indent"), 40);
 }
 
+/// True when both histories list the same snapshots, kept work and online snapshots in the same order.
+bool sameEntries(const core::Timeline &a, const core::Timeline &b)
+{
+    if (a.rows.size() != b.rows.size() || a.incoming.size() != b.incoming.size())
+        return false;
+    for (qsizetype i = 0; i < a.rows.size(); ++i) {
+        const core::TimelineRow &left = a.rows.at(i);
+        const core::TimelineRow &right = b.rows.at(i);
+        if (left.isKept != right.isKept || left.snapshot.id != right.snapshot.id || left.kept.ref != right.kept.ref)
+            return false;
+    }
+    for (qsizetype i = 0; i < a.incoming.size(); ++i) {
+        if (a.incoming.at(i).id != b.incoming.at(i).id)
+            return false;
+    }
+    return true;
+}
+
 } // namespace
 
 // ---- Model ----
@@ -68,7 +86,18 @@ int laneIndent()
 void RailModel::setContent(const core::Timeline &history, int changedFiles, int toDecide, bool showPutAside,
                            const core::NotesBySnapshot &notes, const QString &notesOpenFor)
 {
-    beginResetModel();
+    core::RailInput input;
+    input.changedFileCount = changedFiles;
+    input.toDecide = toDecide;
+    input.history = history;
+    input.showPutAside = showPutAside;
+    input.incoming = history.incoming;
+    input.notes = notes;
+    input.notesOpenFor = notesOpenFor;
+    QList<core::RailRow> rows = core::buildRail(input);
+    const bool sameShape = rows == m_rows && sameEntries(history, m_history);
+    if (!sameShape)
+        beginResetModel();
     m_history = history;
     m_notes = notes;
     m_emailByUserId.clear();
@@ -84,16 +113,11 @@ void RailModel::setContent(const core::Timeline &history, int changedFiles, int 
     }
     m_changedFiles = changedFiles;
     m_toDecide = toDecide;
-    core::RailInput input;
-    input.changedFileCount = changedFiles;
-    input.toDecide = toDecide;
-    input.history = history;
-    input.showPutAside = showPutAside;
-    input.incoming = history.incoming;
-    input.notes = notes;
-    input.notesOpenFor = notesOpenFor;
-    m_rows = core::buildRail(input);
-    endResetModel();
+    m_rows = std::move(rows);
+    if (!sameShape)
+        endResetModel();
+    else if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(int(m_rows.size()) - 1));
 }
 
 int RailModel::rowCount(const QModelIndex &parent) const
@@ -394,9 +418,10 @@ void RailDelegate::paintChangedFiles(QPainter *painter, const QStyleOptionViewIt
     painter->setFont(small);
     const QFontMetrics smallMetrics(small);
     const int y = inner.top() + titleMetrics.height();
-    QString count = changed ? core::Ln(QStringLiteral("rail.changed.count"), model.changedFiles(),
-                                       {{QStringLiteral("count"), model.changedFiles()}})
-                            : core::L(QStringLiteral("rail.changed.none"));
+    QString count = changed           ? core::Ln(QStringLiteral("rail.changed.count"), model.changedFiles(),
+                                                 {{QStringLiteral("count"), model.changedFiles()}})
+        : model.waiting() ? core::L(QStringLiteral("rail.changed.looking"))
+                          : core::L(QStringLiteral("rail.changed.none"));
     painter->setPen(theme.color(QStringLiteral("color.text.muted")));
     painter->drawText(QRect(textLeft, y, inner.right() - textLeft, smallMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter, count);
     if (model.toDecide() > 0) {
@@ -703,16 +728,16 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     });
     connect(&m_state, &core::RepositoryState::opened, this, [this] {
         m_loadedFor.clear();
+        refreshCounts();
         reload();
     });
     connect(&m_state, &core::RepositoryState::statusChanged, this, [this] {
         const core::RepoStatus &status = m_state.status();
         const QString key = status.versionName + QLatin1Char('|') + status.headCommit + QLatin1Char('|')
             + status.upstream + QLatin1Char('|') + QString::number(status.behindCount);
+        refreshCounts();
         if (key != m_loadedFor)
             reload();
-        else
-            refreshCounts();
     });
     connect(&m_state, &core::RepositoryState::putAsideChanged, this, &RailTimeline::reload);
     connect(&Theme::instance(), &Theme::changed, viewport(), QOverload<>::of(&QWidget::update));
@@ -761,6 +786,7 @@ void RailTimeline::refreshCounts()
     }
     for (const core::TimelineRow &row : std::as_const(shown.rows))
         matches += row.isKept ? 0 : 1;
+    m_model->setWaiting(!m_state.hasStatus());
     m_model->setContent(shown, int(status.shownFiles().size()), decide, m_showPutAside && m_filter.isEmpty(),
                         m_notes, m_notesOpenFor);
     emit matchCountChanged(matches);

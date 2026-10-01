@@ -103,8 +103,8 @@
   "alpha": {
     "noticeFill": 0.18,
     "noticeBorder": 0.6,
-    "neutralFill": 0.16,
-    "neutralBorder": 0.45,
+    "neutralFill": 0.08,
+    "neutralBorder": 0.3,
     "panelFill": 0.1,
     "panelBorder": 0.35,
     "notGotYet": 0.55,

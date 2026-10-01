@@ -26,6 +26,7 @@
 #include "ui/components/Inputs.h"
 #include "ui/components/Labels.h"
 #include "ui/components/RegionSplit.h"
+#include "ui/components/Skeleton.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/shell/StudioSelection.h"
 #include "ui/widgets/FileTableHeader.h"
@@ -321,6 +322,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     table->addWidget(m_files, 1);
     leftLayout->addLayout(table, 1);
     leftLayout->addWidget(m_emptyState, 1);
+    m_skeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_files);
 
     // ---- Reserving a file (projects that store big files separately) ----
     // Neutral rather than amber: this is information, not a warning.
@@ -410,8 +412,10 @@ void ChangesView::onStatusChanged()
         loadLargeFileSetup();
     }
     const bool hasFiles = !m_model.files().isEmpty();
-    if (!loaded)
-        m_emptyState->setText(core::L(QStringLiteral("changes.lookingChangesMore")), QString());
+    if (!loaded && m_state.isOpen())
+        m_skeleton->start(core::L(QStringLiteral("changes.lookingChangesMore")));
+    else
+        m_skeleton->stop();
     // Which of the list and the message is on screen is decided in updateCounts(), because a search
     // that matches nothing is a third case and has its own sentence.
     updateStoredSeparately();
@@ -492,11 +496,12 @@ void ChangesView::updateCounts()
     } else if (total == 0) {
         m_emptyState->setText(core::L(QStringLiteral("changes.emptyTitle")), core::L(QStringLiteral("changes.emptyBody")));
     }
+    const bool waiting = m_skeleton->isLoading();
     m_selectAll->setVisible(total > 0);
     updateSelectionActions();
-    m_files->setVisible(total > 0 && !nothingMatches);
+    m_files->setVisible((total > 0 && !nothingMatches) || waiting);
     m_columns->setVisible(m_files->isVisibleTo(this));
-    m_emptyState->setVisible(total == 0 || nothingMatches);
+    m_emptyState->setVisible(!waiting && (total == 0 || nothingMatches));
     m_search->setEnabled(total > 0 || searching);
     m_arrangement->setEnabled(total > 0 || searching);
 }

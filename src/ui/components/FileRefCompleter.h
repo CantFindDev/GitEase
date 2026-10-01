@@ -29,7 +29,7 @@ public:
     /// Puts a stored note in the box as it reads ("#name"), remembering its references.
     void setStoredText(const QString &stored);
     /// Forgets the files picked so far, after the note was saved or emptied.
-    void clear() { m_picked.clear(); }
+    void clear();
 
 private:
     /// Offers files for the word after the "#" just before the cursor, or hides the offer.
@@ -43,6 +43,8 @@ private:
     std::function<QStringList()> m_firstFiles;
     std::function<QStringList()> m_allFiles;
     QHash<QString, QString> m_picked; ///< "#name" shown in the box → the file's path
+    class ChipLayer;
+    ChipLayer *m_chips;               ///< draws each picked "#name" in the box as a chip
 };
 
 } // namespace gitease::ui

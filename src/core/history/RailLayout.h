@@ -62,6 +62,7 @@ struct RailRow {
     bool laneThrough = false;
 
     bool selectable() const { return kind != Kind::AuthorHeader; }
+    bool operator==(const RailRow &) const = default;
 };
 
 // Snapshots further apart than this start a new author header, so "Mat, 3 days ago" is never glued

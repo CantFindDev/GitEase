@@ -1693,6 +1693,7 @@
         "other": "{count} files"
       },
       "none": "No changes",
+      "looking": "Looking for changes…",
       "toDecide": {
         "one": "{count} to decide",
         "other": "{count} to decide"

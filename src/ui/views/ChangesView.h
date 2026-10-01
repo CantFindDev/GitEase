@@ -38,6 +38,7 @@ class FileTableHeader;
 class SearchField;
 class SegmentedToggle;
 class IconButton;
+class Skeleton;
 class PillButton;
 
 class DiffView;
@@ -132,6 +133,7 @@ private:
     FileTableHeader *m_columns = nullptr; ///< the sortable column names above m_files
     StudioSelection *m_selection = nullptr;
     EmptyState *m_emptyState;
+    Skeleton *m_skeleton = nullptr; ///< file rows shown until the project's first status is read
     bool m_syncAfterSave = false;
     SnapshotComposer *m_composer;
     QWidget *m_decisionButtons; // shown above the preview for a file both sides changed

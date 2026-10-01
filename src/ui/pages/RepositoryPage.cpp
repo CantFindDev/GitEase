@@ -610,6 +610,12 @@ void RepositoryPage::loadVersionList()
 void RepositoryPage::rebuildVersionPicker()
 {
     const core::RepoStatus &status = m_state.status();
+    if (!m_state.hasStatus()) {
+        m_versionPicker->setPlaceholder(QString());
+        m_versionPicker->setEnabled(false);
+        updateVersionHint();
+        return;
+    }
     if (!status.hasFirstSnapshot()) {
         m_versionPicker->setPlaceholder(core::L(QStringLiteral("project.nothingSavedYet")));
         m_versionPicker->setEnabled(false);
@@ -661,9 +667,9 @@ void RepositoryPage::updateVersionHint()
     // What stands in the way is said out loud under Sync; the general "how switching works" line is
     // a hover away on the picker, so the rail keeps its room for the timeline (docs/ui/04 §4).
     QString blocker;
-    if (!status.hasFirstSnapshot())
+    if (m_state.hasStatus() && !status.hasFirstSnapshot())
         blocker = core::L(QStringLiteral("project.saveFirstSnapshotChangedFilesAfter"));
-    else if (status.needsDecisions())
+    else if (m_state.hasStatus() && status.needsDecisions())
         blocker = core::L(QStringLiteral("project.finishDecidingAboutFilesBelowFirst"));
     else if (status.isVisiting())
         blocker = core::L(QStringLiteral("project.wentBackTimePickVersionList"));
