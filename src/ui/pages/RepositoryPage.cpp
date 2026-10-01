@@ -23,7 +23,6 @@
 #include "ui/online/GitHubSession.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/ChangesView.h"
-#include "ui/views/IncomingView.h"
 #include "ui/views/NotesView.h"
 #include "ui/shell/StudioSelection.h"
 #include "ui/views/ProjectFilesView.h"
@@ -38,6 +37,10 @@
 #include "ui/components/Buttons.h"
 #include "ui/components/Feedback.h"
 #include "ui/components/Inputs.h"
+#include "ui/components/NoteLinks.h"
+#include "ui/widgets/SnapshotComposer.h"
+#include "ui/widgets/NoteCard.h"
+#include "ui/shell/MarksLegend.h"
 #include "ui/shell/RailNav.h"
 #include "ui/shell/RailTimeline.h"
 #include "ui/shell/VersionPicker.h"
@@ -46,7 +49,6 @@
 #include "ui/widgets/TimelineDelegate.h"
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QChildEvent>
 #include <QFileInfo>
@@ -61,9 +63,9 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSplitter>
-#include <QToolTip>
 #include <QStackedWidget>
 #include <QTimer>
+#include <QShowEvent>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -119,7 +121,6 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_selection(new StudioSelection(this))
     , m_reserved(new ReservedFilesView(backend, m_screens))
     , m_console(new GitConsoleView(backend, m_screens))
-    , m_incoming(new IncomingView(backend, settings, m_screens))
 {
     // The project's name lives on its tab and its folder in the tab's tooltip; the rail footer opens
     // the folder. Nothing that used to be in the header is gone, only moved (docs/ui/03 §3).
@@ -206,7 +207,6 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->addTab(core::L(QStringLiteral("project.help")), core::L(QStringLiteral("project.guideErrorCodesGitCommands")), QStringLiteral("help"));
     m_tabBar->addTab(core::L(QStringLiteral("project.fileTree")), core::L(QStringLiteral("project.fileTreeHint")), QStringLiteral("folder"));
     m_tabBar->addTab(core::L(QStringLiteral("project.notes")), core::L(QStringLiteral("project.notesHint")), QStringLiteral("edit-file"));
-    m_tabBar->addTab(core::L(QStringLiteral("rail.incoming.label")), core::L(QStringLiteral("rail.incoming.hint")), QStringLiteral("get"));
     m_tabBar->addTab(core::L(QStringLiteral("project.reserved")), core::L(QStringLiteral("project.reservedHint")), QStringLiteral("lock"));
     m_tabBar->addTab(core::L(QStringLiteral("project.console")), core::L(QStringLiteral("project.consoleHint")), QStringLiteral("console"));
     m_tabBar->setShortcutId(ReservedTab, QStringLiteral("sectionReserved"));
@@ -216,7 +216,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     for (QWidget *screen : {static_cast<QWidget *>(m_changes), static_cast<QWidget *>(m_history),
                             static_cast<QWidget *>(m_allVersions), static_cast<QWidget *>(m_putAside),
                             static_cast<QWidget *>(m_help), static_cast<QWidget *>(m_files), static_cast<QWidget *>(m_notes),
-                            static_cast<QWidget *>(m_incoming), static_cast<QWidget *>(m_reserved), static_cast<QWidget *>(m_console)}) {
+                            static_cast<QWidget *>(m_reserved), static_cast<QWidget *>(m_console)}) {
         screen->setMinimumSize(320, 200);
         m_screens->addWidget(screen);
     }
@@ -227,7 +227,6 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->setCardVisible(AllVersionsTab, false);
     m_tabBar->setCardVisible(FilesTab, false);
     m_tabBar->setCardVisible(NotesTab, false);
-    m_tabBar->setCardVisible(IncomingTab, false);
     m_tabBar->setCompact(true);
     m_history->setListVisible(false); // the rail is the list; the History panel shows the chosen snapshot
     const UndoPresenter undo = [this](const QString &message, std::function<void()> action) { showUndo(message, std::move(action)); };
@@ -266,12 +265,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_history->showMenuForSelection(where);
     });
     auto *legend = new IconButton(QStringLiteral("info"), core::L(QStringLiteral("rail.legend.title")), this, false);
-    connect(legend, &QToolButton::clicked, this, [legend] {
-        QToolTip::showText(legend->mapToGlobal(QPoint(0, 0)),
-                           QStringLiteral("<b>%1</b><br>%2").arg(core::L(QStringLiteral("rail.legend.title")).toHtmlEscaped(),
-                                                                 core::L(QStringLiteral("rail.legend.body")).toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>"))),
-                           legend);
-    });
+    connect(legend, &QToolButton::clicked, this, [legend] { MarksLegend::popup(legend); });
     connect(m_changes, &ChangesView::syncRequested, this, &RepositoryPage::onSyncClicked);
     connect(m_timeline, &RailTimeline::changedFilesChosen, this, [this] { m_tabBar->setCurrentIndex(ChangesTab); });
     connect(m_timeline, &RailTimeline::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
@@ -282,15 +276,33 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_history->showIncoming(snapshot);
         m_tabBar->setCurrentIndex(HistoryTab);
     });
-    connect(m_timeline, &RailTimeline::incomingRunChosen, this, [this](const QList<core::Snapshot> &snapshots) {
-        m_incoming->showRun(snapshots);
-        m_tabBar->setCurrentIndex(IncomingTab);
+    connect(m_history, &TimelineView::syncRequested, this, &RepositoryPage::onSyncClicked);
+    connect(m_history, &TimelineView::fileNotInSnapshot, this, [this](const QString &path) {
+        m_tabBar->setCurrentIndex(FilesTab);
+        m_files->reveal(path);
     });
-    connect(m_incoming, &IncomingView::syncRequested, this, &RepositoryPage::onSyncClicked);
-    connect(m_incoming, &IncomingView::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
-        m_history->showIncoming(snapshot);
-        m_tabBar->setCurrentIndex(HistoryTab);
+    connect(&NoteLinks::instance(), &NoteLinks::activated, this, [this](QWidget *from, const QString &path, const QString &snapshotId) {
+        if (from && isAncestorOf(from))
+            followFileRef(path, snapshotId);
     });
+    const auto changedFirst = [this] {
+        QStringList paths;
+        for (const core::FileChange &file : m_state.status().shownFiles())
+            paths.append(file.path);
+        return paths;
+    };
+    const auto everyFile = [this] { return m_projectFiles; };
+    m_changes->composer()->setFileSource(changedFirst, everyFile);
+    m_history->setFileSource(changedFirst, everyFile);
+    m_notes->setFileSource(changedFirst, everyFile);
+    for (DiffView *viewer : m_screens->findChildren<DiffView *>())
+        viewer->setFileSource(changedFirst, everyFile);
+    for (DiffView *viewer : m_screens->findChildren<DiffView *>()) {
+        viewer->setNoteTarget([this] {
+            const core::Snapshot shown = m_tabBar->currentIndex() == HistoryTab ? m_history->shownSnapshot() : core::Snapshot();
+            return shown.id.isEmpty() ? m_timeline->latestSnapshot() : shown;
+        });
+    }
     connect(m_timeline, &RailTimeline::noteChosen, this, [this](const QString &snapshotId, int noteIndex) {
         m_notes->setGroups(m_timeline->noteGroups(), [this](const QString &userId) { return m_timeline->emailForUserId(userId); });
         m_notes->setPeople(m_timeline->people());
@@ -321,15 +333,6 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_history->showKeptByRef(entry.ref);
         m_tabBar->setCurrentIndex(HistoryTab);
     });
-    auto *showPutAside = new QCheckBox(core::L(QStringLiteral("rail.showPutAside")), this);
-    showPutAside->setToolTip(core::L(QStringLiteral("rail.showPutAsideHint")));
-    showPutAside->setFont(themeFont(QStringLiteral("sm")));
-    showPutAside->setChecked(settings.railShowsPutAside());
-    m_timeline->setShowPutAside(showPutAside->isChecked());
-    connect(showPutAside, &QCheckBox::toggled, this, [this](bool on) {
-        m_settings.setRailShowsPutAside(on);
-        m_timeline->setShowPutAside(on);
-    });
     addShortcuts();
 
     // The rail on the left, the workspace on the right, separated by space rather than a line.
@@ -352,7 +355,9 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     railLayout->addWidget(m_tabBar);
     auto *footer = new QHBoxLayout;
     footer->setSpacing(themeSpace(QStringLiteral("xs")));
-    footer->addWidget(showPutAside, 1);
+    QWidget *console = m_tabBar->takeCard(ConsoleTab);
+    footer->addWidget(console);
+    footer->addStretch(1);
     // The rail's Tab order follows docs/ui/09 §1, not the order the widgets were made in.
     QWidget::setTabOrder(m_viewToggle, railSearch);
     QWidget::setTabOrder(railSearch, m_versionPicker);
@@ -361,7 +366,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     QWidget::setTabOrder(m_syncStop, checkNow);
     QWidget::setTabOrder(checkNow, m_timeline);
     QWidget::setTabOrder(m_timeline, m_tabBar);
-    QWidget::setTabOrder(m_tabBar, showPutAside);
+    QWidget::setTabOrder(m_tabBar, console);
     footer->addWidget(legend);
     footer->addWidget(showFolder);
     railLayout->addLayout(footer);
@@ -442,13 +447,41 @@ void RepositoryPage::onOpened()
     m_tabBar->setCurrentIndex(ChangesTab);
     showTab(ChangesTab);
     m_lastCheckProblem.clear();
+    m_projectFiles.clear();
+    if (m_state.isOpen()) {
+        QPointer<RepositoryPage> self(this);
+        onFinished(this, m_backend.loadProjectFiles(core::ProjectSide::ThisComputer, [self](const core::ProjectFiles &files) {
+            if (!self)
+                return;
+            self->m_projectFiles.clear();
+            for (const core::ProjectFile &file : files.files)
+                self->m_projectFiles.append(file.path);
+        }), {}, [](const core::UserFacingError &) {});
+    }
     onStatusChanged();
     if (m_state.isOpen())
         QTimer::singleShot(1500, this, &RepositoryPage::checkOnline);
 }
 
+void RepositoryPage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    QPointer<RepositoryPage> self(this);
+    NoteCard::setFileExists([self](const QString &path) {
+        if (!self || !self->m_state.isOpen())
+            return true;
+        const auto known = self->m_fileThere.constFind(path);
+        if (known != self->m_fileThere.constEnd())
+            return *known;
+        const bool there = QFileInfo::exists(core::PathUtils::absolutePath(self->m_state.root(), path));
+        self->m_fileThere.insert(path, there);
+        return there;
+    });
+}
+
 void RepositoryPage::onStatusChanged()
 {
+    m_fileThere.clear();
     const core::RepoStatus &status = m_state.status();
     const QString key = QStringLiteral("%1|%2|%3").arg(status.versionName, status.headCommit).arg(status.detached);
     if (m_state.isOpen() && m_state.hasStatus() && key != m_versionsLoadedFor) {
@@ -473,8 +506,9 @@ void RepositoryPage::showTab(int index)
         return;
     if (index == ChangesTab)
         m_timeline->selectChangedFiles();
-    else if (index != HistoryTab && index != NotesTab && index != IncomingTab)
+    else if (index != HistoryTab && index != NotesTab)
         m_timeline->clearChoice();
+    m_timeline->setShowPutAside(index == PutAsideTab);
     m_screens->setCurrentIndex(index);
     // The timelines and the file tree load only while they are on screen.
     m_history->setActive(index == HistoryTab);
@@ -502,8 +536,7 @@ void RepositoryPage::updateTabs()
     }
 
     m_tabBar->setBadge(AllVersionsTab, m_versions.size() > 1 ? QString::number(m_versions.size()) : QString());
-    const qsizetype kept = m_state.putAside().size();
-    m_tabBar->setBadge(PutAsideTab, kept > 0 ? QString::number(kept) : QString());
+    m_tabBar->setDot(PutAsideTab, m_state.putAside().isEmpty() ? QString() : core::L(QStringLiteral("rail.dot.putAside")));
 }
 
 void RepositoryPage::updateNotices()
@@ -828,7 +861,7 @@ void RepositoryPage::updateSyncButton()
     m_sync->setText(label);
     m_sync->setToolTip(Shortcuts::tip(tip, QStringLiteral("sync")));
     m_sync->setEnabled(advice.enabled());
-    m_incoming->setSync(label, icon, advice.enabled(), tip);
+    m_history->setSync(label, icon, advice.enabled(), Shortcuts::tip(tip, QStringLiteral("sync")));
 }
 
 void RepositoryPage::onSyncClicked()
@@ -982,6 +1015,18 @@ void RepositoryPage::showUndo(const QString &message, std::function<void()> undo
     m_undoNotice->show();
 }
 
+void RepositoryPage::followFileRef(const QString &path, const QString &snapshotId)
+{
+    if (!snapshotId.isEmpty()) {
+        m_timeline->selectSnapshot(snapshotId);
+        m_tabBar->setCurrentIndex(HistoryTab);
+        m_history->showSnapshotFile(snapshotId, path);
+        return;
+    }
+    m_tabBar->setCurrentIndex(FilesTab);
+    m_files->reveal(path);
+}
+
 void RepositoryPage::setConsoleAvailable(bool available)
 {
     m_consoleAvailable = available;
@@ -1067,8 +1112,7 @@ void RepositoryPage::focusRegion(int step)
 
 void RepositoryPage::updateReservedBadge()
 {
-    const qsizetype reserved = m_state.locks().size();
-    m_tabBar->setBadge(ReservedTab, reserved > 0 ? QString::number(reserved) : QString());
+    m_tabBar->setDot(ReservedTab, m_state.locks().isEmpty() ? QString() : core::L(QStringLiteral("rail.dot.reserved")));
 }
 
 } // namespace gitease::ui

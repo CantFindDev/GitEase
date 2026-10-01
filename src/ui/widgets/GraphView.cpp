@@ -194,10 +194,13 @@ void GraphView::setTimeline(const core::Timeline &timeline)
 void GraphView::rebuild()
 {
     m_rowOfSnapshot.clear();
+    m_firstGotRow = QList<int>(m_timeline.lanes.size(), -1);
     for (int row = 0; row < m_timeline.rows.size(); ++row) {
         const core::TimelineRow &entry = m_timeline.rows[row];
         if (!entry.isKept)
             m_rowOfSnapshot.insert(entry.snapshot.id, row);
+        if (!entry.notGotYet && entry.lane >= 0 && entry.lane < m_firstGotRow.size() && m_firstGotRow[entry.lane] < 0)
+            m_firstGotRow[entry.lane] = row;
     }
     clearDrawingCaches();
     const qreal contentWidth = kMargin * 2 + std::max(1, m_timeline.columnCount) * kLaneWidth;
@@ -343,6 +346,10 @@ void GraphView::sample(qint64 now)
 {
     m_zoom = std::exp(m_logZoom.valueAt(now));
     m_zoomMoving = m_logZoom.moving(now);
+    if (const int percent = qRound(m_zoom * 100); percent != m_shownPercent) {
+        m_shownPercent = percent;
+        emit zoomChanged(m_zoom);
+    }
     const qreal rowPixels = kRowHeight * m_zoom;
     const std::array<qreal, kDetailCount> measured{m_zoom, rowPixels, rowPixels, m_zoom};
     const std::array<qreal, kDetailCount> needed{kReadableScale, kLabelRowPixels, kDotRowPixels, kGridVisibleScale};
@@ -568,13 +575,15 @@ bool GraphView::event(QEvent *event)
         if (const int row = rowAt(help->pos()); row >= 0) {
             const core::TimelineRow &entry = m_timeline.rows[row];
             const QDateTime now = QDateTime::currentDateTime();
-            const QString tip = entry.isKept
+            QString tip = entry.isKept
                 ? KeptWorkText::title(entry.kept) + QLatin1Char(0x0a) + KeptWorkText::reason(entry.kept)
                       + QStringLiteral(" · ") + TimelineDelegate::friendlyTime(entry.kept.when, now)
                 : entry.snapshot.subject + QLatin1Char(0x0a)
                       + core::L(QStringLiteral("history.savedByPersonSnapshot"),
                                 {{QStringLiteral("person"), entry.snapshot.authorName},
                                  {QStringLiteral("snapshot"), TimelineDelegate::friendlyTime(entry.snapshot.when, now)}});
+            if (entry.notGotYet)
+                tip += QLatin1Char(0x0a) + core::L(QStringLiteral("graph.notGotYetTip"));
             QToolTip::showText(help->globalPos(), tip, this);
         } else {
             QToolTip::hideText();
@@ -872,9 +881,22 @@ void GraphView::drawCanvas(QPainter *painter, const QRectF &visible)
         if (bottom < visible.top() || top > visible.bottom())
             continue;
         const qreal opacity = kFadedOpacity + (1 - kFadedOpacity) * laneOpacity(laneIndex);
-        painter->setPen(QPen(fadedColor(theme.versionColor(lane.colorIndex), opacity), (lane.isCurrent ? 3.0 : 2.0) * pixel));
-        painter->drawLine(QPointF(x, std::max(top, visible.top() - kRowHeight)),
-                          QPointF(x, std::min(bottom, visible.bottom() + kRowHeight)));
+        QPen pen(fadedColor(theme.versionColor(lane.colorIndex), opacity), (lane.isCurrent ? 3.0 : 2.0) * pixel);
+        const int gotRow = m_firstGotRow.value(laneIndex, -1);
+        const qreal solidTop = gotRow < 0 ? bottom : std::max(top, kMargin + gotRow * kRowHeight + kCardHeight / 2);
+        if (solidTop > top) {
+            // The part only online, dashed: what Sync would bring in.
+            QPen dashed = pen;
+            dashed.setStyle(Qt::DashLine);
+            painter->setPen(dashed);
+            painter->drawLine(QPointF(x, std::max(top, visible.top() - kRowHeight)),
+                              QPointF(x, std::min(solidTop, visible.bottom() + kRowHeight)));
+        }
+        if (bottom > solidTop) {
+            painter->setPen(pen);
+            painter->drawLine(QPointF(x, std::max(solidTop, visible.top() - kRowHeight)),
+                              QPointF(x, std::min(bottom, visible.bottom() + kRowHeight)));
+        }
     }
 
     if (arrowOpacity > 0) {
@@ -939,8 +961,13 @@ void GraphView::drawDots(QPainter *painter, int firstRow, int lastRow, qreal dot
         const bool chosen = !entry.isKept && entry.snapshot.id == m_selectedId;
         const qreal dot = radius + hover * 1.5;
         painter->setOpacity(dotOpacity);
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(color);
+        if (entry.notGotYet) {
+            painter->setPen(QPen(color, 1.5));
+            painter->setBrush(theme.color(QStringLiteral("color.bg.canvas")));
+        } else {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(color);
+        }
         painter->drawEllipse(centre, dot, dot);
         if (chosen || row == m_timeline.headRow) {
             painter->setBrush(Qt::NoBrush);
@@ -984,6 +1011,7 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
     const QColor selectedFill = theme.color(QStringLiteral("color.bg.selected"));
     const QColor outline = theme.color(QStringLiteral("color.line.subtle"));
     const QColor keptColor = theme.color(QStringLiteral("color.keptWork"));
+    const qreal notGotYet = theme.alpha(QStringLiteral("alpha.notGotYet"), 0.55);
     QFont titleFont = themeFont(QStringLiteral("md"));
     titleFont.setBold(true);
     const QFontMetrics titleMetrics(titleFont);
@@ -1012,12 +1040,18 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
         const qreal hover = row == m_hoverRow ? m_hoverInValue : row == m_hoverOutRow ? m_hoverOutValue : 0;
         const bool chosen = !entry.isKept && entry.snapshot.id == m_selectedId;
 
-        painter->setOpacity(opacity * (kFadedCardOpacity + (1 - kFadedCardOpacity) * laneOpacity(entry.lane)));
+        const qreal cardOpacity = opacity * (kFadedCardOpacity + (1 - kFadedCardOpacity) * laneOpacity(entry.lane));
         painter->translate(card.topLeft());
+        // Not got yet: the card's fill and bar fade and its outline is dashed; the words stay readable.
+        painter->setOpacity(entry.notGotYet && !chosen ? cardOpacity * notGotYet : cardOpacity);
         painter->fillPath(m_cardBody, chosen ? selectedFill : Motion::mix(raised, hovered, hover));
         painter->fillPath(m_cardBar, laneColor);
+        painter->setOpacity(cardOpacity);
         painter->setBrush(Qt::NoBrush);
-        painter->setPen(QPen(chosen ? laneColor : Motion::mix(outline, laneColor, hover * 0.6), chosen ? 2.0 : 1.0));
+        QPen edge(chosen ? laneColor : Motion::mix(entry.notGotYet ? muted : outline, laneColor, hover * 0.6), chosen ? 2.0 : 1.0);
+        if (entry.notGotYet)
+            edge.setStyle(Qt::DashLine);
+        painter->setPen(edge);
         painter->drawPath(m_cardBody);
 
         if (text.picture.isNull() || text.pictureScale != scale || text.pictureWhen != when) {

@@ -59,13 +59,9 @@ public:
     // How the Studio frame is split between the rail and the workspace (docs/ui/03 §3). One shape
     // for every project, so every tab looks the same.
     QByteArray studioSplitter() const;
-    // Whether the Timeline rail shows put-aside work; on unless the person turned it off, because
-    // nothing kept for them should be out of sight by default (docs/ui/04 §9).
-    bool railShowsPutAside() const;
     // Whether the composer's main button saves and then syncs; "Save" alone unless chosen (Q-UI-4).
     bool saveAndSync() const;
     void setSaveAndSync(bool on);
-    void setRailShowsPutAside(bool show);
     void setStudioSplitter(const QByteArray &state);
 
     /// Every window that was open, with its tabs, restored on the next launch (docs/07). A list

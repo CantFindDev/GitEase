@@ -8,6 +8,10 @@
 class QMainWindow;
 class QWidget;
 
+namespace gitease::platform {
+class IPlatform;
+}
+
 namespace gitease::ui {
 
 /// GitEase's own title bar (the owner's request, 2026-09-30): the system frame is replaced by
@@ -17,8 +21,10 @@ namespace gitease::ui {
 class WindowFrame final : public QObject {
     Q_OBJECT
 public:
-    /// Gives `window` the custom frame. Call before the window is first shown.
-    static void install(QMainWindow *window);
+    /// Gives `window` the custom frame. Call before the window is first shown. Where `platform`
+    /// can, the system itself moves (live), snaps and resizes the window and offers snap layouts on
+    /// the zoom button; elsewhere the bars start the system's move and the edges its resize.
+    static void install(QMainWindow *window, const platform::IPlatform &platform);
 
     /// Lets a press on the empty parts of `area` move `area`'s window, and a double-click zoom it;
     /// `isEmpty` says, in `area`'s coordinates, which parts are empty.
@@ -32,6 +38,8 @@ protected:
 
 private:
     explicit WindowFrame(QMainWindow *window);
+    /// What is under a point of the window, in device pixels from its top-left, for the system.
+    int hitAt(const QPoint &devicePoint) const;
     /// Which edges a point in window coordinates is on, for resizing; none while zoomed.
     Qt::Edges edgesAt(const QPointF &position) const;
     /// Shows the resize arrows while the pointer is on an edge, and the widgets' own pointer elsewhere.
@@ -40,6 +48,7 @@ private:
     QPointer<QMainWindow> m_window;
     Qt::Edges m_cursorEdges;
     bool m_overrideCursor = false;
+    bool m_native = false; ///< the system handles moving and resizing (installCustomFrame)
 };
 
 } // namespace gitease::ui

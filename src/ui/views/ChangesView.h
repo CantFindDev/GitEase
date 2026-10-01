@@ -38,6 +38,7 @@ class FileTableHeader;
 class SearchField;
 class SegmentedToggle;
 class IconButton;
+class PillButton;
 
 class DiffView;
 class NoticeBar;
@@ -47,6 +48,8 @@ class SnapshotComposer;
 class ChangesView final : public QWidget {
     Q_OBJECT
 public:
+    /// What you write about the next snapshot, for the page to give it the "#" file list.
+    SnapshotComposer *composer() const { return m_composer; }
     /// Puts the keyboard in the file search, when there are files to search; false otherwise.
     bool focusSearch();
     /// Who a note written while saving can tag with "@".
@@ -124,7 +127,7 @@ private:
     QLabel *m_summary;
     QWidget *m_bulkBar;             // shown while several files are selected
     QLabel *m_bulkText;
-    IconButton *m_discardSelected;  // Discard… for the selection, always visible beside the search
+    PillButton *m_discardSelected;  // Discard… for the selection, in the composer's action row
     QTreeView *m_files;
     FileTableHeader *m_columns = nullptr; ///< the sortable column names above m_files
     StudioSelection *m_selection = nullptr;

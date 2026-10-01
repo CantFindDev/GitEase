@@ -106,6 +106,8 @@ signals:
     void snapshotOpened(const core::Snapshot &snapshot);
     /// The canvas was clicked (not dragged) away from every card.
     void emptySpaceClicked();
+    /// The zoom moved to another whole percent (1 = 100%).
+    void zoomChanged(qreal zoom);
 
 protected:
     bool event(QEvent *event) override;
@@ -191,6 +193,10 @@ private:
     QString m_previousFocus;
 
     QList<CardText> m_cardText;
+    int m_shownPercent = -1; ///< the zoom last announced by zoomChanged, in whole percent
+    /// Per lane, the newest row this computer has; rows above it are only online and their part
+    /// of the lane is drawn dashed. -1 when the lane has no such row.
+    QList<int> m_firstGotRow;
     QList<int> m_picturedRows;     ///< rows whose CardText holds a picture
     quint64 m_frame = 0;           ///< paints so far, to tell which pictures are still on screen
     bool m_zoomMoving = false;     ///< the zoom is animating, so card pictures use stepped scales

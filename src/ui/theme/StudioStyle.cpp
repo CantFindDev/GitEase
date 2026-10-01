@@ -248,21 +248,31 @@ void StudioStyle::drawControl(ControlElement element, const QStyleOption *option
             return;
         }
         break;
+    case CE_TabBarTabLabel:
+        if (const auto *tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && !tab->state.testFlag(State_Selected)) {
+            QStyleOptionTab copy = *tab;
+            copy.palette.setColor(QPalette::WindowText, token("color.text.muted"));
+            copy.palette.setColor(QPalette::ButtonText, token("color.text.muted"));
+            QProxyStyle::drawControl(element, &copy, painter, widget);
+            return;
+        }
+        break;
     case CE_TabBarTabShape: {
-        // A tab is a quiet surface: the chosen one is raised, the others show only on hover.
-        const QRectF rect = QRectF(option->rect).adjusted(1, 3, -1, 0);
+        // Every tab is outlined on its top and sides; the chosen one is raised with a lighter outline
+        // and stays open at the bottom, joined to its page. Hover fills the others.
+        const QRectF rect = QRectF(option->rect).adjusted(1.5, 3.5, -1.5, 0);
         const bool selected = option->state.testFlag(State_Selected);
         const bool hovered = option->state.testFlag(State_MouseOver);
-        if (selected || hovered) {
-            painter->save();
-            painter->setRenderHint(QPainter::Antialiasing);
-            QPainterPath path;
-            const qreal r = controlRadius() + 2;
-            path.addRoundedRect(rect.adjusted(0, 0, 0, r), r, r); // rounded on top only
-            painter->setClipRect(rect);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        QPainterPath path;
+        const qreal r = controlRadius() + 2;
+        path.addRoundedRect(rect.adjusted(0, 0, 0, r), r, r); // rounded on top only
+        painter->setClipRect(rect.adjusted(-1, -1, 1, 0));
+        if (selected || hovered)
             painter->fillPath(path, selected ? token("color.bg.raised") : token("color.bg.hover"));
-            painter->restore();
-        }
+        painter->strokePath(path, QPen(selected ? token("color.line.tabActive") : token("color.line.subtle"), 1));
+        painter->restore();
         return;
     }
     case CE_Splitter:

@@ -140,8 +140,16 @@ void RailNavCard::paintEvent(QPaintEvent *)
     const int top = content.center().y() - block / 2;
     painter.setFont(titleFont);
     painter.setPen(theme.color(isEnabled() ? QStringLiteral("color.text.primary") : QStringLiteral("color.text.disabled")));
-    painter.drawText(QRect(content.left(), top, content.width(), titleMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                     titleMetrics.elidedText(text(), Qt::ElideRight, content.width()));
+    const int dot = m_dotWords.isEmpty() ? 0 : std::max(6, theme.size(QStringLiteral("glyph"), 12) / 2);
+    const int dotGap = dot > 0 ? themeSpace(QStringLiteral("xs")) + 1 : 0;
+    const QString title = titleMetrics.elidedText(text(), Qt::ElideRight, content.width() - dot - dotGap);
+    painter.drawText(QRect(content.left(), top, content.width(), titleMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter, title);
+    if (dot > 0) {
+        const qreal x = content.left() + fittingWidth(titleFont, title) + dotGap;
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(theme.color(QStringLiteral("color.keptWork")));
+        painter.drawEllipse(QRectF(x, top + (titleMetrics.height() - dot) / 2.0, dot, dot));
+    }
     if (showHint) {
         painter.setFont(hintFont);
         painter.setPen(theme.color(QStringLiteral("color.text.muted")));
@@ -191,6 +199,23 @@ void RailNavCard::setShortcutId(const QString &id)
     setToolTip(Shortcuts::tip(m_hint, id));
 }
 
+void RailNavCard::setDot(const QString &words)
+{
+    if (words == m_dotWords)
+        return;
+    m_dotWords = words;
+    const QString tip = m_shortcutId.isEmpty() ? m_hint : Shortcuts::tip(m_hint, m_shortcutId);
+    setToolTip(words.isEmpty() ? tip : words + QLatin1Char('\n') + tip);
+    setAccessibleDescription(words);
+    update();
+}
+
+void RailNav::setDot(int index, const QString &words)
+{
+    if (RailNavCard *card = m_cards.value(index))
+        card->setDot(words);
+}
+
 void RailNav::setShortcutId(int index, const QString &id)
 {
     if (RailNavCard *card = m_cards.value(index))
@@ -227,6 +252,14 @@ void RailNav::setCardVisible(int index, bool visible)
 {
     if (RailNavCard *card = m_cards.value(index))
         card->setVisible(visible);
+}
+
+QWidget *RailNav::takeCard(int index)
+{
+    RailNavCard *card = m_cards.value(index);
+    if (card)
+        m_layout->removeWidget(card);
+    return card;
 }
 
 int RailNav::currentIndex() const

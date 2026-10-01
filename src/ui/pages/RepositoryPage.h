@@ -45,7 +45,6 @@ class GitConsoleView;
 class HelpView;
 class NoticeBar;
 class StudioSelection;
-class IncomingView;
 class NotesView;
 class ProjectFilesView;
 class PutAsideView;
@@ -66,10 +65,17 @@ public:
     void setAdvancedMode(bool advanced);
 
 private:
-    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, IncomingTab, ReservedTab, ConsoleTab };
+    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, ReservedTab, ConsoleTab };
 
     /// Shows or hides the Git console section with Advanced mode; hidden, it is gone, not greyed.
     void setConsoleAvailable(bool available);
+    /// Follows a "#file" reference from a note: to the file in that note's snapshot when the
+    /// snapshot changed it, otherwise to the file in the File tree (NT-2).
+    void followFileRef(const QString &path, const QString &snapshotId);
+
+protected:
+    /// The page on screen answers the note cards' "is this file still here?" (NoteCard::setFileExists).
+    void showEvent(QShowEvent *event) override;
     /// Adds the project-wide keyboard shortcuts (ui::Shortcuts, scope Project).
     void addShortcuts();
     /// Moves the keyboard to the next region (rail, workspace, Inspector), or the previous one.
@@ -149,8 +155,9 @@ private:
     QPushButton *m_undoButton = nullptr; ///< the undo bar's Undo, which Ctrl+Z presses
     SearchField *m_railSearch = nullptr;
     QWidget *m_rail = nullptr;      ///< the rail, one of the three regions F6 moves between
-    IncomingView *m_incoming;  ///< what is online and not here yet, with the same Sync as the rail        ///< every note on this version's snapshots, grouped under each snapshot
 
+    QStringList m_projectFiles; ///< every file in the project folder, for "#" in notes
+    QHash<QString, bool> m_fileThere; ///< whether a referenced file is in the folder, until the next status
     QList<core::VersionInfo> m_versions;
     QString m_versionsLoadedFor; // version + snapshot the list was loaded for
     bool m_loadingVersions = false;

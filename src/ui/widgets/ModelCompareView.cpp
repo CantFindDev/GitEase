@@ -47,20 +47,14 @@ ModelCompareView::ModelCompareView(QWidget *parent)
     , m_scene(new QQuickWidget(this))
     , m_summary(new QLabel(this))
     , m_unavailable(new QLabel(this))
-    , m_fit(new QToolButton(this))
     , m_wireframe(new QToolButton(this))
 {
-    m_fit->setIcon(themeIcon(QStringLiteral("fit")));
-    m_fit->setText(core::L(QStringLiteral("modelCompare.fit")));
-    m_fit->setToolTip(core::L(QStringLiteral("modelCompare.fitHint")));
     m_wireframe->setIcon(themeIcon(QStringLiteral("wireframe")));
     m_wireframe->setText(core::L(QStringLiteral("modelCompare.wireframe")));
     m_wireframe->setToolTip(core::L(QStringLiteral("modelCompare.wireframeHint")));
     m_wireframe->setCheckable(true);
-    for (QToolButton *button : {m_fit, m_wireframe}) {
-        button->setAutoRaise(true);
-        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    }
+    m_wireframe->setAutoRaise(true);
+    m_wireframe->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_summary->setForegroundRole(QPalette::PlaceholderText);
     m_summary->setWordWrap(true);
     m_summary->setTextFormat(Qt::RichText);
@@ -82,23 +76,21 @@ ModelCompareView::ModelCompareView(QWidget *parent)
             qCWarning(core::logUi).noquote() << "3D viewer:" << error.toString();
         m_scene->hide();
         m_unavailable->show();
-        m_fit->setEnabled(false);
         m_wireframe->setEnabled(false);
     } else {
         QQuickItem *root = m_scene->rootObject();
         connect(root, SIGNAL(sideLoaded(bool, bool, QString)), this, SLOT(onSideLoaded(bool, bool, QString)));
-        connect(m_fit, &QToolButton::clicked, this, [root] { QMetaObject::invokeMethod(root, "fit"); });
         connect(m_wireframe, &QToolButton::toggled, this, [root](bool on) { root->setProperty("wireframe", on); });
         QQmlProperty(root, QStringLiteral("zoom")).connectNotifySignal(this, SIGNAL(zoomChanged()));
     }
 
-    auto *buttons = new QHBoxLayout;
+    m_buttons = new QHBoxLayout;
+    auto *buttons = m_buttons;
     const int margin = themeSpace(QStringLiteral("md"));
     buttons->setContentsMargins(margin, themeSpace(QStringLiteral("xs")), margin, 0);
     buttons->setSpacing(themeSpace(QStringLiteral("xs")));
     buttons->addWidget(m_summary, 1);
     buttons->addWidget(m_wireframe);
-    buttons->addWidget(m_fit);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -249,6 +241,12 @@ qreal ModelCompareView::currentZoom() const
 {
     const QQuickItem *root = m_scene->isVisible() || m_scene->status() == QQuickWidget::Ready ? m_scene->rootObject() : nullptr;
     return root ? root->property("zoom").toReal() : 0.0;
+}
+
+void ModelCompareView::setZoomControls(QWidget *controls)
+{
+    if (m_buttons->indexOf(controls) < 0)
+        m_buttons->addWidget(controls);
 }
 
 void ModelCompareView::setZoom(qreal zoom)

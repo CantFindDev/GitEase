@@ -5,6 +5,7 @@
 #include <QPointF>
 #include <QWidget>
 
+class QHBoxLayout;
 class QToolButton;
 
 namespace gitease::ui {
@@ -33,6 +34,10 @@ public:
     qreal currentZoom() const;
     /// Draws the pictures at `zoom`; 0 fits them to the space again.
     void setZoom(qreal zoom);
+    /// Puts the Viewer's shared zoom controls at the right end of this view's toolbar.
+    void setZoomControls(QWidget *controls);
+    /// Whether the picture keeps fitting itself to its space (no zoom of its own chosen).
+    bool isFitting() const { return m_zoom <= 0; }
 
 signals:
     /// currentZoom() changed: a new picture, the wheel, a double-click or a resize.
@@ -87,7 +92,7 @@ private:
     QToolButton *m_sideBySide;
     QToolButton *m_swipeButton;
     QToolButton *m_onion;
-    QToolButton *m_reset;
+    QHBoxLayout *m_buttons; ///< the mode buttons, then the zoom controls the Viewer lends it
 
     QFutureWatcher<Decoded> m_watcher; // setFuture() drops results of a superseded decode
 };

@@ -85,6 +85,7 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     , m_model(new core::FileTreeModel(false, this))
     , m_delegate(nullptr)
     , m_side(new SegmentedToggle(this))
+    , m_arrangement(new SegmentedToggle(this))
     , m_differences(new QCheckBox(core::L(QStringLiteral("files.differences")), this))
     , m_search(new SearchField(core::L(QStringLiteral("files.search")), this))
     , m_summary(new QLabel(this))
@@ -101,6 +102,18 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     m_side->setAccessibleName(core::L(QStringLiteral("files.sideName")));
     m_side->setToolTip(core::L(QStringLiteral("files.sideName")));
     connect(m_side, &SegmentedToggle::currentIndexChanged, this, [this] { reload(); });
+
+    m_arrangement->addOption(QStringLiteral("tree-view"), core::L(QStringLiteral("changes.arrangeFolders")));
+    m_arrangement->addOption(QStringLiteral("list-view"), core::L(QStringLiteral("changes.arrangeList")));
+    m_arrangement->addOption(QStringLiteral("filter"), core::L(QStringLiteral("changes.arrangeByState")));
+    m_arrangement->setAccessibleName(core::L(QStringLiteral("changes.showAsHint")));
+    m_arrangement->setToolTip(core::L(QStringLiteral("changes.showAsHint")));
+    connect(m_arrangement, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
+        m_model->setGrouping(index == 1 ? core::FileTreeModel::Grouping::Flat
+                             : index == 2 ? core::FileTreeModel::Grouping::ByChange
+                                          : core::FileTreeModel::Grouping::Folders);
+        updateSummary();
+    });
 
     m_differences->setToolTip(core::L(QStringLiteral("files.differencesHint")));
     connect(m_differences, &QCheckBox::toggled, this, [this] { reload(); });
@@ -137,15 +150,21 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
 
     auto *toolbar = new QHBoxLayout;
     toolbar->setSpacing(themeSpace(QStringLiteral("sm")));
-    toolbar->addWidget(m_summary);
-    toolbar->addWidget(m_side);
-    toolbar->addWidget(m_differences);
-    toolbar->addWidget(m_search, 1);
+    toolbar->addWidget(m_search, 2);
+    toolbar->addStretch(1);
+    toolbar->addWidget(m_arrangement);
+    auto *countRow = new QHBoxLayout;
+    countRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    countRow->addWidget(m_summary);
+    countRow->addStretch(1);
+    countRow->addWidget(m_side);
+    countRow->addWidget(m_differences);
     auto *left = new QWidget(this);
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->setSpacing(themeSpace(QStringLiteral("sm")));
     leftLayout->addLayout(toolbar);
+    leftLayout->addLayout(countRow);
     leftLayout->addWidget(m_stack, 1);
 
     auto *right = new QWidget(this);
@@ -295,6 +314,7 @@ void ProjectFilesView::rebuildList()
         readSizes();
     }
     m_tree->expandToDepth(0);
+    takeWantedPath();
     if (list.isEmpty()) {
         m_empty->setText(core::L(QStringLiteral("files.emptyTitle")), core::L(QStringLiteral("files.emptyBody")));
         m_stack->setCurrentWidget(m_empty);
@@ -302,6 +322,29 @@ void ProjectFilesView::rebuildList()
         m_stack->setCurrentWidget(m_table);
     }
     updateSummary();
+}
+
+void ProjectFilesView::reveal(const QString &path)
+{
+    m_wantedPath = path;
+    if (!m_search->text().isEmpty())
+        m_search->clear();
+    takeWantedPath();
+}
+
+bool ProjectFilesView::takeWantedPath()
+{
+    if (m_wantedPath.isEmpty())
+        return false;
+    const QModelIndex target = m_model->indexForPath(m_wantedPath);
+    if (!target.isValid())
+        return false;
+    m_wantedPath.clear();
+    for (QModelIndex parent = target.parent(); parent.isValid(); parent = parent.parent())
+        m_tree->expand(parent);
+    m_tree->selectionModel()->setCurrentIndex(target, QItemSelectionModel::ClearAndSelect);
+    m_tree->scrollTo(target);
+    return true;
 }
 
 void ProjectFilesView::readSizes()

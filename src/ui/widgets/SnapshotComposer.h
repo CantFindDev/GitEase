@@ -4,7 +4,10 @@
 
 #include <QWidget>
 
+#include <functional>
+
 class QActionGroup;
+class QHBoxLayout;
 class QAction;
 class QLabel;
 class QLineEdit;
@@ -12,14 +15,16 @@ class QPlainTextEdit;
 
 namespace gitease::ui {
 
+class FileRefCompleter;
 class MentionCompleter;
 class PillButton;
 class SplitButton;
 
-// What you write about a snapshot, and the Save button, under the changed files (docs/ui/05 §1a):
-// one raised card holding a title, a description that grows as you write, a line that says how to
-// save or why you can't yet, and a split button whose menu offers "Save and sync" and putting the
-// files aside instead.
+// What you write about a snapshot, and the Save button, above the changed files and laid out like a
+// saved snapshot's header (docs/ui/05 §1a, owner feedback 2026-10-01 FL-1): one raised card holding
+// a title, a description that grows as you write, a row of actions (Save, whose menu offers "Save
+// and sync", Put aside, and whatever the screen adds) with a line that says how to save or why you
+// can't yet, and "Leave a note on this snapshot".
 //
 // A title and a description are two separate fields on purpose (docs/03): the title is the one
 // line that appears in History and on a card in the graph, and the description is the room to
@@ -53,6 +58,10 @@ public:
     QStringList noteMentions() const;
     /// Who a note can tag with "@".
     void setPeople(const QList<core::NotePerson> &people);
+    /// Where the "#" file list comes from: the files to offer first, then every project file.
+    void setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles);
+    /// Adds a screen's own action to the row after Save and Put aside, in the order added.
+    void addAction(QWidget *action);
 
 signals:
     // `andSync`: sync straight after the snapshot is saved.
@@ -67,6 +76,10 @@ protected:
 
 private:
     void updateButton();
+    /// Shows the note field in place of its button and puts the caret in it.
+    void openNote();
+    /// Hides the note field; text in it stays as a draft that reopening shows again.
+    void closeNote();
     // Lets the description grow with what is written, from two lines to six, then scroll.
     void fitDescription();
 
@@ -74,12 +87,15 @@ private:
     QPlainTextEdit *m_description;
     QLabel *m_hint;
     PillButton *m_addNote;   ///< opens the note field; hidden while it is open
+    QWidget *m_noteBox;      ///< the note field and its close button; shown while a note is being written
     QLineEdit *m_note;       ///< a note for the team, saved in the same snapshot
     MentionCompleter *m_mentions;
+    FileRefCompleter *m_fileRefs;
     SplitButton *m_save;
     QAction *m_saveOnly;
     QAction *m_saveSync;
-    QAction *m_putAside;
+    PillButton *m_putAside;
+    QHBoxLayout *m_actions; ///< Save, Put aside and the screen's own actions, then the hint
     int m_chosen = 0;
     int m_total = 0;
     bool m_saving = false;

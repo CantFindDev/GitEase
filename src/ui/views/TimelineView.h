@@ -7,6 +7,7 @@
 
 #include "core/notes/Notes.h"
 
+#include <QPointer>
 #include <QWidget>
 
 #include <functional>
@@ -45,6 +46,8 @@ class FloatingPanel;
 class Avatar;
 class Chip;
 class GraphView;
+class FileRefCompleter;
+class PillButton;
 class SearchField;
 class SegmentedToggle;
 class TimelineModel;
@@ -86,10 +89,30 @@ public:
     /// Where a finished bring-back offers its Undo.
     void setUndoPresenter(UndoPresenter undo) { m_undo = std::move(undo); }
     /// Shows a snapshot the online copy has and this computer hasn't got yet: what it changed,
-    /// read-only, with no actions, because Sync is what brings it in.
+    /// read-only, marked "Not got yet", with the rail's Sync as its one action.
     void showIncoming(const core::Snapshot &snapshot);
     // Opens the chosen row's menu at `globalPosition`: the same actions its buttons offer.
     void showMenuForSelection(const QPoint &globalPosition);
+    /// Where the "#" file list comes from: the files to offer first, then every project file.
+    void setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles);
+    /// Shows snapshot `snapshotId` with `path` chosen in its files; when the snapshot did not change
+    /// that file, says so with fileNotInSnapshot instead.
+    void showSnapshotFile(const QString &snapshotId, const QString &path);
+    /// The saved snapshot on screen, for notes left on its files; empty for put-aside work and for
+    /// snapshots not got yet.
+    core::Snapshot shownSnapshot() const;
+    /// What the Sync button says and does now, the same as the rail's, for incoming snapshots.
+    void setSync(const QString &text, const QString &iconName, bool enabled, const QString &toolTip);
+
+protected:
+    /// Esc in the note box closes it, keeping what was written as a draft.
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+signals:
+    /// Sync was pressed on an incoming snapshot.
+    void syncRequested();
+    /// showSnapshotFile's file is not among the snapshot's changed files.
+    void fileNotInSnapshot(const QString &path);
 
 private:
     struct RowAction {
@@ -110,6 +133,7 @@ private:
         QString email;
         QString meta;               ///< "Mat Newman · Tue 14:02 · 3 days ago · on main"
         bool notUploaded = false;
+        bool notGotYet = false;     ///< online only: Sync brings it in
         QString shortId;            ///< Advanced mode only
         QString description;        ///< everything after the title; the card is hidden when empty
         QString facts;              ///< how its version relates to others, or where it came from
@@ -144,6 +168,10 @@ private:
     /// Shows the "Leave a note" box only for a saved snapshot of the version being worked on, and
     /// names the chosen file in its "about this file" switch.
     void updateNoteBox();
+    /// Shows the note box in place of the "Leave note" button and puts the caret in it.
+    void openNoteBox();
+    /// Hides the note box; text in it stays as a draft that reopening shows again (NT-1).
+    void closeNoteBox();
     /// Lists the chosen snapshot's notes under its details, grouped by the file each is about.
     void updateNotesByFile();
     /// Saves what is written in the note box as a note on the shown snapshot.
@@ -173,6 +201,7 @@ private:
     Avatar *m_avatar;
     QLabel *m_meta;
     Chip *m_notUploaded;
+    Chip *m_notGotYet;          ///< "Not got yet" on an incoming snapshot
     QLabel *m_shortId;
     QWidget *m_descriptionCard;
     QLabel *m_description;
@@ -189,7 +218,15 @@ private:
     QLabel *m_filesLabel;
     QTreeView *m_fileTree;
     QPushButton *m_restore;
-    QWidget *m_noteBox;         ///< "Leave a note" under the snapshot's details (docs/06)
+    QWidget *m_leaveNoteRow;    ///< "Leave a note on this snapshot  [Leave note]" (owner feedback 2026-10-01)
+    PillButton *m_leaveNote;    ///< opens the note box; reads "Edit note (draft)" while a draft waits
+    QString m_noteFor;          ///< the snapshot the note box belongs to; another one empties it
+    bool m_noteOpen = false;
+    FileRefCompleter *m_noteRefs = nullptr;
+    QString m_wantedFile;       ///< showSnapshotFile's file, chosen once the snapshot's files are in
+    /// Chooses m_wantedFile among `files` when it is there, or reports it missing; true when chosen.
+    bool takeWantedFile(const QList<core::FileChange> &files);
+    QWidget *m_noteBox;         ///< the note being written under the snapshot's details (docs/06)
     QLineEdit *m_noteText;
     QCheckBox *m_noteAboutFile; ///< ticked: the note is about the chosen file, not the whole snapshot
     QPushButton *m_notePost;
@@ -205,6 +242,11 @@ private:
     core::Snapshot m_snapshot;   // the selected snapshot
     core::PutAsideEntry m_kept;  // the selected kept work, when a red row is selected
     bool m_showingKept = false;
+    QString m_syncText;
+    QString m_syncIcon;
+    QString m_syncTip;
+    bool m_syncEnabled = false;
+    QPointer<PillButton> m_incomingSync; ///< the Sync button while an incoming snapshot is shown
     bool m_showingIncoming = false; ///< an online snapshot from the rail is on screen, not a history row
     QString m_selectedFilePath;  // survives switching between snapshots
     int m_request = 0;

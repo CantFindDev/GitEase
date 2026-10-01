@@ -48,7 +48,14 @@ void paintStatusGlyph(QPainter &painter, const QRectF &rect, core::ChangeKind ki
 
 // The look of a chip: a quiet neutral label, a selected-looking accent one, or a version's name
 // with its colour dot.
-enum class ChipStyle { Neutral, Accent, Version };
+/// Draws a snapshot's lane node of `node` px centred at `centre`: a diamond, filled when saved
+/// online or `hollow` (filled with `hollowFill`) when not uploaded, `ringed` where the project
+/// folder is. The shape carries the meaning; the rail and the marks legend share it.
+void paintNodeGlyph(QPainter &painter, const QPointF &centre, qreal node, const QColor &color, const QColor &hollowFill,
+                    bool hollow, bool ringed);
+
+// Strong is the accent chip filled and outlined, for drawing on a selected surface.
+enum class ChipStyle { Neutral, Accent, Strong, Version };
 
 // The size a chip needs for `text` in `font`, including its dot when it has one.
 QSizeF chipSize(const QString &text, const QFont &font, ChipStyle style);

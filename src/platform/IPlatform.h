@@ -1,10 +1,12 @@
 #pragma once
 
 #include <QByteArray>
+#include <QPoint>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -26,6 +28,16 @@ struct SystemPicture {
     int width = 0;
     int height = 0;
     QByteArray pixels;
+};
+
+/// What lies under a point of a window whose title bar GitEase draws itself.
+enum class FrameHit { Client, Caption, MaximizeButton };
+
+/// The UI's half of a custom title bar: what is under a point (device pixels from the top-left of
+/// the window's client area), and when the pointer comes onto or leaves the maximise button.
+struct CustomFrame {
+    std::function<FrameHit(const QPoint &devicePoint)> hitAt;
+    std::function<void(bool over)> maximizeHovered;
 };
 
 // Everything that differs between Windows, macOS and Linux lives behind this interface.
@@ -68,6 +80,10 @@ public:
     /// Whether GitEase draws its own title bar (Apple-style buttons in the menu bar) instead of the
     /// system's. False on macOS, whose own title bar already looks that way.
     virtual bool usesCustomTitleBar() const = 0;
+    /// Keeps the system's own moving (live), snapping, resizing, shadow and snap layouts for a
+    /// window whose title bar GitEase draws; `window` is its native handle (QWindow::winId). False
+    /// where the platform has no such hook, and the title bar uses QWindow::startSystemMove instead.
+    virtual bool installCustomFrame(quintptr window, CustomFrame frame) const = 0;
 
     // Called once after the QApplication exists, before any window is shown.
     virtual void prepareApplication() const = 0;

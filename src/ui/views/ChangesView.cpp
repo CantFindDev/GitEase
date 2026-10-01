@@ -97,7 +97,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_summary(new QLabel(this))
     , m_bulkBar(new QWidget(this))
     , m_bulkText(new QLabel(m_bulkBar))
-    , m_discardSelected(new IconButton(QStringLiteral("discard"), core::L(QStringLiteral("changes.discardSelectedHint")), this, false))
+    , m_discardSelected(new PillButton(core::L(QStringLiteral("changes.discardDots")), PillButton::Variant::Secondary, this))
     , m_files(new QTreeView(this))
     , m_emptyState(new EmptyState(QStringLiteral("check"), core::L(QStringLiteral("changes.emptyTitle")),
                                   core::L(QStringLiteral("changes.emptyBody")), this))
@@ -181,7 +181,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(bulkTick, &QPushButton::clicked, this, [this] { setChecked(selectedFiles(), true); });
     connect(bulkUntick, &QPushButton::clicked, this, [this] { setChecked(selectedFiles(), false); });
     connect(bulkDiscard, &QPushButton::clicked, this, [this] { confirmAndDiscard(selectedFiles()); });
-    connect(m_discardSelected, &QToolButton::clicked, this, [this] { confirmAndDiscard(selectedFiles()); });
+    m_discardSelected->setIconName(QStringLiteral("discard"));
+    connect(m_discardSelected, &QPushButton::clicked, this, [this] { confirmAndDiscard(selectedFiles()); });
     auto *bulkLayout = new QHBoxLayout(m_bulkBar);
     bulkLayout->setContentsMargins(themeSpace(QStringLiteral("sm")), 0, 0, 0);
     bulkLayout->setSpacing(themeSpace(QStringLiteral("xs")));
@@ -294,21 +295,24 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->setSpacing(themeSpace(QStringLiteral("sm")));
-    // The files first, then what you write about them and Save, at the bottom where the eye
-    // ends up after ticking (the owner's call, 2026-09-29).
-    auto *listHeader = new QHBoxLayout;
-    listHeader->setSpacing(themeSpace(QStringLiteral("sm")));
-    listHeader->addWidget(m_selectAll);
-    listHeader->addWidget(m_summary);
-    listHeader->addStretch();
-    listHeader->addWidget(m_search, 2);
-    listHeader->addWidget(m_arrangement);
-    listHeader->addWidget(m_discardSelected);
+    m_composer->addAction(m_discardSelected);
+    auto *searchRow = new QHBoxLayout;
+    searchRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    searchRow->addWidget(m_search, 2);
+    searchRow->addStretch(1);
+    searchRow->addWidget(m_arrangement);
+    auto *countRow = new QHBoxLayout;
+    countRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    countRow->addWidget(m_selectAll);
+    countRow->addWidget(m_summary);
+    countRow->addStretch(1);
     m_saveNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
     m_saveNotice->setIconName(QStringLiteral("lock"));
     m_saveNotice->hide();
+    leftLayout->addWidget(m_composer);
     leftLayout->addWidget(m_saveNotice);
-    leftLayout->addLayout(listHeader);
+    leftLayout->addLayout(searchRow);
+    leftLayout->addLayout(countRow);
     leftLayout->addWidget(m_bulkBar);
     m_columns = new FileTableHeader(m_files, m_model, left);
     auto *table = new QVBoxLayout;
@@ -317,7 +321,6 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     table->addWidget(m_files, 1);
     leftLayout->addLayout(table, 1);
     leftLayout->addWidget(m_emptyState, 1);
-    leftLayout->addWidget(m_composer);
 
     // ---- Reserving a file (projects that store big files separately) ----
     // Neutral rather than amber: this is information, not a warning.
@@ -466,9 +469,16 @@ void ChangesView::updateCounts()
     m_composer->setFileCounts(chosen, total);
     m_selectAll->setText(QString());
     m_selectAll->setAccessibleName(core::L(QStringLiteral("changes.tickUntickAllFiles")));
-    m_summary->setText(total == 0 ? QString()
-                                  : core::Ln(QStringLiteral("changes.summary"), total,
-                                             {{QStringLiteral("count"), total}, {QStringLiteral("ticked"), chosen}}));
+    QString summary = total == 0 ? QString()
+                                 : core::Ln(QStringLiteral("changes.summary"), total,
+                                            {{QStringLiteral("count"), total}, {QStringLiteral("ticked"), chosen}});
+    const int toDecide = int(std::count_if(m_model.files().cbegin(), m_model.files().cend(), [](const core::FileChange &file) {
+        return file.kind == core::ChangeKind::Conflicted;
+    }));
+    if (toDecide > 0)
+        summary += QStringLiteral(" · ") + core::Ln(QStringLiteral("rail.changed.toDecide"), toDecide, {{QStringLiteral("count"), toDecide}});
+    if (summary != m_summary->text())
+        m_summary->setText(summary);
     m_selectAll->setEnabled(total > 0 && m_runningActions == 0);
     m_selectAll->setCheckState(chosen == 0 ? Qt::Unchecked : chosen == total ? Qt::Checked : Qt::PartiallyChecked);
 
@@ -487,8 +497,8 @@ void ChangesView::updateCounts()
     m_files->setVisible(total > 0 && !nothingMatches);
     m_columns->setVisible(m_files->isVisibleTo(this));
     m_emptyState->setVisible(total == 0 || nothingMatches);
-    m_search->setVisible(total > 0 || searching);
-    m_arrangement->setVisible(total > 0 || searching);
+    m_search->setEnabled(total > 0 || searching);
+    m_arrangement->setEnabled(total > 0 || searching);
 }
 
 void ChangesView::updateSelectionActions()

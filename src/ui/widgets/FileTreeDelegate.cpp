@@ -6,6 +6,7 @@
 #include "ui/theme/Theme.h"
 
 #include "core/fs/PathUtils.h"
+#include "core/model/FileBadges.h"
 #include "core/model/FileTreeModel.h"
 #include "core/parsing/DiffParser.h"
 #include "core/preview/FileKinds.h"
@@ -55,18 +56,87 @@ const core::FileTreeModel *treeModel(const QModelIndex &index)
 
 } // namespace
 
+core::FileFacts FileTreeDelegate::factsOf(const QModelIndex &index)
+{
+    core::FileFacts facts;
+    facts.noteCount = index.data(core::FileTreeModel::NoteCountRole).toInt();
+    facts.lockOwner = index.data(core::FileTreeModel::LockOwnerRole).toString();
+    facts.lockIsMine = index.data(core::FileTreeModel::LockIsMineRole).toBool();
+    facts.storedSeparately = index.data(core::FileTreeModel::StoredSeparatelyRole).toBool();
+    return facts;
+}
+
+int FileTreeDelegate::badgeRowWidth(const QList<core::FileBadge> &badges)
+{
+    const Theme &theme = Theme::instance();
+    const int glyph = theme.size(QStringLiteral("glyph"), 12) + 2;
+    const int gap = themeSpace(QStringLiteral("xs"));
+    const QFont small = themeFont(QStringLiteral("sm"));
+    int width = 0;
+    for (const core::FileBadge &badge : badges) {
+        width += glyph;
+        if (badge.kind == core::FileBadge::Kind::Notes)
+            width += 2 + fittingWidth(small, QString::number(badge.count));
+        else if (badge.kind == core::FileBadge::Kind::Reserved && !badge.mine)
+            width += gap + theme.size(QStringLiteral("avatar.sm"), 20);
+        width += gap;
+    }
+    return std::max(0, width - gap);
+}
+
+void FileTreeDelegate::paintBadges(QPainter &painter, const QRect &rect, const QList<core::FileBadge> &badges)
+{
+    const Theme &theme = Theme::instance();
+    const int glyph = theme.size(QStringLiteral("glyph"), 12) + 2;
+    const int gap = themeSpace(QStringLiteral("xs"));
+    const QFont small = themeFont(QStringLiteral("sm"));
+    const int top = rect.center().y() - glyph / 2;
+    int x = rect.left();
+    for (const core::FileBadge &badge : badges) {
+        switch (badge.kind) {
+        case core::FileBadge::Kind::Notes: {
+            const QColor color = theme.color(QStringLiteral("color.state.note"));
+            painter.drawPixmap(QRect(x, top, glyph, glyph), Icons::instance().pixmap(QStringLiteral("note"), glyph, color));
+            x += glyph + 2;
+            const QString count = QString::number(badge.count);
+            const int countWidth = fittingWidth(small, count);
+            painter.setFont(small);
+            painter.setPen(color);
+            painter.drawText(QRect(x, rect.top(), countWidth, rect.height()), Qt::AlignVCenter | Qt::AlignLeft, count);
+            x += countWidth;
+            break;
+        }
+        case core::FileBadge::Kind::Reserved: {
+            painter.drawPixmap(QRect(x, top, glyph, glyph),
+                               Icons::instance().pixmap(QStringLiteral("lock"), glyph,
+                                                        theme.color(badge.mine ? QStringLiteral("color.state.reservedMine")
+                                                                               : QStringLiteral("color.state.reserved"))));
+            x += glyph;
+            if (!badge.mine) {
+                const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
+                x += gap;
+                paintAvatar(painter, QRectF(x, rect.center().y() - avatar / 2.0, avatar, avatar), badge.person, QString());
+                x += avatar;
+            }
+            break;
+        }
+        case core::FileBadge::Kind::StoredSeparately:
+            painter.drawPixmap(QRect(x, top, glyph, glyph),
+                               Icons::instance().pixmap(QStringLiteral("big-file"), glyph, theme.color(QStringLiteral("color.accent.base"))));
+            x += glyph;
+            break;
+        }
+        x += gap;
+    }
+}
+
 FileTreeDelegate::Columns FileTreeDelegate::columnsFor(const QRect &rowRect, const core::FileTreeModel *model)
 {
     Columns columns;
     if (!model)
         return columns;
     const Theme &theme = Theme::instance();
-    int right = rowRect.right() - kPadding - 1;
-    if (model->hasLocks()) {
-        columns.reservedRight = right;
-        columns.reservedLeft = right - theme.size(QStringLiteral("column.reserved"), 64);
-        right = columns.reservedLeft - kPadding;
-    }
+    const int right = rowRect.right() - kPadding - 1;
     if (model->hasSizes() && rowRect.width() >= kSizeColumnMinRowWidth) {
         columns.sizeRight = right;
         columns.sizeLeft = right - theme.size(QStringLiteral("column.size"), 96);
@@ -221,6 +291,10 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         const QString path = index.data(core::FileTreeModel::PathRole).toString();
         const QRect iconRect(textRect.left(), content.top() + 1, iconSize, iconSize);
         const QPixmap picture = thumbnail(path, iconSize);
+        const core::FileFacts facts = factsOf(index);
+        const bool decayed = core::looksDecayed(facts);
+        if (decayed)
+            painter->setOpacity(theme.alpha(QStringLiteral("alpha.notGotYet"), 0.55));
         if (!picture.isNull()) {
             // The picture itself beats any icon for telling one drawing from another.
             QRect fitted(QPoint(), picture.size().scaled(iconSize, iconSize, Qt::KeepAspectRatio));
@@ -229,50 +303,12 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         } else {
             painter->drawPixmap(iconRect, Icons::instance().pixmap(fileKindIcon(path), iconSize, muted));
         }
+        painter->setOpacity(1.0);
         textRect.setLeft(textRect.left() + iconSize + kPadding);
 
-        // Notes about this file (docs/06): a speech mark with how many, so it is seen before it is read.
-        if (const int notes = index.data(core::FileTreeModel::NoteCountRole).toInt(); notes > 0) {
-            const QString count = QString::number(notes);
-            painter->drawPixmap(QRect(textRect.left(), content.center().y() - glyph / 2, glyph, glyph),
-                                Icons::instance().pixmap(QStringLiteral("note"), glyph, themeColor(QStringLiteral("color.accent.text"))));
-            painter->setFont(themeFont(QStringLiteral("sm")));
-            painter->setPen(themeColor(QStringLiteral("color.accent.text")));
-            const int countWidth = fittingWidth(painter->font(), count);
-            painter->drawText(QRect(textRect.left() + glyph + 2, content.top(), countWidth, content.height()),
-                              Qt::AlignVCenter | Qt::AlignLeft, count);
-            painter->setFont(opt.font);
-            textRect.setLeft(textRect.left() + glyph + 2 + countWidth + kPadding);
-        }
-
-        // Kept alongside the project rather than inside its history: a mark, not only a colour.
-        if (index.data(core::FileTreeModel::StoredSeparatelyRole).toBool()) {
-            painter->drawPixmap(QRect(textRect.left(), content.top() + 1, iconSize, iconSize),
-                                Icons::instance().pixmap(QStringLiteral("big-file"), iconSize,
-                                                         themeColor(QStringLiteral("color.accent.base"))));
-            textRect.setLeft(textRect.left() + iconSize + kPadding);
-        }
-
         const core::FileTreeModel *model = treeModel(index);
-        const QString owner = index.data(core::FileTreeModel::LockOwnerRole).toString();
         const bool conflicted = marked && kind == core::ChangeKind::Conflicted;
         const Columns columns = columnsFor(card, model);
-        if (!conflicted && columns.hasReserved()) {
-            const QRect cell(columns.reservedLeft, content.top(), columns.reservedRight - columns.reservedLeft, content.height());
-            textRect.setRight(cell.left() - kPadding);
-            if (!owner.isEmpty()) {
-                const bool mine = index.data(core::FileTreeModel::LockIsMineRole).toBool();
-                const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
-                int x = cell.left();
-                painter->drawPixmap(QRect(x, cell.center().y() - glyph / 2, glyph, glyph),
-                                    Icons::instance().pixmap(QStringLiteral("lock"), glyph,
-                                                             themeColor(mine ? QStringLiteral("color.state.reservedMine")
-                                                                             : QStringLiteral("color.state.reserved"))));
-                x += glyph + themeSpace(QStringLiteral("xs"));
-                if (!mine)
-                    paintAvatar(*painter, QRectF(x, cell.center().y() - avatar / 2.0, avatar, avatar), owner, QString());
-            }
-        }
 
         if (conflicted) {
             const QRect button = decideButtonRect(card, opt.font);
@@ -306,14 +342,23 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         const QString stem = dot > 0 ? file.left(dot) : file; // ".gitignore" keeps its whole name
         const QString ending = dot > 0 ? file.mid(dot) : QString();
         const int endingWidth = fittingWidth(opt.font, ending);
-        const int stemWidth = std::min(fittingWidth(opt.font, stem), std::max(0, textRect.width() - endingWidth));
-        painter->setPen(primary);
+        const QList<core::FileBadge> badges = core::badgesFor(facts);
+        const int badgesWidth = badgeRowWidth(badges);
+        const int stemWidth = std::min(fittingWidth(opt.font, stem),
+                                       std::max(0, textRect.width() - endingWidth - (badges.isEmpty() ? 0 : badgesWidth + kPadding)));
+        painter->setPen(decayed ? muted : primary);
         painter->drawText(QRect(textRect.left(), textRect.top(), stemWidth, textRect.height()), Qt::AlignVCenter | Qt::AlignLeft,
                           opt.fontMetrics.elidedText(stem, Qt::ElideMiddle, stemWidth));
         painter->setPen(muted);
         int after = textRect.left() + stemWidth;
         painter->drawText(QRect(after, textRect.top(), endingWidth + 1, textRect.height()), Qt::AlignVCenter | Qt::AlignLeft, ending);
         after += endingWidth + kPadding;
+        if (!badges.isEmpty()) {
+            paintBadges(*painter, QRect(after, content.top(), badgesWidth, content.height()), badges);
+            painter->setFont(opt.font);
+            painter->setPen(muted);
+            after += badgesWidth + kPadding;
+        }
         if (conflicted && after < textRect.right()) {
             painter->setFont(themeFont(QStringLiteral("sm")));
             const QFontMetrics small(painter->font());
@@ -379,6 +424,8 @@ bool FileTreeDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, con
     if (index.data(core::FileTreeModel::NoteCountRole).toInt() > 0)
         tip += QLatin1Char('\n') + core::Ln(QStringLiteral("fileTree.notesHint"), index.data(core::FileTreeModel::NoteCountRole).toInt(),
                                              {{QStringLiteral("count"), index.data(core::FileTreeModel::NoteCountRole).toInt()}});
+    if (index.data(core::FileTreeModel::StoredSeparatelyRole).toBool())
+        tip += QLatin1Char('\n') + core::L(QStringLiteral("fileTree.storedAlongsideTip"));
     QToolTip::showText(event->globalPos(), tip, view);
     return true;
 }

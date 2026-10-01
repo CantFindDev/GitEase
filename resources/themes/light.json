@@ -14,7 +14,8 @@
     },
     "line": {
       "subtle": "#D9DCE3",
-      "selected": "#1F74C2"
+      "selected": "#1F74C2",
+      "tabActive": "#C3C8D2"
     },
     "focus": "#1F74C2",
     "text": {
@@ -37,6 +38,7 @@
       "conflict": "#B03A0A",
       "other": "#595E6B",
       "reserved": "#6B46C1",
+      "note": "#B71C1C",
       "reservedMine": "#595E6B"
     },
     "keptWork": "#B71C1C",
@@ -68,6 +70,7 @@
       "#6f747d"
     ],
     "diff": {
+      "gutterBg": "#EDEFF3",
       "addedBg": "#DDEBE9",
       "removedBg": "#F5DFDF"
     },
@@ -101,6 +104,7 @@
     "neutralBorder": 0.45,
     "panelFill": 0.1,
     "panelBorder": 0.35,
+    "notGotYet": 0.55,
     "titleButtonRest": 0.16
   },
   "space": {

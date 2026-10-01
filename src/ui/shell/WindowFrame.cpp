@@ -1,6 +1,7 @@
 #include "ui/shell/WindowFrame.h"
 
 #include "core/i18n/Localization.h"
+#include "platform/IPlatform.h"
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
@@ -41,6 +42,10 @@ public:
         setAttribute(Qt::WA_Hover);
         m_hover = new Motion::Tween(this);
     }
+
+    /// Fills the button as if the pointer were over it, for the zoom button whose pointer the
+    /// system tracks while it shows snap layouts.
+    void setHovered(bool hovered) { m_hover->animateTo(hovered ? 1.0 : 0.0); }
 
     /// Keeps the three in their colours, even in a window in the background, while the pointer is
     /// anywhere over the group; only the button under the pointer fills.
@@ -132,6 +137,8 @@ public:
         for (const TitleAction action : {TitleAction::Minimise, TitleAction::Zoom, TitleAction::Close}) {
             auto *button = new TitleButton(action, this);
             m_buttons.append(button);
+            if (action == TitleAction::Zoom)
+                m_zoom = button;
             row->addWidget(button, 0, Qt::AlignVCenter);
             connect(button, &QAbstractButton::clicked, window, [window, action] {
                 switch (action) {
@@ -170,9 +177,27 @@ protected:
         return QWidget::event(event);
     }
 
+public:
+    /// The zoom button, which the system treats as its maximise button.
+    QWidget *zoomButton() const { return m_zoom; }
+    /// The pointer came onto or left the zoom button while the system tracks it.
+    void setZoomHovered(bool hovered)
+    {
+        if (m_zoom)
+            m_zoom->setHovered(hovered);
+        for (TitleButton *button : std::as_const(m_buttons))
+            button->setShowingSymbol(hovered);
+    }
+
 private:
     QList<TitleButton *> m_buttons;
+    TitleButton *m_zoom = nullptr;
 };
+
+class DragArea;
+
+/// Every drag area made, so the system can ask whether a point is part of a title bar.
+QList<QPointer<DragArea>> &dragAreas();
 
 /// Moves or zooms the window from presses on the empty parts of one widget.
 class DragArea final : public QObject {
@@ -183,7 +208,13 @@ public:
         , m_isEmpty(std::move(isEmpty))
     {
         area->installEventFilter(this);
+        dragAreas().removeAll(nullptr);
+        dragAreas().append(this);
     }
+
+    QWidget *area() const { return m_area; }
+    /// Whether `position`, in the area's own coordinates, is one of its empty parts.
+    bool isEmptyAt(const QPoint &position) const { return m_isEmpty(position); }
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
@@ -232,6 +263,12 @@ private:
     std::function<bool(const QPoint &)> m_isEmpty;
 };
 
+QList<QPointer<DragArea>> &dragAreas()
+{
+    static QList<QPointer<DragArea>> areas;
+    return areas;
+}
+
 } // namespace
 
 WindowFrame::WindowFrame(QMainWindow *window)
@@ -240,17 +277,49 @@ WindowFrame::WindowFrame(QMainWindow *window)
 {
 }
 
-void WindowFrame::install(QMainWindow *window)
+void WindowFrame::install(QMainWindow *window, const platform::IPlatform &platform)
 {
     window->setWindowFlag(Qt::FramelessWindowHint, true);
     auto *frame = new WindowFrame(window);
-    window->menuBar()->setCornerWidget(new TitleButtons(window), Qt::TopRightCorner);
+    auto *buttons = new TitleButtons(window);
+    window->menuBar()->setCornerWidget(buttons, Qt::TopRightCorner);
     addDragArea(window->menuBar(), [bar = window->menuBar()](const QPoint &position) {
         return bar->actionAt(position) == nullptr;
     });
     window->createWinId();
     if (QWindow *handle = window->windowHandle())
         handle->installEventFilter(frame);
+    QPointer<WindowFrame> self(frame);
+    QPointer<TitleButtons> zoom(buttons);
+    platform::CustomFrame hooks;
+    hooks.hitAt = [self](const QPoint &devicePoint) {
+        return self ? platform::FrameHit(self->hitAt(devicePoint)) : platform::FrameHit::Client;
+    };
+    hooks.maximizeHovered = [zoom](bool over) {
+        if (zoom)
+            zoom->setZoomHovered(over);
+    };
+    frame->m_native = platform.installCustomFrame(quintptr(window->winId()), std::move(hooks));
+}
+
+int WindowFrame::hitAt(const QPoint &devicePoint) const
+{
+    if (!m_window)
+        return int(platform::FrameHit::Client);
+    const QPoint point = (QPointF(devicePoint) / m_window->devicePixelRatioF()).toPoint();
+    if (const auto *buttons = dynamic_cast<TitleButtons *>(m_window->menuBar()->cornerWidget(Qt::TopRightCorner))) {
+        if (const QWidget *zoom = buttons->zoomButton(); zoom && zoom->isVisible() && zoom->rect().contains(zoom->mapFrom(m_window, point)))
+            return int(platform::FrameHit::MaximizeButton);
+    }
+    const QWidget *under = m_window->childAt(point);
+    for (const QPointer<DragArea> &drag : std::as_const(dragAreas())) {
+        if (!drag || drag->area()->window() != m_window || !drag->area()->isVisible() || under != drag->area())
+            continue;
+        const QPoint local = drag->area()->mapFrom(m_window, point);
+        if (drag->area()->rect().contains(local) && drag->isEmptyAt(local))
+            return int(platform::FrameHit::Caption);
+    }
+    return int(platform::FrameHit::Client);
 }
 
 void WindowFrame::addDragArea(QWidget *area, std::function<bool(const QPoint &)> isEmpty)
@@ -317,13 +386,13 @@ bool WindowFrame::eventFilter(QObject *watched, QEvent *event)
     switch (event->type()) {
     case QEvent::MouseMove: {
         auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->buttons() == Qt::NoButton)
+        if (mouse->buttons() == Qt::NoButton && !m_native)
             showEdgeCursor(edgesAt(mouse->position()));
         break;
     }
     case QEvent::MouseButtonPress: {
         auto *mouse = static_cast<QMouseEvent *>(event);
-        const Qt::Edges edges = edgesAt(mouse->position());
+        const Qt::Edges edges = m_native ? Qt::Edges() : edgesAt(mouse->position());
         if (mouse->button() == Qt::LeftButton && edges) {
             showEdgeCursor({});
             m_window->windowHandle()->startSystemResize(edges);

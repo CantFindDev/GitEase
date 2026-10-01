@@ -193,6 +193,7 @@
     "ignoreListSnapshot": "Update the list of files the project leaves out"
   },
   "changes": {
+    "discardDots": "Discard…",
     "changedFile": "1 changed file",
     "changedFiles": "Changed files",
     "changedFilesCount": "Changed files ({count})",
@@ -308,7 +309,6 @@
     "menuName": "More ways to save",
     "saveOnly": "Save",
     "saveAndSync": "Save and sync",
-    "putAsideInstead": "Put these aside instead",
     "saveCount": {
       "one": "Save {count} file",
       "other": "Save {count} files"
@@ -324,7 +324,10 @@
       "one": "Saving 1 file…",
       "other": "Saving {count} files…"
     },
-    "addNote": "Add a note",
+    "leaveNote": "Leave note",
+    "leaveNoteRow": "Leave a note on this snapshot",
+    "editNoteDraft": "Edit note (draft)",
+    "closeNote": "Close the note; what you wrote stays as a draft",
     "addNoteHint": "Leave a note for your team with this snapshot; type @ to tag someone",
     "notePlaceholder": "A note for your team (type @ to tag someone)",
     "noteName": "Note for your team"
@@ -348,6 +351,7 @@
     "groupRenamed": "Moved or renamed",
     "groupBothChanged": "Changed in two places",
     "storedSeparately": "stored alongside the project",
+    "storedAlongsideTip": "Stored alongside the project, not inside its history",
     "notesHint": {
       "one": "1 note about this file; open it to read it",
       "other": "{count} notes about this file; open it to read them"
@@ -394,8 +398,6 @@
     "swipeHint": "Put one picture over the other and drag the line across to compare them.",
     "onionSkin": "Fade through",
     "onionSkinHint": "Show the new picture half-there on top of the old one, so small moves stand out.",
-    "fit": "Fit",
-    "fitHint": "Show both pictures whole again. Double-clicking does the same.",
     "swipeCaption": "{before} on the left of the line, {after} on the right. Drag the line, or drag the picture to move it.",
     "onionCaption": "{after} faded over {before}. Drag to move, scroll to zoom."
   },
@@ -421,8 +423,6 @@
     "loading": "Opening the model…",
     "cantOpen": "GitEase can't open this model. It may be damaged, or need files that sit next to it, such as its textures.",
     "unavailable": "3D models can't be shown on this computer, because part of GitEase is missing. Reinstalling GitEase should fix it.",
-    "fit": "Fit",
-    "fitHint": "Show both models whole again, from the starting angle. Double-clicking does the same.",
     "wireframe": "Wireframe",
     "wireframeHint": "Show the lines the models are built from, so a change in their shape stands out.",
     "dimensions": "{x} × {y} × {z}",
@@ -461,6 +461,8 @@
     "makeFileLookExactlyLikeDidQuestion": "Make \"{file}\" look exactly like it did in \"{snapshot}\"?",
     "makeSelectedFileLookExactlyLike": "Make the selected file look exactly like it did in this snapshot. It's saved as a new snapshot, so nothing is lost.",
     "nameYoureOne": "{name} (you're on this one)",
+    "nameOnline": "{name} online, not got yet",
+    "dashedNotGotYet": "Dashed: online, not on this computer yet; Sync brings it in.",
     "newVersionStartsSnapshotVersionYoure": "A new version starts from \"{snapshot}\". The version you're on stays exactly as it is.",
     "nothingSavedYetGoChangedFiles": "Nothing saved yet.\n\nGo to \"Changed files\", tick the files you want to keep and click \"Save snapshot\". Your snapshots will show up here.",
     "nothingShowYet": "Nothing to show yet",
@@ -595,7 +597,7 @@
     "safetyBackupKeptSeePutAside": "(safety backup kept: see the \"Put aside\" tab)",
     "stop": "Stop",
     "stopped": "Stopped.",
-    "tipUpDownArrowKeysBring": "Tip: the up and down arrow keys bring back what you typed before. The leading \"git\" is optional.",
+    "tipUpDownArrowKeysBring": "Tip: the up and down arrow keys bring back what you typed before.",
     "titleSuggestionCode": "{title} — {suggestion} ({code})",
     "typeGitCommandExampleStatus": "Type a git command, for example: status"
   },
@@ -1628,11 +1630,9 @@
     "search": "Search by name or by what it is for"
   },
   "graph": {
+    "notGotYetTip": "Not got yet. Press Sync to get it.",
     "closeDetails": "Close (Esc)",
     "detailsName": "Snapshot details",
-    "fit": "Fit the whole graph",
-    "zoomIn": "Zoom in (mouse wheel)",
-    "zoomOut": "Zoom out (mouse wheel)",
     "canvasName": "Every version as a graph",
     "clickHint": "Click a card to see what it changed; click empty space to close it. Drag to move around (let go while moving and it glides on), turn the wheel or pinch to zoom, Ctrl + wheel to scroll up and down, two fingers on a touchpad to move. The arrow keys move, + and − zoom, Home fits, Esc skips a movement.",
     "showEveryVersion": "Every version",
@@ -1705,26 +1705,18 @@
       "snapshotName": "Snapshot: {title}",
       "snapshotDescription": "by {author}, {time}"
     },
+    "notGotYetChip": "Not got yet",
+    "dot": {
+      "putAside": "You have work put aside",
+      "reserved": "Files in this project are reserved"
+    },
     "notUploaded": "Not uploaded yet",
     "youAreHere": "You are here",
     "fromVersion": "from \"{version}\"",
     "incoming": {
-      "label": "New online",
-      "count": {
-        "one": "{count} snapshot",
-        "other": "{count} snapshots"
-      },
-      "summaryName": {
-        "one": "{author}, {count} snapshot online, {time}",
-        "other": "{author}, {count} snapshots online, {time}"
-      },
-      "open": "shown",
-      "closed": "press Enter to show them",
       "notGotYet": "online, not on this computer yet",
       "hint": "Online, not on this computer yet. Sync brings it in."
     },
-    "showPutAside": "Show put-aside work",
-    "showPutAsideHint": "Work GitEase kept safe for you appears in the timeline where it happened.",
     "version": {
       "label": "You're working on",
       "find": "Find a version…",
@@ -1739,19 +1731,54 @@
     },
     "legend": {
       "title": "What the marks mean",
-      "body": "Filled diamond: saved and online.\nHollow diamond: saved here, not uploaded yet.\nRinged diamond: where your project folder is right now.\nBox: work GitEase put aside for you.\nDownload arrow: online, not on this computer yet."
+      "rows": {
+        "saved": {
+          "shape": "Filled diamond",
+          "name": "Saved and online",
+          "what": "This snapshot is on the server"
+        },
+        "notUploaded": {
+          "shape": "Hollow diamond",
+          "name": "Not uploaded yet",
+          "what": "Only on this computer until you Sync"
+        },
+        "here": {
+          "shape": "Ringed diamond",
+          "name": "You are here",
+          "what": "Your project folder looks like this snapshot"
+        },
+        "notGotYet": {
+          "shape": "Download arrow",
+          "name": "Not got yet",
+          "what": "Online; press Sync to get it"
+        },
+        "notes": {
+          "shape": "Speech bubble",
+          "name": "Notes",
+          "what": "Someone left notes on this snapshot"
+        },
+        "dot": {
+          "shape": "Red dot",
+          "name": "Put aside or reserved",
+          "what": "There is kept work or a reservation"
+        }
+      }
     },
     "note": {
       "accessible": "Note from {author}, {time}: {text}",
       "onFile": "on {file}",
       "edited": "(edited)",
       "countShown": {
-        "one": "{count} note, shown",
-        "other": "{count} notes, shown"
+        "one": "{count} note, expanded",
+        "other": "{count} notes, expanded"
       },
       "countHidden": {
-        "one": "{count} note, hidden",
-        "other": "{count} notes, hidden"
+        "one": "{count} note, collapsed",
+        "other": "{count} notes, collapsed"
+      },
+      "countTip": {
+        "one": "{count} note. Choose this snapshot to read it.",
+        "other": "{count} notes. Choose this snapshot to read them."
       }
     }
   },
@@ -1869,21 +1896,6 @@
     "gripHint": "Drag to put it on another side of this screen, or click to choose a side.",
     "gripName": "Move the {region}"
   },
-  "incoming": {
-    "title": {
-      "one": "{count} new snapshot from {person}",
-      "other": "{count} new snapshots from {person}"
-    },
-    "meta": "Online, not on this computer yet · the newest is from {ago}",
-    "hint": "Getting them keeps your unsaved work: GitEase puts it aside first and brings it back.",
-    "listName": "The snapshots waiting online",
-    "openHint": "Double-click to look at this snapshot on its own.",
-    "loadingFiles": "Reading what they change…",
-    "fileCount": {
-      "one": "{count} file changes",
-      "other": "{count} files change"
-    }
-  },
   "inspector": {
     "more": "More for this file",
     "popOut": "Open in a window of its own",
@@ -1893,10 +1905,6 @@
     "openMenu": "Open",
     "showInFolder": "Show in the file manager",
     "copyPicture": "Copy picture",
-    "zoomHint": "How big the picture is drawn. Click to change it.",
-    "zoomFit": "Fit (Ctrl+0)",
-    "zoom100": "100 % (Ctrl+1)",
-    "zoom200": "200 %",
     "emptyTitle": "Pick a file to see it here",
     "emptyBody": "Pictures, Markdown and text show up large; everything else shows its details.",
     "folderBody": {
@@ -1953,7 +1961,8 @@
       "one": "1 file inside",
       "other": "{count} files inside"
     },
-    "notes": "Notes"
+    "notes": "Notes",
+    "leaveNoteRow": "Leave a note on this file"
   },
   "kinds": {
     "noEnding": "File",
@@ -2080,5 +2089,13 @@
     "close": "Close the window",
     "minimise": "Minimise",
     "zoom": "Fill the screen, or back"
+  },
+  "zoom": {
+    "in": "Zoom in",
+    "out": "Zoom out",
+    "fit": "Fit",
+    "size100": "100%",
+    "size200": "200%",
+    "readoutHint": "How close you are; click for Fit, 100% or 200%"
   }
 }

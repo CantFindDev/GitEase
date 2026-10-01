@@ -26,11 +26,15 @@ QHash<QString, int> versionColors(const QStringList &names);
 //  - snapshots of versions that no longer exist get a lane named after the merge that brought them
 //    in (e.g. "Merge branch 'cover-ideas'");
 //  - kept work (put aside / backups) appears as extra rows above the snapshot it was based on;
-//  - lanes that never overlap in time may share a column.
+//  - lanes that never overlap in time may share a column;
+//  - snapshots only online (`onlineTips` are origin's versions) continue their version's lane when
+//    the online copy is simply ahead, or start a lane of their own in its colour when it went
+//    another way; those in `notGotYet` are marked so All versions draws them dashed and faded.
 // `snapshots` must be newest first with children before parents (git log --date-order).
 Timeline buildTimeline(const QList<Snapshot> &snapshots, const QList<VersionTip> &versions,
                        const QString &currentVersion, const QSet<QString> &notUploaded,
-                       const QList<PutAsideEntry> &kept = {}, const QString &headId = {});
+                       const QList<PutAsideEntry> &kept = {}, const QString &headId = {},
+                       const QList<VersionTip> &onlineTips = {}, const QSet<QString> &notGotYet = {});
 
 // The history of the version you're on as one straight line in that version's color: every snapshot
 // in `inHistory` (all snapshots the project folder is built from, including ones brought in), merges

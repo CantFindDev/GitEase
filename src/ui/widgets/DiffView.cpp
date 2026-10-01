@@ -9,6 +9,9 @@
 #include "platform/IPlatform.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Feedback.h"
+#include "ui/components/FileRefCompleter.h"
+#include "ui/components/ZoomControls.h"
+#include "ui/shell/WindowFrame.h"
 #include "ui/OperationFeedback.h"
 #include "core/service/RepositoryState.h"
 #include "ui/preview/ThumbnailService.h"
@@ -17,6 +20,7 @@
 #include "ui/theme/Theme.h"
 #include "ui/widgets/BinaryCard.h"
 #include "ui/widgets/ImageCompareView.h"
+#include "ui/widgets/NoteCardView.h"
 #include "ui/widgets/ModelCompareView.h"
 #include "ui/widgets/TextDiffView.h"
 #include "ui/widgets/TimelineDelegate.h"
@@ -36,6 +40,11 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QMenuBar>
+#include <QMainWindow>
+#include <QApplication>
+#include <QLineEdit>
+#include <QKeyEvent>
 #include <QScreen>
 #include <QScrollArea>
 #include <QShortcut>
@@ -145,7 +154,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     , m_name(new QLabel(m_header))
     , m_stateIcon(new QLabel(m_header))
     , m_where(new QLabel(m_header))
-    , m_zoomButton(new QToolButton(m_header))
+    , m_zoom(new ZoomControls(QStringLiteral("zoomIn"), QStringLiteral("zoomOut"), QStringLiteral("zoomFit"), this))
     , m_moreButton(new IconButton(QStringLiteral("more"), core::L(QStringLiteral("inspector.more")), m_header))
     , m_popOutButton(new IconButton(QStringLiteral("pop-out"), core::L(QStringLiteral("inspector.popOut")), m_header))
     , m_closeButton(new IconButton(QStringLiteral("close"), core::L(QStringLiteral("inspector.close")), m_header))
@@ -162,7 +171,13 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     , m_messageTitle(new QLabel(m_messagePage))
     , m_messageDetails(new QLabel(m_messagePage))
     , m_notesSection(new QWidget(this))
-    , m_notesList(new QLabel(m_notesSection))
+    , m_notesList(new QVBoxLayout)
+    , m_leaveNoteRow(new QWidget(this))
+    , m_leaveNote(new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Ghost, m_leaveNoteRow))
+    , m_noteBox(new QWidget(this))
+    , m_noteText(new QLineEdit(m_noteBox))
+    , m_notePost(new PillButton(core::L(QStringLiteral("notes.post")), PillButton::Variant::Primary, m_noteBox))
+    , m_noteRefs(new FileRefCompleter(m_noteText))
     , m_folderGrid(new QWidget(m_messagePage))
     , m_text(new TextDiffView(m_stack))
     , m_images(new ImageCompareView(m_stack))
@@ -188,20 +203,18 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_where->setForegroundRole(QPalette::PlaceholderText);
     m_where->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
-    m_zoomButton->setAutoRaise(true);
-    m_zoomButton->setFont(themeFont(QStringLiteral("sm")));
-    m_zoomButton->setIcon(themeIcon(QStringLiteral("search"), QStringLiteral("color.text.muted")));
-    m_zoomButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_zoomButton->setToolTip(Shortcuts::tip(core::L(QStringLiteral("inspector.zoomHint")), QStringLiteral("zoomFit")));
-    m_zoomButton->setAccessibleName(core::L(QStringLiteral("inspector.zoomHint")));
-    auto *zoomMenu = new QMenu(m_zoomButton);
-    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoomFit")), this, [this] { setViewerZoom(0); });
-    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoom100")), this, [this] { setViewerZoom(1); });
-    zoomMenu->addAction(core::L(QStringLiteral("inspector.zoom200")), this, [this] { setViewerZoom(2); });
-    connect(m_zoomButton, &QToolButton::clicked, this, [this, zoomMenu] {
-        zoomMenu->popup(m_zoomButton->mapToGlobal(QPoint(0, m_zoomButton->height())));
+    connect(m_zoom, &ZoomControls::fitRequested, this, [this] { setViewerZoom(0); });
+    connect(m_zoom, &ZoomControls::zoomToRequested, this, [this](qreal zoom) { setViewerZoom(zoom); });
+    connect(m_zoom, &ZoomControls::zoomInRequested, this, [this] {
+        if (const qreal zoom = viewerZoom(); zoom > 0)
+            setViewerZoom(zoom * 1.25);
     });
-    m_zoomButton->hide();
+    connect(m_zoom, &ZoomControls::zoomOutRequested, this, [this] {
+        if (const qreal zoom = viewerZoom(); zoom > 0)
+            setViewerZoom(zoom / 1.25);
+    });
+    m_zoom->hide();
+    m_images->setZoomControls(m_zoom);
     connect(m_images, &ImageCompareView::zoomChanged, this, &DiffView::updateZoomReadout);
     Shortcuts::add(this, QStringLiteral("zoomFit"), Qt::WidgetWithChildrenShortcut, [this] { setViewerZoom(0); });
     Shortcuts::add(this, QStringLiteral("zoomLifeSize"), Qt::WidgetWithChildrenShortcut, [this] { setViewerZoom(1); });
@@ -246,7 +259,6 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     nameRow->setContentsMargins(0, 0, 0, 0);
     nameRow->setSpacing(themeSpace(QStringLiteral("xs")));
     nameRow->addWidget(m_name, 1);
-    nameRow->addWidget(m_zoomButton);
     nameRow->addWidget(m_moreButton);
     nameRow->addWidget(m_popOutButton);
     nameRow->addWidget(m_closeButton);
@@ -422,22 +434,50 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     versionsLayout->addWidget(m_versionActions);
     m_versions->setParent(lowerBody);
     m_versions->hide();
-    lowerLayout->addWidget(m_versions);
 
     auto *notesHeading = new QLabel(core::L(QStringLiteral("inspector.notes")).toUpper(), m_notesSection);
     notesHeading->setFont(headingFont);
     notesHeading->setForegroundRole(QPalette::PlaceholderText);
-    m_notesList->setWordWrap(true);
-    m_notesList->setTextFormat(Qt::RichText);
-    m_notesList->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_notesList->setContentsMargins(0, 0, 0, 0);
+    m_notesList->setSpacing(themeSpace(QStringLiteral("xs")));
     auto *notesLayout = new QVBoxLayout(m_notesSection);
     notesLayout->setContentsMargins(0, 0, 0, themeSpace(QStringLiteral("sm")));
     notesLayout->setSpacing(themeSpace(QStringLiteral("xs")));
     notesLayout->addWidget(notesHeading);
-    notesLayout->addWidget(m_notesList);
+    notesLayout->addLayout(m_notesList);
     m_notesSection->setParent(lowerBody);
     m_notesSection->hide();
-    lowerLayout->addWidget(m_notesSection);
+
+    auto *leaveNoteLabel = new QLabel(core::L(QStringLiteral("inspector.leaveNoteRow")), m_leaveNoteRow);
+    leaveNoteLabel->setFont(themeFont(QStringLiteral("sm")));
+    leaveNoteLabel->setForegroundRole(QPalette::PlaceholderText);
+    m_leaveNote->setIconName(QStringLiteral("edit-file"));
+    connect(m_leaveNote, &QPushButton::clicked, this, &DiffView::openNoteBox);
+    auto *leaveNoteLayout = new QHBoxLayout(m_leaveNoteRow);
+    leaveNoteLayout->setContentsMargins(0, 0, 0, 0);
+    leaveNoteLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    leaveNoteLayout->addWidget(leaveNoteLabel, 1, Qt::AlignVCenter);
+    leaveNoteLayout->addWidget(m_leaveNote, 0, Qt::AlignVCenter);
+    m_leaveNoteRow->setParent(lowerBody);
+    m_leaveNoteRow->hide();
+    m_noteText->setPlaceholderText(core::L(QStringLiteral("notes.placeholder")));
+    m_noteText->setAccessibleName(core::L(QStringLiteral("notes.boxName")));
+    m_noteText->setClearButtonEnabled(true);
+    m_noteText->installEventFilter(this);
+    m_notePost->setEnabled(false);
+    connect(m_noteText, &QLineEdit::textChanged, this, [this](const QString &text) { m_notePost->setEnabled(!text.trimmed().isEmpty()); });
+    connect(m_noteText, &QLineEdit::returnPressed, this, &DiffView::postNote);
+    connect(m_notePost, &QPushButton::clicked, this, &DiffView::postNote);
+    auto *closeNote = new IconButton(QStringLiteral("close"), core::L(QStringLiteral("composer.closeNote")), m_noteBox);
+    connect(closeNote, &QToolButton::clicked, this, &DiffView::closeNoteBox);
+    auto *noteBoxLayout = new QHBoxLayout(m_noteBox);
+    noteBoxLayout->setContentsMargins(0, 0, 0, 0);
+    noteBoxLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    noteBoxLayout->addWidget(m_noteText, 1);
+    noteBoxLayout->addWidget(m_notePost);
+    noteBoxLayout->addWidget(closeNote, 0, Qt::AlignVCenter);
+    m_noteBox->setParent(lowerBody);
+    m_noteBox->hide();
 
     auto *detailsHeading = new QLabel(core::L(QStringLiteral("inspector.details")).toUpper(), lowerBody);
     detailsHeading->setFont(headingFont);
@@ -481,6 +521,10 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     lowerLayout->addLayout(m_details);
     m_extraSlot->setContentsMargins(0, 0, 0, 0);
     lowerLayout->addLayout(m_extraSlot);
+    lowerLayout->addWidget(m_versions);
+    lowerLayout->addWidget(m_notesSection);
+    lowerLayout->addWidget(m_leaveNoteRow);
+    lowerLayout->addWidget(m_noteBox);
     lowerLayout->addStretch();
     lowerBody->setAutoFillBackground(false);
     m_lower->setWidget(lowerBody);
@@ -527,22 +571,80 @@ void DiffView::updateNotes()
 {
     const QList<core::Note> notes = m_notesSource && !m_path.isEmpty() ? m_notesSource->notesAbout(m_path) : QList<core::Note>();
     m_notesSection->setVisible(!notes.isEmpty() && m_hasDiff);
-    if (notes.isEmpty())
-        return;
-    const QString muted = themeColor(QStringLiteral("color.text.muted")).name();
-    const QDateTime now = QDateTime::currentDateTime();
-    QStringList paragraphs;
-    for (const core::Note &note : notes.mid(std::max<qsizetype>(0, notes.size() - kMaxInspectorNotes))) {
-        paragraphs << QStringLiteral("<p style=\"margin:0 0 6px 0\"><b>%1</b> <span style=\"color:%2\">%3</span><br>%4</p>")
-                          .arg(note.author.toHtmlEscaped(), muted, TimelineDelegate::friendlyTime(note.when, now).toHtmlEscaped(),
-                               note.text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
+    const bool canLeave = m_hasDiff && m_backend && m_noteTarget && !m_noteTarget().id.isEmpty();
+    m_leaveNoteRow->setVisible(canLeave);
+    m_noteBox->setVisible(canLeave && m_noteOpen);
+    while (QLayoutItem *item = m_notesList->takeAt(0)) {
+        delete item->widget();
+        delete item;
     }
-    m_notesList->setText(paragraphs.join(QString()));
+    const QColor accent = themeColor(QStringLiteral("color.state.note"));
+    for (const core::Note &note : notes.mid(std::max<qsizetype>(0, notes.size() - kMaxInspectorNotes)))
+        m_notesList->addWidget(new NoteCardView(note, QString(), accent, m_notesSection));
     fitLower();
+}
+
+void DiffView::setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles)
+{
+    m_noteRefs->setSource(std::move(firstFiles), std::move(allFiles));
+}
+
+void DiffView::openNoteBox()
+{
+    m_noteOpen = true;
+    m_leaveNote->hide();
+    m_noteBox->show();
+    m_noteText->setFocus();
+    fitLower();
+}
+
+void DiffView::closeNoteBox()
+{
+    const bool draft = !m_noteText->text().trimmed().isEmpty();
+    if (!draft)
+        m_noteText->clear();
+    m_leaveNote->setText(core::L(draft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.leaveNote")));
+    const bool hadFocus = m_noteBox->isAncestorOf(QApplication::focusWidget());
+    m_noteOpen = false;
+    m_noteBox->hide();
+    m_leaveNote->show();
+    if (hadFocus)
+        m_leaveNote->setFocus();
+}
+
+void DiffView::postNote()
+{
+    const QString text = m_noteRefs->storedText();
+    const core::Snapshot target = m_noteTarget ? m_noteTarget() : core::Snapshot();
+    if (text.isEmpty() || target.id.isEmpty() || !m_backend || m_path.isEmpty())
+        return;
+    m_notePost->setEnabled(false);
+    QPointer<DiffView> self(this);
+    whenSucceeded(this, m_backend->addNote(target, m_path, text), [self] {
+        if (!self)
+            return;
+        self->m_noteText->clear();
+        self->m_noteRefs->clear();
+        self->closeNoteBox();
+    });
+}
+
+bool DiffView::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_noteText && event->type() == QEvent::KeyPress
+        && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
+        closeNoteBox();
+        return true;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void DiffView::setPath(const QString &repoRelativePath)
 {
+    if (repoRelativePath != m_path) {
+        m_noteText->clear();
+        closeNoteBox();
+    }
     m_path = repoRelativePath;
     if (repoRelativePath.isEmpty()) {
         m_header->hide();
@@ -619,7 +721,7 @@ void DiffView::showNotice(const QString &iconName, const QString &title, const Q
     m_messageDetails->setVisible(!details.isEmpty());
     m_caption->hide();
     m_toolbar->hide();
-    m_zoomButton->hide();
+    m_zoom->hide();
     releaseMedia(m_messagePage);
     m_stack->setCurrentWidget(m_messagePage);
 }
@@ -704,7 +806,7 @@ void DiffView::showFailed(const QString &title, const QString &message, const QS
     m_lower->hide();
     m_toolbar->hide();
     m_caption->hide();
-    m_zoomButton->hide();
+    m_zoom->hide();
     QString note = core::L(QStringLiteral("inspector.failedNote"));
     if (!code.isEmpty())
         note += QStringLiteral("  ") + code;
@@ -920,7 +1022,7 @@ void DiffView::showCard(const QString &note)
     releaseMedia(m_card);
     m_stack->setCurrentWidget(m_card);
     m_caption->hide();
-    m_zoomButton->hide();
+    m_zoom->hide();
 }
 
 void DiffView::showChosenView()
@@ -938,14 +1040,14 @@ void DiffView::showChosenView()
         releaseMedia(m_renderedView);
         m_stack->setCurrentWidget(m_renderedView);
         m_caption->hide();
-        m_zoomButton->hide();
+        m_zoom->hide();
         return;
     case ViewerKind::TextDiff:
         m_text->showHunks(diff.hunks, diff.asFile);
         releaseMedia(m_text);
         m_stack->setCurrentWidget(m_text);
         m_caption->setVisible(labelled);
-        m_zoomButton->hide();
+        m_zoom->hide();
         return;
     case ViewerKind::ImageCompare:
         m_images->showImages(diff.beforeData, diff.beforeSize, diff.afterData, diff.afterSize, before, after);
@@ -960,7 +1062,7 @@ void DiffView::showChosenView()
         video->showVideos(diff.beforeFile, diff.beforeSize, diff.afterFile, diff.afterSize, before, after);
         m_stack->setCurrentWidget(video);
         m_caption->hide();
-        m_zoomButton->hide();
+        m_zoom->hide();
         return;
     }
     case ViewerKind::Model3D: {
@@ -1079,9 +1181,14 @@ void DiffView::updateZoomReadout()
 {
     const qreal zoom = viewerZoom();
     const bool shown = m_hasDiff && zoom > 0;
-    m_zoomButton->setVisible(shown);
+    const bool onModel = m_model && m_stack->currentWidget() == m_model;
+    if (shown && onModel)
+        m_model->setZoomControls(m_zoom);
+    else if (shown)
+        m_images->setZoomControls(m_zoom);
+    m_zoom->setVisible(shown);
     if (shown)
-        m_zoomButton->setText(QLocale().toString(qRound(zoom * 100)) + QStringLiteral(" %"));
+        m_zoom->setZoom(zoom, !onModel && m_images->isFitting());
 }
 
 void DiffView::releaseMedia(QWidget *next)
@@ -1105,18 +1212,28 @@ void DiffView::popOut()
 {
     if (!m_hasDiff)
         return;
-    auto *window = new QWidget(this, Qt::Window);
+    auto *window = new QMainWindow(this, Qt::Window);
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->setWindowTitle(core::L(QStringLiteral("inspector.windowTitle"),
                                    {{QStringLiteral("file"), m_path.section(QLatin1Char('/'), -1)}}));
     window->setAutoFillBackground(true);
-    auto *viewer = new DiffView(m_settings, window);
+    auto *body = new QWidget(window);
+    window->setCentralWidget(body);
+    if (m_platform && m_platform->usesCustomTitleBar()) {
+        auto *title = new QLabel(window->windowTitle(), window->menuBar());
+        title->setFont(themeFont(QStringLiteral("sm")));
+        title->setContentsMargins(themeSpace(QStringLiteral("md")), 0, 0, 0);
+        title->setAttribute(Qt::WA_TransparentForMouseEvents);
+        window->menuBar()->setCornerWidget(title, Qt::TopLeftCorner);
+        WindowFrame::install(window, *m_platform);
+    }
+    auto *viewer = new DiffView(m_settings, body);
     viewer->setPoppedOut(true);
     viewer->setProjectFolder(m_root, m_platform);
     viewer->setPath(m_path);
     viewer->setStorage(m_storage);
     viewer->showDiff(m_diff);
-    auto *layout = new QVBoxLayout(window);
+    auto *layout = new QVBoxLayout(body);
     const int margin = themeSpace(QStringLiteral("md"));
     layout->setContentsMargins(margin, margin, margin, margin);
     layout->addWidget(viewer);

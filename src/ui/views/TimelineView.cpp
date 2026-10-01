@@ -19,6 +19,8 @@
 #include "ui/views/PutAsideView.h"
 #include "ui/models/TimelineModel.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/FileRefCompleter.h"
+#include "ui/components/ZoomControls.h"
 #include "ui/components/FloatingPanel.h"
 #include "ui/components/Inputs.h"
 #include "ui/components/Labels.h"
@@ -41,6 +43,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QKeyEvent>
+#include <QApplication>
 #include <QListView>
 #include <QLocale>
 #include <QMenu>
@@ -102,6 +106,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_avatar(new Avatar(QString(), QString(), QStringLiteral("sm"), this))
     , m_meta(new QLabel(this))
     , m_notUploaded(new Chip(core::L(QStringLiteral("rail.notUploaded")), ChipStyle::Neutral, this))
+    , m_notGotYet(new Chip(core::L(QStringLiteral("rail.notGotYetChip")), ChipStyle::Neutral, this))
     , m_shortId(new QLabel(this))
     , m_descriptionCard(new QWidget(this))
     , m_description(new QLabel(m_descriptionCard))
@@ -203,6 +208,8 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_meta->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_notUploaded->hide();
     m_notUploaded->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    m_notGotYet->hide();
+    m_notGotYet->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_meta->setWordWrap(true);
     m_shortId->setFont(themeMonoFont(QStringLiteral("sm")));
     m_shortId->setForegroundRole(QPalette::PlaceholderText);
@@ -306,6 +313,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_noteText->setAccessibleName(core::L(QStringLiteral("notes.boxName")));
     m_noteText->setClearButtonEnabled(true);
     m_noteMentions = new MentionCompleter(m_noteText);
+    m_noteRefs = new FileRefCompleter(m_noteText);
     m_noteAboutFile = new QCheckBox(m_noteBox);
     m_noteAboutFile->setToolTip(core::L(QStringLiteral("notes.aboutFileHint")));
     m_notePost = new QPushButton(core::L(QStringLiteral("notes.post")), m_noteBox);
@@ -320,7 +328,24 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     noteLayout->addWidget(m_noteText, 1);
     noteLayout->addWidget(m_noteAboutFile);
     noteLayout->addWidget(m_notePost);
+    auto *closeNote = new IconButton(QStringLiteral("close"), core::L(QStringLiteral("composer.closeNote")), m_noteBox);
+    noteLayout->addWidget(closeNote, 0, Qt::AlignVCenter);
+    connect(closeNote, &QToolButton::clicked, this, &TimelineView::closeNoteBox);
+    m_noteText->installEventFilter(this);
     m_noteBox->setVisible(false);
+    m_leaveNoteRow = new QWidget(this);
+    auto *leaveNoteLabel = new QLabel(core::L(QStringLiteral("composer.leaveNoteRow")), m_leaveNoteRow);
+    leaveNoteLabel->setFont(themeFont(QStringLiteral("sm")));
+    leaveNoteLabel->setForegroundRole(QPalette::PlaceholderText);
+    m_leaveNote = new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Ghost, m_leaveNoteRow);
+    m_leaveNote->setIconName(QStringLiteral("edit-file"));
+    connect(m_leaveNote, &QPushButton::clicked, this, &TimelineView::openNoteBox);
+    auto *leaveNoteLayout = new QHBoxLayout(m_leaveNoteRow);
+    leaveNoteLayout->setContentsMargins(0, 0, 0, 0);
+    leaveNoteLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    leaveNoteLayout->addWidget(leaveNoteLabel, 1, Qt::AlignVCenter);
+    leaveNoteLayout->addWidget(m_leaveNote, 0, Qt::AlignVCenter);
+    m_leaveNoteRow->setVisible(false);
 
     auto *details = new QWidget(this);
     auto *detailsLayout = new QVBoxLayout(details);
@@ -335,13 +360,14 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     metaRow->addWidget(m_avatar);
     metaRow->addWidget(m_meta);
     metaRow->addWidget(m_notUploaded);
+    metaRow->addWidget(m_notGotYet);
     metaRow->addStretch(1);
     metaRow->addWidget(m_shortId);
     auto *filesRow = new QHBoxLayout;
     filesRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    filesRow->addWidget(m_fileSearch, 2);
     filesRow->addWidget(m_filesLabel);
     filesRow->addStretch(1);
-    filesRow->addWidget(m_fileSearch, 2);
     filesRow->addWidget(m_fileArrangement);
     detailsLayout->addLayout(titleRow);
     detailsLayout->addLayout(metaRow);
@@ -351,6 +377,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     detailsLayout->addWidget(m_facts);
     detailsLayout->addWidget(m_notesTitle);
     detailsLayout->addWidget(m_notesByFile);
+    detailsLayout->addWidget(m_leaveNoteRow);
     detailsLayout->addWidget(m_noteBox);
     detailsLayout->addLayout(filesRow);
     detailsLayout->addWidget(FileTableHeader::withHeader(m_fileTree, *m_files, this), 1);
@@ -378,14 +405,6 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         auto *toolbar = new QHBoxLayout;
         toolbar->setContentsMargins(0, 0, 0, 0);
         toolbar->addWidget(m_heading, 1);
-        const auto addTool = [this, toolbar](const QString &icon, const QString &tip, auto action) {
-            auto *button = new QPushButton(themeIcon(icon), QString(), this);
-            button->setFlat(true);
-            button->setToolTip(tip);
-            button->setAccessibleName(tip);
-            connect(button, &QPushButton::clicked, this, action);
-            toolbar->addWidget(button, 0, Qt::AlignTop);
-        };
         // One version at a time, with the rest still there but faded, to follow a single line of
         // work through the whole history.
         m_versionFocus = new QComboBox(this);
@@ -397,12 +416,14 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
             m_graph->setFocusVersion(index <= 0 ? QString() : m_versionFocus->itemData(index).toString());
         });
         toolbar->addWidget(m_versionFocus, 0, Qt::AlignTop);
-        addTool(QStringLiteral("zoom-out"), Shortcuts::tip(core::L(QStringLiteral("graph.zoomOut")), QStringLiteral("graphZoomOut")),
-                [this] { m_graph->zoomBy(1 / 1.25); });
-        addTool(QStringLiteral("zoom-in"), Shortcuts::tip(core::L(QStringLiteral("graph.zoomIn")), QStringLiteral("graphZoomIn")),
-                [this] { m_graph->zoomBy(1.25); });
-        addTool(QStringLiteral("fit"), Shortcuts::tip(core::L(QStringLiteral("graph.fit")), QStringLiteral("graphFit")),
-                [this] { m_graph->fitGraph(); });
+        auto *zoom = new ZoomControls(QStringLiteral("graphZoomIn"), QStringLiteral("graphZoomOut"), QStringLiteral("graphFit"), this);
+        connect(zoom, &ZoomControls::zoomInRequested, this, [this] { m_graph->zoomBy(1.25); });
+        connect(zoom, &ZoomControls::zoomOutRequested, this, [this] { m_graph->zoomBy(1 / 1.25); });
+        connect(zoom, &ZoomControls::fitRequested, this, [this] { m_graph->fitGraph(); });
+        connect(zoom, &ZoomControls::zoomToRequested, this, [this](qreal level) { m_graph->zoomBy(level / std::max(m_graph->zoom(), 0.0001)); });
+        connect(m_graph, &GraphView::zoomChanged, zoom, [zoom](qreal level) { zoom->setZoom(level, false); });
+        zoom->setZoom(m_graph->zoom(), false);
+        toolbar->addWidget(zoom, 0, Qt::AlignTop);
         m_heading->setToolTip(core::L(QStringLiteral("graph.clickHint")));
 
         auto *canvas = new QWidget(this);
@@ -514,10 +535,21 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
     header.shortId = m_settings.advancedMode() ? snapshot.shortId() : QString();
     header.description = snapshot.description.section(QLatin1Char('\n'), 1).trimmed();
     header.facts = core::L(QStringLiteral("rail.incoming.hint"));
+    header.notGotYet = true;
     showHeader(header);
+    auto *sync = new PillButton(m_syncText, PillButton::Variant::Primary, m_actions);
+    sync->setIconName(m_syncIcon);
+    sync->setToolTip(m_syncTip);
+    sync->setEnabled(m_syncEnabled);
+    m_incomingSync = sync;
+    connect(sync, &QPushButton::clicked, this, &TimelineView::syncRequested);
+    m_actionsLayout->addWidget(sync);
+    m_actionsLayout->addStretch();
+    m_actions->show();
     updateRestoreButton();
     if (sameSnapshot && !m_files->files().isEmpty()) {
         updateFileCount();
+        takeWantedFile(m_files->files());
         return;
     }
     m_filesLabel->clear();
@@ -827,7 +859,9 @@ void TimelineView::updateHeading()
             anyGone = true;
             continue;
         }
-        const QString name = lane.isCurrent ? core::L(QStringLiteral("history.nameYoureOne"), {{QStringLiteral("name"), lane.name}}) : lane.name;
+        const QString name = lane.isCurrent ? core::L(QStringLiteral("history.nameYoureOne"), {{QStringLiteral("name"), lane.name}})
+            : lane.online                     ? core::L(QStringLiteral("history.nameOnline"), {{QStringLiteral("name"), lane.name}})
+                                              : lane.name;
         const QString entry = colored(QStringLiteral("● "), lane.colorIndex) + name.toHtmlEscaped();
         legend.append(lane.isCurrent ? QStringLiteral("<b>%1</b>").arg(entry) : entry);
     }
@@ -840,6 +874,8 @@ void TimelineView::updateHeading()
         notes.append(core::L(QStringLiteral("history.grayVersionsDeletedAfterBeingBrought")));
     if (std::any_of(timeline.rows.cbegin(), timeline.rows.cend(), [](const core::TimelineRow &row) { return row.isKept; }))
         notes.append(core::L(QStringLiteral("history.redWorkPutAside")));
+    if (std::any_of(timeline.rows.cbegin(), timeline.rows.cend(), [](const core::TimelineRow &row) { return row.notGotYet; }))
+        notes.append(core::L(QStringLiteral("history.dashedNotGotYet")));
     text += QStringLiteral("<br><span style=\"color:gray\">%1</span>").arg(notes.join(QLatin1Char(' ')).toHtmlEscaped());
     m_heading->setText(text);
 }
@@ -931,6 +967,8 @@ void TimelineView::showSnapshot(const QModelIndex &index)
             return;
         self->m_files->setFiles(files);
         self->updateFileCount();
+        if (self->takeWantedFile(files))
+            return;
         QString wanted = self->m_selection ? core::keptFileSelection(self->m_selection->file().path, files) : QString();
         if (wanted.isEmpty())
             wanted = self->m_selectedFilePath;
@@ -960,6 +998,7 @@ void TimelineView::showHeader(const Header &header)
         m_avatar->setPerson(header.author, header.email);
     m_meta->setText(header.meta);
     m_notUploaded->setVisible(header.notUploaded);
+    m_notGotYet->setVisible(header.notGotYet);
     m_shortId->setText(header.shortId);
     m_shortId->setVisible(!header.shortId.isEmpty());
     m_description->setText(header.description);
@@ -1073,7 +1112,13 @@ void TimelineView::updateNotesByFile()
 void TimelineView::updateNoteBox()
 {
     const bool onSnapshot = m_mode == Mode::CurrentVersion && !m_showingKept && !m_showingIncoming && !m_snapshot.id.isEmpty();
-    m_noteBox->setVisible(onSnapshot);
+    if (m_noteFor != m_snapshot.id) {
+        m_noteFor = m_snapshot.id;
+        m_noteText->clear();
+        closeNoteBox();
+    }
+    m_leaveNoteRow->setVisible(onSnapshot);
+    m_noteBox->setVisible(onSnapshot && m_noteOpen);
     updateNotesByFile();
     const core::FileChange *file = m_files->fileAt(m_fileTree->currentIndex());
     m_noteAboutFile->setVisible(file != nullptr);
@@ -1087,7 +1132,7 @@ void TimelineView::updateNoteBox()
 
 void TimelineView::postNote()
 {
-    const QString text = m_noteText->text().trimmed();
+    const QString text = m_noteRefs->storedText();
     if (text.isEmpty() || m_snapshot.id.isEmpty() || m_showingKept || m_showingIncoming)
         return;
     const core::FileChange *file = m_files->fileAt(m_fileTree->currentIndex());
@@ -1098,8 +1143,42 @@ void TimelineView::postNote()
         if (!self)
             return;
         self->m_noteText->clear();
+        self->m_noteRefs->clear();
         self->m_noteAboutFile->setChecked(false);
+        self->closeNoteBox();
     });
+}
+
+void TimelineView::openNoteBox()
+{
+    m_noteOpen = true;
+    m_leaveNote->hide();
+    m_noteBox->show();
+    m_noteText->setFocus();
+}
+
+void TimelineView::closeNoteBox()
+{
+    const bool draft = !m_noteText->text().trimmed().isEmpty();
+    if (!draft)
+        m_noteText->clear();
+    m_leaveNote->setText(core::L(draft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.leaveNote")));
+    const bool hadFocus = m_noteBox->isAncestorOf(QApplication::focusWidget());
+    m_noteOpen = false;
+    m_noteBox->hide();
+    m_leaveNote->show();
+    if (hadFocus)
+        m_leaveNote->setFocus();
+}
+
+bool TimelineView::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_noteText && event->type() == QEvent::KeyPress
+        && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
+        closeNoteBox();
+        return true;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void TimelineView::updateRestoreButton()
@@ -1212,6 +1291,52 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
         }
     }
     return actions;
+}
+
+void TimelineView::setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles)
+{
+    m_noteRefs->setSource(std::move(firstFiles), std::move(allFiles));
+}
+
+void TimelineView::showSnapshotFile(const QString &snapshotId, const QString &path)
+{
+    m_wantedFile = path;
+    showSnapshotById(snapshotId);
+}
+
+bool TimelineView::takeWantedFile(const QList<core::FileChange> &files)
+{
+    if (m_wantedFile.isEmpty())
+        return false;
+    const QString wanted = std::exchange(m_wantedFile, QString());
+    const bool there = std::any_of(files.cbegin(), files.cend(), [&wanted](const core::FileChange &file) { return file.path == wanted; });
+    if (!there) {
+        emit fileNotInSnapshot(wanted);
+        return false;
+    }
+    const QModelIndex target = m_files->indexForPath(wanted);
+    m_fileTree->selectionModel()->setCurrentIndex(target, QItemSelectionModel::ClearAndSelect);
+    m_fileTree->scrollTo(target);
+    return true;
+}
+
+core::Snapshot TimelineView::shownSnapshot() const
+{
+    return m_showingKept || m_showingIncoming ? core::Snapshot() : m_snapshot;
+}
+
+void TimelineView::setSync(const QString &text, const QString &iconName, bool enabled, const QString &toolTip)
+{
+    m_syncText = text;
+    m_syncIcon = iconName;
+    m_syncEnabled = enabled;
+    m_syncTip = toolTip;
+    if (m_incomingSync) {
+        m_incomingSync->setText(text);
+        m_incomingSync->setIconName(iconName);
+        m_incomingSync->setEnabled(enabled);
+        m_incomingSync->setToolTip(toolTip);
+    }
 }
 
 void TimelineView::rebuildActionButtons(int row)

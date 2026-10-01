@@ -1,4 +1,6 @@
 #include "ui/views/NotesView.h"
+#include "ui/components/FileRefCompleter.h"
+#include "ui/components/NoteLinks.h"
 
 #include "core/i18n/Localization.h"
 #include "core/service/GitOperation.h"
@@ -23,6 +25,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QListView>
 #include <QPainter>
 #include <QPointer>
@@ -217,6 +220,7 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     , m_delete(new QPushButton(core::L(QStringLiteral("notes.delete")), this))
     , m_cancelEdit(new QPushButton(core::L(QStringLiteral("notes.cancelEdit")), this))
     , m_mentions(new MentionCompleter(m_text))
+    , m_fileRefs(new FileRefCompleter(m_text))
     , m_search(new SearchField(core::L(QStringLiteral("notes.searchPlaceholder")), this))
     , m_age(new QComboBox(this))
     , m_mentionsMe(new QCheckBox(core::L(QStringLiteral("notes.mentionsMe")), this))
@@ -237,6 +241,7 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     m_list->setMouseTracking(true);
     m_list->setAttribute(Qt::WA_Hover);
     m_list->viewport()->setAutoFillBackground(false);
+    m_list->viewport()->installEventFilter(this);
     m_list->setAccessibleName(core::L(QStringLiteral("notes.viewTitle")));
     connect(m_list->selectionModel(), &QItemSelectionModel::currentChanged, this, &NotesView::updateTarget);
     m_stack->addWidget(m_list);
@@ -380,7 +385,7 @@ void NotesView::startEditing()
     if (!note)
         return;
     m_editing = *note;
-    m_text->setText(note->text);
+    m_fileRefs->setStoredText(note->text);
     m_text->setFocus();
     m_post->setText(core::L(QStringLiteral("notes.saveEdit")));
     m_cancelEdit->show();
@@ -443,7 +448,7 @@ void NotesView::updateTarget()
 void NotesView::postNote()
 {
     const NoteGroup *group = m_model->groupAt(m_list->currentIndex().row());
-    const QString text = m_text->text().trimmed();
+    const QString text = m_fileRefs->storedText();
     if (text.isEmpty() || (!group && !m_editing))
         return;
     m_post->setEnabled(false);
@@ -459,6 +464,28 @@ void NotesView::postNote()
         if (self)
             self->m_text->clear();
     });
+}
+
+bool NotesView::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_list->viewport() && event->type() == QEvent::MouseButtonRelease) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        const QModelIndex index = m_list->indexAt(mouse->position().toPoint());
+        if (const core::Note *note = m_model->noteAt(index.row()); note && mouse->button() == Qt::LeftButton) {
+            const int gap = Theme::instance().size(QStringLiteral("rowGap"), 2);
+            const QRect card = m_list->visualRect(index).adjusted(Theme::instance().size(QStringLiteral("note.indent"), 24), gap, 0, -gap);
+            if (const QString path = NoteCard::fileRefAt(card, *note, NoteCard::roomy(), mouse->position().toPoint()); !path.isEmpty()) {
+                NoteLinks::instance().activate(this, path, note->snapshotId);
+                return true;
+            }
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void NotesView::setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles)
+{
+    m_fileRefs->setSource(std::move(firstFiles), std::move(allFiles));
 }
 
 } // namespace gitease::ui

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/FileBadges.h"
 #include "core/model/FileChange.h"
 
 #include <QHash>
@@ -37,6 +38,13 @@ public:
     };
     /// The columns of a row spanning `rowRect` in a list backed by `model` (nullptr for none).
     static Columns columnsFor(const QRect &rowRect, const core::FileTreeModel *model);
+
+    /// What a file row's badges are drawn from (core::badgesFor).
+    static core::FileFacts factsOf(const QModelIndex &index);
+    /// How wide `badges` are drawn after a name, so the name can elide before any badge is cut.
+    static int badgeRowWidth(const QList<core::FileBadge> &badges);
+    /// Draws `badges` left to right from `rect`'s left edge, centred in its height.
+    static void paintBadges(QPainter &painter, const QRect &rect, const QList<core::FileBadge> &badges);
 
     static QString badgeText(core::ChangeKind kind);
     static QString longDescription(core::ChangeKind kind);

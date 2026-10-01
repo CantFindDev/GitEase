@@ -5,6 +5,8 @@
 #include <QColor>
 #include <QRect>
 
+#include <functional>
+
 class QPainter;
 
 namespace gitease::ui::NoteCard {
@@ -25,6 +27,13 @@ Style roomy();
 void setMyUserId(const QString &userId);
 /// Whether `note` tags the person using GitEase.
 bool tagsMe(const core::Note &note);
+
+/// Tells the cards whether a file is in the project, so a reference to one that is gone is drawn
+/// struck through and does nothing; unset, every file counts as present.
+void setFileExists(std::function<bool(const QString &)> exists);
+
+/// The file a "#file" reference at `point` in a card drawn at `card` points to, or empty.
+QString fileRefAt(const QRect &card, const core::Note &note, const Style &style, const QPoint &point);
 
 /// How tall a card is at `cardWidth` pixels with its message wrapped.
 int height(const core::Note &note, int cardWidth, const Style &style);

@@ -539,6 +539,8 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
         QList<PutAsideEntry> kept;
         QSet<QString> inHistory; // only for the current version's history
         QList<Snapshot> incoming;
+        QList<VersionTip> onlineTips; // All versions only: origin's versions
+        QSet<QString> notGotYet;      // All versions only: snapshots only online
     };
     auto collected = std::make_shared<Collected>();
 
@@ -574,7 +576,19 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     });
 
     // Both views read every version, so each snapshot is named after the version it was made in.
+    // All versions also reads the online copy's, to show what Sync would bring in.
     const QStringList revisions{QStringLiteral("--branches"), QStringLiteral("HEAD")};
+    QStringList logRevisions = revisions;
+    if (allVersions) {
+        logRevisions << QStringLiteral("--remotes=origin");
+        const GitCommand listOnline{onlineTipArguments(), root};
+        operation->addCommand(listOnline, [collected](ScriptedGitOperation &, const GitResult &result) {
+            if (!result.succeeded())
+                return;
+            collected->onlineTips = parseVersionTips(result.standardOutput);
+            collected->onlineTips.removeIf([](const VersionTip &tip) { return tip.name == QLatin1String("HEAD"); });
+        });
+    }
     if (!allVersions) {
         GitCommand history{{QStringLiteral("rev-list"), QStringLiteral("--max-count=%1").arg(kMaxTimelineSnapshots),
                             QStringLiteral("HEAD")}, root};
@@ -592,7 +606,7 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     QStringList logArguments{QStringLiteral("log"), QStringLiteral("--date-order"),
                              QStringLiteral("--max-count=%1").arg(kMaxTimelineSnapshots)};
     logArguments += logFormatArguments();
-    logArguments += revisions;
+    logArguments += logRevisions;
     const GitCommand log{logArguments, root};
     operation->addCommand(log, [collected, log](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded()) {
@@ -623,6 +637,24 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
         });
     });
 
+    if (allVersions) {
+        operation->addAction([collected, root, revisions](ScriptedGitOperation &self) {
+            if (!collected->hasRemote)
+                return;
+            QStringList args{QStringLiteral("log"), QStringLiteral("--format=%H"), QStringLiteral("--remotes=origin"),
+                             QStringLiteral("--not")};
+            args += revisions;
+            self.addCommand(GitCommand{args, root}, [collected](ScriptedGitOperation &, const GitResult &result) {
+                if (!result.succeeded())
+                    return;
+                for (const QByteArray &line : result.standardOutput.split('\n')) {
+                    if (!line.trimmed().isEmpty())
+                        collected->notGotYet.insert(QString::fromLatin1(line.trimmed()));
+                }
+            });
+        });
+    }
+
     if (!allVersions) {
         operation->addAction([collected, root](ScriptedGitOperation &self) {
             if (!collected->hasRemote || collected->currentVersion.isEmpty())
@@ -643,7 +675,8 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     operation->addAction([collected, allVersions, onResult](ScriptedGitOperation &) {
         if (allVersions) {
             onResult(buildTimeline(collected->snapshots, collected->versions, collected->currentVersion,
-                                   collected->notUploaded, collected->kept, collected->head));
+                                   collected->notUploaded, collected->kept, collected->head, collected->onlineTips,
+                                   collected->notGotYet));
         } else {
             Timeline history = buildVersionHistory(collected->snapshots, collected->versions, collected->currentVersion,
                                                    collected->notUploaded, collected->kept, collected->head,

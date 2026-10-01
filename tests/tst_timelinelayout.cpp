@@ -44,6 +44,38 @@ int laneOf(const Timeline &timeline, const QString &name)
 class TestTimelineLayout : public QObject {
     Q_OBJECT
 private slots:
+    void onlineAheadContinuesTheVersionsLane()
+    {
+        // origin/main has o2, o1 on top of main's c2: they join main's lane, marked not got yet.
+        const QList<Snapshot> snapshots{snap("o2", {"o1"}), snap("o1", {"c2"}), snap("c2", {"c1"}), snap("c1", {})};
+        const Timeline timeline = buildTimeline(snapshots, {tip("main", "c2")}, QStringLiteral("main"), {}, {}, id("c2"),
+                                                {tip("main", "o2")}, {id("o2"), id("o1")});
+        QCOMPARE(timeline.lanes.size(), 1);
+        QVERIFY(timeline.arrows.isEmpty());
+        for (const TimelineRow &row : timeline.rows)
+            QCOMPARE(row.lane, 0);
+        QVERIFY(timeline.rows[0].notGotYet);
+        QVERIFY(timeline.rows[1].notGotYet);
+        QVERIFY(!timeline.rows[2].notGotYet);
+        QCOMPARE(timeline.headRow, 2);
+    }
+
+    void onlineThatWentAnotherWayGetsItsOwnLaneInTheSameColour()
+    {
+        // main has m1 on c1, origin/main has o1 on c1: two lanes, both main's colour, one current.
+        const QList<Snapshot> snapshots{snap("o1", {"c1"}), snap("m1", {"c1"}), snap("c1", {})};
+        const Timeline timeline = buildTimeline(snapshots, {tip("main", "m1")}, QStringLiteral("main"), {}, {}, id("m1"),
+                                                {tip("main", "o1")}, {id("o1")});
+        QCOMPARE(timeline.lanes.size(), 2);
+        QCOMPARE(timeline.lanes[0].colorIndex, timeline.lanes[1].colorIndex);
+        QCOMPARE(int(std::count_if(timeline.lanes.cbegin(), timeline.lanes.cend(),
+                                   [](const TimelineLane &lane) { return lane.isCurrent; })), 1);
+        QVERIFY(timeline.rows[0].notGotYet);
+        QVERIFY(timeline.lanes[timeline.rows[0].lane].online);
+        QCOMPARE(timeline.arrows.size(), 1);
+        QCOMPARE(timeline.arrows[0].kind, TimelineArrow::Kind::Started);
+    }
+
     void straightLineIsOneLane()
     {
         const Timeline timeline = buildTimeline({snap("c3", {"c2"}), snap("c2", {"c1"}), snap("c1", {})},

@@ -5,7 +5,7 @@ add_library(gitease_platform STATIC platform/IPlatform.h platform/Keychain.h
                                     platform/BundledRuntime.h platform/BundledRuntime.cpp)
 if(WIN32)
     target_sources(gitease_platform PRIVATE platform/platform_win.cpp platform/keychain_win.cpp)
-    target_link_libraries(gitease_platform PRIVATE advapi32 ole32 shell32)
+    target_link_libraries(gitease_platform PRIVATE advapi32 ole32 shell32 dwmapi)
 elseif(APPLE)
     target_sources(gitease_platform PRIVATE platform/platform_mac.cpp platform/keychain_mac.cpp)
     target_link_libraries(gitease_platform PRIVATE "-framework Security" "-framework CoreFoundation")
@@ -45,6 +45,7 @@ add_library(gitease_core STATIC
     core/model/RepoStatus.h
     core/model/SyncAdvice.h
     core/model/FolderInspection.h
+    core/model/FileBadges.h            core/model/FileBadges.cpp
     core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
     core/preview/FileKinds.h           core/preview/FileKinds.cpp
     core/preview/EmbeddedPreview.h     core/preview/EmbeddedPreview.cpp
@@ -57,6 +58,7 @@ add_library(gitease_core STATIC
     core/history/RailLayout.h         core/history/RailLayout.cpp
     core/history/VersionCards.h        core/history/VersionCards.cpp
     core/merge/MergeDocument.h         core/merge/MergeDocument.cpp
+    core/notes/NoteRefs.h              core/notes/NoteRefs.cpp
     core/notes/Notes.h                 core/notes/Notes.cpp
     core/layout/RegionArrangement.h    core/layout/RegionArrangement.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
@@ -155,7 +157,6 @@ add_library(gitease_ui STATIC
     ui/views/GitConsoleView.h        ui/views/GitConsoleView.cpp
     ui/views/HelpView.h              ui/views/HelpView.cpp
     ui/views/NotesView.h             ui/views/NotesView.cpp
-    ui/views/IncomingView.h          ui/views/IncomingView.cpp
     ui/views/ProjectFilesView.h      ui/views/ProjectFilesView.cpp
     ui/views/PutAsideView.h          ui/views/PutAsideView.cpp
     ui/views/TimelineView.h          ui/views/TimelineView.cpp
@@ -174,6 +175,9 @@ add_library(gitease_ui STATIC
     ui/components/Buttons.h          ui/components/Buttons.cpp
     ui/components/PageScale.h        ui/components/PageScale.cpp
     ui/components/MentionCompleter.h ui/components/MentionCompleter.cpp
+    ui/components/ZoomControls.h     ui/components/ZoomControls.cpp
+    ui/components/FileRefCompleter.h ui/components/FileRefCompleter.cpp
+    ui/components/NoteLinks.h        ui/components/NoteLinks.cpp
     ui/components/RowDelegateBase.h  ui/components/RowDelegateBase.cpp
     ui/shell/StudioSelection.h       ui/shell/StudioSelection.cpp
     ui/components/Inputs.h           ui/components/Inputs.cpp
@@ -181,6 +185,7 @@ add_library(gitease_ui STATIC
     ui/components/Feedback.h         ui/components/Feedback.cpp
     ui/components/PopupPanel.h       ui/components/PopupPanel.cpp
     ui/components/RegionSplit.h      ui/components/RegionSplit.cpp
+    ui/shell/MarksLegend.h       ui/shell/MarksLegend.cpp
     ui/shell/RailNav.h               ui/shell/RailNav.cpp
     ui/shell/RailTimeline.h          ui/shell/RailTimeline.cpp
     ui/shell/VersionPicker.h         ui/shell/VersionPicker.cpp

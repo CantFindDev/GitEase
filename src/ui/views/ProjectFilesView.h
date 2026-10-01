@@ -40,6 +40,8 @@ public:
 
     /// Loads only while on screen, and again when the project changed while it was not.
     void setActive(bool active);
+    /// Opens the folders down to `path` and chooses it, now or as soon as the list is in.
+    void reveal(const QString &path);
 
 private:
     /// Reads the chosen side's files, and the differences when they are shown.
@@ -59,6 +61,10 @@ private:
     QWidget *m_table = nullptr; ///< the tree under its sortable column names
     FileTreeDelegate *m_delegate;
     SegmentedToggle *m_side;
+    SegmentedToggle *m_arrangement;
+    QString m_wantedPath; ///< reveal()'s file, chosen once the list has it
+    /// Chooses m_wantedPath when the list has it; true when it did.
+    bool takeWantedPath(); ///< Folders, List or What happened, as in the other file lists
     QCheckBox *m_differences;
     SearchField *m_search;
     QLabel *m_summary;

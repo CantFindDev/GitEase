@@ -12,6 +12,7 @@
 class QComboBox;
 class QGridLayout;
 class QLabel;
+class QLineEdit;
 class QScrollArea;
 class QSplitter;
 class QStackedWidget;
@@ -36,6 +37,7 @@ class IPlatform;
 namespace gitease::ui {
 
 class BinaryCard;
+class FileRefCompleter;
 class IconButton;
 class ImageCompareView;
 class InlineSpinner;
@@ -43,6 +45,7 @@ class PillButton;
 class ModelCompareView;
 class TextDiffView;
 class VideoCompareView;
+class ZoomControls;
 
 /// The Inspector (docs/ui/06): one file, large. A header naming the file and where it stands, the
 /// viewer that suits it, and below a movable split the file's details. Every screen's Content
@@ -62,6 +65,11 @@ public:
     /// Where the notes about files come from (docs/06): the open file's notes show under its
     /// details, and follow the state as notes are read again. Null shows none.
     void setNotesSource(const core::RepositoryState *state);
+    /// Which snapshot a note left on the open file is saved with: the one on screen, or the latest
+    /// one; a target with no id hides "Leave a note on this file" (NT-3).
+    void setNoteTarget(std::function<core::Snapshot()> target) { m_noteTarget = std::move(target); }
+    /// Where the "#" file list comes from: the files to offer first, then every project file.
+    void setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles);
 
     /// Where the project folder is, asked when needed so the file can be opened; `platform` also
     /// allows showing it in the file manager. Without a folder neither is offered.
@@ -94,6 +102,10 @@ signals:
     /// The ✕ in the header was pressed; the screen clears its file selection.
     void closeRequested();
 
+protected:
+    /// Esc in the note box closes it, keeping the draft.
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     /// Shows `diff` in the header, the viewer and the details, leaving the versions section alone.
     void presentDiff(const core::FileDiff &diff);
@@ -105,6 +117,11 @@ private:
     void updateVersionIcons();
     /// Shows the notes about the current file under its details, newest last, or hides the section.
     void updateNotes();
+    /// Shows the note box in place of "Leave note"; closing keeps what was written as a draft.
+    void openNoteBox();
+    void closeNoteBox();
+    /// Saves the note about the open file with the snapshot setNoteTarget names.
+    void postNote();
     /// Fills the version picker from m_history, with "Now" first.
     void fillVersionPicker();
     /// Shows the version at `index` of the picker against now; 0 is the screen's own view.
@@ -158,7 +175,7 @@ private:
     QLabel *m_name;
     QLabel *m_stateIcon;
     QLabel *m_where;
-    QToolButton *m_zoomButton;
+    ZoomControls *m_zoom;          ///< + − Fit and the percent, lent to the image or 3D view on screen
     IconButton *m_moreButton;
     IconButton *m_popOutButton;
     IconButton *m_closeButton;
@@ -177,7 +194,15 @@ private:
     QLabel *m_messageDetails;
     const core::RepositoryState *m_notesSource = nullptr;
     QWidget *m_notesSection;         ///< the heading and the notes about the open file
-    QLabel *m_notesList;             ///< those notes, one paragraph each
+    QVBoxLayout *m_notesList;        ///< those notes, one card each, as everywhere else
+    QWidget *m_leaveNoteRow;         ///< "Leave a note on this file  [Leave note]"
+    PillButton *m_leaveNote;         ///< opens the note box; reads "Edit note (draft)" while a draft waits
+    QWidget *m_noteBox;              ///< the note being written about the open file
+    QLineEdit *m_noteText;
+    PillButton *m_notePost;
+    FileRefCompleter *m_noteRefs;
+    std::function<core::Snapshot()> m_noteTarget;
+    bool m_noteOpen = false;
     QWidget *m_folderGrid;           ///< a folder's biggest pictures, under its name (docs/ui/06 §8)
     QList<QLabel *> m_folderTiles;   ///< the grid's cells, in reading order
     QStringList m_folderPictures;    ///< absolute paths the tiles show, parallel to the first tiles

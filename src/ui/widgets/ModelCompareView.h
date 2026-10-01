@@ -6,6 +6,7 @@
 
 class QLabel;
 class QQuickWidget;
+class QHBoxLayout;
 class QToolButton;
 
 namespace gitease::ui {
@@ -29,6 +30,8 @@ public:
     qreal currentZoom() const;
     /// Moves the camera to `zoom` times the fitted view; 0 fits both models again.
     void setZoom(qreal zoom);
+    /// Puts the Viewer's shared zoom controls at the right end of this view's toolbar.
+    void setZoomControls(QWidget *controls);
 
 signals:
     /// The camera moved closer or further, by the wheel, the keys or setZoom.
@@ -61,7 +64,7 @@ private:
     QQuickWidget *m_scene;
     QLabel *m_summary;
     QLabel *m_unavailable; // shown instead of the scene when Qt Quick 3D could not start
-    QToolButton *m_fit;
+    QHBoxLayout *m_buttons; ///< the summary and Wireframe, then the zoom controls the Viewer lends it
     QToolButton *m_wireframe;
     Side m_before;
     Side m_after;

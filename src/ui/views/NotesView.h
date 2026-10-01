@@ -24,6 +24,7 @@ class IGitBackend;
 namespace gitease::ui {
 
 class EmptyState;
+class FileRefCompleter;
 class MentionCompleter;
 class NotesListModel;
 class SearchField;
@@ -50,6 +51,12 @@ public:
     void showNote(const QString &snapshotId, int noteIndex);
     /// Who a note can tag with "@", offered while writing one.
     void setPeople(const QList<core::NotePerson> &people);
+    /// Where the "#" file list comes from: the files to offer first, then every project file.
+    void setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles);
+
+protected:
+    /// A click on a "#file" reference in a listed note follows it (NoteLinks).
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:
     /// "Show the snapshot" was pressed for the chosen group.
@@ -87,6 +94,7 @@ private:
     QPushButton *m_delete;
     QPushButton *m_cancelEdit;
     MentionCompleter *m_mentions;
+    FileRefCompleter *m_fileRefs;
     SearchField *m_search;
     QComboBox *m_age;
     QCheckBox *m_mentionsMe;

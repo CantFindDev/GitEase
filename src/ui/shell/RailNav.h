@@ -21,6 +21,9 @@ public:
     // A count on the right; `attention` draws it in the "changed" colour, for work waiting to be saved.
     void setBadge(const QString &badge, bool attention);
     void setIconName(const QString &name);
+    /// A small kept-work dot right after the name, with no number: "there is something here".
+    /// `words` says the same for the tooltip and screen readers; empty `words` removes the dot.
+    void setDot(const QString &words);
     // One line only, the explanation left to the tooltip, for sections at the foot of the rail.
     void setCompact(bool compact);
     /// The ui::Shortcuts id that reaches this section, named in the tooltip.
@@ -39,6 +42,7 @@ private:
     bool m_attention = false;
     bool m_compact = false;
     QString m_shortcutId;
+    QString m_dotWords; ///< what the dot means, in words; no dot while empty
 };
 
 // The rail's list of sections -- Changed files, History, All versions, Put aside, Help -- which is
@@ -60,6 +64,10 @@ public:
     void setCardVisible(int index, bool visible);
     /// Names the shortcut that reaches section `index` in its tooltip.
     void setShortcutId(int index, const QString &id);
+    /// Shows the kept-work dot after section `index`'s name (RailNavCard::setDot).
+    void setDot(int index, const QString &words);
+    /// Hands section `index`'s card to the caller to place elsewhere; it stays one of these sections.
+    QWidget *takeCard(int index);
     // Makes every card one line high (see RailNavCard::setCompact).
     void setCompact(bool compact);
 

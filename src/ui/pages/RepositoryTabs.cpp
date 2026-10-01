@@ -31,6 +31,8 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
+#include <QStyle>
+#include <QStyleOption>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QDateTime>
@@ -163,6 +165,31 @@ public:
         return count();
     }
 
+    /// Tab `index` painted on its own as the chosen tab, at this bar's pixel ratio, for the picture
+    /// that follows the pointer; the bar's own pixels are mid-slide while a pressed tab settles.
+    QPixmap tabPicture(int index) const
+    {
+        const QRect rect = tabRect(index);
+        const qreal ratio = devicePixelRatioF();
+        QPixmap picture((QSizeF(rect.size()) * ratio).toSize());
+        picture.setDevicePixelRatio(ratio);
+        picture.fill(Qt::transparent);
+        QPainter painter(&picture);
+        QStyleOptionTab option;
+        initStyleOption(&option, index);
+        option.rect = QRect(QPoint(0, 0), rect.size());
+        option.state |= QStyle::State_Selected;
+        style()->drawControl(QStyle::CE_TabBarTab, &option, &painter, this);
+        if (QWidget *close = tabButton(index, QTabBar::RightSide)) {
+            QStyleOption closeOption;
+            closeOption.initFrom(close);
+            closeOption.rect = style()->subElementRect(QStyle::SE_TabBarTabRightButton, &option, this);
+            closeOption.state |= QStyle::State_Enabled;
+            style()->drawPrimitive(QStyle::PE_IndicatorTabClose, &closeOption, &painter, close);
+        }
+        return picture;
+    }
+
 protected:
     void mousePressEvent(QMouseEvent *event) override
     {
@@ -200,6 +227,13 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override
     {
         m_pressed = -1;
+        if (event->button() == Qt::MiddleButton && !m_dragging && tabsClosable()) {
+            if (const int index = tabAt(event->position().toPoint()); index >= 0) {
+                emit tabCloseRequested(index);
+                event->accept();
+                return;
+            }
+        }
         if (m_dragging) {
             stopDragging();
             m_owner->dropTab(event->globalPosition().toPoint());
@@ -659,7 +693,7 @@ void RepositoryTabs::beginTabDrag(int index, const QPoint &grabInTab, const QPoi
         const QPixmap page = window->grab().scaledToWidth(width * window->devicePixelRatioF(), Qt::SmoothTransformation);
         QPixmap scaled = page;
         scaled.setDevicePixelRatio(window->devicePixelRatioF());
-        auto *preview = new TabDragPreview(bar->grab(bar->tabRect(index)), scaled);
+        auto *preview = new TabDragPreview(static_cast<ProjectTabBar *>(bar)->tabPicture(index), scaled);
         preview->hotSpot = grabInTab;
         drag.preview = preview;
         bar->setTabVisible(index, false);

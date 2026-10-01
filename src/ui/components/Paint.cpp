@@ -111,6 +111,27 @@ QSizeF chipSize(const QString &text, const QFont &font, ChipStyle style)
     return {width, height};
 }
 
+void paintNodeGlyph(QPainter &painter, const QPointF &centre, qreal node, const QColor &color, const QColor &hollowFill,
+                    bool hollow, bool ringed)
+{
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath diamond;
+    diamond.moveTo(centre.x(), centre.y() - node / 2 - 1);
+    diamond.lineTo(centre.x() + node / 2 + 1, centre.y());
+    diamond.lineTo(centre.x(), centre.y() + node / 2 + 1);
+    diamond.lineTo(centre.x() - node / 2 - 1, centre.y());
+    diamond.closeSubpath();
+    painter.setPen(QPen(color, 1.5));
+    painter.setBrush(hollow ? hollowFill : color);
+    painter.drawPath(diamond);
+    if (ringed) {
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(centre, node, node);
+    }
+    painter.restore();
+}
+
 void paintChip(QPainter &painter, const QRectF &rect, const QString &text, const QFont &font,
                ChipStyle style, const QColor &dot)
 {
@@ -121,10 +142,16 @@ void paintChip(QPainter &painter, const QRectF &rect, const QString &text, const
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(theme.color(style == ChipStyle::Accent ? QStringLiteral("color.bg.selected")
-                                                            : QStringLiteral("color.bg.hover")));
-    painter.drawRoundedRect(chip, chip.height() / 2, chip.height() / 2);
+    if (style == ChipStyle::Strong) {
+        painter.setPen(QPen(theme.color(QStringLiteral("color.accent.text")), 1));
+        painter.setBrush(theme.color(QStringLiteral("color.accent.base")));
+        painter.drawRoundedRect(chip.adjusted(0.5, 0.5, -0.5, -0.5), chip.height() / 2, chip.height() / 2);
+    } else {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(theme.color(style == ChipStyle::Accent ? QStringLiteral("color.bg.selected")
+                                                                : QStringLiteral("color.bg.hover")));
+        painter.drawRoundedRect(chip, chip.height() / 2, chip.height() / 2);
+    }
 
     qreal textLeft = chip.left() + padding;
     if (style == ChipStyle::Version) {
@@ -134,8 +161,9 @@ void paintChip(QPainter &painter, const QRectF &rect, const QString &text, const
         textLeft += chip.height() / 2;
     }
     painter.setFont(font);
-    painter.setPen(theme.color(style == ChipStyle::Accent ? QStringLiteral("color.accent.text")
-                                                          : QStringLiteral("color.text.muted")));
+    painter.setPen(theme.color(style == ChipStyle::Strong   ? QStringLiteral("color.text.onAccent")
+                               : style == ChipStyle::Accent ? QStringLiteral("color.accent.text")
+                                                            : QStringLiteral("color.text.muted")));
     painter.drawText(QRectF(textLeft, chip.top(), chip.right() - textLeft, chip.height()),
                      Qt::AlignLeft | Qt::AlignVCenter, text);
     painter.restore();

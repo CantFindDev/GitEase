@@ -20,6 +20,9 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    /// A click on a "#file" reference follows it (NoteLinks); the pointer turns into a hand over one.
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
 
 private:
     core::Note m_note;

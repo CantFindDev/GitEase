@@ -3,6 +3,7 @@
 
 #include "core/i18n/Localization.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/FileRefCompleter.h"
 #include "ui/components/MentionCompleter.h"
 #include "ui/components/Paint.h"
 #include "ui/theme/Motion.h"
@@ -44,9 +45,11 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     , m_title(new QLineEdit(this))
     , m_description(new QPlainTextEdit(this))
     , m_hint(new QLabel(this))
-    , m_addNote(new PillButton(core::L(QStringLiteral("composer.addNote")), PillButton::Variant::Ghost, this))
-    , m_note(new QLineEdit(this))
+    , m_addNote(new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Ghost, this))
+    , m_noteBox(new QWidget(this))
+    , m_note(new QLineEdit(m_noteBox))
     , m_mentions(new MentionCompleter(m_note))
+    , m_fileRefs(new FileRefCompleter(m_note))
     , m_save(new SplitButton(core::L(QStringLiteral("composer.saveSnapshot")), core::L(QStringLiteral("composer.menuName")), this))
 {
     QFont titleFont = themeFont(QStringLiteral("lg"));
@@ -75,12 +78,16 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_note->setPlaceholderText(core::L(QStringLiteral("composer.notePlaceholder")));
     m_note->setAccessibleName(core::L(QStringLiteral("composer.noteName")));
     m_note->setClearButtonEnabled(true);
-    m_note->hide();
-    connect(m_addNote, &QPushButton::clicked, this, [this] {
-        m_addNote->hide();
-        m_note->show();
-        m_note->setFocus();
-    });
+    m_note->installEventFilter(this);
+    auto *closeNote = new IconButton(QStringLiteral("close"), core::L(QStringLiteral("composer.closeNote")), m_noteBox);
+    auto *noteLayout = new QHBoxLayout(m_noteBox);
+    noteLayout->setContentsMargins(0, 0, 0, 0);
+    noteLayout->setSpacing(themeSpace(QStringLiteral("xs")));
+    noteLayout->addWidget(m_note, 1);
+    noteLayout->addWidget(closeNote, 0, Qt::AlignVCenter);
+    m_noteBox->hide();
+    connect(m_addNote, &QPushButton::clicked, this, &SnapshotComposer::openNote);
+    connect(closeNote, &QToolButton::clicked, this, &SnapshotComposer::closeNote);
 
     m_hint->setFont(themeFont(QStringLiteral("sm")));
     m_hint->setForegroundRole(QPalette::PlaceholderText);
@@ -99,11 +106,10 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
         modes->addAction(mode);
     }
     m_saveOnly->setChecked(true);
-    m_save->menu()->addSeparator();
-    m_putAside = m_save->menu()->addAction(core::L(QStringLiteral("composer.putAsideInstead")));
+    m_putAside = new PillButton(core::L(QStringLiteral("composer.putAside")), PillButton::Variant::Secondary, this);
+    m_putAside->setIconName(QStringLiteral("put-aside"));
     m_putAside->setToolTip(Shortcuts::tip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")), QStringLiteral("putAside")));
-    m_save->menu()->setToolTipsVisible(true);
-    connect(m_putAside, &QAction::triggered, this, &SnapshotComposer::putAsideRequested);
+    connect(m_putAside, &QPushButton::clicked, this, &SnapshotComposer::putAsideRequested);
     connect(modes, &QActionGroup::triggered, this, [this] {
         updateButton();
         emit saveAndSyncChanged(saveAndSync());
@@ -128,11 +134,19 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     });
     connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
 
-    auto *bottom = new QHBoxLayout;
-    bottom->setSpacing(themeSpace(QStringLiteral("sm")));
-    bottom->addWidget(m_addNote, 0, Qt::AlignVCenter);
-    bottom->addWidget(m_hint, 1, Qt::AlignVCenter);
-    bottom->addWidget(m_save, 0, Qt::AlignVCenter);
+    m_actions = new QHBoxLayout;
+    m_actions->setSpacing(themeSpace(QStringLiteral("sm")));
+    m_actions->addWidget(m_save, 0, Qt::AlignVCenter);
+    m_actions->addWidget(m_putAside, 0, Qt::AlignVCenter);
+    m_actions->addWidget(m_hint, 1, Qt::AlignVCenter);
+
+    auto *noteLabel = new QLabel(core::L(QStringLiteral("composer.leaveNoteRow")), this);
+    noteLabel->setFont(themeFont(QStringLiteral("sm")));
+    noteLabel->setForegroundRole(QPalette::PlaceholderText);
+    auto *noteRow = new QHBoxLayout;
+    noteRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    noteRow->addWidget(noteLabel, 1, Qt::AlignVCenter);
+    noteRow->addWidget(m_addNote, 0, Qt::AlignVCenter);
 
     // Roomier at the sides than top and bottom, like a card's text; the title, the rule under it
     // and the description share one left edge, and the button row sits a clear step below.
@@ -144,9 +158,11 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     layout->addWidget(m_title);
     layout->addSpacing(themeSpace(QStringLiteral("sm"))); // the rule is drawn in the middle of this
     layout->addWidget(m_description);
-    layout->addWidget(m_note);
     layout->addSpacing(themeSpace(QStringLiteral("sm")));
-    layout->addLayout(bottom);
+    layout->addLayout(m_actions);
+    layout->addSpacing(themeSpace(QStringLiteral("sm")));
+    layout->addLayout(noteRow);
+    layout->addWidget(m_noteBox);
 
     fitDescription();
     setFileCounts(0, 0);
@@ -232,13 +248,33 @@ void SnapshotComposer::clearMessage()
     m_title->clear();
     m_description->clear();
     m_note->clear();
-    m_note->hide();
-    m_addNote->show();
+    m_fileRefs->clear();
+    closeNote();
 }
 
 QString SnapshotComposer::note() const
 {
-    return m_note->isVisible() ? m_note->text().trimmed() : QString();
+    return m_noteBox->isVisibleTo(this) ? m_fileRefs->storedText() : QString();
+}
+
+void SnapshotComposer::openNote()
+{
+    m_addNote->hide();
+    m_noteBox->show();
+    m_note->setFocus();
+}
+
+void SnapshotComposer::closeNote()
+{
+    const bool draft = !m_note->text().trimmed().isEmpty();
+    if (!draft)
+        m_note->clear();
+    m_addNote->setText(core::L(draft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.leaveNote")));
+    const bool hadFocus = m_noteBox->isAncestorOf(QApplication::focusWidget());
+    m_noteBox->hide();
+    m_addNote->show();
+    if (hadFocus)
+        m_addNote->setFocus();
 }
 
 QStringList SnapshotComposer::noteMentions() const
@@ -274,6 +310,11 @@ QString SnapshotComposer::message() const
 
 bool SnapshotComposer::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_note && event->type() == QEvent::KeyPress
+        && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
+        closeNote();
+        return true;
+    }
     if ((watched == m_title || watched == m_description) && event->type() == QEvent::KeyPress) {
         const auto *key = static_cast<QKeyEvent *>(event);
         const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
@@ -316,6 +357,16 @@ void SnapshotComposer::updateButton()
         m_hint->setText(core::L(QStringLiteral("composer.hint"),
                                 {{QStringLiteral("shortcut"), QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)}}));
     m_hint->setVisible(width() > 420 || !ready);
+}
+
+void SnapshotComposer::setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles)
+{
+    m_fileRefs->setSource(std::move(firstFiles), std::move(allFiles));
+}
+
+void SnapshotComposer::addAction(QWidget *action)
+{
+    m_actions->insertWidget(m_actions->indexOf(m_hint), action, 0, Qt::AlignVCenter);
 }
 
 void SnapshotComposer::focusTitle()

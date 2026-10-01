@@ -1,6 +1,7 @@
 #include "ui/widgets/NoteCard.h"
 
 #include "core/i18n/Localization.h"
+#include "core/notes/NoteRefs.h"
 #include "ui/components/Paint.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/TimelineDelegate.h"
@@ -10,6 +11,7 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QTextDocument>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
@@ -41,14 +43,37 @@ QString &myUserId()
     return id;
 }
 
-/// The message laid out `width` wide in `font`, every "@tag" in the accent colour.
+/// Whether a referenced file is in the project; unset, every file is.
+std::function<bool(const QString &)> &fileExists()
+{
+    static std::function<bool(const QString &)> exists;
+    return exists;
+}
+
+/// The message laid out `width` wide in `font`: every "@tag" in the accent colour, every "#file"
+/// reference a link in it, or struck through when the file is gone.
 void layOut(QTextDocument &document, const QString &text, const QFont &font, int width)
 {
     static const QRegularExpression tag(QStringLiteral("(^|[^\\w])(@[\\w.-]+)"), QRegularExpression::UseUnicodePropertiesOption);
     const QString primary = Theme::instance().color(QStringLiteral("color.text.primary")).name();
     const QString accent = Theme::instance().color(QStringLiteral("color.accent.text")).name();
-    QString html = text.toHtmlEscaped();
-    html.replace(tag, QStringLiteral("\\1<span style=\"color:%1\">\\2</span>").arg(accent));
+    const QString muted = Theme::instance().color(QStringLiteral("color.text.muted")).name();
+    QString html;
+    for (const core::NoteRun &run : core::parseNoteText(text)) {
+        if (!run.isFile) {
+            QString words = run.text.toHtmlEscaped();
+            words.replace(tag, QStringLiteral("\\1<span style=\"color:%1\">\\2</span>").arg(accent));
+            html += words;
+            continue;
+        }
+        const QString name = (QLatin1Char('#') + run.text.section(QLatin1Char('/'), -1)).toHtmlEscaped();
+        if (fileExists() && !fileExists()(run.text)) {
+            html += QStringLiteral("<span style=\"color:%1; text-decoration:line-through\">%2</span>").arg(muted, name);
+            continue;
+        }
+        html += QStringLiteral("<a href=\"%1\" style=\"color:%2; text-decoration:none\"><b>%3</b></a>")
+                    .arg(QString::fromLatin1(QUrl::toPercentEncoding(run.text)), accent, name);
+    }
     html.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
     document.setDocumentMargin(0);
     document.setDefaultFont(font);
@@ -58,6 +83,22 @@ void layOut(QTextDocument &document, const QString &text, const QFont &font, int
 }
 
 } // namespace
+
+void setFileExists(std::function<bool(const QString &)> exists)
+{
+    fileExists() = std::move(exists);
+}
+
+QString fileRefAt(const QRect &card, const core::Note &note, const Style &style, const QPoint &point)
+{
+    const int side = themeSpace(QStringLiteral("sm"));
+    const QRect inner = card.adjusted(accentWidth() + side, style.padding, -side, -style.padding);
+    QTextDocument document;
+    layOut(document, note.text, themeFont(style.fontToken), textWidth(card.width()));
+    const QPointF local = QPointF(point) - QPointF(inner.left(), inner.top() + headerHeight(style) + style.padding);
+    const QString anchor = document.documentLayout()->anchorAt(local);
+    return anchor.isEmpty() ? QString() : QUrl::fromPercentEncoding(anchor.toLatin1());
+}
 
 Style compact()
 {

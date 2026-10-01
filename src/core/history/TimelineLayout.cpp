@@ -316,6 +316,39 @@ public:
         m_timeline.columnCount = int(occupied.size());
     }
 
+    // Snapshots only online: a version's online copy that is ahead of it continues its lane; one
+    // that went another way gets a lane of its own in the version's colour, started where they split.
+    void claimOnline(const QList<VersionTip> &onlineTips)
+    {
+        for (const VersionTip &tip : onlineTips) {
+            const int start = m_rowOf.value(tip.snapshotId, -1);
+            if (start < 0 || m_timeline.rows[start].lane >= 0)
+                continue;
+            int local = -1;
+            for (int lane = 0; lane < m_timeline.lanes.size(); ++lane) {
+                if (m_timeline.lanes[lane].fromVersion && m_timeline.lanes[lane].name == tip.name)
+                    local = lane;
+            }
+            int row = start;
+            while (row >= 0 && m_timeline.rows[row].lane < 0)
+                row = firstParentRow(row);
+            if (local >= 0 && row >= 0 && row == m_timeline.lanes[local].tipRow) {
+                for (int at = start; at >= 0 && m_timeline.rows[at].lane < 0; at = firstParentRow(at))
+                    m_timeline.rows[at].lane = local;
+                continue;
+            }
+            claim(start, tip.name, local >= 0);
+            m_timeline.lanes.last().isCurrent = false;
+            m_timeline.lanes.last().online = true;
+        }
+    }
+
+    void markNotGotYet(const QSet<QString> &notGotYet)
+    {
+        for (TimelineRow &row : m_timeline.rows)
+            row.notGotYet = !row.isKept && notGotYet.contains(row.snapshot.id);
+    }
+
     void markNotUploaded(const QSet<QString> &notUploaded)
     {
         for (TimelineRow &row : m_timeline.rows)
@@ -382,10 +415,12 @@ QHash<QString, int> versionColors(const QStringList &names)
 
 Timeline buildTimeline(const QList<Snapshot> &snapshots, const QList<VersionTip> &versions,
                        const QString &currentVersion, const QSet<QString> &notUploaded,
-                       const QList<PutAsideEntry> &kept, const QString &headId)
+                       const QList<PutAsideEntry> &kept, const QString &headId,
+                       const QList<VersionTip> &onlineTips, const QSet<QString> &notGotYet)
 {
     Builder builder(snapshots, versions, currentVersion, headId);
     builder.claimVersions(versions);
+    builder.claimOnline(onlineTips);
     builder.claimLeftovers();
     builder.addMergeArrows();
     builder.hideMerges();
@@ -393,6 +428,7 @@ Timeline buildTimeline(const QList<Snapshot> &snapshots, const QList<VersionTip>
     builder.computeSpans();
     builder.assignColumns();
     builder.markNotUploaded(notUploaded);
+    builder.markNotGotYet(notGotYet);
     return builder.take();
 }
 

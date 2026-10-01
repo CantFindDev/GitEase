@@ -43,7 +43,6 @@ ImageCompareView::ImageCompareView(QWidget *parent)
     , m_sideBySide(new QToolButton(this))
     , m_swipeButton(new QToolButton(this))
     , m_onion(new QToolButton(this))
-    , m_reset(new QToolButton(this))
 {
     setMouseTracking(true);
     connect(&m_watcher, &QFutureWatcher<Decoded>::finished, this, [this] {
@@ -77,25 +76,18 @@ ImageCompareView::ImageCompareView(QWidget *parent)
         setup.button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         connect(setup.button, &QToolButton::clicked, this, [this, mode = setup.mode] { setMode(mode); });
     }
-    m_reset->setIcon(themeIcon(QStringLiteral("fit")));
-    m_reset->setText(core::L(QStringLiteral("imageCompare.fit")));
-    m_reset->setToolTip(core::L(QStringLiteral("imageCompare.fitHint")));
-    m_reset->setAutoRaise(true);
-    m_reset->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    connect(m_reset, &QToolButton::clicked, this, &ImageCompareView::resetView);
 
-    auto *buttons = new QHBoxLayout;
-    buttons->setContentsMargins(kMargin, themeSpace(QStringLiteral("xs")), kMargin, 0);
-    buttons->setSpacing(themeSpace(QStringLiteral("xs")));
-    buttons->addWidget(m_sideBySide);
-    buttons->addWidget(m_swipeButton);
-    buttons->addWidget(m_onion);
-    buttons->addStretch();
-    buttons->addWidget(m_reset);
+    m_buttons = new QHBoxLayout;
+    m_buttons->setContentsMargins(kMargin, themeSpace(QStringLiteral("xs")), kMargin, 0);
+    m_buttons->setSpacing(themeSpace(QStringLiteral("xs")));
+    m_buttons->addWidget(m_sideBySide);
+    m_buttons->addWidget(m_swipeButton);
+    m_buttons->addWidget(m_onion);
+    m_buttons->addStretch();
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addLayout(buttons);
+    layout->addLayout(m_buttons);
     layout->addStretch(1); // the pictures are painted, not laid out
 
     setMode(Mode::SideBySide);
@@ -131,6 +123,12 @@ void ImageCompareView::setMode(Mode mode)
     m_swipeButton->setChecked(mode == Mode::Swipe);
     m_onion->setChecked(mode == Mode::OnionSkin);
     update();
+}
+
+void ImageCompareView::setZoomControls(QWidget *controls)
+{
+    if (m_buttons->indexOf(controls) < 0)
+        m_buttons->addWidget(controls);
 }
 
 void ImageCompareView::resetView()

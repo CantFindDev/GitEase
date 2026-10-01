@@ -28,10 +28,9 @@ public:
     using QAbstractListModel::QAbstractListModel;
 
     // Everything the rail shows at once, so the rows and what they point at always agree.
-    /// `expandedIncoming` names the "New online" runs that are open (RailRow::runKey).
+    /// `notesOpenFor` is the one snapshot whose notes are listed under it.
     void setContent(const core::Timeline &history, int changedFiles, int toDecide, bool showPutAside,
-                    const QSet<QString> &expandedIncoming, const core::NotesBySnapshot &notes,
-                    const QSet<QString> &collapsedNotes);
+                    const core::NotesBySnapshot &notes, const QString &notesOpenFor);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -54,9 +53,8 @@ public:
     // The rail row showing `snapshotId` / kept work `ref`, or -1.
     int rowForSnapshot(const QString &snapshotId) const;
     int rowForKept(const QString &ref) const;
-    /// The row of an online snapshot, or of the "New online" summary whose runKey is `key`; -1 if none.
+    /// The row of an online snapshot not got yet; -1 if none.
     int rowForIncoming(const QString &snapshotId) const;
-    int rowForIncomingRun(const QString &key) const;
     /// The colour of the version being worked on, which the incoming rows share.
     QColor currentLaneColor() const;
 
@@ -82,23 +80,23 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 
-    /// Where a snapshot card's notes arrow ("▾ 2") sits in its row, for painting and for clicks.
-    static QRect noteToggleRect(const QRect &rowRect);
+    /// Where a snapshot card's notes arrow ("▾ 2") sits in its row, for painting and for clicks;
+    /// left of the "not uploaded yet" mark when the snapshot has one.
+    static QRect noteToggleRect(const QRect &rowRect, bool notUploaded);
+    /// Where the "not uploaded yet" mark sits: always the rightmost mark on a card.
+    static QRect uploadMarkRect(const QRect &rowRect);
 
 private:
     void paintChangedFiles(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model) const;
     void paintAuthor(QPainter *painter, const QStyleOptionViewItem &option, const core::RailRow &row) const;
     void paintSnapshot(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model, int row) const;
-    /// "NEW ONLINE": a small letter-spaced heading.
-    void paintSectionLabel(QPainter *painter, const QStyleOptionViewItem &option) const;
-    /// "Ada · 2 snapshots · 1 h ago" with a disclosure arrow that opens it.
-    void paintIncomingSummary(QPainter *painter, const QStyleOptionViewItem &option, const core::RailRow &row) const;
     /// A note under its snapshot: a full-width message card with a coloured edge, the writer's
     /// avatar, name and time, what it is about, and the whole message wrapped (docs/06).
     void paintNote(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model, int row) const;
     /// How tall a note's card is at `width`, with its message wrapped.
     static int noteHeight(const core::Note &note, int width);
-    /// An online snapshot not got yet: a hollow download glyph on the lane and a muted title.
+    /// An online snapshot not got yet: a download glyph on a dashed lane, and a faded card with a
+    /// dashed outline, the look All versions gives the same snapshots.
     void paintIncomingSnapshot(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model, int row) const;
 };
 
@@ -109,7 +107,7 @@ class RailTimeline final : public QListView {
 public:
     explicit RailTimeline(core::IGitBackend &backend, QWidget *parent = nullptr);
 
-    // Shows or hides kept work in the list (the rail footer's switch).
+    // Shows kept work in the list where it was put aside, while the Put aside section is open.
     void setShowPutAside(bool show);
 
     // Selects the Changed files card without announcing it, for when the page chose it.
@@ -131,6 +129,8 @@ public:
     QList<NoteGroup> noteGroups() const;
     /// Everyone who saved a snapshot in this history, once each, newest first: who a note can tag.
     QList<core::NotePerson> people() const;
+    /// The newest saved snapshot of this version (not a note, not put-aside work), or an empty one.
+    core::Snapshot latestSnapshot() const;
     /// The email behind a note's userId, when its writer saved a snapshot in this history.
     QString emailForUserId(const QString &userId) const { return m_model->emailForUserId(userId); }
 
@@ -140,8 +140,6 @@ signals:
     void keptChosen(const gitease::core::PutAsideEntry &entry);
     /// An online snapshot that Sync would bring in was picked.
     void incomingChosen(const gitease::core::Snapshot &snapshot);
-    /// A "New online" group was picked: its snapshots, newest first, for the Incoming screen.
-    void incomingRunChosen(const QList<gitease::core::Snapshot> &snapshots);
     /// A note was picked: the Notes view shows it among all the others.
     void noteChosen(const QString &snapshotId, int noteIndex);
     /// Notes were read again (after a note was added, or the history moved).
@@ -152,8 +150,7 @@ signals:
     void rowMenuRequested(const QPoint &globalPosition);
 
 protected:
-    /// Enter, Space and the arrow keys open or close a "New online" summary; the arrow keys also
-    /// fold and unfold a snapshot's notes.
+    /// The arrow keys open and fold the chosen snapshot's notes.
     void keyPressEvent(QKeyEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     /// A click on a snapshot's notes arrow folds or unfolds its notes instead of only choosing it.
@@ -164,15 +161,12 @@ private:
     /// Marks snapshots the rail has not shown before as just arrived, after the first load.
     void noteArrivals();
     void refreshCounts();
-    /// Says which row the person picked. `activated` is a click or a key press, which is what
-    /// opens or closes a "New online" summary; moving onto one does not.
-    void announce(const QModelIndex &index, bool activated);
-    /// The snapshots of the "New online" group that starts at `runKey`, newest first.
-    QList<core::Snapshot> incomingRun(const QString &runKey) const;
-    /// Opens a closed "New online" summary, or closes an open one, keeping it chosen.
-    void toggleIncoming(const QString &runKey);
-    /// Hides a snapshot's notes, or shows them again.
+    /// Says which row the person picked.
+    void announce(const QModelIndex &index);
+    /// Lists a snapshot's notes under it, or folds them away again.
     void toggleNotes(const QString &snapshotId);
+    /// Folds the open notes away once another row than their snapshot or its notes is chosen.
+    void foldNotesUnlessOn(const QModelIndex &index);
     /// The snapshot a rail row is, when it is one with notes; null otherwise.
     const core::TimelineRow *snapshotWithNotes(const QModelIndex &index) const;
     // Selects `row` quietly.
@@ -182,11 +176,10 @@ private:
     core::RepositoryState &m_state;
     RailModel *m_model;
     core::Timeline m_history;
-    bool m_showPutAside = true;
+    bool m_showPutAside = false;
     QString m_filter;
-    QSet<QString> m_expandedIncoming; ///< "New online" runs opened by the person, by runKey
     core::NotesBySnapshot m_notes;    ///< notes grouped under the history they were loaded with
-    QSet<QString> m_collapsedNotes;   ///< snapshots whose notes are folded away
+    QString m_notesOpenFor;           ///< the snapshot whose notes are listed, only while it is chosen
     bool m_loading = false;
     bool m_reloadAgain = false;
     bool m_quiet = false;

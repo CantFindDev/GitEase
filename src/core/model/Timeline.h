@@ -14,6 +14,8 @@ struct TimelineLane {
     bool fromVersion = false; // true if a version (branch) with this name still exists
     bool nameKnown = true;    // false for "Earlier version" (no merge description to name it)
     bool isCurrent = false;
+    /// All versions only: the online copy of the version `name`, which went another way.
+    bool online = false;
     int column = 0;
     int colorIndex = 0;       // stable per version name, see versionColors()
     int topRow = -1;       // newest row the lane's line reaches (a snapshot, kept work or an arrow)
@@ -39,6 +41,8 @@ struct TimelineRow {
     Snapshot snapshot;         // for kept work: id and time of the kept commit
     int lane = 0;
     bool notUploaded = false;
+    /// All versions only: online, on `origin/<version>`, and not on this computer yet.
+    bool notGotYet = false;
     bool isKept = false;       // unsaved work put aside, or a safety backup (drawn red)
     PutAsideEntry kept;
     QString cameFrom;          // history of one version: the version this snapshot was made in, if another
