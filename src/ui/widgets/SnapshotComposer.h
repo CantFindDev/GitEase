@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/local/Drafts.h"
 #include "core/notes/Notes.h"
 
 #include <QWidget>
@@ -52,6 +53,11 @@ public:
     QString title() const;
     QString description() const;
 
+    /// The title and description as written, untrimmed, for keeping between sessions.
+    core::Draft draft() const;
+    /// Puts a kept draft into the fields without reporting it as a change.
+    void setDraft(const core::Draft &draft);
+
     /// The note for the team saved with the snapshot (docs/06); empty when none was written.
     QString note() const;
     /// Who that note tags (userIds, or kEveryoneMention).
@@ -67,6 +73,8 @@ signals:
     // `andSync`: sync straight after the snapshot is saved.
     void saveRequested(const QString &message, bool andSync);
     void putAsideRequested();
+    /// The title or description was edited by the person, or emptied after a save.
+    void draftChanged();
     // The person chose between "Save" and "Save and sync" in the menu.
     void saveAndSyncChanged(bool on);
 
@@ -108,6 +116,7 @@ private:
     int m_chosen = 0;
     int m_total = 0;
     bool m_saving = false;
+    bool m_restoringDraft = false; ///< setDraft is filling the fields: no draftChanged
     bool m_noteDraft = false;     ///< the closed note box holds words: the button reads "Edit note (draft)"
     int m_descriptionHeight = 0; // the height the description is growing or shrinking to
     bool m_focused = false; // a field inside has focus: the card shows its outline

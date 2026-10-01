@@ -6,6 +6,8 @@
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
 #include "core/i18n/Localization.h"
+#include "core/local/GiteaseFolder.h"
+#include "core/log/Log.h"
 #include "core/model/FileLock.h"
 #include "core/parsing/LogParser.h"
 #include "core/parsing/StatusParser.h"
@@ -64,6 +66,26 @@ FolderInspection interpretRevParse(const QString &folder, const GitResult &resul
     const QString root = QDir::cleanPath(lines.at(1));
     const Kind kind = QFileInfo(root) == QFileInfo(folder) ? Kind::RepositoryRoot : Kind::InsideRepository;
     return {kind, folder, root};
+}
+
+/// The new `.gitease/` files that are GitEase's own: recorded with the same content, or, before any
+/// record exists, every readable note already waiting (written by an older GitEase).
+QHash<QString, QString> ownFilesOnDisk(const std::optional<QHash<QString, QString>> &recorded,
+                                       const QHash<QString, QByteArray> &newContents, const QHash<QString, QString> &onDisk)
+{
+    QHash<QString, QString> own;
+    if (recorded) {
+        for (auto it = recorded->cbegin(); it != recorded->cend(); ++it) {
+            if (onDisk.value(it.key()) == it.value())
+                own.insert(it.key(), it.value());
+        }
+        return own;
+    }
+    for (auto it = newContents.cbegin(); it != newContents.cend(); ++it) {
+        if (isNotePath(it.key()) && parseNoteFile(it.value()))
+            own.insert(it.key(), onDisk.value(it.key()));
+    }
+    return own;
 }
 
 bool isUntracked(const FileChange &file)
@@ -188,8 +210,13 @@ GitOperation *GitService::openRepository(const QString &root)
 {
     const QString cleanRoot = QDir::cleanPath(root);
     auto *operation = newOperation(L(QStringLiteral("operation.openingProject")));
-    operation->addAction([this, cleanRoot](ScriptedGitOperation &) {
-        m_state->open(cleanRoot, FileSystemProbe::isCaseSensitive(cleanRoot));
+    const GitCommand gitDir{{QStringLiteral("rev-parse"), QStringLiteral("--absolute-git-dir")}, cleanRoot};
+    operation->addCommand(gitDir, [this, cleanRoot](ScriptedGitOperation &, const GitResult &result) {
+        const QStringList lines = result.succeeded() ? outputLines(result.standardOutput) : QStringList{};
+        const QString localFolder = lines.isEmpty()
+            ? QString()
+            : QDir(QDir::cleanPath(lines.first())).filePath(QStringLiteral("gitease"));
+        m_state->open(cleanRoot, localFolder, FileSystemProbe::isCaseSensitive(cleanRoot));
     });
     addStatusSteps(*operation);
     return enqueue(operation);
@@ -300,24 +327,87 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
             if (!status->detached)
                 status->visitReturnVersion.clear(); // left over from a visit ended by another tool
             const bool hasSnapshot = status->hasFirstSnapshot();
-            QList<std::pair<QString, NoteFile>> waiting;
+            QHash<QString, QByteArray> newContents;
+            QHash<QString, QString> onDisk;
             for (const FileChange &file : std::as_const(status->files)) {
-                if (!isNotePath(file.path) || file.kind != ChangeKind::New)
+                if (!isGiteasePath(file.path) || file.kind != ChangeKind::New)
                     continue;
-                QFile json(PathUtils::absolutePath(root, file.path));
-                if (!json.open(QIODevice::ReadOnly))
+                QFile in(PathUtils::absolutePath(root, file.path));
+                if (!in.open(QIODevice::ReadOnly))
                     continue;
-                if (std::optional<NoteFile> parsed = parseNoteFile(json.readAll()))
-                    waiting.append({file.path, std::move(*parsed)});
+                const QByteArray content = in.readAll();
+                onDisk.insert(file.path, OwnFiles::hashOf(content));
+                newContents.insert(file.path, content);
             }
-            status->files.removeIf([](const FileChange &file) { return isNotePath(file.path); });
+
+            const QString localFolder = m_state->localFolder();
+            const std::optional<QHash<QString, QString>> recorded = OwnFiles::read(localFolder);
+            const QHash<QString, QString> own = ownFilesOnDisk(recorded, newContents, onDisk);
+            if (!localFolder.isEmpty() && (!recorded || own != *recorded))
+                OwnFiles::write(localFolder, own);
+
+            const GiteaseRepair repair = planGiteaseRepair(status->files, own, onDisk);
+            QList<std::pair<QString, NoteFile>> waiting;
+            for (auto it = newContents.cbegin(); it != newContents.cend(); ++it) {
+                if (!isNotePath(it.key()) || !own.contains(it.key()))
+                    continue;
+                if (std::optional<NoteFile> parsed = parseNoteFile(it.value()))
+                    waiting.append({it.key(), std::move(*parsed)});
+            }
+            status->files.removeIf([](const FileChange &file) {
+                return isNotePath(file.path) || (isGiteasePath(file.path) && file.kind != ChangeKind::Conflicted);
+            });
+            const bool deciding = status->needsDecisions();
             m_state->setPutAside(std::move(*kept));
             m_state->setPendingNotes(pendingNotes(waiting));
             m_state->setStatus(std::move(*status));
             if (hasSnapshot && m_state->caseSensitive() == false)
                 addCaseMismatchSteps(step, root);
+            if (repair.isEmpty())
+                m_lastRepair.clear();
+            else if (!deciding)
+                repairGiteaseFolder(repair);
         });
     });
+}
+
+void GitService::repairGiteaseFolder(const GiteaseRepair &repair)
+{
+    const QStringList paths = repair.restore + repair.remove;
+    if (m_pendingRepair || paths == m_lastRepair)
+        return;
+    m_lastRepair = paths;
+    qCInfo(logBackup).noquote() << "putting .gitease back to the last snapshot:" << paths.join(QStringLiteral(", "));
+
+    auto *operation = newOperation(L(QStringLiteral("operation.repairingGiteaseFolder")));
+    const QString root = m_state->root();
+    SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("repair"), currentVersionForKeeping());
+    QStringList remove = repair.remove;
+    if (!repair.restore.isEmpty()) {
+        if (m_state->status().hasFirstSnapshot()) {
+            operation->addCommand(pathspecCommand(root, {QStringLiteral("restore"), QStringLiteral("--source=HEAD"),
+                                                         QStringLiteral("--staged"), QStringLiteral("--worktree")},
+                                                  repair.restore));
+        } else {
+            operation->addCommand(pathspecCommand(root, {QStringLiteral("rm"), QStringLiteral("--cached"),
+                                                         QStringLiteral("--quiet"), QStringLiteral("--ignore-unmatch")},
+                                                  repair.restore));
+            remove += repair.restore;
+        }
+    }
+    if (!remove.isEmpty()) {
+        operation->addAction([root, remove](ScriptedGitOperation &self) {
+            for (const QString &path : remove) {
+                if (!removeNewFile(root, path)) {
+                    self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_fileNotRemoved"),
+                                          {{QStringLiteral("file"), PathUtils::displayPath(path)}}));
+                    return;
+                }
+            }
+        });
+    }
+    addStatusSteps(*operation);
+    m_pendingRepair = enqueue(operation);
 }
 
 void GitService::addCaseMismatchSteps(ScriptedGitOperation &operation, const QString &root)

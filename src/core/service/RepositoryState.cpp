@@ -13,9 +13,10 @@ RepositoryState::RepositoryState(QObject *parent)
 {
 }
 
-void RepositoryState::open(const QString &root, std::optional<bool> caseSensitive)
+void RepositoryState::open(const QString &root, const QString &localFolder, std::optional<bool> caseSensitive)
 {
     m_root = root;
+    m_localFolder = localFolder;
     m_caseSensitive = caseSensitive;
     m_status = {};
     m_hasStatus = false;
@@ -34,6 +35,7 @@ void RepositoryState::close()
     if (!isOpen())
         return;
     m_root.clear();
+    m_localFolder.clear();
     m_status = {};
     m_hasStatus = false;
     m_caseCollisions.clear();

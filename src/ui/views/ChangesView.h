@@ -15,6 +15,7 @@ class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QTimer;
 class QToolButton;
 class QTreeView;
 
@@ -60,6 +61,8 @@ public:
 
     ChangesView(core::IGitBackend &backend, const platform::IPlatform &platform,
                 app::AppSettings &settings, UndoPresenter undo, QWidget *parent = nullptr);
+    /// Writes a draft still waiting for its pause, so closing never loses a half-written title.
+    ~ChangesView() override;
 
 signals:
     // A snapshot was saved with "Save and sync": the page runs the one Sync.
@@ -67,6 +70,8 @@ signals:
 
 private:
     void onOpened();
+    /// Keeps the composer's title and description in the project's local folder (docs/03).
+    void saveDraft();
     void onStatusChanged();
     void updateWarnings();
     void updateCounts();
@@ -137,6 +142,8 @@ private:
     Skeleton *m_skeleton = nullptr; ///< file rows shown until the project's first status is read
     bool m_syncAfterSave = false;
     SnapshotComposer *m_composer;
+    QTimer *m_draftTimer;          ///< waits for a pause in typing before the draft is written
+    QString m_draftFolder;         ///< the local folder of the project the composer's draft belongs to
     QWidget *m_decisionButtons; // shown above the preview for a file both sides changed
     QLabel *m_decisionText;
     QPushButton *m_keepMine;

@@ -6,6 +6,7 @@
 #include "support/OperationTracker.h"
 #include "support/TempRepo.h"
 
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
@@ -434,6 +435,50 @@ private slots:
         runOk(m_service->changeHeldNote(state.pendingNotes().first(), std::nullopt));
         QVERIFY(state.pendingNotes().isEmpty());
         QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), headBefore);
+    }
+
+    void theNotesFolderIsPutBackWhenChangedByHand()
+    {
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+        const Timeline before = loadTimeline(false);
+        const Snapshot story = *findSnapshot(before, QStringLiteral("Story edit"));
+        runOk(m_service->addNote(story, {}, QStringLiteral("Saved words")));
+        const QString saved = QString::fromUtf8(m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).trimmed());
+        QVERIFY(saved.endsWith(QLatin1StringView(".json")));
+        const QByteArray savedContent = m_repo->readFile(saved);
+
+        m_repo->writeFile(QStringLiteral("story.txt"), "changed\n");
+        refresh();
+        runOk(m_service->holdFileNote(QStringLiteral("story.txt"), QStringLiteral("Waiting words")));
+        const RepositoryState &state = *m_service->state();
+        QCOMPARE(state.pendingNotes().size(), 1);
+        const QString held = state.pendingNotes().first().notePath;
+
+        m_repo->writeFile(saved, "{ \"broken\": true }");
+        m_repo->writeFile(QStringLiteral(".gitease/notes/someone/made-up.json"), "{}");
+        refresh();
+        QTRY_COMPARE_WITH_TIMEOUT(m_repo->readFile(saved), savedContent, 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_repo->exists(QStringLiteral(".gitease/notes/someone/made-up.json")), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(state.status().files.size() == 1, 30000);
+        QVERIFY(m_repo->exists(held));
+        QCOMPARE(state.pendingNotes().size(), 1);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("changed\n"));
+        QVERIFY(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(contents:subject)"), SafetyPoints::kRefPrefix})
+                    .contains("|repair|"));
+
+        m_repo->writeFile(held, "{ \"edited\": \"by hand\" }");
+        refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_repo->exists(held), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(state.pendingNotes().isEmpty(), 30000);
+
+        QVERIFY(QDir(m_repo->path(QStringLiteral(".gitease"))).removeRecursively());
+        refresh();
+        QTRY_COMPARE_WITH_TIMEOUT(m_repo->readFile(saved), savedContent, 30000);
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("changed\n"));
     }
 
 private:

@@ -161,7 +161,9 @@ GitOperation *GitService::holdFileNote(const QString &file, const QString &text,
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     addIdentityCheckSteps(*operation, root);
-    addWriteNoteSteps(*operation, root, std::nullopt, file, text, mentions, [](ScriptedGitOperation &, const QString &) {});
+    const QString localFolder = m_state->localFolder();
+    addWriteNoteSteps(*operation, root, std::nullopt, file, text, mentions,
+                      [localFolder, root](ScriptedGitOperation &, const QString &path) { OwnFiles::remember(localFolder, root, path); });
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -180,7 +182,8 @@ GitOperation *GitService::changeHeldNote(const Note &note, const std::optional<Q
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
-    operation->addAction([root, note, text](ScriptedGitOperation &self) {
+    const QString localFolder = m_state->localFolder();
+    operation->addAction([root, localFolder, note, text](ScriptedGitOperation &self) {
         const QString absolute = PathUtils::absolutePath(root, note.notePath);
         QFile in(absolute);
         std::optional<NoteFile> file = in.open(QIODevice::ReadOnly) ? parseNoteFile(in.readAll()) : std::nullopt;
@@ -195,11 +198,16 @@ GitOperation *GitService::changeHeldNote(const Note &note, const std::optional<Q
         if (allEntriesDeleted(*changed)) {
             if (!QFile::remove(absolute))
                 self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+            OwnFiles::remember(localFolder, root, note.notePath);
             return;
         }
         QFile out(absolute);
-        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(serializeNoteFile(*changed)) < 0)
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(serializeNoteFile(*changed)) < 0) {
             self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+            return;
+        }
+        out.close();
+        OwnFiles::remember(localFolder, root, note.notePath);
     });
     addStatusSteps(*operation);
     return enqueue(operation);

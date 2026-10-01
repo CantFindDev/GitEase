@@ -118,10 +118,16 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
         emit saveAndSyncChanged(saveAndSync());
     });
 
-    connect(m_title, &QLineEdit::textChanged, this, &SnapshotComposer::updateButton);
+    connect(m_title, &QLineEdit::textChanged, this, [this] {
+        updateButton();
+        if (!m_restoringDraft)
+            emit draftChanged();
+    });
     connect(m_description, &QPlainTextEdit::textChanged, this, [this] {
         fitDescription();
         updateButton();
+        if (!m_restoringDraft)
+            emit draftChanged();
     });
     connect(m_save, &QPushButton::clicked, this, [this] {
         if (m_save->isEnabled())
@@ -236,6 +242,19 @@ void SnapshotComposer::setSaveAndSync(bool on)
 bool SnapshotComposer::saveAndSync() const
 {
     return m_saveSync->isChecked();
+}
+
+core::Draft SnapshotComposer::draft() const
+{
+    return {m_title->text(), m_description->toPlainText()};
+}
+
+void SnapshotComposer::setDraft(const core::Draft &draft)
+{
+    m_restoringDraft = true;
+    m_title->setText(draft.title);
+    m_description->setPlainText(draft.description);
+    m_restoringDraft = false;
 }
 
 void SnapshotComposer::clearMessage()

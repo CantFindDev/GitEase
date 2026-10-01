@@ -22,6 +22,8 @@ public:
 
     bool isOpen() const { return !m_root.isEmpty(); }
     QString root() const { return m_root; }
+    /// Where GitEase keeps this computer's files for the project (`<git dir>/gitease`), never committed.
+    QString localFolder() const { return m_localFolder; }
     const RepoStatus &status() const { return m_status; }
     bool hasStatus() const { return m_hasStatus; }
     std::optional<bool> caseSensitive() const { return m_caseSensitive; }
@@ -39,7 +41,7 @@ public:
     // Files somebody has reserved in the online copy (only projects using Git LFS have these).
     const QList<FileLock> &locks() const { return m_locks; }
 
-    void open(const QString &root, std::optional<bool> caseSensitive);
+    void open(const QString &root, const QString &localFolder, std::optional<bool> caseSensitive);
     void close();
     void setStatus(RepoStatus status);
     void setCaseMismatches(QList<CaseMismatch> mismatches);
@@ -78,6 +80,7 @@ signals:
 
 private:
     QString m_root;
+    QString m_localFolder;
     RepoStatus m_status;
     bool m_hasStatus = false;
     std::optional<bool> m_caseSensitive;

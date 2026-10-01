@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/errors/UserFacingError.h"
+#include "core/local/GiteaseFolder.h"
 #include "core/process/GitProcess.h"
 #include "core/service/IGitBackend.h"
 
@@ -137,6 +138,8 @@ private:
     GitOperation *enqueue(ScriptedGitOperation *operation);
     void addStatusSteps(ScriptedGitOperation &operation);
     void addCaseMismatchSteps(ScriptedGitOperation &operation, const QString &root);
+    /// Puts `.gitease/` back to the last snapshot after a safety backup, once per distinct `repair`.
+    void repairGiteaseFolder(const GiteaseRepair &repair);
     // Drops the preview still waiting for `requester`, if any, and remembers `operation` as its
     // waiting one instead. Other screens' waiting previews are left alone.
     void replacePendingDiff(const QObject *requester, GitOperation *operation);
@@ -194,6 +197,8 @@ private:
     RepositoryState *m_state;
     OperationQueue *m_queue;
     QPointer<GitOperation> m_pendingRefresh;
+    QPointer<GitOperation> m_pendingRepair;
+    QStringList m_lastRepair; ///< the paths the last repair was for; a failed one is not retried in a loop
     QHash<const QObject *, QPointer<GitOperation>> m_pendingDiffs; // one waiting preview per screen
 };
 

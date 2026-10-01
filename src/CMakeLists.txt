@@ -63,6 +63,8 @@ add_library(gitease_core STATIC
     core/notes/NoteRefs.h              core/notes/NoteRefs.cpp
     core/notes/Notes.h                 core/notes/Notes.cpp
     core/layout/RegionArrangement.h    core/layout/RegionArrangement.cpp
+    core/local/Drafts.h                core/local/Drafts.cpp
+    core/local/GiteaseFolder.h         core/local/GiteaseFolder.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
     core/parsing/LockParser.h          core/parsing/LockParser.cpp
     core/parsing/LogParser.h           core/parsing/LogParser.cpp

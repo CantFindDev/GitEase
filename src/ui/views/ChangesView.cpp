@@ -9,6 +9,7 @@
 
 #include "core/fs/PathUtils.h"
 #include "core/lfs/BigFiles.h"
+#include "core/local/Drafts.h"
 #include "core/lfs/LargeFileTypes.h"
 #include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
@@ -44,6 +45,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QTimer>
 #include <QToolButton>
 #include <QSplitter>
 #include <QTreeView>
@@ -59,6 +61,9 @@ namespace {
 /// Above this many changed files the Size column is left out: reading every file's size on each
 /// refresh would cost more than the column is worth.
 constexpr qsizetype kMaxSizedFiles = 2000;
+
+/// How long typing must pause before the draft is written to disk.
+constexpr int kDraftPauseMs = 500;
 
 // Translucent amber reads well on both light and dark backgrounds.
 QString warningStyle()
@@ -104,6 +109,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_emptyState(new EmptyState(QStringLiteral("check"), core::L(QStringLiteral("changes.emptyTitle")),
                                   core::L(QStringLiteral("changes.emptyBody")), this))
     , m_composer(new SnapshotComposer(this))
+    , m_draftTimer(new QTimer(this))
     , m_decisionButtons(new QWidget(this))
     , m_decisionText(new QLabel(m_decisionButtons))
     , m_keepMine(new QPushButton(m_decisionButtons))
@@ -259,6 +265,10 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_composer->setSaveAndSync(settings.saveAndSync());
     connect(m_composer, &SnapshotComposer::saveAndSyncChanged, this, [&settings](bool on) { settings.setSaveAndSync(on); });
     connect(m_composer, &SnapshotComposer::putAsideRequested, this, &ChangesView::putAside);
+    m_draftTimer->setSingleShot(true);
+    m_draftTimer->setInterval(kDraftPauseMs);
+    connect(m_draftTimer, &QTimer::timeout, this, &ChangesView::saveDraft);
+    connect(m_composer, &SnapshotComposer::draftChanged, m_draftTimer, qOverload<>(&QTimer::start));
 
     // ---- Decisions for a file both sides changed ----
     m_decisionText->setWordWrap(true);
@@ -400,8 +410,24 @@ bool ChangesView::focusSearch()
     return true;
 }
 
+ChangesView::~ChangesView()
+{
+    if (m_draftTimer->isActive())
+        saveDraft();
+}
+
+void ChangesView::saveDraft()
+{
+    m_draftTimer->stop();
+    core::Drafts::write(m_draftFolder, m_composer->draft());
+}
+
 void ChangesView::onOpened()
 {
+    if (m_draftTimer->isActive())
+        saveDraft();
+    m_draftFolder = m_state.localFolder();
+    m_composer->setDraft(core::Drafts::read(m_draftFolder));
     m_currentPath.clear();
     m_collapsedFolders.clear();
     m_largeFiles = {};

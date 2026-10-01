@@ -37,6 +37,8 @@ QString reason(const core::PutAsideEntry &entry)
         return core::L(QStringLiteral("keptWork.takenBeforeRunningGitCommand"));
     if (key == QLatin1StringView("sync"))
         return core::L(QStringLiteral("keptWork.keptWhileSyncing"));
+    if (key == QLatin1StringView("repair"))
+        return core::L(QStringLiteral("keptWork.takenBeforeRepairingNotes"));
     if (key == QLatin1StringView("big-files"))
         return core::L(QStringLiteral("keptWork.keptWhileBigFilesMovedOwn"));
     if (key.startsWith(QLatin1StringView("cancel")))
