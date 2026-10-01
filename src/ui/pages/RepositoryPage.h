@@ -115,7 +115,6 @@ protected:
     core::RepositoryState &m_state;
     GitHubSession &m_session;
     PillButton *m_sync;
-    InlineSpinner *m_syncSpinner = nullptr;   ///< beside the button while a sync runs
     IconButton *m_syncStop = nullptr;         ///< only while stopping is safe: checking and uploading
     ProgressLine *m_syncProgress = nullptr;
     QLabel *m_syncHint = nullptr;             ///< why Sync is disabled, visible without hovering (docs/ui/08 §4)

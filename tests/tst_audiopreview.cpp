@@ -1,0 +1,102 @@
+#include "core/preview/AudioPeaks.h"
+#include "core/preview/MidiFile.h"
+
+#include <QTest>
+
+using namespace gitease::core;
+
+// The audio viewer's pure parts (docs/ui/fixes/04 CV-4): waveform peaks from samples, and the
+// notes of a MIDI file for the piano roll.
+class TestAudioPreview : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void peaksFoldColumns()
+    {
+        const QList<float> samples{0.5f, -0.25f, 0.1f, 0.9f, -1.0f, 0.0f, 0.2f, -0.3f};
+        const QList<PeakPair> peaks = peaksFor(samples, 1, 2);
+        QCOMPARE(peaks.size(), 2);
+        QCOMPARE(peaks.at(0), (PeakPair{-0.25f, 0.9f}));
+        QCOMPARE(peaks.at(1), (PeakPair{-1.0f, 0.2f}));
+    }
+
+    void peaksMixChannelsAndClamp()
+    {
+        const QList<float> stereo{0.1f, -2.0f, 3.0f, 0.0f};
+        const QList<PeakPair> peaks = peaksFor(stereo, 2, 1);
+        QCOMPARE(peaks.at(0), (PeakPair{-1.0f, 1.0f}));
+    }
+
+    void builderAcrossBuffersMatchesOneGo()
+    {
+        QList<float> samples;
+        for (int i = 0; i < 1000; ++i)
+            samples.append(float((i % 37) - 18) / 18.0f);
+        PeakBuilder builder(1000, 1, 10);
+        builder.add(QSpan<const float>(samples).first(333));
+        builder.add(QSpan<const float>(samples).sliced(333));
+        QCOMPARE(builder.peaks(), peaksFor(samples, 1, 10));
+    }
+
+    void foldingCoarsePeaks()
+    {
+        const QList<PeakPair> blocks{{-0.1f, 0.2f}, {-0.5f, 0.1f}, {-0.2f, 0.9f}, {0.0f, 0.3f}};
+        QCOMPARE(foldPeaks(blocks, 2), (QList<PeakPair>{{-0.5f, 0.2f}, {-0.2f, 0.9f}}));
+        QCOMPARE(foldPeaks(blocks, 8).size(), 8);
+        QCOMPARE(foldPeaks(blocks, 8).at(7), (PeakPair{0.0f, 0.3f}));
+        QVERIFY(foldPeaks({}, 4).isEmpty());
+    }
+
+    void emptyOrNonsenseIsSafe()
+    {
+        QVERIFY(peaksFor({}, 1, 0).isEmpty());
+        QCOMPARE(peaksFor({}, 2, 3).size(), 3);
+        QVERIFY(peaksFor(QList<float>{1.0f}, 0, 3).isEmpty());
+    }
+
+    void readsNotesWithTempo()
+    {
+        // Format 0, 96 ticks per quarter, 120 bpm then 60 bpm after one quarter:
+        // C4 for one quarter (0.5 s), then E4 for one quarter at the slower tempo (1 s).
+        QByteArray track;
+        track += QByteArray::fromHex("00FF510307A120");   // tempo 500000
+        track += QByteArray::fromHex("00903C64");         // note on C4
+        track += QByteArray::fromHex("6080 3C 00");       // after 96 ticks: note off (status 80)
+        track += QByteArray::fromHex("00FF51030F4240");   // tempo 1000000
+        track += QByteArray::fromHex("0090 40 50");       // note on E4
+        track += QByteArray::fromHex("60 40 00");         // running status, velocity 0 = off
+        track += QByteArray::fromHex("00FF2F00");
+        QByteArray file = QByteArray::fromHex("4D546864 00000006 0000 0001 0060");
+        file += "MTrk";
+        const quint32 size = quint32(track.size());
+        file += char(size >> 24);
+        file += char(size >> 16);
+        file += char(size >> 8);
+        file += char(size);
+        file += track;
+
+        const std::optional<MidiSong> song = readMidi(file);
+        QVERIFY(song);
+        QCOMPARE(song->trackCount, 1);
+        QCOMPARE(song->notes.size(), 2);
+        QCOMPARE(song->notes.at(0).pitch, 60);
+        QCOMPARE(song->notes.at(0).velocity, 100);
+        QCOMPARE(song->notes.at(0).start, 0.0);
+        QCOMPARE(song->notes.at(0).end, 0.5);
+        QCOMPARE(song->notes.at(1).pitch, 64);
+        QCOMPARE(song->notes.at(1).start, 0.5);
+        QCOMPARE(song->notes.at(1).end, 1.5);
+        QCOMPARE(song->length, 1.5);
+    }
+
+    void refusesWhatIsNotMidi()
+    {
+        QVERIFY(!readMidi(QByteArray("RIFF....WAVE")));
+        QVERIFY(!readMidi(QByteArray::fromHex("4D546864 00000006 0000 0001")));
+        QVERIFY(!readMidi(QByteArray::fromHex("4D546864 00000006 0000 0001 E728")));
+    }
+};
+
+QTEST_MAIN(TestAudioPreview)
+#include "tst_audiopreview.moc"

@@ -13,11 +13,13 @@ AppStatusBar::AppStatusBar(QWidget *parent)
     , m_syncLabel(new QLabel(this))
     , m_lockLabel(new QLabel(this))
     , m_activityLabel(new QLabel(this))
-    , m_activityBar(new InlineSpinner(Theme::instance().size(QStringLiteral("icon.sm"), 16), this))
+    , m_activityBar(new ProgressLine(this))
 {
+    setContentsMargins(themeSpace(QStringLiteral("sm")), 0, themeSpace(QStringLiteral("sm")), 0);
     m_versionLabel->setToolTip(core::L(QStringLiteral("statusBar.versionProjectYoureWorkingBranchGit")));
     m_activityLabel->setFont(themeFont(QStringLiteral("sm")));
     m_activityLabel->setForegroundRole(QPalette::PlaceholderText);
+    m_activityBar->setFixedWidth(Theme::instance().size(QStringLiteral("column.size"), 96));
 
     addWidget(m_versionLabel);
     addWidget(m_syncLabel);
@@ -88,6 +90,10 @@ void AppStatusBar::setBusy(bool busy, const QString &description)
     m_activityLabel->setText(busy ? description : QString());
     m_activityLabel->setVisible(busy);
     m_activityBar->setVisible(busy);
+    if (busy)
+        m_activityBar->setProgress(-1.0);
+    else
+        m_activityBar->stop();
 }
 
 } // namespace gitease::ui

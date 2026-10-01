@@ -108,6 +108,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_saveOnly->setChecked(true);
     m_putAside = new PillButton(core::L(QStringLiteral("composer.putAside")), PillButton::Variant::Secondary, this);
     m_putAside->setIconName(QStringLiteral("put-aside"));
+    m_wordy.append({m_putAside, m_putAside->text()});
     m_putAside->setToolTip(Shortcuts::tip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")), QStringLiteral("putAside")));
     connect(m_putAside, &QPushButton::clicked, this, &SnapshotComposer::putAsideRequested);
     connect(modes, &QActionGroup::triggered, this, [this] {
@@ -138,7 +139,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_actions->setSpacing(themeSpace(QStringLiteral("sm")));
     m_actions->addWidget(m_save, 0, Qt::AlignVCenter);
     m_actions->addWidget(m_putAside, 0, Qt::AlignVCenter);
-    m_actions->addWidget(m_hint, 1, Qt::AlignVCenter);
+    m_actions->addStretch(1);
 
     auto *noteLabel = new QLabel(core::L(QStringLiteral("composer.leaveNoteRow")), this);
     noteLabel->setFont(themeFont(QStringLiteral("sm")));
@@ -160,6 +161,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     layout->addWidget(m_description);
     layout->addSpacing(themeSpace(QStringLiteral("sm")));
     layout->addLayout(m_actions);
+    layout->addWidget(m_hint);
     layout->addSpacing(themeSpace(QStringLiteral("sm")));
     layout->addLayout(noteRow);
     layout->addWidget(m_noteBox);
@@ -356,7 +358,7 @@ void SnapshotComposer::updateButton()
     else
         m_hint->setText(core::L(QStringLiteral("composer.hint"),
                                 {{QStringLiteral("shortcut"), QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)}}));
-    m_hint->setVisible(width() > 420 || !ready);
+    m_hint->setVisible(!ready || width() > Theme::instance().size(QStringLiteral("pane.inspectorMin"), 300));
 }
 
 void SnapshotComposer::setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles)
@@ -366,7 +368,31 @@ void SnapshotComposer::setFileSource(std::function<QStringList()> firstFiles, st
 
 void SnapshotComposer::addAction(QWidget *action)
 {
-    m_actions->insertWidget(m_actions->indexOf(m_hint), action, 0, Qt::AlignVCenter);
+    m_actions->insertWidget(m_actions->count() - 1, action, 0, Qt::AlignVCenter);
+    if (auto *pill = qobject_cast<PillButton *>(action))
+        m_wordy.append({pill, pill->text()});
+    fitActions();
+}
+
+void SnapshotComposer::fitActions()
+{
+    const int room = width() - 2 * themeSpace(QStringLiteral("lg"));
+    int needed = m_save->sizeHint().width();
+    for (const Wordy &wordy : std::as_const(m_wordy))
+        needed += wordy.button->fontMetrics().horizontalAdvance(wordy.text) + 2 * themeSpace(QStringLiteral("xl"))
+            + m_actions->spacing();
+    const bool compact = needed > room;
+    for (const Wordy &wordy : std::as_const(m_wordy)) {
+        const QString text = compact ? QString() : wordy.text;
+        if (wordy.button->text() != text)
+            wordy.button->setText(text);
+    }
+}
+
+void SnapshotComposer::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    fitActions();
 }
 
 void SnapshotComposer::focusTitle()

@@ -34,6 +34,8 @@ enum class ViewerKind {
     TextDiff,     ///< lines added and removed
     Model3D,
     Video,
+    Audio,        ///< waveforms before and now, played one side at a time
+    Midi,         ///< piano rolls before and now
     Binary,       ///< a card: the kind, the sizes and how to open it
     TooBig,       ///< the same card, saying it is too big to preview
     Missing,      ///< the file was deleted and there is nothing worth drawing of it

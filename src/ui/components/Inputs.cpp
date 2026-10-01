@@ -30,6 +30,7 @@ SearchField::SearchField(const QString &placeholder, QWidget *parent)
     setPlaceholderText(placeholder);
     setAccessibleName(placeholder);
     setClearButtonEnabled(true);
+    setMinimumWidth(Theme::instance().size(QStringLiteral("searchMin"), 140));
     addAction(themeIcon(QStringLiteral("search"), QStringLiteral("color.text.muted")), QLineEdit::LeadingPosition);
     m_debounce->setSingleShot(true);
     m_debounce->setInterval(kDebounceMs);

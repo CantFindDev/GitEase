@@ -9,6 +9,8 @@ class QLabel;
 
 namespace gitease::ui {
 
+class ProgressLine;
+
 // Bottom bar: current version, sync state, and what GitEase is doing right now.
 class AppStatusBar final : public QStatusBar {
     Q_OBJECT
@@ -26,7 +28,7 @@ private:
     QLabel *m_syncLabel;
     QLabel *m_lockLabel;
     QLabel *m_activityLabel;
-    QWidget *m_activityBar; // a small spinner beside the words: what is running, not how far
+    ProgressLine *m_activityBar; ///< a thin moving line beside the words: what is running, not how far
 };
 
 } // namespace gitease::ui

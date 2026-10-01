@@ -28,6 +28,7 @@ class EmptyState;
 class FileTreeDelegate;
 class SearchField;
 class SegmentedToggle;
+class Skeleton;
 
 /// The File tree section: every file of the project, on this computer or in the online copy of
 /// the version being worked on, with a preview of the chosen one. "Show differences" marks what
@@ -63,6 +64,7 @@ private:
     SegmentedToggle *m_side;
     SegmentedToggle *m_arrangement;
     QString m_wantedPath; ///< reveal()'s file, chosen once the list has it
+    Skeleton *m_skeleton = nullptr; ///< file rows while the project's files load
     /// Chooses m_wantedPath when the list has it; true when it did.
     bool takeWantedPath(); ///< Folders, List or What happened, as in the other file lists
     QCheckBox *m_differences;

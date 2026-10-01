@@ -9,6 +9,7 @@
 #include "platform/IPlatform.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Feedback.h"
+#include "ui/components/Skeleton.h"
 #include "ui/components/FileRefCompleter.h"
 #include "ui/components/ZoomControls.h"
 #include "ui/shell/WindowFrame.h"
@@ -19,7 +20,9 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/BinaryCard.h"
+#include "ui/widgets/AudioCompareView.h"
 #include "ui/widgets/ImageCompareView.h"
+#include "ui/widgets/MidiRollView.h"
 #include "ui/widgets/NoteCardView.h"
 #include "ui/widgets/ModelCompareView.h"
 #include "ui/widgets/TextDiffView.h"
@@ -167,7 +170,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     , m_stack(new QStackedWidget(this))
     , m_messagePage(new QWidget(m_stack))
     , m_messageIcon(new QLabel(m_messagePage))
-    , m_spinner(new InlineSpinner(16, m_messagePage))
+    , m_skeleton(new Skeleton(Skeleton::Shape::Preview, this))
     , m_messageTitle(new QLabel(m_messagePage))
     , m_messageDetails(new QLabel(m_messagePage))
     , m_notesSection(new QWidget(this))
@@ -312,7 +315,6 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     auto *messageLayout = new QVBoxLayout(m_messagePage);
     messageLayout->addStretch();
     messageLayout->addWidget(m_messageIcon, 0, Qt::AlignHCenter);
-    messageLayout->addWidget(m_spinner, 0, Qt::AlignHCenter);
     messageLayout->addWidget(m_messageTitle);
     messageLayout->addWidget(m_messageDetails);
     auto *grid = new QGridLayout(m_folderGrid);
@@ -333,13 +335,10 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     messageLayout->addStretch();
     messageLayout->setContentsMargins(themeSpace(QStringLiteral("xl")), themeSpace(QStringLiteral("lg")),
                                       themeSpace(QStringLiteral("xl")), themeSpace(QStringLiteral("lg")));
-    m_spinner->hide();
+    m_stack->addWidget(m_skeleton);
     m_spinnerDelay->setSingleShot(true);
     m_spinnerDelay->setInterval(kSpinnerDelayMs);
-    connect(m_spinnerDelay, &QTimer::timeout, this, [this] {
-        m_spinner->show();
-        m_messageTitle->setText(core::L(QStringLiteral("preview.loadingPreviewMore")));
-    });
+    connect(m_spinnerDelay, &QTimer::timeout, this, [this] { m_stack->setCurrentWidget(m_skeleton); });
 
     m_renderedView->setOpenExternalLinks(true);
     m_renderedView->setFrameShape(QFrame::NoFrame);
@@ -707,7 +706,7 @@ void DiffView::setPoppedOut(bool poppedOut)
 void DiffView::showNotice(const QString &iconName, const QString &title, const QString &details)
 {
     m_spinnerDelay->stop();
-    m_spinner->hide();
+    m_skeleton->stop();
     m_folderGrid->hide();
     if (iconName.isEmpty()) {
         m_messageIcon->clear();
@@ -796,6 +795,7 @@ void DiffView::showLoading()
     m_hasDiff = false;
     m_lower->hide();
     showNotice({}, {}, {});
+    m_skeleton->start(core::L(QStringLiteral("preview.loadingPreviewMore")));
     m_spinnerDelay->start();
 }
 
@@ -984,7 +984,7 @@ void DiffView::pickVersion(int index)
 void DiffView::presentDiff(const core::FileDiff &diff)
 {
     m_spinnerDelay->stop();
-    m_spinner->hide();
+    m_skeleton->stop();
     m_diff = diff;
     m_hasDiff = true;
     if (!diff.asFile) {
@@ -1061,6 +1061,24 @@ void DiffView::showChosenView()
         releaseMedia(video);
         video->showVideos(diff.beforeFile, diff.beforeSize, diff.afterFile, diff.afterSize, before, after);
         m_stack->setCurrentWidget(video);
+        m_caption->hide();
+        m_zoom->hide();
+        return;
+    }
+    case ViewerKind::Audio: {
+        AudioCompareView *audio = audioView();
+        releaseMedia(audio);
+        audio->showAudio(diff.beforeFile, diff.afterFile, before, after);
+        m_stack->setCurrentWidget(audio);
+        m_caption->hide();
+        m_zoom->hide();
+        return;
+    }
+    case ViewerKind::Midi: {
+        MidiRollView *midi = midiView();
+        releaseMedia(midi);
+        midi->showMidi(diff.beforeFile, diff.afterFile, before, after);
+        m_stack->setCurrentWidget(midi);
         m_caption->hide();
         m_zoom->hide();
         return;
@@ -1195,6 +1213,8 @@ void DiffView::releaseMedia(QWidget *next)
 {
     if (m_video && next != m_video)
         m_video->stop();
+    if (m_audio && next != m_audio)
+        m_audio->stop();
     if (m_model && next != m_model)
         m_model->clear();
 }
@@ -1241,6 +1261,24 @@ void DiffView::popOut()
     const QSize size = (QSizeF(available.size()) * kPopOutShare).toSize();
     window->setGeometry(QRect(available.center() - QPoint(size.width() / 2, size.height() / 2), size));
     window->show();
+}
+
+AudioCompareView *DiffView::audioView()
+{
+    if (!m_audio) {
+        m_audio = new AudioCompareView(m_stack);
+        m_stack->addWidget(m_audio);
+    }
+    return m_audio;
+}
+
+MidiRollView *DiffView::midiView()
+{
+    if (!m_midi) {
+        m_midi = new MidiRollView(m_stack);
+        m_stack->addWidget(m_midi);
+    }
+    return m_midi;
 }
 
 VideoCompareView *DiffView::videoView()

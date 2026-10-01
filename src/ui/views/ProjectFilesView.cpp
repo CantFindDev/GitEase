@@ -1,4 +1,5 @@
 #include "ui/views/ProjectFilesView.h"
+#include "ui/components/Skeleton.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
@@ -145,6 +146,7 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     });
 
     m_table = FileTableHeader::withHeader(m_tree, *m_model, m_stack);
+    m_skeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_tree);
     m_stack->addWidget(m_table);
     m_stack->addWidget(m_empty);
 
@@ -228,6 +230,11 @@ void ProjectFilesView::reload()
         return;
     }
     m_loading = true;
+    if (m_model->files().isEmpty()) {
+        m_stack->setCurrentWidget(m_table);
+        m_skeleton->start(core::L(QStringLiteral("operation.loadingProjectFiles")));
+        updateSummary();
+    }
     m_loadedFor = stateKey();
     const core::ProjectSide side = m_side->currentIndex() == 1 ? core::ProjectSide::Online : core::ProjectSide::ThisComputer;
     const bool differences = m_differences->isChecked();
@@ -239,6 +246,7 @@ void ProjectFilesView::reload()
         if (!self)
             return;
         m_loading = false;
+        m_skeleton->stop();
         m_files = *files;
         m_differing = *differing;
         rebuildList();
@@ -249,6 +257,7 @@ void ProjectFilesView::reload()
     };
     const auto failed = [this](const core::UserFacingError &error) {
         m_loading = false;
+        m_skeleton->stop();
         m_empty->setText(error.title(), error.message());
         m_stack->setCurrentWidget(m_empty);
     };
@@ -395,6 +404,10 @@ void ProjectFilesView::showPreview(const QModelIndex &index)
 void ProjectFilesView::updateSummary()
 {
     const int count = int(m_model->files().size());
+    if (m_loading && count == 0) {
+        m_summary->clear();
+        return;
+    }
     QString text = core::Ln(QStringLiteral("files.count"), count, {{QStringLiteral("count"), QLocale().toString(count)}});
     if (m_differences->isChecked() && m_files.available) {
         const int differing = int(m_differing.size());

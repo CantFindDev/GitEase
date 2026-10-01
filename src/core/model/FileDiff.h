@@ -33,6 +33,8 @@ struct FileDiff {
         Image,            // beforeData / afterData (either may be empty for new/deleted files)
         Video,            // beforeFile / afterFile, played rather than decoded
         Model,            // beforeFile / afterFile, a 3D model loaded from disk
+        Audio,            // beforeFile / afterFile, decoded into waveforms and played
+        Midi,             // beforeFile / afterFile, read into a piano roll
         Binary,           // no preview; sizes only
         TooLarge,         // too big to preview
         LineEndingsOnly,  // only Windows/Mac/Linux line endings changed

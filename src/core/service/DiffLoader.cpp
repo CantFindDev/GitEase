@@ -164,6 +164,10 @@ FileDiff::Kind mediaKind(const QString &path)
         return FileDiff::Kind::Video;
     if (isModelPath(path))
         return FileDiff::Kind::Model;
+    if (isAudioPath(path))
+        return FileDiff::Kind::Audio;
+    if (isMidiPath(path))
+        return FileDiff::Kind::Midi;
     return FileDiff::Kind::Binary;
 }
 

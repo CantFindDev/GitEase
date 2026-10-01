@@ -20,6 +20,7 @@
 #include "ui/models/TimelineModel.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/FileRefCompleter.h"
+#include "ui/components/Skeleton.h"
 #include "ui/components/ZoomControls.h"
 #include "ui/components/FloatingPanel.h"
 #include "ui/components/Inputs.h"
@@ -314,6 +315,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_noteText->setClearButtonEnabled(true);
     m_noteMentions = new MentionCompleter(m_noteText);
     m_noteRefs = new FileRefCompleter(m_noteText);
+    m_filesSkeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_fileTree);
     m_noteAboutFile = new QCheckBox(m_noteBox);
     m_noteAboutFile->setToolTip(core::L(QStringLiteral("notes.aboutFileHint")));
     m_notePost = new QPushButton(core::L(QStringLiteral("notes.post")), m_noteBox);
@@ -358,10 +360,9 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     auto *metaRow = new QHBoxLayout;
     metaRow->setSpacing(themeSpace(QStringLiteral("xs")));
     metaRow->addWidget(m_avatar);
-    metaRow->addWidget(m_meta);
+    metaRow->addWidget(m_meta, 1);
     metaRow->addWidget(m_notUploaded);
     metaRow->addWidget(m_notGotYet);
-    metaRow->addStretch(1);
     metaRow->addWidget(m_shortId);
     auto *filesRow = new QHBoxLayout;
     filesRow->setSpacing(themeSpace(QStringLiteral("sm")));
@@ -557,11 +558,13 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
     const int request = ++m_request;
     m_files->setCheckable(false);
     m_files->setFiles({});
+    m_filesSkeleton->start(core::L(QStringLiteral("history.loadingFiles")));
     m_preview->showLoading();
     QPointer<TimelineView> self(this);
     const auto operation = m_backend.loadSnapshotFiles(m_snapshot, [self, request](const QList<core::FileChange> &files) {
         if (!self || request != self->m_request)
             return;
+        self->m_filesSkeleton->stop();
         self->m_files->setFiles(files);
         self->updateFileCount();
         const QModelIndex first = firstFile(*self->m_files);
@@ -914,7 +917,8 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         onFinished(this, m_backend.loadPutAsideFiles(m_kept, [self, request](const QList<core::FileChange> &files) {
             if (!self || request != self->m_request)
                 return;
-            self->m_files->setFiles(files);
+            self->m_filesSkeleton->stop();
+        self->m_files->setFiles(files);
             self->updateFileCount();
             const QModelIndex first = firstFile(*self->m_files);
             if (first.isValid())
@@ -960,11 +964,13 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     const int request = ++m_request;
     m_files->setCheckable(false);
     m_files->setFiles({});
+    m_filesSkeleton->start(core::L(QStringLiteral("history.loadingFiles")));
     m_preview->showLoading();
     QPointer<TimelineView> self(this);
     const auto operation = m_backend.loadSnapshotFiles(m_snapshot, [self, request](const QList<core::FileChange> &files) {
         if (!self || request != self->m_request)
             return;
+        self->m_filesSkeleton->stop();
         self->m_files->setFiles(files);
         self->updateFileCount();
         if (self->takeWantedFile(files))

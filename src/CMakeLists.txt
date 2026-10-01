@@ -47,6 +47,8 @@ add_library(gitease_core STATIC
     core/model/FolderInspection.h
     core/model/FileBadges.h            core/model/FileBadges.cpp
     core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
+    core/preview/AudioPeaks.h          core/preview/AudioPeaks.cpp
+    core/preview/MidiFile.h            core/preview/MidiFile.cpp
     core/preview/FileKinds.h           core/preview/FileKinds.cpp
     core/preview/EmbeddedPreview.h     core/preview/EmbeddedPreview.cpp
     core/model/Snapshot.h
@@ -176,6 +178,7 @@ add_library(gitease_ui STATIC
     ui/components/PageScale.h        ui/components/PageScale.cpp
     ui/components/MentionCompleter.h ui/components/MentionCompleter.cpp
     ui/components/ZoomControls.h     ui/components/ZoomControls.cpp
+    ui/components/Skeleton.h         ui/components/Skeleton.cpp
     ui/components/FileRefCompleter.h ui/components/FileRefCompleter.cpp
     ui/components/NoteLinks.h        ui/components/NoteLinks.cpp
     ui/components/RowDelegateBase.h  ui/components/RowDelegateBase.cpp
@@ -194,6 +197,8 @@ add_library(gitease_ui STATIC
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp
     ui/widgets/ModelCompareView.h    ui/widgets/ModelCompareView.cpp
     ui/widgets/ModelMeasure.h        ui/widgets/ModelMeasure.cpp
+    ui/widgets/AudioCompareView.h    ui/widgets/AudioCompareView.cpp
+    ui/widgets/MidiRollView.h        ui/widgets/MidiRollView.cpp
     ui/widgets/VideoCompareView.h    ui/widgets/VideoCompareView.cpp
     ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp

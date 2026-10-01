@@ -147,18 +147,15 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *checkNow = new IconButton(QStringLiteral("refresh"), Shortcuts::tip(core::L(QStringLiteral("rail.checkNow")), QStringLiteral("checkOnline")), this, false);
     connect(checkNow, &QToolButton::clicked, this, &RepositoryPage::checkOnline);
 
-    m_syncSpinner = new InlineSpinner(16, this);
     m_syncStop = new IconButton(QStringLiteral("close"), core::L(QStringLiteral("sync.stop")), this, false);
     m_syncProgress = new ProgressLine(this);
     m_syncHint = new QLabel(this);
     m_syncNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
     auto *syncRow = new QHBoxLayout;
     syncRow->setSpacing(themeSpace(QStringLiteral("xs")));
-    syncRow->addWidget(m_syncSpinner);
     syncRow->addWidget(m_sync, 1);
     syncRow->addWidget(m_syncStop);
     syncRow->addWidget(checkNow);
-    m_syncSpinner->hide();
     m_syncStop->hide();
     m_syncProgress->hide();
     connect(m_syncStop, &QToolButton::clicked, this, [this] {
@@ -943,7 +940,6 @@ void RepositoryPage::showSyncStage(const QString &stage, int count, int percent)
     m_sync->setText(stageText(stage, count, percent));
     m_sync->setIconName(stage == QLatin1StringView("uploading") ? QStringLiteral("publish") : QStringLiteral("sync"));
     m_sync->setEnabled(false);
-    m_syncSpinner->show();
     const bool stoppable = stage == QLatin1StringView("checking") || stage == QLatin1StringView("uploading")
         || stage == QLatin1StringView("retrying");
     m_syncStop->setVisible(stoppable);
@@ -956,7 +952,6 @@ void RepositoryPage::endSyncDisplay()
     m_syncing.clear();
     m_syncStage.clear();
     m_syncCount = 0;
-    m_syncSpinner->hide();
     m_syncStop->hide();
     m_syncProgress->stop();
     m_syncProgress->hide();

@@ -72,10 +72,13 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 
 private:
     void updateButton();
+    /// Shows the action buttons' words when the row has room, only their icons when it has not.
+    void fitActions();
     /// Shows the note field in place of its button and puts the caret in it.
     void openNote();
     /// Hides the note field; text in it stays as a draft that reopening shows again.
@@ -96,6 +99,12 @@ private:
     QAction *m_saveSync;
     PillButton *m_putAside;
     QHBoxLayout *m_actions; ///< Save, Put aside and the screen's own actions, then the hint
+    /// An action button and the words it shows when there is room.
+    struct Wordy {
+        PillButton *button;
+        QString text;
+    };
+    QList<Wordy> m_wordy;
     int m_chosen = 0;
     int m_total = 0;
     bool m_saving = false;

@@ -291,6 +291,10 @@
       "file": "play.svg",
       "what": "play a video: a triangle pointing right"
     },
+    "stop": {
+      "file": "stop.svg",
+      "what": "stopping a sound and going back to its start"
+    },
     "pause": {
       "file": "pause.svg",
       "what": "pause a video: two upright bars"

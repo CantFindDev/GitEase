@@ -115,6 +115,7 @@ void TestInspector::viewerForEachKindOfFile()
     const QList<std::pair<Kind, ViewerKind>> byKind{
         {Kind::Image, ViewerKind::ImageCompare}, {Kind::Video, ViewerKind::Video},
         {Kind::Model, ViewerKind::Model3D},      {Kind::Binary, ViewerKind::Binary},
+        {Kind::Audio, ViewerKind::Audio},        {Kind::Midi, ViewerKind::Midi},
         {Kind::TooLarge, ViewerKind::TooBig},    {Kind::LineEndingsOnly, ViewerKind::Message},
         {Kind::PermissionsOnly, ViewerKind::Message}, {Kind::RenameOnly, ViewerKind::Message},
         {Kind::Conflicted, ViewerKind::Message}, {Kind::NoChanges, ViewerKind::Message},

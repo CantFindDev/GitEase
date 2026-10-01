@@ -33,6 +33,10 @@ bool isVideoPath(const QString &path);
 
 // File extensions GitEase shows as a before/after 3D model.
 bool isModelPath(const QString &path);
+/// Sound files the audio viewer decodes and plays.
+bool isAudioPath(const QString &path);
+/// MIDI files, shown as a piano roll.
+bool isMidiPath(const QString &path);
 
 // True for the file endings GitEase renders as Markdown rather than showing as plain text.
 bool isMarkdownPath(const QString &path);

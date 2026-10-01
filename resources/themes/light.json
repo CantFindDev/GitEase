@@ -41,6 +41,9 @@
       "note": "#B71C1C",
       "reservedMine": "#595E6B"
     },
+    "audio": {
+      "wave": "#C25E00"
+    },
     "keptWork": "#B71C1C",
     "problem": "#A84300",
     "attention": "#c4611f",
@@ -151,6 +154,11 @@
     "slow": 220
   },
   "size": {
+    "searchMin": 140,
+    "audio": {
+      "waveHeight": 72,
+      "volumeWidth": 96
+    },
     "_note": "Component sizes (docs/ui/02 §3). Every height is a minimum: the real height is the larger of this and the font's own height plus padding, so bigger system text still fits.",
     "topStrip": 36,
     "tab": {

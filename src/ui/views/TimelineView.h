@@ -47,6 +47,7 @@ class Avatar;
 class Chip;
 class GraphView;
 class FileRefCompleter;
+class Skeleton;
 class PillButton;
 class SearchField;
 class SegmentedToggle;
@@ -223,6 +224,7 @@ private:
     QString m_noteFor;          ///< the snapshot the note box belongs to; another one empties it
     bool m_noteOpen = false;
     FileRefCompleter *m_noteRefs = nullptr;
+    Skeleton *m_filesSkeleton = nullptr; ///< file rows while a snapshot's files load
     QString m_wantedFile;       ///< showSnapshotFile's file, chosen once the snapshot's files are in
     /// Chooses m_wantedFile among `files` when it is there, or reports it missing; true when chosen.
     bool takeWantedFile(const QList<core::FileChange> &files);

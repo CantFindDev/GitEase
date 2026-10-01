@@ -438,6 +438,7 @@
     }
   },
   "history": {
+    "loadingFiles": "Loading the snapshot's files…",
     "bAllVersionsB": "<b>All versions</b>",
     "bHistoryB": "<b>History</b>",
     "bringBack": "Bring back",
@@ -1783,9 +1784,8 @@
     }
   },
   "shell": {
-    "openProject": "Open a project",
-    "openFolder": "Open a project folder…",
-    "download": "Download a project…",
+    "newTab": "Open or download another project in a new tab",
+    "projectsTab": "Projects",
     "onVersion": "On version {version}",
     "tabBusy": "Working…",
     "tabDecisions": "Waiting for your decisions"
@@ -2097,5 +2097,26 @@
     "size100": "100%",
     "size200": "200%",
     "readoutHint": "How close you are; click for Fit, 100% or 200%"
+  },
+  "audio": {
+    "wavesName": "The sound before and now; click to jump there",
+    "rollName": "The notes before and now",
+    "cantRead": "GitEase can't read this sound",
+    "play": "Play",
+    "pause": "Pause",
+    "stop": "Stop and go back to the start",
+    "seek": "Where in the sound",
+    "volume": "Volume",
+    "before": "Before",
+    "now": "Now",
+    "whichHint": "Which version plays; switching keeps your place",
+    "mono": "Mono",
+    "stereo": "Stereo",
+    "channels": "{count} channels",
+    "noteCount": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "facts": "{kind}, {rate} Hz, {channels}, {time}"
   }
 }

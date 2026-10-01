@@ -2,6 +2,7 @@
 
 #include "core/i18n/Localization.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/Paint.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
@@ -38,9 +39,8 @@ ZoomControls::ZoomControls(const QString &inShortcut, const QString &outShortcut
     m_readout->setFont(themeFont(QStringLiteral("sm")));
     m_readout->setIcon(themeIcon(QStringLiteral("search"), QStringLiteral("color.text.muted")));
     m_readout->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_readout->setText(QLocale().toString(8888) + QStringLiteral(" %"));
-    m_readout->setFixedWidth(m_readout->sizeHint().width());
-    m_readout->setText(QString());
+    const int widest = fittingWidth(m_readout->font(), QLocale().toString(8888) + QStringLiteral(" %"));
+    m_readout->setFixedWidth(widest + Theme::instance().size(QStringLiteral("icon.sm"), 16) + 3 * themeSpace(QStringLiteral("sm")));
     m_readout->setToolTip(core::L(QStringLiteral("zoom.readoutHint")));
     m_readout->setAccessibleName(core::L(QStringLiteral("zoom.readoutHint")));
     auto *menu = new QMenu(m_readout);

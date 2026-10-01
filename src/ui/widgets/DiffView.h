@@ -40,11 +40,13 @@ class BinaryCard;
 class FileRefCompleter;
 class IconButton;
 class ImageCompareView;
-class InlineSpinner;
+class Skeleton;
 class PillButton;
 class ModelCompareView;
 class TextDiffView;
 class VideoCompareView;
+class AudioCompareView;
+class MidiRollView;
 class ZoomControls;
 
 /// The Inspector (docs/ui/06): one file, large. A header naming the file and where it stands, the
@@ -158,6 +160,8 @@ private:
     QString fileOnDisk() const;
     /// The video and 3D viewers, made the first time one is needed.
     VideoCompareView *videoView();
+    AudioCompareView *audioView();
+    MidiRollView *midiView();
     ModelCompareView *modelView();
 
     app::AppSettings *m_settings;
@@ -189,7 +193,7 @@ private:
     QStackedWidget *m_stack;
     QWidget *m_messagePage;
     QLabel *m_messageIcon;
-    InlineSpinner *m_spinner;
+    Skeleton *m_skeleton;          ///< the shape of a preview while it loads
     QLabel *m_messageTitle;
     QLabel *m_messageDetails;
     const core::RepositoryState *m_notesSource = nullptr;
@@ -210,6 +214,8 @@ private:
     ImageCompareView *m_images;
     BinaryCard *m_card;
     VideoCompareView *m_video = nullptr;
+    AudioCompareView *m_audio = nullptr;
+    MidiRollView *m_midi = nullptr;
     ModelCompareView *m_model = nullptr;
 
     core::IGitBackend *m_backend = nullptr;

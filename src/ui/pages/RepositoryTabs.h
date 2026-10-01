@@ -3,6 +3,7 @@
 #include <QList>
 #include <QStringList>
 #include <QHash>
+#include <QPointer>
 #include <QWidget>
 
 #include <functional>
@@ -24,6 +25,7 @@ class AppSettings;
 namespace gitease::ui {
 
 class GitHubSession;
+class IconButton;
 class RepositoryPage;
 
 // Several projects open at once, one tab each (docs/07). A tab owns its own backend, so two
@@ -43,17 +45,24 @@ public:
     struct Detached {
         core::IGitBackend *backend = nullptr;
         RepositoryPage *page = nullptr;
+        QWidget *host = nullptr; ///< what the tab strip holds: the page inside it
         QString root;
 
-        bool isValid() const { return backend && page; }
+        bool isValid() const { return backend && page && host; }
     };
 
     RepositoryTabs(BackendFactory makeBackend, const platform::IPlatform &platform, GitHubSession &session,
                    app::AppSettings &settings, QWidget *parent = nullptr);
     ~RepositoryTabs() override;
 
-    // Opens `root` in a tab, or brings its tab to the front when it is already open.
+    // Opens `root` in a tab, or brings its tab to the front when it is already open. Opened from
+    // the Projects tab, the project takes that tab's place.
     void openProject(const QString &root);
+    /// Shows `page` (the Projects screen) in a tab of its own after the project tabs, like a
+    /// browser's new tab, or brings the one already there to the front and drops `page`.
+    void showWelcomeTab(QWidget *page);
+    /// Whether tab `index` holds a project, not the Projects screen.
+    bool isProjectTab(int index) const { return index >= 0 && index < m_open.size(); }
     void closeCurrent();
 
     int count() const;
@@ -112,9 +121,8 @@ signals:
     void tearOffRequested(int index, const QPoint &globalPosition);
     // A tab was opened, closed or dragged somewhere else, so what to restore next time has changed.
     void openProjectsChanged();
-    // The "+" at the end of the tabs was used: the window opens or downloads a project.
-    void openFolderRequested();
-    void downloadRequested();
+    /// The [+] after the last tab was pressed: the window builds a Projects screen for showWelcomeTab.
+    void newTabRequested();
 
 private:
     using Tab = Detached;
@@ -126,8 +134,16 @@ private:
     int indexOfRoot(const QString &root) const;
     Tab *tabAt(int index);
     void closeTab(int index);
-    // Builds a tab, opens the project in it, and puts it in front.
-    void addTab(const QString &root);
+    // Builds a tab and opens the project in it. `front` puts it in front and builds its page now;
+    // a tab behind builds its page the first time it is shown, so reopening many projects at start
+    // costs one page, not all of them.
+    void addTab(const QString &root, bool front = true);
+    /// Removes the Projects tab, if there is one.
+    void closeWelcomeTab();
+    /// Puts the [+] right after the last tab.
+    void placeNewTabButton();
+    /// Builds `tab`'s page inside its host if it has none yet.
+    void ensurePage(Tab &tab);
     void updateTabText(int index);
     // Puts a dot in the colour of the project's current version on its tab, so each tab says which
     // version it is on without opening it (docs/ui/03 §2); a turning ring round it while the project
@@ -147,6 +163,8 @@ private:
     QHash<core::IGitBackend *, qint64> m_busySince; ///< busy projects, by when they started (ms since epoch)
     QTimer *m_spinner;  ///< turns the busy rings while any project is busy
     int m_spinPhase = 0; ///< the rings' angle, in degrees
+    QPointer<QWidget> m_welcome; ///< the Projects tab, always after the project tabs
+    IconButton *m_newTab = nullptr; ///< the [+] after the last tab
 };
 
 } // namespace gitease::ui

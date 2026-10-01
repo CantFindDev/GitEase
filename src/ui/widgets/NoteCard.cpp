@@ -10,7 +10,9 @@
 #include <QDateTime>
 #include <QPainter>
 #include <QRegularExpression>
+#include <QTextBlock>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QUrl>
 
 #include <algorithm>
@@ -87,6 +89,35 @@ void layOut(QTextDocument &document, const QString &text, const QFont &font, int
 void setFileExists(std::function<bool(const QString &)> exists)
 {
     fileExists() = std::move(exists);
+}
+
+QList<std::pair<QString, QRectF>> fileRefRects(const QRect &card, const core::Note &note, const Style &style)
+{
+    const int side = themeSpace(QStringLiteral("sm"));
+    const QRect inner = card.adjusted(accentWidth() + side, style.padding, -side, -style.padding);
+    QTextDocument document;
+    layOut(document, note.text, themeFont(style.fontToken), textWidth(card.width()));
+    const QPointF origin(inner.left(), inner.top() + headerHeight(style) + style.padding);
+    QList<std::pair<QString, QRectF>> refs;
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        const QTextLayout *layout = block.layout();
+        const QPointF blockAt = document.documentLayout()->blockBoundingRect(block).topLeft();
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            if (!fragment.isValid() || !fragment.charFormat().isAnchor())
+                continue;
+            const int start = fragment.position() - block.position();
+            const int end = start + fragment.length();
+            const QTextLine line = layout->lineForTextPosition(start);
+            if (!line.isValid())
+                continue;
+            const qreal left = line.cursorToX(start);
+            const qreal right = line.cursorToX(end);
+            const QRectF rect(origin + blockAt + QPointF(left, line.y()), QSizeF(right - left, line.height()));
+            refs.append({QUrl::fromPercentEncoding(fragment.charFormat().anchorHref().toLatin1()), rect});
+        }
+    }
+    return refs;
 }
 
 QString fileRefAt(const QRect &card, const core::Note &note, const Style &style, const QPoint &point)

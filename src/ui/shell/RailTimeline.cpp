@@ -678,6 +678,7 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setResizeMode(QListView::Adjust);
+    setViewportMargins(0, 0, themeSpace(QStringLiteral("xs")), 0);
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover);
     viewport()->setAutoFillBackground(false);

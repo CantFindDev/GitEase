@@ -115,6 +115,10 @@ ViewerKind viewerFor(const FileDiff &diff, bool renderMarkdown)
         return deleted ? ViewerKind::Missing : ViewerKind::Video;
     case Kind::Model:
         return deleted ? ViewerKind::Missing : ViewerKind::Model3D;
+    case Kind::Audio:
+        return deleted ? ViewerKind::Missing : ViewerKind::Audio;
+    case Kind::Midi:
+        return deleted ? ViewerKind::Missing : ViewerKind::Midi;
     case Kind::Binary:
         return deleted ? ViewerKind::Missing : ViewerKind::Binary;
     case Kind::TooLarge:

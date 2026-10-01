@@ -165,6 +165,9 @@ public:
         return count();
     }
 
+    /// Called whenever the tabs move or the bar resizes, to keep the [+] after the last tab.
+    std::function<void()> m_onLayout;
+
     /// Tab `index` painted on its own as the chosen tab, at this bar's pixel ratio, for the picture
     /// that follows the pointer; the bar's own pixels are mid-slide while a pressed tab settles.
     QPixmap tabPicture(int index) const
@@ -191,9 +194,32 @@ public:
     }
 
 protected:
+    void tabLayoutChange() override
+    {
+        QTabBar::tabLayoutChange();
+        if (m_onLayout)
+            m_onLayout();
+    }
+
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QTabBar::resizeEvent(event);
+        if (m_onLayout)
+            m_onLayout();
+    }
+
+    void moveEvent(QMoveEvent *event) override
+    {
+        QTabBar::moveEvent(event);
+        if (m_onLayout)
+            m_onLayout();
+    }
+
     void mousePressEvent(QMouseEvent *event) override
     {
         m_pressed = event->button() == Qt::LeftButton ? tabAt(event->position().toPoint()) : -1;
+        if (!m_owner->isProjectTab(m_pressed))
+            m_pressed = -1;
         m_pressPoint = event->position().toPoint();
         QTabBar::mousePressEvent(event);
     }
@@ -348,30 +374,33 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) { closeTab(index); });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         Tab *tab = tabAt(index);
+        if (tab)
+            ensurePage(*tab);
         emit currentProjectChanged(tab ? tab->backend : nullptr);
     });
-    // Dragging a tab changes what "the tabs that were open" means, in order.
+    // Dragging a tab changes what "the tabs that were open" means, in order. The Projects tab stays
+    // last, so a move that would put it anywhere else is turned back.
     connect(m_tabs->tabBar(), &QTabBar::tabMoved, this, [this](int from, int to) {
+        if (m_welcome && m_tabs->indexOf(m_welcome) != m_tabs->count() - 1) {
+            const QSignalBlocker blocker(m_tabs->tabBar());
+            m_tabs->tabBar()->moveTab(to, from);
+            return;
+        }
         if (from >= 0 && from < m_open.size() && to >= 0 && to < m_open.size())
             m_open.move(from, to);
         emit openProjectsChanged();
     });
 
-    // The right end of the tab strip: open another project, and the account (docs/ui/03 §2).
+    // The right end of the tab strip: the account (docs/ui/03 §2). New projects come from the [+]
+    // right after the last tab.
     auto *corner = new QWidget(this);
     auto *cornerLayout = new QHBoxLayout(corner);
     cornerLayout->setContentsMargins(0, 0, themeSpace(QStringLiteral("sm")), 0);
     cornerLayout->setSpacing(themeSpace(QStringLiteral("xs")));
-    auto *add = new IconButton(QStringLiteral("new-version"), core::L(QStringLiteral("shell.openProject")), corner);
-    auto *addMenu = new QMenu(add);
-    addMenu->addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("shell.openFolder")), this,
-                       &RepositoryTabs::openFolderRequested);
-    addMenu->addAction(themeIcon(QStringLiteral("get")), core::L(QStringLiteral("shell.download")), this,
-                       &RepositoryTabs::downloadRequested);
-    add->setMenu(addMenu);
-    add->setPopupMode(QToolButton::InstantPopup);
-    cornerLayout->addWidget(add);
     cornerLayout->addWidget(new AccountButton(session, corner));
+    m_newTab = new IconButton(QStringLiteral("new-version"), core::L(QStringLiteral("shell.newTab")), m_tabs);
+    connect(m_newTab, &QToolButton::clicked, this, &RepositoryTabs::newTabRequested);
+    static_cast<ProjectTabBar *>(m_tabs->tabBar())->m_onLayout = [this] { placeNewTabButton(); };
     m_tabs->setCornerWidget(corner, Qt::TopRightCorner);
 
     auto *layout = new QVBoxLayout(this);
@@ -476,20 +505,27 @@ void RepositoryTabs::openProject(const QString &root)
     addTab(root);
 }
 
-void RepositoryTabs::addTab(const QString &root)
+void RepositoryTabs::addTab(const QString &root, bool front)
 {
     Tab tab;
     tab.root = root;
     tab.backend = m_makeBackend(this);
     if (!tab.backend)
         return;
-    tab.page = new RepositoryPage(*tab.backend, m_platform, m_session, m_settings, m_tabs);
-    tab.page->setAdvancedMode(m_settings.advancedMode());
+    tab.host = new QWidget(m_tabs);
+    auto *hostLayout = new QVBoxLayout(tab.host);
+    hostLayout->setContentsMargins(0, 0, 0, 0);
+    if (front)
+        ensurePage(tab);
 
+    const bool fromWelcome = front && m_welcome && m_tabs->currentWidget() == m_welcome;
     m_open.append(tab);
-    const int index = m_tabs->addTab(tab.page, QFileInfo(root).fileName());
+    const int index = m_tabs->insertTab(int(m_open.size()) - 1, tab.host, QFileInfo(root).fileName());
     m_tabs->setTabToolTip(index, core::PathUtils::displayPath(root));
-    m_tabs->setCurrentIndex(index);
+    if (front)
+        m_tabs->setCurrentIndex(index);
+    if (fromWelcome)
+        closeWelcomeTab();
 
     core::IGitBackend *backend = tab.backend;
     connect(backend->state(), &core::RepositoryState::statusChanged, this, [this, backend] { updateTabVersion(backend); });
@@ -512,6 +548,15 @@ void RepositoryTabs::addTab(const QString &root)
     });
 }
 
+void RepositoryTabs::ensurePage(Tab &tab)
+{
+    if (tab.page || !tab.host)
+        return;
+    tab.page = new RepositoryPage(*tab.backend, m_platform, m_session, m_settings, tab.host);
+    tab.page->setAdvancedMode(m_settings.advancedMode());
+    tab.host->layout()->addWidget(tab.page);
+}
+
 void RepositoryTabs::updateTabText(int index)
 {
     Tab *tab = tabAt(index);
@@ -521,26 +566,74 @@ void RepositoryTabs::updateTabText(int index)
     m_tabs->setTabToolTip(index, core::PathUtils::displayPath(tab->root));
 }
 
+void RepositoryTabs::showWelcomeTab(QWidget *page)
+{
+    if (m_welcome) {
+        page->deleteLater();
+        m_tabs->setCurrentWidget(m_welcome);
+        return;
+    }
+    m_welcome = page;
+    const int index = m_tabs->addTab(page, core::L(QStringLiteral("shell.projectsTab")));
+    m_tabs->setCurrentIndex(index);
+}
+
+void RepositoryTabs::closeWelcomeTab()
+{
+    if (!m_welcome)
+        return;
+    QWidget *page = m_welcome;
+    m_welcome = nullptr;
+    m_tabs->removeTab(m_tabs->indexOf(page));
+    page->deleteLater();
+}
+
+void RepositoryTabs::placeNewTabButton()
+{
+    if (!m_newTab)
+        return;
+    const QTabBar *bar = m_tabs->tabBar();
+    const int gap = themeSpace(QStringLiteral("xs"));
+    const QSize size = m_newTab->sizeHint();
+    int x = bar->geometry().left() + gap;
+    if (bar->count() > 0)
+        x = bar->geometry().left() + bar->tabRect(bar->count() - 1).right() + gap + 1;
+    const QWidget *corner = m_tabs->cornerWidget(Qt::TopRightCorner);
+    const int limit = (corner && corner->isVisible() ? corner->geometry().left() : m_tabs->width()) - size.width() - gap;
+    m_newTab->setGeometry(std::min(x, limit), bar->geometry().top() + (bar->height() - size.height()) / 2, size.width(), size.height());
+    m_newTab->raise();
+    m_newTab->show();
+}
+
 void RepositoryTabs::closeTab(int index)
 {
+    if (m_welcome && m_tabs->widget(index) == m_welcome) {
+        closeWelcomeTab();
+        if (m_open.isEmpty()) {
+            emit currentProjectChanged(nullptr);
+            emit lastTabClosed();
+        }
+        return;
+    }
     Tab *tab = tabAt(index);
     if (!tab)
         return;
     // The project is closed properly first: an operation still running belongs to this backend and
     // has to be told, rather than finding its widgets gone.
     tab->backend->closeRepository();
-    RepositoryPage *page = tab->page;
+    QWidget *host = tab->host;
     core::IGitBackend *backend = tab->backend;
     m_open.removeAt(index);
     m_tabs->removeTab(index);
     disconnect(backend->queue(), nullptr, this, nullptr);
     m_busySince.remove(backend);
-    page->deleteLater();
+    host->deleteLater();
     if (auto *object = dynamic_cast<QObject *>(backend))
         object->deleteLater();
 
     emit openProjectsChanged();
-    if (m_tabs->count() == 0) {
+    if (m_open.isEmpty()) {
+        closeWelcomeTab();
         emit currentProjectChanged(nullptr);
         emit lastTabClosed();
     }
@@ -553,9 +646,13 @@ void RepositoryTabs::closeCurrent()
 
 void RepositoryTabs::restore(const QStringList &roots, int activeIndex)
 {
-    for (const QString &root : roots) {
-        if (QFileInfo(root).isDir())
-            openProject(root);
+    int position = 0;
+    for (int i = 0; i < roots.size(); ++i) {
+        const QString &root = roots.at(i);
+        if (!QFileInfo(root).isDir() || indexOfRoot(root) >= 0)
+            continue;
+        addTab(root, i == activeIndex || (activeIndex < 0 && position == 0));
+        ++position;
     }
     if (activeIndex >= 0 && activeIndex < m_tabs->count())
         m_tabs->setCurrentIndex(activeIndex);
@@ -574,12 +671,13 @@ RepositoryTabs::Detached RepositoryTabs::detachTab(int index)
 {
     if (index < 0 || index >= m_open.size())
         return {};
+    ensurePage(m_open[index]);
     Detached tab = m_open.takeAt(index);
     m_tabs->removeTab(index);
     disconnect(tab.backend->state(), nullptr, this, nullptr);
     disconnect(tab.backend->queue(), nullptr, this, nullptr);
     m_busySince.remove(tab.backend);
-    tab.page->setParent(nullptr);
+    tab.host->setParent(nullptr);
     emit openProjectsChanged();
     if (m_tabs->count() == 0) {
         emit currentProjectChanged(nullptr);
@@ -595,7 +693,7 @@ void RepositoryTabs::adoptTab(const Detached &tab, int index)
     tab.backend->setParent(this);
     const int at = index < 0 || index > m_open.size() ? int(m_open.size()) : index;
     m_open.insert(at, tab);
-    m_tabs->insertTab(at, tab.page, QFileInfo(tab.root).fileName());
+    m_tabs->insertTab(at, tab.host, QFileInfo(tab.root).fileName());
     m_tabs->setTabToolTip(at, core::PathUtils::displayPath(tab.root));
     m_tabs->setCurrentIndex(at);
     watchTab(tab.backend);
@@ -817,24 +915,22 @@ bool RepositoryTabs::acceptTabDrop(const QMimeData *payload, int index)
 
 void RepositoryTabs::setAdvancedMode(bool advanced)
 {
-    for (Tab &tab : m_open)
-        tab.page->setAdvancedMode(advanced);
+    for (Tab &tab : m_open) {
+        if (tab.page)
+            tab.page->setAdvancedMode(advanced);
+    }
 }
 
 void RepositoryTabs::rebuildPages()
 {
     for (int i = 0; i < m_open.size(); ++i) {
         Tab &tab = m_open[i];
-        RepositoryPage *old = tab.page;
-        tab.page = new RepositoryPage(*tab.backend, m_platform, m_session, m_settings, m_tabs);
-        tab.page->setAdvancedMode(m_settings.advancedMode());
-        const bool wasCurrent = m_tabs->currentIndex() == i;
-        m_tabs->removeTab(i);
-        m_tabs->insertTab(i, tab.page, QFileInfo(tab.root).fileName());
-        m_tabs->setTabToolTip(i, core::PathUtils::displayPath(tab.root));
-        if (wasCurrent)
-            m_tabs->setCurrentIndex(i);
+        RepositoryPage *old = std::exchange(tab.page, nullptr);
+        if (!old)
+            continue;
+        old->hide();
         old->deleteLater();
+        ensurePage(tab);
     }
 }
 

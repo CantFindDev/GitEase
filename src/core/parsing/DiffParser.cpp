@@ -141,6 +141,21 @@ bool isVideoPath(const QString &path)
     return extensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
 }
 
+bool isAudioPath(const QString &path)
+{
+    static const QStringList extensions{
+        QStringLiteral("mp3"), QStringLiteral("wav"), QStringLiteral("ogg"), QStringLiteral("flac"),
+        QStringLiteral("aiff"), QStringLiteral("aif"), QStringLiteral("m4a"), QStringLiteral("opus"),
+    };
+    return extensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
+}
+
+bool isMidiPath(const QString &path)
+{
+    static const QStringList extensions{QStringLiteral("mid"), QStringLiteral("midi")};
+    return extensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
+}
+
 bool isModelPath(const QString &path)
 {
     // What the model importer that ships with Qt Quick 3D reads; .blend and .max need their own

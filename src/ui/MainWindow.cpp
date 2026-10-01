@@ -276,8 +276,21 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
 
     connect(m_projects, &RepositoryTabs::currentProjectChanged, this, &MainWindow::followCurrentProject);
     connect(m_projects, &RepositoryTabs::openProjectsChanged, this, &MainWindow::rememberOpenProjects);
-    connect(m_projects, &RepositoryTabs::openFolderRequested, this, &MainWindow::chooseFolder);
-    connect(m_projects, &RepositoryTabs::downloadRequested, this, &MainWindow::downloadProject);
+    connect(m_projects, &RepositoryTabs::newTabRequested, this, [this] {
+        auto *welcome = new WelcomePage(m_session);
+        connect(welcome, &WelcomePage::openFolderRequested, this, &MainWindow::chooseFolder);
+        connect(welcome, &WelcomePage::downloadRequested, this, &MainWindow::downloadProject);
+        connect(welcome, &WelcomePage::recentProjectChosen, this, &MainWindow::inspectAndOpen);
+        connect(welcome, &WelcomePage::folderDropped, this, &MainWindow::inspectAndOpen);
+        connect(welcome, &WelcomePage::recentProjectRemoved, this, [this, welcome](const QString &folder) {
+            m_recentRepos.remove(folder);
+            welcome->setRecentProjects(m_recentRepos.existingProjects());
+            m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
+        });
+        connect(welcome, &WelcomePage::guideRequested, this, [this] { GuideDialog(this).exec(); });
+        welcome->setRecentProjects(m_recentRepos.existingProjects());
+        m_projects->showWelcomeTab(welcome);
+    });
     connect(m_projects, &RepositoryTabs::projectOpened, this, [this](const QString &root) {
         m_recentRepos.add(root);
         m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());

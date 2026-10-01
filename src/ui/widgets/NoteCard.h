@@ -3,7 +3,11 @@
 #include "core/notes/Notes.h"
 
 #include <QColor>
+#include <QList>
 #include <QRect>
+#include <QRectF>
+
+#include <utility>
 
 #include <functional>
 
@@ -31,6 +35,9 @@ bool tagsMe(const core::Note &note);
 /// Tells the cards whether a file is in the project, so a reference to one that is gone is drawn
 /// struck through and does nothing; unset, every file counts as present.
 void setFileExists(std::function<bool(const QString &)> exists);
+
+/// Every "#file" reference in a card drawn at `card`, in reading order: its file and where it is.
+QList<std::pair<QString, QRectF>> fileRefRects(const QRect &card, const core::Note &note, const Style &style);
 
 /// The file a "#file" reference at `point` in a card drawn at `card` points to, or empty.
 QString fileRefAt(const QRect &card, const core::Note &note, const Style &style, const QPoint &point);
