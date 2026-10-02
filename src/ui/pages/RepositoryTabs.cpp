@@ -6,6 +6,7 @@
 #include "core/service/IGitBackend.h"
 #include "core/service/RepositoryState.h"
 #include "ui/OperationFeedback.h"
+#include "ui/dialogs/LeaveVisitDialog.h"
 #include "ui/pages/RepositoryPage.h"
 #include "core/history/TimelineLayout.h"
 #include "ui/components/Buttons.h"
@@ -371,7 +372,7 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     m_tabs->setDocumentMode(true);
     m_tabs->setElideMode(Qt::ElideRight);
 
-    connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) { closeTab(index); });
+    connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) { requestCloseTab(index); });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         Tab *tab = tabAt(index);
         if (tab)
@@ -639,9 +640,34 @@ void RepositoryTabs::closeTab(int index)
     }
 }
 
+void RepositoryTabs::requestCloseTab(int index)
+{
+    const Tab *tab = tabAt(index);
+    if (!tab || !tab->backend->state()->status().isVisiting()) {
+        closeTab(index);
+        return;
+    }
+    const QString root = tab->root;
+    confirmLeavingVisits(this, {tab->backend}, Leaving::Close, [this, root] {
+        const int current = indexOfRoot(root);
+        if (current >= 0)
+            closeTab(current);
+    });
+}
+
 void RepositoryTabs::closeCurrent()
 {
-    closeTab(m_tabs->currentIndex());
+    requestCloseTab(m_tabs->currentIndex());
+}
+
+QList<core::IGitBackend *> RepositoryTabs::visitingProjects() const
+{
+    QList<core::IGitBackend *> visiting;
+    for (const Tab &tab : m_open) {
+        if (tab.backend->state()->status().isVisiting())
+            visiting.append(tab.backend);
+    }
+    return visiting;
 }
 
 void RepositoryTabs::restore(const QStringList &roots, int activeIndex)

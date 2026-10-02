@@ -57,6 +57,8 @@ public:
     app::WindowState windowState() const;
     /// The project tabs, once git is available; null before.
     RepositoryTabs *projects() const { return m_projects; }
+    /// The next close goes ahead without asking about old snapshots: the question was already answered.
+    void allowLeaving() { m_leaveConfirmed = true; }
 
 signals:
     void checkForGitRequested();
@@ -68,6 +70,8 @@ signals:
     void openProjectsChanged();
     /// The window is closing.
     void closing(gitease::ui::MainWindow *window);
+    /// Quit was chosen: every window is asked about at once before GitEase quits.
+    void quitRequested();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -124,6 +128,7 @@ private:
     QMenu *m_layoutMenu = nullptr;
     QAction *m_nextProjectAction = nullptr;
     QAction *m_previousProjectAction = nullptr;
+    bool m_leaveConfirmed = false; ///< the old-snapshot question was answered for the close under way
 };
 
 } // namespace gitease::ui

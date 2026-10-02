@@ -23,6 +23,7 @@
 #include "ui/dialogs/GuideDialog.h"
 #include "ui/dialogs/ComponentGalleryDialog.h"
 #include "ui/dialogs/IconGalleryDialog.h"
+#include "ui/dialogs/LeaveVisitDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
 #include "ui/online/GitHubSession.h"
@@ -32,6 +33,7 @@
 #include "ui/widgets/AppStatusBar.h"
 
 #include <QApplication>
+#include <QCloseEvent>
 #include <QQuickWidget>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -141,7 +143,7 @@ void MainWindow::createMenus()
                                                   &MainWindow::showSettings);
     settingsAction->setMenuRole(QAction::PreferencesRole);
     fileMenu->addSeparator();
-    QAction *quitAction = fileMenu->addAction(core::L(QStringLiteral("menu.quitMenu")), QKeySequence::Quit, qApp, &QApplication::quit);
+    QAction *quitAction = fileMenu->addAction(core::L(QStringLiteral("menu.quitMenu")), QKeySequence::Quit, this, &MainWindow::quitRequested);
     quitAction->setMenuRole(QAction::QuitRole);
 
     QMenu *viewMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.viewMenu")));
@@ -345,6 +347,18 @@ app::WindowState MainWindow::windowState() const
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (!m_leaveConfirmed && m_projects) {
+        const QList<core::IGitBackend *> visiting = m_projects->visitingProjects();
+        if (!visiting.isEmpty()) {
+            event->ignore();
+            confirmLeavingVisits(this, visiting, Leaving::Close, [this] {
+                m_leaveConfirmed = true;
+                close();
+            });
+            return;
+        }
+    }
+    m_leaveConfirmed = false;
     emit closing(this);
     QMainWindow::closeEvent(event);
 }

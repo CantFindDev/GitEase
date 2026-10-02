@@ -1890,6 +1890,19 @@
       "sortedDescending": "{column}, sorted in descending order"
     }
   },
+  "leaveVisit": {
+    "closeAnyway": "Close anyway",
+    "manyProjects": "{projects} still show old snapshots.",
+    "oneProject": "{projects} still shows an old snapshot.",
+    "quitAnyway": "Quit anyway",
+    "quoted": "\"{project}\"",
+    "returnAndClose": "Return to latest and close",
+    "returnAndQuit": "Return to latest and quit",
+    "separator": ", ",
+    "stay": "Stay",
+    "title": "Still looking at an old snapshot",
+    "why": "Until you return to the latest, the folder keeps the old files, and other programs see them too. Nothing is lost either way."
+  },
   "layout": {
     "viewerName": "Content Viewer",
     "slot": {

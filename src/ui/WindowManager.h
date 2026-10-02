@@ -57,6 +57,8 @@ private:
     void release(MainWindow *window);
     /// Writes every window and its tabs down for the next launch.
     void save();
+    /// Quits after one question covering every window's projects that still show an old snapshot.
+    void quit();
 
     const platform::IPlatform &m_platform;
     app::AppSettings &m_settings;

@@ -153,6 +153,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/GuideDialog.h         ui/dialogs/GuideDialog.cpp
     ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
     ui/dialogs/LargeFilesDialog.h    ui/dialogs/LargeFilesDialog.cpp
+    ui/dialogs/LeaveVisitDialog.h    ui/dialogs/LeaveVisitDialog.cpp
     ui/dialogs/MergeEditorDialog.h   ui/dialogs/MergeEditorDialog.cpp
     ui/dialogs/SettingsDialog.h      ui/dialogs/SettingsDialog.cpp
     ui/dialogs/SignInDialog.h        ui/dialogs/SignInDialog.cpp

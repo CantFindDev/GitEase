@@ -3,6 +3,7 @@
 #include "app/settings/AppSettings.h"
 #include "core/service/IGitBackend.h"
 #include "ui/MainWindow.h"
+#include "ui/dialogs/LeaveVisitDialog.h"
 #include "ui/pages/RepositoryTabs.h"
 
 #include <QApplication>
@@ -45,6 +46,7 @@ MainWindow *WindowManager::createWindow()
     connect(window, &MainWindow::openProjectsChanged, this, &WindowManager::save);
     connect(window, &MainWindow::tearOffRequested, this, &WindowManager::tearOff);
     connect(window, &MainWindow::emptied, this, &WindowManager::release);
+    connect(window, &MainWindow::quitRequested, this, &WindowManager::quit);
     connect(window, &MainWindow::closing, this, [this](MainWindow *closing) {
         if (m_windows.size() > 1)
             release(closing);
@@ -132,6 +134,23 @@ void WindowManager::save()
             windows.append(state);
     }
     m_settings.setOpenWindows(windows);
+}
+
+void WindowManager::quit()
+{
+    QList<core::IGitBackend *> visiting;
+    for (MainWindow *window : std::as_const(m_windows)) {
+        if (window->projects())
+            visiting.append(window->projects()->visitingProjects());
+    }
+    QWidget *parent = QApplication::activeWindow();
+    if (!parent && !m_windows.isEmpty())
+        parent = m_windows.first();
+    confirmLeavingVisits(parent, visiting, Leaving::Quit, [this] {
+        for (MainWindow *window : std::as_const(m_windows))
+            window->allowLeaving();
+        QApplication::quit();
+    });
 }
 
 } // namespace gitease::ui

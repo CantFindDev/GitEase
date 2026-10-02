@@ -63,7 +63,10 @@ public:
     void showWelcomeTab(QWidget *page);
     /// Whether tab `index` holds a project, not the Projects screen.
     bool isProjectTab(int index) const { return index >= 0 && index < m_open.size(); }
+    /// Closes the tab in front, asking first when it still shows an old snapshot.
     void closeCurrent();
+    /// The open projects that still show an old snapshot, in tab order.
+    QList<core::IGitBackend *> visitingProjects() const;
 
     int count() const;
     QString currentRoot() const;
@@ -134,6 +137,8 @@ private:
     int indexOfRoot(const QString &root) const;
     Tab *tabAt(int index);
     void closeTab(int index);
+    /// Closes tab `index`, asking first when its project still shows an old snapshot.
+    void requestCloseTab(int index);
     // Builds a tab and opens the project in it. `front` puts it in front and builds its page now;
     // a tab behind builds its page the first time it is shown, so reopening many projects at start
     // costs one page, not all of them.
