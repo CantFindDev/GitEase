@@ -105,11 +105,13 @@
     "undoEarlierHint": "Undo one of the actions before this one",
     "undoStep": "{what} ({when})",
     "undoNothing": "Nothing to undo",
-    "soundTagMore": "Your sound tag…",
-    "soundTagHint": "Choose a short sound that plays for your teammates when your work arrives (they can turn sounds off)",
-    "soundTagRemove": "Remove your sound tag",
     "adoptedCopies": "GitEase now keeps your own copy of {versions} on this computer. Your snapshots are exactly as they were; Sync shares them like before.",
     "adoptedCopiesHint": "Your own work stays in your copy until Sync puts it onto the shared version. Nobody else sees your copy.",
+    "renamedByTeammate": "{person} renamed \"{from}\" to \"{to}\" for everyone. Your copy has the new name now; nothing else changed.",
+    "renameMainTitle": "Rename it on GitHub too?",
+    "renameMainQuestion": "\"{version}\" is the version this project opens on, so GitHub has to rename it itself. GitEase can ask GitHub to rename it to \"{name}\" for everyone; links to it keep working.",
+    "renameMainOnGitHub": "Rename on GitHub",
+    "renameMainFailed": "GitHub didn't rename it, so nothing changed. GitHub said: {reason}",
     "historyLocked": "{person} is fixing the wording of some online snapshots right now. Syncing is paused until they're done; GitEase checks every few seconds.",
     "teamTagsMore": "Tags and conventions…",
     "teamTagsHint": "Change this project's conventions and tags: names, colours, which there are",
@@ -878,9 +880,9 @@
   "soundTag": {
     "chooseTitle": "Choose your sound tag",
     "filter": "Sounds",
-    "tooBigTitle": "Too big",
+    "cantUseTitle": "Can't use this sound",
     "tooBig": "A sound tag can be up to 1 MB. Choose a shorter or smaller sound.",
-    "tooLongTitle": "Can't use this sound",
+    "notSaved": "GitEase couldn't keep a copy of this sound. Check that the file can be opened and try again.",
     "tooLong": "A sound tag can be up to 4 seconds long. Choose a shorter one.",
     "unreadable": "GitEase couldn't play this file. Choose a WAV, MP3, OGG, M4A or FLAC sound."
   },
@@ -1123,8 +1125,13 @@
     "notifyArrivals": "Tell me when my team uploads new work",
     "notifyHint": "Desktop notifications. Choosing Do not disturb under your name (bottom of the timeline) silences them and every sound.",
     "producerTags": "Play teammates' sound tags when their work arrives",
-    "producerTagsHint": "Each person can pick a short sound (project menu → Your sound tag…). It plays when their new snapshots show up online, at most every 20 seconds, never when GitEase starts.",
+    "producerTagsHint": "Each person can pick a short sound (Your sound tag, below). It plays when their new snapshots show up online, at most every 20 seconds, never when GitEase starts.",
     "volume": "Volume:",
+    "soundLabel": "Your sound tag",
+    "soundHint": "A short sound that plays for your team when your snapshots arrive: up to 4 seconds and 1 MB; wav, mp3, ogg, m4a or flac. It goes with this profile to every project.",
+    "soundChoose": "Choose a sound…",
+    "soundPlay": "Play",
+    "soundRemove": "Remove",
     "search": "Find a setting",
     "nothingFound": "No setting matches that. Try another word, such as \"backup\" or \"dark\".",
     "groups": "Setting groups",
@@ -2139,6 +2146,21 @@
       "message": "\"{name}\" isn't a name Git accepts for a version.",
       "suggestion": "Try a simpler name, for example \"cover-ideas\"."
     },
+    "guard_versionNameTakenOnline": {
+      "title": "That name is taken online",
+      "message": "The online copy already has a version called \"{name}\".",
+      "suggestion": "Choose a different name, or switch to \"{name}\" to see what is in it."
+    },
+    "guard_syncBeforeRenaming": {
+      "title": "Sync first",
+      "message": "\"{version}\" here isn't the same as online: one of you has snapshots the other hasn't got yet. Renaming now would leave them behind.",
+      "suggestion": "Sync, then rename it. Nothing changed."
+    },
+    "guard_renameMainOnline": {
+      "title": "Only the server can rename this one",
+      "message": "\"{version}\" is the version the online copy opens on, so the server has to rename it itself. Nothing changed.",
+      "suggestion": "Rename it on the server's website (in its branch settings), then rename it here to the same name: GitEase follows it and tells your team."
+    },
     "guard_versionNameTaken": {
       "title": "That name is taken",
       "message": "A version called \"{name}\" already exists.",
@@ -2802,12 +2824,6 @@
     "tagsLabel": "This project's lists",
     "tagsHint": "Add, rename, recolour or remove conventions and tags",
     "tagsButton": "Edit…",
-    "soundTitle": "Your sound tag",
-    "soundIntro": "A short sound that plays for the others when your snapshots arrive.",
-    "soundLabel": "Your sound",
-    "soundHint": "Up to 4 seconds; wav, mp3, ogg, m4a or flac",
-    "soundChoose": "Choose a sound…",
-    "soundRemove": "Remove",
     "ruleFiles": {
       "one": "{count} file",
       "other": "{count} files"

@@ -71,6 +71,13 @@ public:
                           std::function<void(const QList<GitHubRepository> &, const GitHubError &)> onResult);
     void createRepository(const QString &name, const QString &description, bool isPrivate, QObject *context,
                           std::function<void(const GitHubRepository &, const GitHubError &)> onResult);
+    /// Renames branch `from` of `fullName` (owner/name) to `to` on GitHub itself, which also works
+    /// for the branch the repository opens on (docs/14).
+    void renameBranch(const QString &fullName, const QString &from, const QString &to, QObject *context,
+                      std::function<void(const GitHubError &)> onResult);
+
+    /// "owner/name" for a github.com address (https or ssh, with or without .git); empty otherwise.
+    static QString repositoryFromUrl(const QString &url);
 
     static GitHubError errorFrom(const HttpResponse &response);
     static GitHubUser parseUser(const QByteArray &json);

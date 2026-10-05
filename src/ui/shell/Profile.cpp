@@ -483,6 +483,47 @@ void Profile::removePicture()
     emit profilesChanged();
 }
 
+QString Profile::soundTag() const
+{
+    const QDir folder(folderOf(m_store ? activeId() : QString()));
+    QStringList found = folder.entryList({QStringLiteral("sound.*")}, QDir::Files);
+    found.removeIf([](const QString &name) { return name.endsWith(QLatin1StringView(".new")); });
+    return found.isEmpty() ? QString() : folder.filePath(found.constFirst());
+}
+
+bool Profile::useSound(const QString &soundPath)
+{
+    const QString name = core::Presence::soundFileName(QFileInfo(soundPath).suffix());
+    const QDir folder(folderOf(m_store ? activeId() : QString()));
+    if (name.isEmpty() || !QDir().mkpath(folder.path()))
+        return false;
+    const QString target = folder.filePath(name);
+    const QString incoming = target + QStringLiteral(".new");
+    QFile::remove(incoming);
+    if (!QFile::copy(soundPath, incoming))
+        return false;
+    for (const QString &old : folder.entryList({QStringLiteral("sound.*")}, QDir::Files)) {
+        if (!old.endsWith(QLatin1StringView(".new")))
+            QFile::remove(folder.filePath(old));
+    }
+    if (!QFile::rename(incoming, target)) {
+        QFile::remove(incoming);
+        return false;
+    }
+    emit changed();
+    return true;
+}
+
+void Profile::removeSound()
+{
+    const QDir folder(folderOf(m_store ? activeId() : QString()));
+    const QStringList found = folder.entryList({QStringLiteral("sound.*")}, QDir::Files);
+    for (const QString &file : found)
+        QFile::remove(folder.filePath(file));
+    if (!found.isEmpty())
+        emit changed();
+}
+
 void Profile::reload()
 {
     const QString source = pictureSource();

@@ -122,14 +122,10 @@ protected:
     /// Reads the project's conventions and tags from .gitease/config.json, falling back to the
     /// central lists and then GitEase's own, and makes them known.
     void loadTagLists();
-    /// Lets the person pick a short sound as their producer tag (docs/08) and saves it for the team.
-    void chooseSoundTag();
     /// Tells the team this person's status through the online copy (docs/08).
     void sharePresence();
     /// Lists the copies equal to their online version and forgets them when the person agrees.
     void tidyCopies();
-    static constexpr qint64 kSoundTagMaxBytes = 1024 * 1024;
-    static constexpr qint64 kSoundTagMaxMs = 4000;
     /// Shows a running sync's stage on the button, the progress line and the Stop button.
     void showSyncStage(const QString &stage, int count, int percent);
     /// Puts the Sync button and everything around it back to rest after a sync ended.
@@ -142,6 +138,9 @@ protected:
     void renameCurrentVersion();
     /// Asks for a new name for the version `name` and renames it.
     void renameVersionNamed(const QString &name);
+    /// After guard_renameMainOnline: on GitHub, offers to rename `version` to `name` there (GitHub's own
+    /// rename), then here. False when the project isn't on GitHub or nobody is signed in.
+    bool renameMainOnGitHub(const QString &version, const QString &name);
     /// Adds "Colour of <name>" with the lane colours and "Chosen for it" to `menu`.
     void addVersionColorMenu(QMenu &menu, const QString &name);
     /// Asks before deleting the version `name`, which must already be part of the current one.
@@ -172,6 +171,7 @@ protected:
     NoticeBar *m_visitNotice;
     NoticeBar *m_lockNotice = nullptr;     ///< someone else is fixing online snapshots; Sync waits (docs/13)
     NoticeBar *m_adoptNotice = nullptr;    ///< said once: existing versions became this person's copies (docs/03)
+    NoticeBar *m_renameNotice = nullptr;   ///< said once: a teammate renamed a version and this copy followed (docs/14)
     NoticeBar *m_templateNotice = nullptr; ///< "This looks like a Unity project. Leave out…?" (docs/04)
     QString m_suggestedTemplate;           ///< the kind of project the notice is about
     QString m_myEmail;                     ///< whose work never plays a tag

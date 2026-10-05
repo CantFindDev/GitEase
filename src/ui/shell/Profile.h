@@ -117,6 +117,15 @@ public:
     /// The square picture `imagePath` would become, or a null pixmap when it isn't a picture.
     static QPixmap squared(const QString &imagePath);
 
+    // ---- Sound tag ----
+
+    /// This profile's sound tag (docs/08), the file kept for it in app data; empty for none. It goes
+    /// to the team inside the presence record, like the picture.
+    QString soundTag() const;
+    /// Keeps a copy of `soundPath` (already checked) as this profile's sound tag. False when it can't be copied.
+    bool useSound(const QString &soundPath);
+    void removeSound();
+
 signals:
     /// The name, email or picture changed; open projects share it with their team.
     void changed();

@@ -20,6 +20,8 @@ struct PresenceRecord {
     PresenceStatus status = PresenceStatus::Online;
     QDateTime updatedAt;
     QByteArray picture; ///< their profile picture as PNG, stored beside the JSON; empty when they have none
+    QString sound;      ///< the file name of their sound tag beside the JSON ("sound.mp3"); empty for none
+    QString soundPath;  ///< where this computer keeps a copy of that sound; filled when read, never shared
 
     bool operator==(const PresenceRecord &) const = default;
 };
@@ -41,6 +43,14 @@ inline constexpr QLatin1StringView kRecordFile{"presence.json"};
 inline constexpr QLatin1StringView kPictureFile{"picture.png"};
 /// The largest picture a record carries; a bigger one is left out rather than slowing every check.
 constexpr int kPictureMaxBytes = 256 * 1024;
+/// The largest sound tag a record carries (docs/08); a bigger one is left out.
+constexpr int kSoundMaxBytes = 1024 * 1024;
+/// The longest sound tag, in milliseconds.
+constexpr int kSoundMaxMs = 4000;
+
+/// The record's file name for a sound tag whose file ends in `suffix` ("mp3"): "sound.mp3", or empty
+/// when the suffix isn't one of the sound kinds GitEase plays.
+QString soundFileName(const QString &suffix);
 
 /// "online", "idle", "dnd", "invisible", "offline", and back.
 QString statusKey(PresenceStatus status);

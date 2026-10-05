@@ -145,6 +145,10 @@ public:
     // snapshot (unsaved work is put aside). Also used for "Keep working from here" while visiting.
     virtual GitOperation *createVersion(const QString &name, const QString &fromSnapshotId = {}) = 0;
     virtual GitOperation *switchVersion(const QString &name) = 0;
+    /// Renames `name` to `newName`; a version that is online is renamed there too, for everyone
+    /// (docs/14): refused until this copy matches the online one, and for the online main version
+    /// (guard_renameMainOnline), which only the host can rename. Teammates' copies follow on their
+    /// next check or Sync.
     virtual GitOperation *renameVersion(const QString &name, const QString &newName) = 0;
     // Only versions whose snapshots are all part of another version can be deleted.
     virtual GitOperation *deleteVersion(const QString &name) = 0;
@@ -291,10 +295,10 @@ public:
 
     // ---- Presence (docs/08) ----
 
-    /// Tells the team this person's status and profile picture (`picture`, PNG, empty for none)
-    /// through the online copy, a tiny record of their own; Invisible and Offline take it away.
-    /// Quiet: never fails, kept out of the action log.
-    virtual GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture) = 0;
+    /// Tells the team this person's status, profile picture (`picture`, PNG, empty for none) and sound
+    /// tag (the file `soundFile`, empty for none) through the online copy, a tiny record of their own;
+    /// Invisible and Offline take it away. Quiet: never fails, kept out of the action log.
+    virtual GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture, const QString &soundFile = {}) = 0;
 
     // ---- Files reserved so two people can't paint over each other ----
 

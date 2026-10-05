@@ -109,6 +109,7 @@ add_library(gitease_core STATIC
     core/service/GitServiceLargeFiles.cpp
     core/service/GitServiceIgnore.cpp
     core/service/GitServiceWording.cpp
+    core/service/GitServiceRenames.cpp
     core/service/GitServicePersonal.cpp
     core/service/GitServiceCoordination.cpp
     core/service/GitServiceNotes.cpp

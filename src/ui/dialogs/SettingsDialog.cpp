@@ -8,11 +8,13 @@
 #include "ui/components/Inputs.h"
 #include "ui/components/SettingsParts.h"
 #include "ui/dialogs/TagListsDialog.h"
+#include "ui/media/ProducerTagPlayer.h"
 #include "ui/shell/RailNav.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
 #include <QComboBox>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
@@ -142,6 +144,50 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     connect(volume, &QSlider::valueChanged, this, [this](int value) { m_settings.setProducerTagVolume(value); });
     connect(tagsOn, &Switch::toggled, volume, &QWidget::setEnabled);
     addRow(sounds, core::L(QStringLiteral("settings.volume")), QString(), volume);
+    auto *soundPreview = new ProducerTagPlayer(this);
+    auto *soundButtons = new QWidget(this);
+    auto *soundLine = new QHBoxLayout(soundButtons);
+    soundLine->setContentsMargins(0, 0, 0, 0);
+    soundLine->setSpacing(themeSpace(QStringLiteral("sm")));
+    auto *removeSound = new PillButton(core::L(QStringLiteral("settings.soundRemove")), PillButton::Variant::Ghost, soundButtons);
+    removeSound->setInkToken(QStringLiteral("color.action.discard"));
+    auto *playSound = new PillButton(core::L(QStringLiteral("settings.soundPlay")), PillButton::Variant::Secondary, soundButtons);
+    playSound->setIconName(QStringLiteral("play"));
+    auto *chooseSound = new PillButton(core::L(QStringLiteral("settings.soundChoose")), PillButton::Variant::Secondary, soundButtons);
+    soundLine->addWidget(removeSound);
+    soundLine->addWidget(playSound);
+    soundLine->addWidget(chooseSound);
+    const auto showSound = [removeSound, playSound] {
+        const bool has = !Profile::instance().soundTag().isEmpty();
+        removeSound->setVisible(has);
+        playSound->setVisible(has);
+    };
+    showSound();
+    connect(chooseSound, &QPushButton::clicked, this, [this, showSound, soundPreview] {
+        const QString file = QFileDialog::getOpenFileName(this, core::L(QStringLiteral("soundTag.chooseTitle")), QString(),
+                                                          core::L(QStringLiteral("soundTag.filter"))
+                                                              + QStringLiteral(" (*.wav *.mp3 *.ogg *.m4a *.flac)"));
+        if (file.isEmpty())
+            return;
+        const QString problem = ProducerTagPlayer::problemWith(file);
+        if (!problem.isEmpty()) {
+            QMessageBox::information(this, core::L(QStringLiteral("soundTag.cantUseTitle")), core::L(problem));
+            return;
+        }
+        soundPreview->stop();
+        if (!Profile::instance().useSound(file))
+            QMessageBox::information(this, core::L(QStringLiteral("soundTag.cantUseTitle")), core::L(QStringLiteral("soundTag.notSaved")));
+        showSound();
+    });
+    connect(playSound, &QPushButton::clicked, this, [this, soundPreview] {
+        soundPreview->preview(Profile::instance().soundTag(), m_settings.producerTagVolume());
+    });
+    connect(removeSound, &QPushButton::clicked, this, [showSound, soundPreview] {
+        soundPreview->stop();
+        Profile::instance().removeSound();
+        showSound();
+    });
+    addRow(sounds, core::L(QStringLiteral("settings.soundLabel")), core::L(QStringLiteral("settings.soundHint")), soundButtons);
 
     const int tagLists = addSection(core::L(QStringLiteral("settings.groupTags")), QString(), QStringLiteral("tag"));
     auto *editTags = new PillButton(core::L(QStringLiteral("settings.editTagsButton")), PillButton::Variant::Secondary, this);

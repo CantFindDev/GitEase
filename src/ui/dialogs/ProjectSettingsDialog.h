@@ -24,18 +24,15 @@ class RailNav;
 class SettingsCard;
 
 /// One project's own settings (the ⋯ menu's "Project settings…"): what it leaves out, which kinds of
-/// file it stores alongside itself, its tags and conventions, and your sound tag. Every project has
+/// file it stores alongside itself, and its tags and conventions. Every project has
 /// its own; the app-wide ones stay in Settings. Laid out like Settings (docs/07 "Depth").
 class ProjectSettingsDialog final : public QDialog {
     Q_OBJECT
 public:
     /// What the pages other than "Files left out" open; the project page owns those dialogs.
     struct Actions {
-        std::function<void()> bigFiles;       ///< "Big files (photos, video, 3D)…"
-        std::function<void()> tagLists;       ///< "Tags and conventions…"
-        std::function<void()> chooseSoundTag; ///< pick a sound file for your sound tag
-        std::function<void()> removeSoundTag; ///< take your sound tag away
-        std::function<bool()> hasSoundTag;    ///< whether you have one now
+        std::function<void()> bigFiles; ///< "Big files (photos, video, 3D)…"
+        std::function<void()> tagLists; ///< "Tags and conventions…"
     };
 
     ProjectSettingsDialog(core::IGitBackend &backend, bool advanced, Actions actions, QWidget *parent = nullptr);
@@ -51,8 +48,6 @@ private:
     void runListChange(core::GitOperation *operation);
     /// Advanced mode: the whole top .gitignore as text, saved as its own snapshot.
     void editAsText();
-    /// Shows or hides "Remove your sound tag" for whether you have one.
-    void updateSoundTag();
 
     core::IGitBackend &m_backend;
     Actions m_actions;
@@ -62,7 +57,6 @@ private:
     PillButton *m_addRule = nullptr;
     SettingsCard *m_rules = nullptr;
     QVBoxLayout *m_rulesLayout = nullptr;
-    PillButton *m_removeSoundTag = nullptr;
     int m_reload = 0; ///< the newest reloadRules question; older answers are dropped
 };
 

@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QUrlQuery>
 
 #include <algorithm>
@@ -111,6 +112,25 @@ void GitHubApi::createRepository(const QString &name, const QString &description
         else
             onResult(parseRepository(response.body), {});
     });
+}
+
+void GitHubApi::renameBranch(const QString &fullName, const QString &from, const QString &to, QObject *context,
+                             std::function<void(const GitHubError &)> onResult)
+{
+    const QString path = QStringLiteral("/repos/%1/branches/%2/rename")
+                             .arg(fullName, QString::fromLatin1(QUrl::toPercentEncoding(from)));
+    const QByteArray body = QJsonDocument(QJsonObject{{QStringLiteral("new_name"), to}}).toJson(QJsonDocument::Compact);
+    m_http.send(request("POST", path, body), context,
+                [onResult](const HttpResponse &response) { onResult(errorFrom(response)); });
+}
+
+QString GitHubApi::repositoryFromUrl(const QString &url)
+{
+    static const QRegularExpression pattern(QStringLiteral(
+        "^(?:https?://(?:[^@/]+@)?github\\.com/|ssh://git@github\\.com/|git@github\\.com:)([^/\\s]+)/([^/\\s]+?)(?:\\.git)?/?$"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch match = pattern.match(url.trimmed());
+    return match.hasMatch() ? match.captured(1) + QLatin1Char('/') + match.captured(2) : QString();
 }
 
 GitHubError GitHubApi::errorFrom(const HttpResponse &response)

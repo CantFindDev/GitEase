@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QHash>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -38,6 +39,19 @@ struct RewriteRecord {
     bool operator==(const RewriteRecord &) const = default;
 };
 
+/// A version renamed for everyone (docs/14), at refs/gitease/renames/<id>: every other computer
+/// renames its own copy of `from` to `to` on its next check or Sync.
+struct RenameRecord {
+    QString id;
+    QString from;
+    QString to;
+    QString tip;    ///< the snapshot both names pointed at when it was renamed
+    QString byName;
+    QDateTime at;
+
+    bool operator==(const RenameRecord &) const = default;
+};
+
 /// Reading and writing the coordination records. Pure.
 namespace Coordination {
 
@@ -54,6 +68,8 @@ inline constexpr QLatin1StringView kLockRef{"refs/gitease/lock/history"};
 inline constexpr QLatin1StringView kLockCopy{"refs/gitease/online/lock/history"};
 inline constexpr QLatin1StringView kRewritesRef{"refs/gitease/rewrites/"};
 inline constexpr QLatin1StringView kRewritesCopy{"refs/gitease/online/rewrites/"};
+inline constexpr QLatin1StringView kRenamesRef{"refs/gitease/renames/"};
+inline constexpr QLatin1StringView kRenamesCopy{"refs/gitease/online/renames/"};
 /// The fetch lines GitEase adds to `remote.origin.fetch` once, so a normal fetch brings the records.
 QStringList fetchRefspecs();
 
@@ -61,6 +77,12 @@ QByteArray serializeLock(const HistoryLock &lock);
 std::optional<HistoryLock> parseLock(const QByteArray &json);
 QByteArray serializeRewrite(const RewriteRecord &record);
 std::optional<RewriteRecord> parseRewrite(const QByteArray &json);
+QByteArray serializeRename(const RenameRecord &record);
+std::optional<RenameRecord> parseRename(const QByteArray &json);
+
+/// Which of `records` this computer still has to follow, oldest first: those not in `applied`, a
+/// chain (a → b, then b → c) kept in order so it ends at the last name.
+QList<RenameRecord> renamesToFollow(QList<RenameRecord> records, const QStringList &applied);
 
 } // namespace Coordination
 

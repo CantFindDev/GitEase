@@ -12,6 +12,9 @@
 #include "core/service/ServiceSteps.h"
 
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 
 #include <algorithm>
 #include <memory>
@@ -190,12 +193,12 @@ void GitService::addReadPresenceSteps(ScriptedGitOperation &operation, const QSt
 {
     auto records = std::make_shared<QList<PresenceRecord>>();
     const GitCommand list{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QString(Presence::kCopy)}, root};
-    operation.addCommand(list, [root, records](ScriptedGitOperation &self, const GitResult &result) {
+    operation.addCommand(list, [this, root, records](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded())
             return;
         for (const QString &commit : QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
             const GitCommand status{{QStringLiteral("cat-file"), QStringLiteral("-p"), commit + QLatin1Char(':') + QString(Presence::kRecordFile)}, root};
-            self.addCommand(status, [root, commit, records](ScriptedGitOperation &step, const GitResult &answer) {
+            self.addCommand(status, [this, root, commit, records](ScriptedGitOperation &step, const GitResult &answer) {
                 if (!answer.succeeded())
                     return;
                 std::optional<PresenceRecord> record = Presence::parse(answer.standardOutput);
@@ -210,16 +213,59 @@ void GitService::addReadPresenceSteps(ScriptedGitOperation &operation, const QSt
                     if (image.succeeded() && image.standardOutput.size() <= Presence::kPictureMaxBytes)
                         (*records)[at].picture = image.standardOutput;
                 });
+                if (!record->sound.isEmpty() && !m_state->localFolder().isEmpty())
+                    addReadSoundSteps(step, root, commit, records, at);
             });
         }
     });
     operation.addAction([this, records](ScriptedGitOperation &) {
         records->removeIf([this](const PresenceRecord &record) { return record.personalId == m_state->personalId(); });
+        if (!m_state->localFolder().isEmpty()) {
+            QDir sounds(QDir(m_state->localFolder()).filePath(QStringLiteral("sounds")));
+            for (const QFileInfo &kept : sounds.entryInfoList(QDir::Files)) {
+                const bool used = std::any_of(records->cbegin(), records->cend(), [&kept](const PresenceRecord &record) {
+                    return QFileInfo(record.soundPath) == kept;
+                });
+                if (!used)
+                    QFile::remove(kept.absoluteFilePath());
+            }
+        }
         m_state->setPresence(*records);
     });
 }
 
-GitOperation *GitService::publishPresence(PresenceStatus status, const QByteArray &picture)
+// The copy is named by the sound's blob id, so a changed sound is read once and an unchanged one
+// never again; copies of sounds nobody uses any more are removed.
+void GitService::addReadSoundSteps(ScriptedGitOperation &operation, const QString &root, const QString &commit,
+                                   std::shared_ptr<QList<PresenceRecord>> records, qsizetype at)
+{
+    const QString sound = records->at(at).sound;
+    const GitCommand blob{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
+                           commit + QLatin1Char(':') + sound},
+                          root};
+    operation.addCommand(blob, [this, root, sound, records, at](ScriptedGitOperation &self, const GitResult &result) {
+        const QString id = firstLine(result.standardOutput);
+        if (!result.succeeded() || id.isEmpty())
+            return;
+        const QDir folder(QDir(m_state->localFolder()).filePath(QStringLiteral("sounds")));
+        const QString path = folder.filePath(id + QLatin1Char('.') + QFileInfo(sound).suffix());
+        if (QFileInfo::exists(path)) {
+            (*records)[at].soundPath = path;
+            return;
+        }
+        self.addCommand(GitCommand{{QStringLiteral("cat-file"), QStringLiteral("blob"), id}, root},
+                        [folder, path, records, at](ScriptedGitOperation &, const GitResult &answer) {
+                            if (!answer.succeeded() || answer.standardOutput.size() > Presence::kSoundMaxBytes
+                                || !QDir().mkpath(folder.path()))
+                                return;
+                            QFile file(path);
+                            if (file.open(QIODevice::WriteOnly) && file.write(answer.standardOutput) == answer.standardOutput.size())
+                                (*records)[at].soundPath = path;
+                        });
+    });
+}
+
+GitOperation *GitService::publishPresence(PresenceStatus status, const QByteArray &picture, const QString &soundFile)
 {
     auto *operation = newOperation(L(QStringLiteral("operation.sharingStatus")));
     operation->setBackground(true);
@@ -241,8 +287,18 @@ GitOperation *GitService::publishPresence(PresenceStatus status, const QByteArra
                           [name](ScriptedGitOperation &, const GitResult &result) { *name = firstLine(result.standardOutput); });
     operation->addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("user.email")}, root},
                           [email](ScriptedGitOperation &, const GitResult &result) { *email = firstLine(result.standardOutput); });
-    operation->addAction([this, root, ref, status, name, email, picture](ScriptedGitOperation &self) {
+    operation->addAction([this, root, ref, status, name, email, picture, soundFile](ScriptedGitOperation &self) {
+        QByteArray sound;
+        QString soundName = soundFile.isEmpty() ? QString() : Presence::soundFileName(QFileInfo(soundFile).suffix());
+        if (!soundName.isEmpty()) {
+            QFile file(soundFile);
+            if (file.open(QIODevice::ReadOnly) && file.size() <= Presence::kSoundMaxBytes)
+                sound = file.readAll();
+            if (sound.isEmpty())
+                soundName.clear();
+        }
         PresenceRecord record;
+        record.sound = soundName;
         record.personalId = m_state->personalId();
         record.userId = noteUserId(*email);
         record.name = *name;
@@ -252,6 +308,8 @@ GitOperation *GitService::publishPresence(PresenceStatus status, const QByteArra
         QList<std::pair<QString, QByteArray>> files{{QString(Presence::kRecordFile), Presence::serialize(record)}};
         if (!picture.isEmpty() && picture.size() <= Presence::kPictureMaxBytes)
             files.emplaceBack(QString(Presence::kPictureFile), picture);
+        if (!soundName.isEmpty())
+            files.emplaceBack(soundName, sound);
         addRecordCommitSteps(self, root, files, QStringLiteral("GitEase presence"), commit);
         self.addAction([root, ref, commit](ScriptedGitOperation &step) {
             step.addCommand(writeCommand(root, {QStringLiteral("push"), QStringLiteral("--quiet"), QStringLiteral("origin"),

@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 #include <QProcess>
 #include <QFile>
+#include <QFileInfo>
 #include <QDateTime>
 #include <QTest>
 #include <QDeadlineTimer>
@@ -158,6 +159,12 @@ private slots:
         QCOMPARE(user.name, QStringLiteral("Ada Lovelace"));
         QVERIFY(user.email.isEmpty());
         QCOMPARE(user.noReplyEmail(), QStringLiteral("42+ada@users.noreply.github.com"));
+        QCOMPARE(GitHubApi::repositoryFromUrl(QStringLiteral("https://github.com/ada/book.git")), QStringLiteral("ada/book"));
+        QCOMPARE(GitHubApi::repositoryFromUrl(QStringLiteral("git@github.com:ada/my.book")), QStringLiteral("ada/my.book"));
+        QCOMPARE(GitHubApi::repositoryFromUrl(QStringLiteral("https://ada@GitHub.com/ada/book/")), QStringLiteral("ada/book"));
+        QVERIFY(GitHubApi::repositoryFromUrl(QStringLiteral("https://gitlab.com/ada/book.git")).isEmpty());
+        QVERIFY(GitHubApi::repositoryFromUrl(QStringLiteral("https://github.com/ada")).isEmpty());
+
         QCOMPARE(GitHubApi::parsePrimaryEmail("[{\"email\":\"old@x\",\"primary\":false,\"verified\":true},{\"email\":\"ada@x\",\"primary\":true,\"verified\":true}]"),
                  QStringLiteral("ada@x"));
 
@@ -594,7 +601,14 @@ private slots:
             QVERIFY(config.waitForFinished(30000));
         }
         runOk(other.openRepository(otherRoot));
-        runOk(other.publishPresence(PresenceStatus::DoNotDisturb, QByteArrayLiteral("\x89PNG picture")));
+        QTemporaryDir soundDir;
+        const QString soundFile = QDir(soundDir.path()).filePath(QStringLiteral("davul sesi.WAV"));
+        {
+            QFile sound(soundFile);
+            QVERIFY(sound.open(QIODevice::WriteOnly));
+            sound.write("RIFF sound");
+        }
+        runOk(other.publishPresence(PresenceStatus::DoNotDisturb, QByteArrayLiteral("\x89PNG picture"), soundFile));
 
         runOk(m_service->checkOnline());
         const QList<PresenceRecord> team = m_service->state()->presence();
@@ -602,12 +616,130 @@ private slots:
         QCOMPARE(team.first().name, QStringLiteral("Mert"));
         QCOMPARE(team.first().status, PresenceStatus::DoNotDisturb);
         QCOMPARE(team.first().picture, QByteArrayLiteral("\x89PNG picture"));
+        QCOMPARE(team.first().sound, QStringLiteral("sound.wav"));
+        QVERIFY(team.first().soundPath.startsWith(m_service->state()->localFolder()));
+        QFile kept(team.first().soundPath);
+        QVERIFY(kept.open(QIODevice::ReadOnly));
+        QCOMPARE(kept.readAll(), QByteArrayLiteral("RIFF sound"));
+        kept.close();
+        const QString keptPath = team.first().soundPath;
 
         runOk(other.publishPresence(PresenceStatus::Invisible, {}));
         runOk(m_service->checkOnline());
         QVERIFY(m_service->state()->presence().isEmpty());
+        QVERIFY(!QFileInfo::exists(keptPath));
         QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
                                                QStringLiteral("refs/heads")})).trimmed().count(QLatin1Char('\n')) == 0);
+    }
+
+    void syncFollowsAVersionRenamedForEveryone()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        runOk(m_service->createVersion(QStringLiteral("idea")));
+        m_repo->writeFile(QStringLiteral("idea.txt"), "idea\n");
+        m_repo->commitAll(QStringLiteral("Idea"));
+        refresh();
+        runOk(m_service->sync());
+
+        QTemporaryDir otherDir;
+        const QString otherRoot = QDir(otherDir.path()).filePath(QStringLiteral("ikinci"));
+        GitService other(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        runOk(other.cloneProject(m_onlineUrl, otherRoot));
+        const auto gitIn = [&otherRoot](const QStringList &arguments) {
+            QProcess git;
+            git.setWorkingDirectory(otherRoot);
+            git.start(TempRepo::gitPath(), arguments);
+            git.waitForFinished(30000);
+            return git.readAllStandardOutput();
+        };
+        gitIn({QStringLiteral("config"), QStringLiteral("user.name"), QStringLiteral("Mert")});
+        gitIn({QStringLiteral("config"), QStringLiteral("user.email"), QStringLiteral("mert@example.com")});
+        runOk(other.openRepository(otherRoot));
+        runOk(other.switchVersion(QStringLiteral("idea")));
+
+        runOk(m_service->renameVersion(QStringLiteral("idea"), QStringLiteral("concept")));
+        QCOMPARE(state().versionName, QStringLiteral("concept"));
+        QCOMPARE(state().upstream, QStringLiteral("origin/concept"));
+        const QString online = QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
+                                                              QStringLiteral("--format=%(refname)"), QStringLiteral("refs/heads")}));
+        QVERIFY(online.contains(QStringLiteral("refs/heads/concept")));
+        QVERIFY(!online.contains(QStringLiteral("refs/heads/idea")));
+        QVERIFY(!QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
+                                                QStringLiteral("refs/gitease/renames")})).trimmed().isEmpty());
+        QVERIFY(!QString::fromUtf8(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/before-rename")})).trimmed().isEmpty());
+
+        runOk(other.checkOnline());
+        QCOMPARE(other.state()->status().versionName, QStringLiteral("concept"));
+        QCOMPARE(other.state()->followedRenames().size(), 1);
+        QCOMPARE(other.state()->followedRenames().first().byName, QStringLiteral("GitEase Test"));
+        QCOMPARE(other.state()->followedRenames().first().from, QStringLiteral("idea"));
+
+        // Their next upload goes to the new name, and the old one never comes back.
+        QFile more(QDir(otherRoot).filePath(QStringLiteral("more.txt")));
+        QVERIFY(more.open(QIODevice::WriteOnly));
+        more.write("more\n");
+        more.close();
+        gitIn({QStringLiteral("add"), QStringLiteral("more.txt")});
+        gitIn({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), QStringLiteral("More")});
+        runOk(other.refreshStatus());
+        runOk(other.sync());
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("log"), QStringLiteral("-1"),
+                                                QStringLiteral("--format=%s"), QStringLiteral("concept")})).trimmed(),
+                 QStringLiteral("More"));
+        QVERIFY(!QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
+                                                QStringLiteral("--format=%(refname)"), QStringLiteral("refs/heads")}))
+                     .contains(QStringLiteral("refs/heads/idea")));
+
+        // A teammate whose Sync comes first (no check in between) follows it too.
+        runOk(m_service->sync());
+        runOk(m_service->renameVersion(QStringLiteral("concept"), QStringLiteral("final")));
+        runOk(other.sync());
+        QCOMPARE(other.state()->status().versionName, QStringLiteral("final"));
+    }
+
+    void syncFirstBeforeRenamingOnline()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        runOk(m_service->createVersion(QStringLiteral("idea")));
+        m_repo->writeFile(QStringLiteral("idea.txt"), "idea\n");
+        m_repo->commitAll(QStringLiteral("Idea"));
+        refresh();
+        runOk(m_service->sync());
+        m_repo->writeFile(QStringLiteral("idea.txt"), "better idea\n");
+        m_repo->commitAll(QStringLiteral("Better idea"));
+        refresh();
+
+        const auto refused = track(m_service->renameVersion(QStringLiteral("idea"), QStringLiteral("concept")));
+        QTRY_VERIFY_WITH_TIMEOUT(refused->finished, 60000);
+        QCOMPARE(refused->error.id, QStringLiteral("guard_syncBeforeRenaming"));
+        refresh();
+        QCOMPARE(state().versionName, QStringLiteral("idea"));
+        QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
+                                               QStringLiteral("--format=%(refname)"), QStringLiteral("refs/heads")}))
+                    .contains(QStringLiteral("refs/heads/idea")));
+
+        const auto main = track(m_service->renameVersion(QStringLiteral("main"), QStringLiteral("trunk")));
+        QTRY_VERIFY_WITH_TIMEOUT(main->finished, 60000);
+        QCOMPARE(main->error.id, QStringLiteral("guard_renameMainOnline"));
+    }
+
+    void syncFollowsARenameTheHostMade()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        runOk(m_service->createVersion(QStringLiteral("idea")));
+        m_repo->writeFile(QStringLiteral("idea.txt"), "idea\n");
+        m_repo->commitAll(QStringLiteral("Idea"));
+        refresh();
+        runOk(m_service->sync());
+        m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("branch"), QStringLiteral("-m"), QStringLiteral("idea"),
+                     QStringLiteral("concept")});
+
+        runOk(m_service->renameVersion(QStringLiteral("idea"), QStringLiteral("concept")));
+        QCOMPARE(state().versionName, QStringLiteral("concept"));
+        QCOMPARE(state().upstream, QStringLiteral("origin/concept"));
+        QVERIFY(!QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
+                                                QStringLiteral("refs/gitease/renames")})).trimmed().isEmpty());
+        runOk(m_service->sync());
     }
 
     void syncAsksBeforeUploadingAVersionRemovedOnline()

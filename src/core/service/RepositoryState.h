@@ -32,6 +32,9 @@ public:
     /// The plain branches turned into personal copies when the project was opened; said once in a notice.
     QStringList adoptedVersions() const { return m_adoptedVersions; }
     void setAdoptedVersions(const QStringList &versions) { m_adoptedVersions = versions; }
+    /// Versions a teammate renamed that this computer's copies followed (docs/14); said once in a notice.
+    QList<RenameRecord> followedRenames() const { return m_followedRenames; }
+    void setFollowedRenames(const QList<RenameRecord> &renames) { m_followedRenames = renames; }
     /// Where GitEase keeps this computer's files for the project (`<git dir>/gitease`), never committed.
     QString localFolder() const { return m_localFolder; }
     const RepoStatus &status() const { return m_status; }
@@ -132,6 +135,7 @@ private:
     QString m_localFolder;
     QString m_personalId;
     QStringList m_adoptedVersions;
+    QList<RenameRecord> m_followedRenames;
     RepoStatus m_status;
     bool m_hasStatus = false;
     std::optional<bool> m_caseSensitive;

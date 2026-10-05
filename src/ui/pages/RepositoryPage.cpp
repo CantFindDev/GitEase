@@ -34,6 +34,8 @@
 #include "ui/dialogs/PublishDialog.h"
 #include "ui/dialogs/SignInDialog.h"
 #include "ui/online/GitHubSession.h"
+#include "core/github/GitHub.h"
+#include "core/model/VersionNames.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/ChangesView.h"
 #include "ui/views/NotesView.h"
@@ -70,9 +72,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QUrl>
-#include <QEventLoop>
-#include <QMediaPlayer>
-#include <QFileDialog>
 #include <QLocale>
 #include <QScreen>
 #include <QTabBar>
@@ -220,6 +219,10 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_adoptNotice->setToolTip(core::L(QStringLiteral("project.adoptedCopiesHint")));
     connect(m_adoptNotice->addButton(core::L(QStringLiteral("project.ok"))), &QPushButton::clicked, m_adoptNotice, &QWidget::hide);
     m_adoptNotice->hide();
+    m_renameNotice = new NoticeBar(NoticeBar::Tone::Info, this);
+    m_renameNotice->setIconName(QStringLiteral("versions"));
+    connect(m_renameNotice->addButton(core::L(QStringLiteral("project.ok"))), &QPushButton::clicked, m_renameNotice, &QWidget::hide);
+    m_renameNotice->hide();
     m_templateNotice = new NoticeBar(NoticeBar::Tone::Info, this);
     m_templateNotice->setIconName(QStringLiteral("filter"));
     connect(m_templateNotice->addButton(core::L(QStringLiteral("ignoreSuggest.yes"))), &QPushButton::clicked, this, [this] {
@@ -286,7 +289,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         for (const QString &email : emails) {
             if (email.compare(m_myEmail, Qt::CaseInsensitive) == 0 || PresenceTracker::instance().isMuted(core::noteUserId(email)))
                 continue;
-            const QString file = ProducerTagPlayer::tagFile(m_state.root(), core::noteUserId(email));
+            const QString file = ProducerTagPlayer::tagFile(m_state.presence(), m_state.root(), core::noteUserId(email));
             if (!file.isEmpty()) {
                 m_producerTags->play(file, m_settings.producerTagVolume());
                 return;
@@ -510,6 +513,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     workspaceLayout->addWidget(m_visitNotice);
     workspaceLayout->addWidget(m_lockNotice);
     workspaceLayout->addWidget(m_adoptNotice);
+    workspaceLayout->addWidget(m_renameNotice);
     workspaceLayout->addWidget(m_templateNotice);
     workspaceLayout->addWidget(m_signInNotice);
     workspaceLayout->addWidget(m_clashNotice);
@@ -614,7 +618,8 @@ void RepositoryPage::tidyCopies()
 void RepositoryPage::sharePresence()
 {
     if (m_state.isOpen() && m_state.status().hasOnlineCopy() && !needsSignIn())
-        m_backend.publishPresence(PresenceTracker::instance().effective(), Profile::instance().pictureBytes());
+        m_backend.publishPresence(PresenceTracker::instance().effective(), Profile::instance().pictureBytes(),
+                                  Profile::instance().soundTag());
 }
 
 void RepositoryPage::openProjectSettings()
@@ -631,39 +636,8 @@ void RepositoryPage::openProjectSettings()
             return;
         whenSucceeded(this, m_backend.saveTagLists(dialog.conventions(), dialog.tags()), [this] { loadTagLists(); });
     };
-    actions.chooseSoundTag = [this] { chooseSoundTag(); };
-    actions.removeSoundTag = [this] { whenSucceeded(this, m_backend.saveProducerTag(QString()), [] {}); };
-    actions.hasSoundTag = [this] { return !ProducerTagPlayer::tagFile(m_state.root(), core::noteUserId(m_myEmail)).isEmpty(); };
     ProjectSettingsDialog dialog(m_backend, m_settings.advancedMode(), std::move(actions), this);
     dialog.exec();
-}
-
-void RepositoryPage::chooseSoundTag()
-{
-    const QString file = QFileDialog::getOpenFileName(this, core::L(QStringLiteral("soundTag.chooseTitle")), QString(),
-                                                      core::L(QStringLiteral("soundTag.filter")) + QStringLiteral(" (*.wav *.mp3 *.ogg *.m4a *.flac)"));
-    if (file.isEmpty())
-        return;
-    if (QFileInfo(file).size() > kSoundTagMaxBytes) {
-        QMessageBox::information(this, core::L(QStringLiteral("soundTag.tooBigTitle")), core::L(QStringLiteral("soundTag.tooBig")));
-        return;
-    }
-    QMediaPlayer probe;
-    QEventLoop wait;
-    QTimer::singleShot(4000, &wait, &QEventLoop::quit);
-    connect(&probe, &QMediaPlayer::durationChanged, &wait, [&wait](qint64 duration) {
-        if (duration > 0)
-            wait.quit();
-    });
-    connect(&probe, &QMediaPlayer::errorOccurred, &wait, &QEventLoop::quit);
-    probe.setSource(QUrl::fromLocalFile(file));
-    wait.exec();
-    if (probe.duration() <= 0 || probe.duration() > kSoundTagMaxMs) {
-        QMessageBox::information(this, core::L(QStringLiteral("soundTag.tooLongTitle")),
-                                 core::L(probe.duration() <= 0 ? QStringLiteral("soundTag.unreadable") : QStringLiteral("soundTag.tooLong")));
-        return;
-    }
-    whenSucceeded(this, m_backend.saveProducerTag(file), [] {});
 }
 
 RepositoryPage::~RepositoryPage()
@@ -776,6 +750,16 @@ void RepositoryPage::onStatusChanged()
         m_adoptNotice->setText(core::L(QStringLiteral("project.adoptedCopies"),
                                        {{QStringLiteral("versions"), adopted.join(core::L(QStringLiteral("common.listSeparator")))}}));
         m_adoptNotice->show();
+    }
+    if (const QList<core::RenameRecord> renames = m_state.followedRenames(); !renames.isEmpty()) {
+        m_state.setFollowedRenames({});
+        QStringList lines;
+        for (const core::RenameRecord &rename : renames) {
+            lines.append(core::L(QStringLiteral("project.renamedByTeammate"),
+                                 {{QStringLiteral("person"), rename.byName}, {QStringLiteral("from"), rename.from}, {QStringLiteral("to"), rename.to}}));
+        }
+        m_renameNotice->setText(lines.join(QLatin1Char('\n')));
+        m_renameNotice->show();
     }
     updateClashNotice();
     const core::RepoStatus &status = m_state.status();
@@ -1087,8 +1071,45 @@ void RepositoryPage::renameVersionNamed(const QString &version)
 {
     const QString name = VersionNameDialog::ask(this, core::L(QStringLiteral("project.renameVersion")), core::L(QStringLiteral("project.newNameVersion"), {{QStringLiteral("version"), version}}), version,
                                                 core::L(QStringLiteral("project.rename")));
-    if (!name.isEmpty())
-        whenSucceeded(this, m_backend.renameVersion(version, name), [] {});
+    if (name.isEmpty())
+        return;
+    QPointer<RepositoryPage> self(this);
+    onFinished(this, m_backend.renameVersion(version, name), [] {}, [self, version, name](const core::UserFacingError &error) {
+        if (!self || !error.isError())
+            return;
+        if (error.id == QLatin1StringView("guard_renameMainOnline") && self->renameMainOnGitHub(version, name))
+            return;
+        ErrorDialog::showError(error, self);
+    });
+}
+
+bool RepositoryPage::renameMainOnGitHub(const QString &version, const QString &name)
+{
+    const QString repository = core::GitHubApi::repositoryFromUrl(m_state.status().remoteUrl);
+    const std::optional<QString> token = m_session.isSignedIn() ? m_session.token() : std::nullopt;
+    if (repository.isEmpty() || !token)
+        return false;
+    const QString clean = core::VersionNames::fromUserText(name);
+    QMessageBox ask(QMessageBox::Question, core::L(QStringLiteral("project.renameMainTitle")),
+                    core::L(QStringLiteral("project.renameMainQuestion"), {{QStringLiteral("version"), version}, {QStringLiteral("name"), clean}}),
+                    QMessageBox::NoButton, this);
+    QPushButton *rename = ask.addButton(core::L(QStringLiteral("project.renameMainOnGitHub")), QMessageBox::AcceptRole);
+    ask.addButton(QMessageBox::Cancel);
+    ask.exec();
+    if (ask.clickedButton() != rename)
+        return true;
+    QPointer<RepositoryPage> self(this);
+    core::GitHubApi(m_session.http(), *token).renameBranch(repository, version, clean, this, [self, version, name](const core::GitHubError &error) {
+        if (!self)
+            return;
+        if (error.isError()) {
+            QMessageBox::warning(self, core::L(QStringLiteral("project.renameMainTitle")),
+                                 core::L(QStringLiteral("project.renameMainFailed"), {{QStringLiteral("reason"), error.message}}));
+            return;
+        }
+        whenSucceeded(self, self->m_backend.renameVersion(version, name), [] {});
+    });
+    return true;
 }
 
 void RepositoryPage::addVersionColorMenu(QMenu &menu, const QString &name)

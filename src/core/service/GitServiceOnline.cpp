@@ -9,6 +9,7 @@
 #include "core/errors/UserFacingError.h"
 
 #include "core/errors/GitErrorTranslator.h"
+#include "core/model/Coordination.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitOperation.h"
 #include "core/service/RepositoryState.h"
@@ -123,6 +124,7 @@ GitOperation *GitService::checkOnline()
         self.addCommand(writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--quiet"), kRemote}));
         addReadLockSteps(self, root, std::make_shared<LockState>());
         addReadPresenceSteps(self, root);
+        addFollowRenamesSteps(self, root);
         addStatusSteps(self);
         self.addAction([this, root](ScriptedGitOperation &next) { addOnlineClashSteps(next, root); });
     });
@@ -215,17 +217,30 @@ GitOperation *GitService::sync()
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
-    const QString version = status.versionName;
+    auto version = std::make_shared<QString>(status.versionName);
     // Stopped half-way, the work put aside comes back and the sync is no longer pending.
     operation->setCancelCleanup([this, root, version](ScriptedGitOperation &self) {
-        addFinishSyncSteps(self, root, version);
+        addFinishSyncSteps(self, root, *version);
         addStatusSteps(self);
     });
-    // Unsaved work would be in the way of the incoming changes; it comes back at the end.
     operation->addStage(QStringLiteral("preparing"));
-    SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("sync"), version);
-    addSetConfigSteps(*operation, root, QStringLiteral("syncpending"), version);
-    addSyncSteps(*operation, root, version, true);
+    // A teammate may have renamed this version (docs/14): follow that first, so everything below works
+    // under its new name. A failed look is fine; the sync's own download reports the problem.
+    addFetchRefspecSteps(*operation, root);
+    operation->addCommand(writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--quiet"), kRemote,
+                                              QStringLiteral("+") + QString(Coordination::kRenamesRef) + QStringLiteral("*:")
+                                                  + QString(Coordination::kRenamesCopy) + QStringLiteral("*")}),
+                          [](ScriptedGitOperation &, const GitResult &) {});
+    addFollowRenamesSteps(*operation, root);
+    addStatusSteps(*operation);
+    operation->addAction([this, root, version](ScriptedGitOperation &self) {
+        if (!m_state->status().versionName.isEmpty())
+            *version = m_state->status().versionName;
+        // Unsaved work would be in the way of the incoming changes; it comes back at the end.
+        SafetyPoints::addPutAsideSteps(self, root, QStringLiteral("sync"), *version);
+        addSetConfigSteps(self, root, QStringLiteral("syncpending"), *version);
+        addSyncSteps(self, root, *version, true);
+    });
     addStatusSteps(*operation);
     return enqueue(operation);
 }

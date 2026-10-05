@@ -139,36 +139,6 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
                                        core::L(QStringLiteral("projectSettings.tagsHint")), editTags));
     tags->addWidget(tagCard);
 
-    // ---- Your sound tag ----
-    QVBoxLayout *sound = addPage(core::L(QStringLiteral("projectSettings.soundTitle")),
-                                 core::L(QStringLiteral("projectSettings.soundIntro")), QStringLiteral("volume-off"));
-    auto *soundCard = new SettingsCard(this);
-    auto *soundRows = new QVBoxLayout(soundCard);
-    soundRows->setContentsMargins(0, 0, 0, 0);
-    auto *soundButtons = new QWidget(soundCard);
-    auto *soundLine = new QHBoxLayout(soundButtons);
-    soundLine->setContentsMargins(0, 0, 0, 0);
-    soundLine->setSpacing(themeSpace(QStringLiteral("sm")));
-    auto *chooseSound = new PillButton(core::L(QStringLiteral("projectSettings.soundChoose")), PillButton::Variant::Secondary, soundButtons);
-    m_removeSoundTag = new PillButton(core::L(QStringLiteral("projectSettings.soundRemove")), PillButton::Variant::Ghost, soundButtons);
-    m_removeSoundTag->setInkToken(QStringLiteral("color.action.discard"));
-    soundLine->addWidget(m_removeSoundTag);
-    soundLine->addWidget(chooseSound);
-    connect(chooseSound, &QPushButton::clicked, this, [this] {
-        if (m_actions.chooseSoundTag)
-            m_actions.chooseSoundTag();
-        updateSoundTag();
-    });
-    connect(m_removeSoundTag, &QPushButton::clicked, this, [this] {
-        if (m_actions.removeSoundTag)
-            m_actions.removeSoundTag();
-        m_removeSoundTag->hide();
-    });
-    soundRows->addWidget(makeSettingsRow(soundCard, core::L(QStringLiteral("projectSettings.soundLabel")),
-                                         core::L(QStringLiteral("projectSettings.soundHint")), soundButtons));
-    sound->addWidget(soundCard);
-    updateSoundTag();
-
     // ---- The frame: pages on the left, the chosen one on the right, Close at the bottom ----
     const int gutter = themeSpace(QStringLiteral("lg"));
     m_nav->setCompact(true);
@@ -353,11 +323,6 @@ void ProjectSettingsDialog::editAsText()
     if (!contents.isEmpty() && !contents.endsWith(QLatin1Char('\n')))
         contents += QLatin1Char('\n');
     runListChange(m_backend.saveLeaveOutList(contents.toUtf8()));
-}
-
-void ProjectSettingsDialog::updateSoundTag()
-{
-    m_removeSoundTag->setVisible(m_actions.hasSoundTag && m_actions.hasSoundTag());
 }
 
 } // namespace gitease::ui

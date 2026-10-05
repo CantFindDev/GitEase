@@ -237,6 +237,8 @@ GitOperation *GitService::renameVersion(const QString &name, const QString &newN
     const QString clean = VersionNames::fromUserText(newName);
     if (clean.isEmpty())
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_versionNeedsName"))));
+    if (const auto blocked = blockedWhileDeciding())
+        return enqueue(blockedOperation(description, *blocked));
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
@@ -245,9 +247,7 @@ GitOperation *GitService::renameVersion(const QString &name, const QString &newN
         return enqueue(operation);
     }
     addNewNameChecks(*operation, root, clean, localBranch(clean));
-    operation->addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("-m"), localBranch(name), localBranch(clean)}));
-    if (m_state->status().visitReturnVersion == name)
-        addSetConfigSteps(*operation, root, QStringLiteral("visitreturn"), clean);
+    addRenameSteps(*operation, root, name, clean);
     addStatusSteps(*operation);
     return enqueue(operation);
 }

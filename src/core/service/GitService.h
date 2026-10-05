@@ -21,7 +21,8 @@ class ScriptedGitOperation;
 // GitServicePutAside.cpp (put aside, bring back, backups), GitServiceOnline.cpp (download, publish, sync),
 // GitServiceConflicts.cpp (both sides of a file, saving a combined file),
 // GitServiceLargeFiles.cpp (big files and the reservations that go with them),
-// GitServiceIgnore.cpp (leaving files out), GitServiceWording.cpp (fixing unpublished snapshots' wording).
+// GitServiceIgnore.cpp (leaving files out), GitServiceWording.cpp (fixing unpublished snapshots' wording),
+// GitServiceRenames.cpp (renaming a version for everyone).
 class GitService final : public IGitBackend {
     Q_OBJECT
 public:
@@ -108,7 +109,7 @@ public:
     GitOperation *saveTagLists(const std::optional<QList<SnapshotTag>> &conventions,
                                const std::optional<QList<TagDefinition>> &tags) override;
     GitOperation *saveVersionColor(const QString &name, int index) override;
-    GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture) override;
+    GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture, const QString &soundFile = {}) override;
     void setBackupLimits(const BackupLimits &limits) override;
     GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
                                     std::function<void(const QList<FileChange> &)> onResult) override;
@@ -204,6 +205,19 @@ private:
     };
     /// Adds GitEase's fetch lines for the lock and rewrite records to the project's remote, once.
     void addFetchRefspecSteps(ScriptedGitOperation &operation, const QString &root);
+    /// Renames this person's `name` to `clean` (checked) for everyone when it is online (docs/14):
+    /// Sync-first, a safety pointer, then one all-or-nothing upload with a rename record. Otherwise,
+    /// or when the host already renamed it, only here (plus the record).
+    void addRenameSteps(ScriptedGitOperation &operation, const QString &root, const QString &name, const QString &clean);
+    /// Makes and uploads the record of `name` becoming `clean` at `tip`; with `moveName`, in the same
+    /// upload as the new name online and the old one's removal.
+    void addRenameRecordSteps(ScriptedGitOperation &operation, const QString &root, const QString &name,
+                              const QString &clean, const QString &tip, bool moveName);
+    /// Renames this computer's copy of `name` to `clean`, with its online partner and the visit return.
+    void addLocalRenameSteps(ScriptedGitOperation &operation, const QString &root, const QString &name, const QString &clean);
+    /// Renames this computer's copies after the rename records fetched from the online copy, once each,
+    /// and tells the state which it followed; never fails.
+    void addFollowRenamesSteps(ScriptedGitOperation &operation, const QString &root);
     /// Reads the fetched history lock into `lock` and tells the state who holds it, if someone else does.
     void addReadLockSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<LockState> lock);
     /// Stores `json` as `fileName` in a commit of its own (not on any version) and gives its id in `commit`.
@@ -213,8 +227,13 @@ private:
     void addRecordCommitSteps(ScriptedGitOperation &operation, const QString &root,
                               const QList<std::pair<QString, QByteArray>> &files, const QString &message,
                               std::shared_ptr<QString> commit);
-    /// Reads the team's statuses fetched from the online copy into the state; never fails.
+    /// Reads the team's statuses fetched from the online copy into the state, keeping a copy of each
+    /// person's sound tag in the local folder; never fails.
     void addReadPresenceSteps(ScriptedGitOperation &operation, const QString &root);
+    /// Fills `records[at]`'s soundPath with this computer's copy of the sound in presence `commit`,
+    /// reading it from git only when no copy of that exact sound is kept yet; never fails.
+    void addReadSoundSteps(ScriptedGitOperation &operation, const QString &root, const QString &commit,
+                           std::shared_ptr<QList<PresenceRecord>> records, qsizetype at);
     /// Gives the history lock back online if it is still the one in `lockCommit`; never fails.
     void addReleaseLockSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QString> lockCommit);
     /// Puts this computer's copy of `version` onto rewritten online history (docs/13): for each new

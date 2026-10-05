@@ -39,6 +39,7 @@ private slots:
         record.userId = QStringLiteral("u1");
         record.name = QStringLiteral("Ada");
         record.status = PresenceStatus::DoNotDisturb;
+        record.sound = QStringLiteral("sound.mp3");
         record.updatedAt = QDateTime::currentDateTimeUtc();
         record.updatedAt = record.updatedAt.addMSecs(-record.updatedAt.time().msec());
         const std::optional<PresenceRecord> read = Presence::parse(Presence::serialize(record));
@@ -51,6 +52,11 @@ private slots:
         QVERIFY(!Presence::allowsNotifications(PresenceStatus::DoNotDisturb));
         QVERIFY(Presence::allowsNotifications(PresenceStatus::Invisible));
         QVERIFY(!Presence::parse("{}"));
+        QCOMPARE(Presence::soundFileName(QStringLiteral("WAV")), QStringLiteral("sound.wav"));
+        QVERIFY(Presence::soundFileName(QStringLiteral("exe")).isEmpty());
+        QByteArray strange = Presence::serialize(record);
+        strange.replace("sound.mp3", "../x.exe");
+        QVERIFY(Presence::parse(strange)->sound.isEmpty());
     }
 
     void adoptsOnlyPlainBranchesWithoutACopy()

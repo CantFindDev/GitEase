@@ -2,6 +2,7 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStringList>
 
 namespace gitease::core::Presence {
 
@@ -29,7 +30,7 @@ PresenceStatus statusFromKey(const QString &key)
 
 QByteArray serialize(const PresenceRecord &record)
 {
-    const QJsonObject object{
+    QJsonObject object{
         {QStringLiteral("schemaVersion"), 1},
         {QStringLiteral("personalId"), record.personalId},
         {QStringLiteral("userId"), record.userId},
@@ -37,6 +38,8 @@ QByteArray serialize(const PresenceRecord &record)
         {QStringLiteral("status"), statusKey(record.status)},
         {QStringLiteral("updatedAt"), record.updatedAt.toUTC().toString(Qt::ISODateWithMs)},
     };
+    if (!record.sound.isEmpty())
+        object.insert(QStringLiteral("sound"), record.sound);
     return QJsonDocument(object).toJson(QJsonDocument::Compact);
 }
 
@@ -51,9 +54,20 @@ std::optional<PresenceRecord> parse(const QByteArray &json)
     record.name = object.value(QStringLiteral("name")).toString();
     record.status = statusFromKey(object.value(QStringLiteral("status")).toString());
     record.updatedAt = QDateTime::fromString(object.value(QStringLiteral("updatedAt")).toString(), Qt::ISODateWithMs);
+    const QString sound = object.value(QStringLiteral("sound")).toString();
+    if (sound.startsWith(QLatin1StringView("sound.")) && soundFileName(sound.mid(6)) == sound)
+        record.sound = sound;
     if (record.personalId.isEmpty() || !record.updatedAt.isValid())
         return std::nullopt;
     return record;
+}
+
+QString soundFileName(const QString &suffix)
+{
+    static const QStringList kinds{QStringLiteral("wav"), QStringLiteral("mp3"), QStringLiteral("ogg"),
+                                   QStringLiteral("m4a"), QStringLiteral("flac")};
+    const QString lower = suffix.toLower();
+    return kinds.contains(lower) ? QStringLiteral("sound.") + lower : QString();
 }
 
 PresenceStatus effective(const PresenceRecord &record, const QDateTime &now)
