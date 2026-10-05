@@ -1,5 +1,6 @@
 #include "ui/views/ReservedFilesView.h"
 
+#include "platform/IPlatform.h"
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
 #include "core/model/FileLock.h"
@@ -7,6 +8,7 @@
 #include "core/service/RepositoryState.h"
 #include "ui/OperationFeedback.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/FileMenu.h"
 #include "ui/components/Labels.h"
 #include "ui/components/Paint.h"
 #include "ui/preview/ThumbnailService.h"
@@ -14,9 +16,11 @@
 #include "ui/theme/Theme.h"
 #include "ui/widgets/TimelineDelegate.h"
 
+#include <QContextMenuEvent>
 #include <QDateTime>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QPainter>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -32,8 +36,12 @@ constexpr int kPictureSide = 32;
 /// One reservation as a file-row card.
 class ReservedRow final : public QWidget {
 public:
-    ReservedRow(const core::FileLock &lock, const QString &root, core::IGitBackend &backend, QWidget *parent)
+    ReservedRow(const core::FileLock &lock, const QString &root, core::IGitBackend &backend, const platform::IPlatform &platform,
+                QWidget *parent)
         : QWidget(parent)
+        , m_lock(lock)
+        , m_backend(backend)
+        , m_platform(platform)
     {
         const QString name = lock.path.section(QLatin1Char('/'), -1);
         const QString folder = lock.path.contains(QLatin1Char('/')) ? lock.path.section(QLatin1Char('/'), 0, -2)
@@ -106,13 +114,36 @@ protected:
         style.outlined = true;
         paintCard(painter, QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), style);
     }
+
+    /// The row's Give it back, then what the viewer offers for the file.
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        QMenu menu(this);
+        menu.setToolTipsVisible(true);
+        if (m_lock.mine) {
+            QAction *giveBack = menu.addAction(themeIcon(QStringLiteral("unlock")), core::L(QStringLiteral("reserved.giveBack")));
+            giveBack->setToolTip(core::L(QStringLiteral("reserved.giveBackHint")));
+            const QString path = m_lock.path;
+            core::IGitBackend *api = &m_backend;
+            connect(giveBack, &QAction::triggered, this, [this, api, path] { whenSucceeded(this, api->unlockFile(path), [] {}); });
+            menu.addSeparator();
+        }
+        addFileOpenActions(menu, this, m_backend, m_platform, m_lock.path);
+        menu.exec(event->globalPos());
+    }
+
+private:
+    core::FileLock m_lock;
+    core::IGitBackend &m_backend;
+    const platform::IPlatform &m_platform;
 };
 
 } // namespace
 
-ReservedFilesView::ReservedFilesView(core::IGitBackend &backend, QWidget *parent)
+ReservedFilesView::ReservedFilesView(core::IGitBackend &backend, const platform::IPlatform &platform, QWidget *parent)
     : QWidget(parent)
     , m_backend(backend)
+    , m_platform(platform)
     , m_scroll(new QScrollArea(this))
     , m_list(new QWidget(this))
     , m_rows(new QVBoxLayout(m_list))
@@ -181,7 +212,7 @@ void ReservedFilesView::rebuild()
             return;
         m_rows->addWidget(new SectionLabel(label, m_list));
         for (const core::FileLock &lock : locks)
-            m_rows->addWidget(new ReservedRow(lock, root, m_backend, m_list));
+            m_rows->addWidget(new ReservedRow(lock, root, m_backend, m_platform, m_list));
         m_rows->addSpacing(themeSpace(QStringLiteral("sm")));
     };
     addGroup(core::L(QStringLiteral("reserved.byYou"), {{QStringLiteral("count"), mine.size()}}), mine);

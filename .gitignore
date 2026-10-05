@@ -19,3 +19,6 @@ desktop.ini
 # Bundled Git and Git LFS (tools/fetch-runtime.ps1 downloads them; pinned in tools/runtime.json)
 third_party/runtime/
 third_party/downloads/
+
+# Packaged releases (tools/package-windows.ps1)
+dist/

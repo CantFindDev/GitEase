@@ -277,7 +277,7 @@ private slots:
         m_repo->writeFile(QStringLiteral("feature.txt"), "new feature\n");
         m_repo->commitAll(QStringLiteral("Feature work"));
         const QString featureTip = head();
-        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("main")});
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), copyOf(QStringLiteral("main"))});
         refresh();
 
         BringInPreview preview;
@@ -297,7 +297,7 @@ private slots:
         m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), QStringLiteral("feature")});
         m_repo->writeFile(QStringLiteral("feature.txt"), "new feature\n");
         m_repo->commitAll(QStringLiteral("Feature work"));
-        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("main")});
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), copyOf(QStringLiteral("main"))});
         m_repo->writeFile(QStringLiteral("main.txt"), "main work\n");
         m_repo->commitAll(QStringLiteral("Main work"));
         m_repo->writeFile(QStringLiteral("story.txt"), "unsaved while bringing in\n");
@@ -665,6 +665,13 @@ private slots:
     }
 
 private:
+    /// This person's copy of `version` (docs/03), as GitEase adopted it when the project opened.
+    QString copyOf(const QString &version) const
+    {
+        const QString id = QString::fromUtf8(m_repo->git({QStringLiteral("config"), QStringLiteral("gitease.personalid")})).trimmed();
+        return QStringLiteral("gitease/") + id + QLatin1Char('/') + version;
+    }
+
     const RepoStatus &state() const { return m_service->state()->status(); }
 
     int countOf(PutAsideEntry::Kind kind) const
@@ -729,7 +736,7 @@ private:
         m_repo->writeFile(QStringLiteral("story.txt"), "line one\nfeature's line two\nline three\n");
         m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1feature", 13));
         m_repo->commitAll(QStringLiteral("Feature edits"));
-        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("main")});
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), copyOf(QStringLiteral("main"))});
         m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmain's line two\nline three\n");
         m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1main", 10));
         m_repo->commitAll(QStringLiteral("Main edits"));

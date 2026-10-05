@@ -1,9 +1,13 @@
 #pragma once
 
 #include "core/fs/CaseMismatchScanner.h"
+#include "core/model/Coordination.h"
 #include "core/model/FileLock.h"
+#include "core/model/OnlineClash.h"
+#include "core/model/Presence.h"
 #include "core/model/PutAsideEntry.h"
 #include "core/model/RepoStatus.h"
+#include "core/model/SnapshotTags.h"
 #include "core/notes/Notes.h"
 
 #include <QObject>
@@ -22,6 +26,12 @@ public:
 
     bool isOpen() const { return !m_root.isEmpty(); }
     QString root() const { return m_root; }
+    /// Whose copies of the versions this computer works on (docs/03): the `<id>` in `gitease/<id>/<version>`.
+    QString personalId() const { return m_personalId; }
+    void setPersonalId(const QString &id) { m_personalId = id; }
+    /// The plain branches turned into personal copies when the project was opened; said once in a notice.
+    QStringList adoptedVersions() const { return m_adoptedVersions; }
+    void setAdoptedVersions(const QStringList &versions) { m_adoptedVersions = versions; }
     /// Where GitEase keeps this computer's files for the project (`<git dir>/gitease`), never committed.
     QString localFolder() const { return m_localFolder; }
     const RepoStatus &status() const { return m_status; }
@@ -41,15 +51,47 @@ public:
     // Files somebody has reserved in the online copy (only projects using Git LFS have these).
     const QList<FileLock> &locks() const { return m_locks; }
 
+    /// The teammates' statuses as of the last online check (this person not included).
+    const QList<PresenceRecord> &presence() const { return m_presence; }
+    void setPresence(QList<PresenceRecord> records);
+
+    /// The history lock someone else holds right now (docs/13), as of the last online check.
+    const std::optional<HistoryLock> &historyLock() const { return m_historyLock; }
+    void setHistoryLock(const std::optional<HistoryLock> &lock);
+
+    /// Files changed online that this person is working on too, as of the last online check.
+    const QList<OnlineClash> &onlineClashes() const { return m_onlineClashes; }
+
     void open(const QString &root, const QString &localFolder, std::optional<bool> caseSensitive);
     void close();
     void setStatus(RepoStatus status);
     void setCaseMismatches(QList<CaseMismatch> mismatches);
     void setPutAside(QList<PutAsideEntry> entries);
     void setLocks(QList<FileLock> locks);
+    void setOnlineClashes(QList<OnlineClash> clashes);
     /// Every note of this version's history, by the snapshot it is about (docs/06); set when notes
     /// are read. Also keeps them by file, for the file lists and the Inspector.
     void setNotes(const NotesBySnapshot &grouped);
+    /// The corrected title of `snapshotId` (docs/03, Case C), or empty when it has none.
+    QString correctionFor(const QString &snapshotId) const { return m_corrections.value(snapshotId); }
+    /// Every snapshot's corrected title, by snapshot id.
+    const QHash<QString, QString> &corrections() const { return m_corrections; }
+    /// Sets the corrected titles; announced with fileNotesChanged.
+    void setCorrections(QHash<QString, QString> corrections);
+    /// The tag ids on `snapshotId`, in the order they were chosen.
+    QStringList tagsOn(const QString &snapshotId) const { return m_tagSets.value(snapshotId); }
+    /// Every snapshot's tag ids, by snapshot id.
+    const QHash<QString, QStringList> &tagSets() const { return m_tagSets; }
+    /// Sets every snapshot's tags; announced with tagsChanged.
+    void setTagSets(QHash<QString, QStringList> sets);
+    /// Shows `ids` as `snapshotId`'s tags at once, before saving them has finished; announced with tagsChanged.
+    void setTagsOn(const QString &snapshotId, const QStringList &ids);
+    /// The conventions the Save box offers in this project.
+    const QList<SnapshotTag> &conventions() const { return m_conventions; }
+    /// The tags snapshots of this project can carry.
+    const QList<TagDefinition> &tagDefinitions() const { return m_tagDefinitions; }
+    /// Sets both lists, read from the project or the central settings; announced with tagListsChanged.
+    void setTagLists(QList<SnapshotTag> conventions, QList<TagDefinition> tags);
     /// The notes on `snapshotId`, oldest first.
     QList<Note> notesOn(const QString &snapshotId) const { return m_snapshotNotes.value(snapshotId); }
     /// Every note about `path` across this version's history, oldest first.
@@ -75,12 +117,21 @@ signals:
     void caseMismatchesChanged();
     void putAsideChanged();
     void locksChanged();
+    void onlineClashesChanged();
+    void historyLockChanged();
+    void presenceChanged();
     /// Notes were read again and something in them changed.
     void fileNotesChanged();
+    /// A snapshot's tags changed.
+    void tagsChanged();
+    /// The project's conventions or tag list changed.
+    void tagListsChanged();
 
 private:
     QString m_root;
     QString m_localFolder;
+    QString m_personalId;
+    QStringList m_adoptedVersions;
     RepoStatus m_status;
     bool m_hasStatus = false;
     std::optional<bool> m_caseSensitive;
@@ -88,8 +139,15 @@ private:
     QList<CaseMismatch> m_caseMismatches;
     QList<PutAsideEntry> m_putAside;
     QList<FileLock> m_locks;
+    QList<OnlineClash> m_onlineClashes;
+    std::optional<HistoryLock> m_historyLock;
+    QList<PresenceRecord> m_presence;
     QHash<QString, QList<Note>> m_fileNotes;
     NotesBySnapshot m_snapshotNotes;
+    QHash<QString, QString> m_corrections;
+    QHash<QString, QStringList> m_tagSets;
+    QList<SnapshotTag> m_conventions;
+    QList<TagDefinition> m_tagDefinitions;
     QList<Note> m_pendingNotes;
     FileTreeModel *m_changedFiles;
 };

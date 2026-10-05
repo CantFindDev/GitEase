@@ -12,7 +12,7 @@ class QWidget;
 namespace gitease::ui::Shortcuts {
 
 /// Where a shortcut works: the whole project, or while one part of it has the keyboard.
-enum class Scope { Project, ChangedFiles, PutAside, Inspector, Graph };
+enum class Scope { Project, ChangedFiles, PutAside, Inspector, Graph, Editor };
 
 /// One shortcut: its id, its keys, where it works, and the wording key of what it does.
 /// Single-letter keys (lazygit's way) never fire while a text field has the keyboard.

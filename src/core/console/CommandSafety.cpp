@@ -53,6 +53,26 @@ Assessment blocked(const QString &explanation)
 
 } // namespace
 
+QString joinCommandLine(const QStringList &arguments)
+{
+    QStringList parts;
+    parts.reserve(arguments.size());
+    for (const QString &argument : arguments) {
+        const bool plain = !argument.isEmpty()
+            && std::none_of(argument.cbegin(), argument.cend(), [](QChar c) {
+                   return c.isSpace() || c == QLatin1Char('"') || c == QLatin1Char('\'');
+               });
+        if (plain) {
+            parts.append(argument);
+            continue;
+        }
+        QString quoted = argument;
+        quoted.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+        parts.append(QLatin1Char('"') + quoted + QLatin1Char('"'));
+    }
+    return parts.join(QLatin1Char(' '));
+}
+
 std::optional<QStringList> splitCommandLine(const QString &line, QString *error)
 {
     QStringList arguments;

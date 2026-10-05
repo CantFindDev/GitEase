@@ -10,6 +10,8 @@
 class QActionGroup;
 class QHBoxLayout;
 class QAction;
+class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -66,8 +68,20 @@ public:
     void setPeople(const QList<core::NotePerson> &people);
     /// Where the "#" file list comes from: the files to offer first, then every project file.
     void setFileSource(std::function<QStringList()> firstFiles, std::function<QStringList()> allFiles);
-    /// Adds a screen's own action to the row after Save and Put aside, in the order added.
+    /// Adds a screen's own action to the row after Put aside and before Save, in the order added.
     void addAction(QWidget *action);
+
+    /// Advanced mode adds the tag's part of the project and the "breaks something" mark (docs/01).
+    void setAdvanced(bool advanced);
+    /// Reads the conventions again, after the project's lists changed.
+    void refreshTags();
+    /// Where the Tags button gets the project's tags, and what it calls when the picker edited them.
+    void setTagSource(std::function<QList<core::TagDefinition>()> definitions,
+                      std::function<void(const QList<core::TagDefinition> &)> edited);
+    /// The tags chosen for the next save, as ids.
+    QStringList chosenTags() const { return m_chosenTags; }
+    /// Forgets the chosen tags, after a save.
+    void clearChosenTags();
 
 signals:
     // `andSync`: sync straight after the snapshot is saved.
@@ -93,7 +107,24 @@ private:
     void closeNote();
     // Lets the description grow with what is written, from two lines to six, then scroll.
     void fitDescription();
+    /// Fills the tag picker with a coloured dot per tag; again when the theme changes.
+    void fillTags();
+    /// Shows the scope and breaking fields only in Advanced mode with a tag chosen.
+    void updateTagExtras();
+    /// Advanced mode: shows the first line Git will get, tag and scope included.
+    void updatePreview();
+    /// Shows the chosen tags' names on the Tags button, or "Tags" when there are none.
+    void showChosenTags();
 
+    class ChipComboBox *m_tag; ///< the convention, "No convention" first (docs/01, Commit flags)
+    PillButton *m_tags;    ///< opens the tag picker for the next save; first in the action row
+    QStringList m_chosenTags;
+    std::function<QList<core::TagDefinition>()> m_tagDefinitions;
+    std::function<void(const QList<core::TagDefinition> &)> m_tagsEdited;
+    QLineEdit *m_scope;    ///< the part of the project the tag is about; Advanced mode only
+    QCheckBox *m_breaking; ///< "breaks something others use"; Advanced mode only
+    bool m_advanced = false;
+    QLabel *m_preview = nullptr; ///< Advanced mode: "feat(menu)!: title" as Git will get it
     QLineEdit *m_title;
     QPlainTextEdit *m_description;
     QLabel *m_hint;
@@ -106,7 +137,7 @@ private:
     QAction *m_saveOnly;
     QAction *m_saveSync;
     PillButton *m_putAside;
-    QHBoxLayout *m_actions; ///< Save, Put aside and the screen's own actions, then the hint
+    QHBoxLayout *m_actions; ///< Add note, Put aside and the screen's own actions, then Save at the right end
     /// An action button and the words it shows when there is room.
     struct Wordy {
         PillButton *button;

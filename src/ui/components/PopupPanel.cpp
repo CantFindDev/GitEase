@@ -49,22 +49,27 @@ SearchField *PopupPanel::addSearch(const QString &placeholder)
 
 void PopupPanel::popup(QWidget *anchor, int width)
 {
-    m_anchor = anchor;
+    popupAt(anchor, QRect(anchor->mapToGlobal(QPoint(0, 0)), anchor->size()), width > 0 ? width : anchor->width());
+}
+
+void PopupPanel::popupAt(QWidget *owner, const QRect &globalAnchor, int width)
+{
+    m_anchor = owner;
     const int margin = shadowMargin();
-    const int wanted = (width > 0 ? width : anchor->width()) + 2 * margin;
+    const int wanted = width + 2 * margin;
     adjustSize();
     resize(wanted, sizeHint().height());
 
     // Just under the anchor, lined up with its left edge, and kept on the screen.
-    QPoint where = anchor->mapToGlobal(QPoint(-margin, anchor->height() - margin + 4));
-    if (const QScreen *screen = anchor->screen()) {
+    QPoint where(globalAnchor.left() - margin, globalAnchor.bottom() + 1 - margin + 4);
+    if (const QScreen *screen = owner->screen()) {
         const QRect room = screen->availableGeometry();
         const int maxHeight = int(room.height() * 0.6);
         if (height() > maxHeight)
             resize(this->width(), maxHeight);
         where.setX(std::clamp(where.x(), room.left(), room.right() - this->width()));
         if (where.y() + height() > room.bottom())
-            where.setY(anchor->mapToGlobal(QPoint(0, 0)).y() - height() + margin);
+            where.setY(globalAnchor.top() - height() + margin);
     }
     // Opens with a short fade and a small drop towards its place, like a menu, not a pop.
     const int ms = Motion::duration(QStringLiteral("fast"));

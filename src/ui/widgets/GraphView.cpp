@@ -1,4 +1,7 @@
+#include "ui/TagLook.h"
+#include "ui/components/Paint.h"
 #include "ui/widgets/GraphView.h"
+#include "core/model/SnapshotTags.h"
 
 #include "core/i18n/Localization.h"
 #include "ui/KeptWorkText.h"
@@ -30,8 +33,8 @@ namespace {
 /// itself, not a look someone would retune by hand.
 constexpr qreal kLaneWidth = 300;
 constexpr qreal kCardWidth = 272;
-constexpr qreal kCardHeight = 62;
-constexpr qreal kRowHeight = 86;
+constexpr qreal kCardHeight = 84;
+constexpr qreal kRowHeight = 108;
 constexpr qreal kMargin = 28;
 constexpr qreal kDotRadius = 5;
 
@@ -177,6 +180,20 @@ void GraphView::clearDrawingCaches()
     m_labelRoom = -1;
     m_cardRadius = -1;
     m_gridTileSide = 0;
+}
+
+void GraphView::setTags(QHash<QString, QStringList> sets, QList<core::TagDefinition> definitions)
+{
+    if (sets == m_tagSets && definitions == m_tagDefinitions)
+        return;
+    m_tagSets = std::move(sets);
+    m_tagDefinitions = std::move(definitions);
+    for (CardText &text : m_cardText) {
+        text.ready = false;
+        text.picture = QPixmap();
+    }
+    m_picturedRows.clear();
+    update();
 }
 
 void GraphView::setTimeline(const core::Timeline &timeline)
@@ -578,7 +595,7 @@ bool GraphView::event(QEvent *event)
             QString tip = entry.isKept
                 ? KeptWorkText::title(entry.kept) + QLatin1Char(0x0a) + KeptWorkText::reason(entry.kept)
                       + QStringLiteral(" · ") + TimelineDelegate::friendlyTime(entry.kept.when, now)
-                : entry.snapshot.subject + QLatin1Char(0x0a)
+                : core::SnapshotTags::shownTitle(entry.snapshot.subject) + QLatin1Char(0x0a)
                       + core::L(QStringLiteral("history.savedByPersonSnapshot"),
                                 {{QStringLiteral("person"), entry.snapshot.authorName},
                                  {QStringLiteral("snapshot"), TimelineDelegate::friendlyTime(entry.snapshot.when, now)}});
@@ -978,7 +995,7 @@ void GraphView::drawDots(QPainter *painter, int firstRow, int lastRow, qreal dot
             continue;
         QString &label = m_labelText[row];
         if (label.isNull()) {
-            const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
+            const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : core::SnapshotTags::shownTitle(entry.snapshot.subject);
             label = labelMetrics.elidedText(title, Qt::ElideRight, m_labelRoom);
             if (label.isNull())
                 label = QStringLiteral("");
@@ -1031,9 +1048,24 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
         const int whenWidth = smallMetrics.horizontalAdvance(when) + 8;
         CardText &text = m_cardText[row];
         if (!text.ready) {
-            const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : entry.snapshot.subject;
+            const QString title = entry.isKept ? KeptWorkText::title(entry.kept) : core::SnapshotTags::shownTitle(entry.snapshot.subject);
             const QString who = entry.isKept ? KeptWorkText::reason(entry.kept) : entry.snapshot.authorName;
-            text.title = titleMetrics.elidedText(title, Qt::ElideRight, int(textArea.width()));
+            text.word.clear();
+            text.tags.clear();
+            if (!entry.isKept) {
+                if (const core::SnapshotTag *convention = core::SnapshotTags::find(core::SnapshotTags::parse(entry.snapshot.subject).tag)) {
+                    text.word = TagLook::name(*convention) + QStringLiteral(": ");
+                    text.wordColor = TagLook::color(*convention);
+                }
+                for (const QString &id : m_tagSets.value(entry.snapshot.id)) {
+                    for (const core::TagDefinition &tag : std::as_const(m_tagDefinitions)) {
+                        if (tag.id == id)
+                            text.tags.append(tag);
+                    }
+                }
+            }
+            const int wordWidth = text.word.isEmpty() ? 0 : fittingWidth(titleFont, text.word);
+            text.title = titleMetrics.elidedText(title, Qt::ElideRight, int(textArea.width()) - wordWidth);
             text.who = smallMetrics.elidedText(who, Qt::ElideRight, int(textArea.width()) - whenWidth - 24);
             text.ready = true;
         }
@@ -1064,13 +1096,28 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
             QPainter words(&text.picture);
             words.setRenderHint(QPainter::TextAntialiasing, true);
             words.scale(scale, scale);
+            const qreal third = textArea.height() / 3;
+            QRectF titleRect(textArea.left(), textArea.top(), textArea.width(), third);
             words.setFont(titleFont);
+            if (!text.word.isEmpty()) {
+                words.setPen(text.wordColor);
+                words.drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter, text.word);
+                titleRect.setLeft(titleRect.left() + fittingWidth(titleFont, text.word));
+            }
             words.setPen(ink);
-            words.drawText(QRectF(textArea.left(), textArea.top(), textArea.width(), textArea.height() / 2),
-                           Qt::AlignLeft | Qt::AlignVCenter, text.title);
+            words.drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter, text.title);
+            qreal chipX = textArea.left();
+            for (const core::TagDefinition &tag : std::as_const(text.tags)) {
+                const QSizeF chip = tagChipSize(tag.name, smallFont);
+                if (chipX + chip.width() > textArea.right())
+                    break;
+                paintTagChip(words, QRectF(chipX, textArea.top() + third + (third - chip.height()) / 2, chip.width(), chip.height()),
+                             tag.name, smallFont, TagLook::resolve(tag.color));
+                chipX += chip.width() + 4;
+            }
             words.setFont(smallFont);
             words.setPen(muted);
-            const QRectF detailRect(textArea.left(), textArea.center().y(), textArea.width(), textArea.height() / 2);
+            const QRectF detailRect(textArea.left(), textArea.top() + 2 * third, textArea.width(), third);
             words.drawText(detailRect.adjusted(0, 0, -whenWidth, 0), Qt::AlignLeft | Qt::AlignVCenter, text.who);
             words.drawText(detailRect, Qt::AlignRight | Qt::AlignVCenter, when);
             words.end();

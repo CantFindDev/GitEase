@@ -2,10 +2,14 @@
 
 #include "app/settings/AppSettings.h"
 #include "core/i18n/Localization.h"
+#include "ui/components/RowDelegateBase.h"
+#include "ui/components/Buttons.h"
 #include "ui/components/Paint.h"
+#include "ui/shell/Shortcuts.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QDrag>
 #include <QDragEnterEvent>
@@ -15,7 +19,9 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPaintEvent>
 #include <QSplitter>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -29,6 +35,11 @@ constexpr QLatin1StringView kRegionMime{"application/x-gitease-region"};
 constexpr core::RegionSlot kSlots[] = {core::RegionSlot::Right, core::RegionSlot::Bottom, core::RegionSlot::Left,
                                        core::RegionSlot::Top};
 
+/// The narrowest the floating viewer gets, and how much of the screen it always leaves uncovered so
+/// there is somewhere to click it away. Window sizes, like a dialog's minimum width, not tokens.
+constexpr int kFloatMin = 320;
+constexpr int kFloatKeep = 120;
+
 QString slotWords(core::RegionSlot slot)
 {
     return core::L(QStringLiteral("layout.slot.") + core::slotName(slot));
@@ -40,6 +51,22 @@ RegionLayouts &RegionLayouts::instance()
 {
     static RegionLayouts layouts;
     return layouts;
+}
+
+void RegionLayouts::setRailHidden(bool hidden)
+{
+    if (hidden == m_railHidden)
+        return;
+    m_railHidden = hidden;
+    emit railHiddenChanged(hidden);
+}
+
+void RegionLayouts::setViewerPinned(bool pinned)
+{
+    if (pinned == m_viewerPinned)
+        return;
+    m_viewerPinned = pinned;
+    emit viewerPinnedChanged(pinned);
 }
 
 /// Shows where a dragged region would land: the four sides faintly, the one under the pointer
@@ -109,6 +136,91 @@ private:
     core::RegionSlot m_slot = core::RegionSlot::Right;
 };
 
+/// The raised body the Content Viewer floats in while unpinned, drawn like the snapshot details over
+/// "All versions". Its left edge drags to make it wider or narrower.
+class RegionSplit::FloatFrame final : public QWidget {
+public:
+    explicit FloatFrame(RegionSplit *owner)
+        : QWidget(owner)
+        , m_owner(owner)
+        , m_body(new QVBoxLayout(this))
+    {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setMouseTracking(true);
+        const int inset = raisedPanelMargin() + themeSpace(QStringLiteral("sm"));
+        m_body->setContentsMargins(inset, inset, inset, inset);
+        connect(&Theme::instance(), &Theme::changed, this, [this] {
+            m_background = QPixmap();
+            update();
+        });
+        hide();
+    }
+
+    QVBoxLayout *body() const { return m_body; }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        const qreal dpr = devicePixelRatioF();
+        if (m_background.isNull() || m_background.size() != size() * dpr) {
+            m_background = QPixmap(size() * dpr);
+            m_background.setDevicePixelRatio(dpr);
+            m_background.fill(Qt::transparent);
+            QPainter background(&m_background);
+            paintRaisedPanel(background, rect(), raisedPanelMargin());
+        }
+        QPainter painter(this);
+        const QRect dirty = event->rect();
+        painter.drawPixmap(dirty, m_background, QRectF(QPointF(dirty.topLeft()) * dpr, QSizeF(dirty.size()) * dpr));
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        m_resizing = event->button() == Qt::LeftButton && onHandle(event->position().toPoint());
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (!m_resizing) {
+            if (onHandle(event->position().toPoint()))
+                setCursor(Qt::SizeHorCursor);
+            else
+                unsetCursor();
+            return;
+        }
+        const int total = std::max(1, m_owner->width());
+        const int extent = total - m_owner->mapFromGlobal(event->globalPosition().toPoint()).x();
+        m_owner->m_floatShare = std::clamp(double(extent) / total, 0.1, 1.0);
+        m_owner->placeFloat();
+    }
+
+    void mouseReleaseEvent(QMouseEvent *) override
+    {
+        if (m_resizing)
+            m_owner->m_settings.setViewerFloatShare(m_owner->m_floatShare);
+        m_resizing = false;
+    }
+
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        if (event->key() == Qt::Key_Escape) {
+            m_owner->dismiss();
+            return;
+        }
+        QWidget::keyPressEvent(event);
+    }
+
+private:
+    /// Whether `position` is on the strip along the left edge, outside the viewer itself.
+    bool onHandle(const QPoint &position) const { return position.x() < m_body->contentsMargins().left(); }
+
+    RegionSplit *m_owner;
+    QVBoxLayout *m_body;
+    bool m_resizing = false;
+    /// The shadow and body drawn once per size and theme; a repaint copies only what it needs.
+    QPixmap m_background;
+};
+
 RegionSplit::RegionSplit(const QString &screen, QWidget *fixedRegion, QWidget *movableRegion, const QString &movableName,
                          app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
@@ -119,6 +231,7 @@ RegionSplit::RegionSplit(const QString &screen, QWidget *fixedRegion, QWidget *m
     , m_grip(new QToolButton(m_movable))
     , m_splitter(new QSplitter(this))
     , m_overlay(new DropOverlay(this))
+    , m_float(new FloatFrame(this))
 {
     setAcceptDrops(true);
 
@@ -132,10 +245,16 @@ RegionSplit::RegionSplit(const QString &screen, QWidget *fixedRegion, QWidget *m
     m_grip->setAccessibleName(core::L(QStringLiteral("layout.gripName"), {{QStringLiteral("region"), movableName}}));
     m_grip->installEventFilter(this);
 
+    m_pin = new IconButton(QStringLiteral("pin"), core::L(QStringLiteral("layout.pin")), m_movable);
+    m_pin->setCheckable(true);
+    m_pin->setChecked(true);
+    connect(m_pin, &QToolButton::clicked, this, [](bool pinned) { RegionLayouts::instance().setViewerPinned(pinned); });
+
     auto *strip = new QHBoxLayout;
     strip->setContentsMargins(0, 0, 0, 0);
     strip->addWidget(m_grip);
     strip->addStretch(1);
+    strip->addWidget(m_pin);
     auto *movableLayout = new QVBoxLayout(m_movable);
     movableLayout->setContentsMargins(0, 0, 0, 0);
     movableLayout->setSpacing(themeSpace(QStringLiteral("xs")));
@@ -162,11 +281,21 @@ RegionSplit::RegionSplit(const QString &screen, QWidget *fixedRegion, QWidget *m
         apply({slot, {}});
         m_settings.setRegionArrangement(m_screen, core::writeArrangement(m_arrangement));
     });
+    connect(&layouts, &RegionLayouts::viewerPinnedChanged, this, &RegionSplit::setPinned);
+    m_floatShare = m_settings.viewerFloatShare();
+    m_pinned = !layouts.viewerPinned();
+    setPinned(layouts.viewerPinned());
 }
 
 void RegionSplit::apply(const core::RegionArrangement &arrangement)
 {
     m_arrangement = arrangement;
+    if (!m_pinned) {
+        m_splitter->insertWidget(0, m_fixed);
+        if (m_float->isVisible())
+            placeFloat();
+        return;
+    }
     m_splitter->setOrientation(core::isSideBySide(arrangement.slot) ? Qt::Horizontal : Qt::Vertical);
     const bool movableFirst = core::movableComesFirst(arrangement.slot);
     m_splitter->insertWidget(movableFirst ? 0 : 1, m_movable);
@@ -179,12 +308,13 @@ void RegionSplit::apply(const core::RegionArrangement &arrangement)
     m_splitter->setSizes(movableFirst ? QList<int>{sizes.at(1), sizes.at(0)} : sizes);
     m_splitter->setStretchFactor(movableFirst ? 1 : 0, 2);
     m_splitter->setStretchFactor(movableFirst ? 0 : 1, 3);
+    m_movable->show();
 }
 
 void RegionSplit::save()
 {
     const QList<int> sizes = m_splitter->sizes();
-    if (sizes.size() == 2) {
+    if (m_pinned && sizes.size() == 2) {
         const bool movableFirst = core::movableComesFirst(m_arrangement.slot);
         m_arrangement.sizes = movableFirst ? QList<int>{sizes.at(1), sizes.at(0)} : sizes;
     }
@@ -197,6 +327,80 @@ void RegionSplit::moveTo(core::RegionSlot slot)
     apply({slot, {}});
     m_settings.setRegionArrangement(m_screen, core::writeArrangement(m_arrangement));
     emit RegionLayouts::instance().changed(m_screen, this);
+}
+
+void RegionSplit::setPinned(bool pinned)
+{
+    if (pinned == m_pinned)
+        return;
+    m_pinned = pinned;
+    m_pin->setChecked(pinned);
+    const QString tip = Shortcuts::tip(core::L(pinned ? QStringLiteral("layout.unpin") : QStringLiteral("layout.pin")),
+                                       QStringLiteral("toggleViewer"));
+    m_pin->setToolTip(tip);
+    m_pin->setAccessibleName(tip);
+    if (pinned) {
+        qApp->removeEventFilter(this);
+        m_float->hide();
+        apply(m_arrangement);
+        return;
+    }
+    const bool shown = isVisible();
+    m_float->body()->addWidget(m_movable);
+    m_movable->show();
+    if (shown)
+        reveal();
+}
+
+void RegionSplit::placeFloat()
+{
+    const int total = width();
+    const int least = std::min(kFloatMin, total);
+    const int extent = std::clamp(int(total * m_floatShare), least, std::max(least, total - kFloatKeep));
+    m_float->setGeometry(total - extent, 0, extent, height());
+}
+
+void RegionSplit::watchList(QAbstractItemView *list)
+{
+    m_lists.append(list);
+    list->installEventFilter(this);
+    const auto open = [this](const QModelIndex &index) {
+        if (isFile(index))
+            reveal();
+    };
+    connect(list, &QAbstractItemView::clicked, this, [list, open](const QModelIndex &index) {
+        if (!RowDelegateBase::takeControlClick(list))
+            open(index);
+    });
+    connect(list, &QAbstractItemView::activated, this, open);
+    connect(list->selectionModel(), &QItemSelectionModel::currentChanged, this, [this, list](const QModelIndex &current) {
+        if (m_keyList == list && isFile(current))
+            reveal();
+    });
+    connect(list, &QObject::destroyed, this, [this, list] { m_lists.removeAll(list); });
+}
+
+bool RegionSplit::isFile(const QModelIndex &index)
+{
+    return index.isValid() && !index.model()->hasChildren(index);
+}
+
+void RegionSplit::reveal()
+{
+    if (m_pinned)
+        return;
+    placeFloat();
+    m_float->show();
+    m_float->raise();
+    qApp->installEventFilter(this);
+}
+
+void RegionSplit::dismiss()
+{
+    if (m_pinned || !m_float->isVisible())
+        return;
+    qApp->removeEventFilter(this);
+    m_float->hide();
 }
 
 core::RegionSlot RegionSplit::slotAt(const QPoint &position) const
@@ -254,10 +458,34 @@ void RegionSplit::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     m_overlay->setGeometry(rect());
+    if (m_float->isVisible())
+        placeFloat();
+}
+
+void RegionSplit::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    if (!event->spontaneous())
+        dismiss();
 }
 
 bool RegionSplit::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event->type() == QEvent::MouseButtonPress && watched->isWidgetType() && m_float->isVisible()) {
+        auto *widget = static_cast<QWidget *>(watched);
+        bool keep = widget->window() != window() || widget == m_float || m_float->isAncestorOf(widget);
+        for (QAbstractItemView *list : std::as_const(m_lists)) {
+            if (widget == list->viewport())
+                keep = keep || isFile(list->indexAt(static_cast<QMouseEvent *>(event)->position().toPoint()));
+        }
+        if (!keep)
+            dismiss();
+    }
+    if (event->type() == QEvent::KeyPress && m_lists.contains(watched)) {
+        m_keyList = static_cast<QAbstractItemView *>(watched);
+        QTimer::singleShot(0, this, [this] { m_keyList = nullptr; });
+        return false;
+    }
     if (watched != m_grip)
         return QWidget::eventFilter(watched, event);
     switch (event->type()) {

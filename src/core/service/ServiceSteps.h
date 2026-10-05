@@ -45,10 +45,13 @@ void addCommitSteps(ScriptedGitOperation &operation, const QString &root, const 
 /// `written` with its path.
 void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, const std::optional<Snapshot> &target,
                        const QString &file, const QString &text, const QStringList &mentions,
-                       std::function<void(ScriptedGitOperation &, const QString &path)> written);
+                       std::function<void(ScriptedGitOperation &, const QString &path)> written,
+                       const QString &kind = {});
 
-// Commits everything that is staged (used to finish bringing in another version).
-void addCommitAllSteps(ScriptedGitOperation &operation, const QString &root, const QString &message);
+// Commits everything that is staged (used to finish bringing in another version). `environment`
+// is added to the commit's, e.g. GIT_INDEX_FILE to save from a separate list of staged files.
+void addCommitAllSteps(ScriptedGitOperation &operation, const QString &root, const QString &message,
+                       const QMap<QString, QString> &environment = {});
 
 // Repository-local GitEase settings (git config gitease.<key>).
 void addSetConfigSteps(ScriptedGitOperation &operation, const QString &root, const QString &key, const QString &value);

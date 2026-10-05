@@ -1,5 +1,8 @@
+#include "ui/widgets/TagPicker.h"
 #include "ui/shell/Shortcuts.h"
+#include "ui/TagLook.h"
 #include "ui/widgets/SnapshotComposer.h"
+#include "core/model/SnapshotTags.h"
 
 #include "core/i18n/Localization.h"
 #include "ui/components/Buttons.h"
@@ -10,6 +13,9 @@
 #include "ui/theme/Theme.h"
 
 #include <QActionGroup>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QSignalBlocker>
 #include <QApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -42,6 +48,9 @@ void makeFrameless(QWidget *field)
 
 SnapshotComposer::SnapshotComposer(QWidget *parent)
     : QWidget(parent)
+    , m_tag(new ChipComboBox(this))
+    , m_scope(new QLineEdit(this))
+    , m_breaking(new QCheckBox(core::L(QStringLiteral("composer.breaking")), this))
     , m_title(new QLineEdit(this))
     , m_description(new QPlainTextEdit(this))
     , m_hint(new QLabel(this))
@@ -60,6 +69,47 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_title->setPlaceholderText(core::L(QStringLiteral("composer.titlePlaceholder")));
     m_title->setAccessibleName(core::L(QStringLiteral("composer.titlePlaceholder")));
     m_title->installEventFilter(this);
+
+    m_tag->setAccessibleName(core::L(QStringLiteral("composer.tagName")));
+    m_tag->setFilterPlaceholder(core::L(QStringLiteral("tagPicker.filterConventions")));
+    m_tag->setToolTip(core::L(QStringLiteral("composer.tagHint")));
+    m_tag->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    fillTags();
+    m_scope->setPlaceholderText(core::L(QStringLiteral("composer.scopePlaceholder")));
+    m_scope->setAccessibleName(core::L(QStringLiteral("composer.scopePlaceholder")));
+    m_scope->setToolTip(core::L(QStringLiteral("composer.scopeHint")));
+    m_breaking->setToolTip(core::L(QStringLiteral("composer.breakingHint")));
+    for (QWidget *extra : {static_cast<QWidget *>(m_scope), static_cast<QWidget *>(m_breaking)})
+        extra->hide();
+    connect(m_tag, &QComboBox::currentIndexChanged, this, [this] {
+        updateTagExtras();
+        if (!m_restoringDraft)
+            emit draftChanged();
+    });
+    connect(m_scope, &QLineEdit::textChanged, this, [this] {
+        if (!m_restoringDraft)
+            emit draftChanged();
+    });
+    connect(m_breaking, &QCheckBox::toggled, this, [this] {
+        if (!m_restoringDraft)
+            emit draftChanged();
+    });
+    connect(&Theme::instance(), &Theme::changed, this, &SnapshotComposer::fillTags);
+    m_preview = new QLabel(this);
+    m_preview->setFont(themeMonoFont(QStringLiteral("sm")));
+    m_preview->setForegroundRole(QPalette::PlaceholderText);
+    m_preview->setToolTip(core::L(QStringLiteral("composer.previewHint")));
+    m_preview->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_preview->hide();
+    for (auto *field : {static_cast<QObject *>(m_tag), static_cast<QObject *>(m_scope), static_cast<QObject *>(m_breaking),
+                        static_cast<QObject *>(m_title)}) {
+        if (auto *combo = qobject_cast<QComboBox *>(field))
+            connect(combo, &QComboBox::currentIndexChanged, this, &SnapshotComposer::updatePreview);
+        else if (auto *line = qobject_cast<QLineEdit *>(field))
+            connect(line, &QLineEdit::textChanged, this, &SnapshotComposer::updatePreview);
+        else if (auto *box = qobject_cast<QCheckBox *>(field))
+            connect(box, &QCheckBox::toggled, this, &SnapshotComposer::updatePreview);
+    }
 
     m_description->setFont(themeFont(QStringLiteral("md")));
     m_description->setFrameShape(QFrame::NoFrame);
@@ -107,6 +157,22 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
         modes->addAction(mode);
     }
     m_saveOnly->setChecked(true);
+    m_tags = new PillButton(core::L(QStringLiteral("tagPicker.button")), PillButton::Variant::Secondary, this);
+    m_tags->setIconName(QStringLiteral("tag"));
+    m_tags->setInkToken(QStringLiteral("color.accent.base"));
+    m_tags->setToolTip(core::L(QStringLiteral("tagPicker.buttonHint")));
+    connect(m_tags, &QPushButton::clicked, this, [this] {
+        const QList<core::TagDefinition> definitions = m_tagDefinitions ? m_tagDefinitions() : QList<core::TagDefinition>();
+        TagPicker::open(m_tags, QRect(m_tags->mapToGlobal(QPoint(0, 0)), m_tags->size()), definitions, m_chosenTags,
+                        [this](const QStringList &ids) {
+                            m_chosenTags = ids;
+                            showChosenTags();
+                        },
+                        [this](const QList<core::TagDefinition> &list) {
+                            if (m_tagsEdited)
+                                m_tagsEdited(list);
+                        });
+    });
     m_putAside = new PillButton(core::L(QStringLiteral("composer.putAside")), PillButton::Variant::Secondary, this);
     m_putAside->setIconName(QStringLiteral("put-aside"));
     m_putAside->setInkToken(QStringLiteral("color.action.putAside"));
@@ -145,10 +211,11 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
 
     m_actions = new QHBoxLayout;
     m_actions->setSpacing(themeSpace(QStringLiteral("sm")));
-    m_actions->addWidget(m_save, 0, Qt::AlignVCenter);
+    m_actions->addWidget(m_tags, 0, Qt::AlignVCenter);
     m_actions->addWidget(m_addNote, 0, Qt::AlignVCenter);
     m_actions->addWidget(m_putAside, 0, Qt::AlignVCenter);
     m_actions->addStretch(1);
+    m_actions->addWidget(m_save, 0, Qt::AlignVCenter);
 
     // Roomier at the sides than top and bottom, like a card's text; the title, the rule under it
     // and the description share one left edge, and the button row sits a clear step below.
@@ -157,7 +224,17 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(side, end, side, end);
     layout->setSpacing(0);
-    layout->addWidget(m_title);
+    auto *titleRow = new QHBoxLayout;
+    titleRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    titleRow->addWidget(m_tag, 0, Qt::AlignVCenter);
+    titleRow->addWidget(m_title, 1);
+    auto *extrasRow = new QHBoxLayout;
+    extrasRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    extrasRow->addWidget(m_scope, 1);
+    extrasRow->addWidget(m_breaking);
+    layout->addLayout(titleRow);
+    layout->addLayout(extrasRow);
+    layout->addWidget(m_preview);
     layout->addSpacing(themeSpace(QStringLiteral("sm"))); // the rule is drawn in the middle of this
     layout->addWidget(m_description);
     layout->addSpacing(themeSpace(QStringLiteral("sm")));
@@ -174,14 +251,17 @@ void SnapshotComposer::paintEvent(QPaintEvent *)
     QPainter painter(this);
     CardStyle style;
     style.fillToken = QStringLiteral("color.bg.raised");
-    style.selected = false;
+    style.outlined = true;
     paintCard(painter, rect(), style);
-    // A hairline under the title, so the two fields read as a heading and its text rather than
-    // as two loose lines of type.
-    const int inset = themeSpace(QStringLiteral("lg"));
-    const qreal ruleY = (m_title->geometry().bottom() + m_description->geometry().top()) / 2.0 + 0.5;
+    painter.setRenderHint(QPainter::Antialiasing);
+    const qreal well = themeRadius(QStringLiteral("sm"));
+    const int pad = themeSpace(QStringLiteral("xs"));
     painter.setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), 1.0));
-    painter.drawLine(QPointF(inset, ruleY), QPointF(width() - inset, ruleY));
+    painter.setBrush(themeColor(QStringLiteral("color.bg.base")));
+    for (const QWidget *field : {static_cast<const QWidget *>(m_title), static_cast<const QWidget *>(m_description)}) {
+        if (field->isVisible())
+            painter.drawRoundedRect(QRectF(field->geometry().adjusted(-pad, -pad, pad, pad)).adjusted(0.5, 0.5, -0.5, -0.5), well, well);
+    }
     if (m_focused) {
         // A thin outline in the selection colour while writing, not a glow.
         painter.setRenderHint(QPainter::Antialiasing);
@@ -225,9 +305,89 @@ void SnapshotComposer::setFileCounts(int chosen, int total)
     updateButton();
 }
 
+void SnapshotComposer::fillTags()
+{
+    const QString chosen = m_tag->currentData().toString();
+    const QSignalBlocker block(m_tag);
+    m_tag->clear();
+    m_tag->addItem(core::L(QStringLiteral("composer.noTag")), QString());
+    const int dot = QFontMetrics(m_tag->font()).height() / 2;
+    for (const core::SnapshotTag &tag : core::SnapshotTags::all()) {
+        QPixmap swatch(dot * 2, dot * 2);
+        swatch.fill(Qt::transparent);
+        QPainter painter(&swatch);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(TagLook::color(tag));
+        painter.drawEllipse(QRectF(dot / 2.0, dot / 2.0, dot, dot));
+        painter.end();
+        m_tag->addItem(QIcon(swatch), TagLook::name(tag), tag.id);
+        m_tag->setItemData(m_tag->count() - 1, TagLook::hint(tag), Qt::ToolTipRole);
+        m_tag->setItemData(m_tag->count() - 1, TagLook::color(tag), ChipComboBox::ColorRole);
+    }
+    m_tag->setCurrentIndex(std::max(0, m_tag->findData(chosen)));
+}
+
+void SnapshotComposer::setAdvanced(bool advanced)
+{
+    m_advanced = advanced;
+    updateTagExtras();
+}
+
+void SnapshotComposer::updateTagExtras()
+{
+    const bool shown = m_advanced && !m_tag->currentData().toString().isEmpty();
+    m_scope->setVisible(shown);
+    m_breaking->setVisible(shown);
+    updatePreview();
+}
+
+void SnapshotComposer::updatePreview()
+{
+    const QString firstLine = message().section(QLatin1Char('\n'), 0, 0);
+    const bool shown = m_advanced && !m_tag->currentData().toString().isEmpty() && !firstLine.isEmpty();
+    m_preview->setText(firstLine);
+    m_preview->setVisible(shown);
+}
+
+void SnapshotComposer::setTagSource(std::function<QList<core::TagDefinition>()> definitions,
+                                    std::function<void(const QList<core::TagDefinition> &)> edited)
+{
+    m_tagDefinitions = std::move(definitions);
+    m_tagsEdited = std::move(edited);
+}
+
+void SnapshotComposer::clearChosenTags()
+{
+    m_chosenTags.clear();
+    showChosenTags();
+}
+
+void SnapshotComposer::showChosenTags()
+{
+    QStringList names;
+    const QList<core::TagDefinition> definitions = m_tagDefinitions ? m_tagDefinitions() : QList<core::TagDefinition>();
+    for (const QString &id : std::as_const(m_chosenTags)) {
+        for (const core::TagDefinition &tag : definitions) {
+            if (tag.id == id)
+                names.append(tag.name);
+        }
+    }
+    m_tags->setText(names.isEmpty() ? core::L(QStringLiteral("tagPicker.button")) : names.join(QStringLiteral(", ")));
+    fitActions();
+}
+
+void SnapshotComposer::refreshTags()
+{
+    fillTags();
+}
+
 void SnapshotComposer::setSaving(bool saving)
 {
     m_saving = saving;
+    m_tag->setEnabled(!saving);
+    m_scope->setReadOnly(saving);
+    m_breaking->setEnabled(!saving);
     m_title->setReadOnly(saving);
     m_description->setReadOnly(saving);
     updateButton();
@@ -246,7 +406,13 @@ bool SnapshotComposer::saveAndSync() const
 
 core::Draft SnapshotComposer::draft() const
 {
-    return {m_title->text(), m_description->toPlainText()};
+    core::Draft draft;
+    draft.title = m_title->text();
+    draft.description = m_description->toPlainText();
+    draft.tag = m_tag->currentData().toString();
+    draft.scope = m_scope->text();
+    draft.breaking = m_breaking->isChecked();
+    return draft;
 }
 
 void SnapshotComposer::setDraft(const core::Draft &draft)
@@ -254,6 +420,9 @@ void SnapshotComposer::setDraft(const core::Draft &draft)
     m_restoringDraft = true;
     m_title->setText(draft.title);
     m_description->setPlainText(draft.description);
+    m_tag->setCurrentIndex(std::max(0, m_tag->findData(draft.tag)));
+    m_scope->setText(draft.scope);
+    m_breaking->setChecked(draft.breaking);
     m_restoringDraft = false;
 }
 
@@ -261,6 +430,9 @@ void SnapshotComposer::clearMessage()
 {
     m_title->clear();
     m_description->clear();
+    m_tag->setCurrentIndex(0);
+    m_scope->clear();
+    m_breaking->setChecked(false);
     m_note->clear();
     m_fileRefs->clear();
     closeNote();
@@ -314,13 +486,14 @@ QString SnapshotComposer::description() const
 
 QString SnapshotComposer::message() const
 {
-    const QString heading = title();
-    if (heading.isEmpty())
-        return {};
-    const QString rest = description();
-    // A blank line between them is how Git itself tells a subject from a body, which is what lets
-    // History and the graph show the title on its own.
-    return rest.isEmpty() ? heading : heading + QStringLiteral("\n\n") + rest;
+    core::TaggedTitle tagged;
+    tagged.tag = m_tag->currentData().toString();
+    tagged.title = title();
+    if (m_advanced) {
+        tagged.scope = m_scope->text();
+        tagged.breaking = m_breaking->isChecked();
+    }
+    return core::SnapshotTags::compose(tagged, description());
 }
 
 bool SnapshotComposer::eventFilter(QObject *watched, QEvent *event)
@@ -381,7 +554,7 @@ void SnapshotComposer::setFileSource(std::function<QStringList()> firstFiles, st
 
 void SnapshotComposer::addAction(QWidget *action)
 {
-    m_actions->insertWidget(m_actions->count() - 1, action, 0, Qt::AlignVCenter);
+    m_actions->insertWidget(m_actions->count() - 2, action, 0, Qt::AlignVCenter);
     if (auto *pill = qobject_cast<PillButton *>(action))
         m_wordy.append({pill, pill->text()});
     fitActions();

@@ -117,13 +117,15 @@ void ProgressLine::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
     const QColor accent = themeColor(QStringLiteral("color.accent.base"));
+    const double thickness = std::min<double>(height(), sizeHint().height());
+    const double top = (height() - thickness) / 2;
     if (m_fraction >= 0) {
-        painter.fillRect(QRectF(0, 0, width() * std::min(1.0, m_fraction), height()), accent);
+        painter.fillRect(QRectF(0, top, width() * std::min(1.0, m_fraction), thickness), accent);
         return;
     }
     const double segment = width() * kSegmentShare;
     const double left = Motion::enabled() ? (width() + segment) * m_sweepAt - segment : 0.0;
-    painter.fillRect(QRectF(left, 0, segment, height()), accent);
+    painter.fillRect(QRectF(left, top, segment, thickness), accent);
 }
 
 } // namespace gitease::ui

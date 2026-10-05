@@ -1,3 +1,5 @@
+#include "ui/dialogs/ProfileDialog.h"
+#include "ui/widgets/PresenceButton.h"
 #include "ui/pages/WelcomePage.h"
 #include "ui/components/PageScale.h"
 
@@ -11,6 +13,8 @@
 #include "ui/widgets/AccountButton.h"
 #include "ui/widgets/TimelineDelegate.h"
 
+#include <QContextMenuEvent>
+#include <QMenu>
 #include <QAbstractButton>
 #include <QDateTime>
 #include <QDragEnterEvent>
@@ -51,10 +55,11 @@ constexpr int kStartColumnWidth = 360;
 /// on hover or keyboard focus. Clicking the card, Enter or Space opens it; Delete takes it off the list.
 class RecentCard final : public QAbstractButton {
 public:
-    RecentCard(const app::RecentRepo &project, std::function<void()> remove, QWidget *parent)
+    RecentCard(const app::RecentRepo &project, std::function<void()> remove, std::function<void()> showFolder, QWidget *parent)
         : QAbstractButton(parent)
         , m_forget(new IconButton(QStringLiteral("close"), core::L(QStringLiteral("welcome.removeFromList")), this))
         , m_remove(std::move(remove))
+        , m_showFolder(std::move(showFolder))
     {
         const QString name = QFileInfo(project.folder).fileName().isEmpty() ? project.folder : QFileInfo(project.folder).fileName();
         setFocusPolicy(Qt::StrongFocus);
@@ -129,6 +134,23 @@ protected:
         showForget();
     }
 
+    /// Open, its folder, and the same "take it off the list" as the card's (x).
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        QMenu menu(this);
+        QAction *open = menu.addAction(themeIcon(QStringLiteral("folder-open")), core::L(QStringLiteral("welcome.openRecent")));
+        QAction *folder = menu.addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("changes.showFolder")));
+        menu.addSeparator();
+        QAction *forget = menu.addAction(themeIcon(QStringLiteral("close")), core::L(QStringLiteral("welcome.removeFromList")));
+        const QAction *chosen = menu.exec(event->globalPos());
+        if (chosen == open)
+            click();
+        else if (chosen == folder)
+            m_showFolder();
+        else if (chosen == forget)
+            m_remove();
+    }
+
     void leaveEvent(QEvent *event) override
     {
         QAbstractButton::leaveEvent(event);
@@ -170,6 +192,7 @@ private:
 
     IconButton *m_forget;
     std::function<void()> m_remove;
+    std::function<void()> m_showFolder;
     QLabel *m_icon = nullptr;
     QLabel *m_name = nullptr;
     QLabel *m_where = nullptr;
@@ -235,7 +258,13 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     start->addWidget(account, 0, Qt::AlignLeft);
     start->addWidget(m_accountHint);
     start->addStretch(1);
-    start->addWidget(m_guide, 0, Qt::AlignLeft);
+    m_you = new PresenceButton(this);
+    connect(m_you, &PresenceButton::profileRequested, this, [this] { ProfileDialog(nullptr, window()).exec(); });
+    auto *foot = new QVBoxLayout;
+    foot->setSpacing(0);
+    foot->addWidget(m_you);
+    foot->addWidget(m_guide, 0, Qt::AlignLeft);
+    start->addLayout(foot);
     m_startColumn->setLayout(start);
     m_startColumn->setFixedWidth(kStartColumnWidth);
 
@@ -292,7 +321,8 @@ void WelcomePage::setRecentProjects(const QList<app::RecentRepo> &projects)
     m_cards.clear();
     for (const app::RecentRepo &project : projects) {
         const QString folder = project.folder;
-        auto *card = new RecentCard(project, [this, folder] { emit recentProjectRemoved(folder); }, m_recentArea);
+        auto *card = new RecentCard(project, [this, folder] { emit recentProjectRemoved(folder); },
+                                    [this, folder] { emit recentProjectShowFolder(folder); }, m_recentArea);
         connect(card, &QAbstractButton::clicked, this, [this, folder] { emit recentProjectChosen(folder); });
         card->setScale(m_scale);
         m_cards.append(card);
@@ -349,6 +379,11 @@ void WelcomePage::applyScale(double scale)
     for (QWidget *small : {static_cast<QWidget *>(m_dropHint), static_cast<QWidget *>(m_accountHint)})
         small->setFont(scaledFont(QStringLiteral("sm"), scale));
     m_account->setFont(scaledFont(QStringLiteral("md"), scale));
+    if (m_you) {
+        m_you->setFont(scaledFont(QStringLiteral("md"), scale, true));
+        const int icon = scaled(Theme::instance().size(QStringLiteral("icon.sm"), 16), scale);
+        m_you->lineUpWith(themeSpace(QStringLiteral("md")), icon, themeSpace(QStringLiteral("md")) + icon + themeSpace(QStringLiteral("sm")));
+    }
     m_recentTitle->setFont(scaledFont(QStringLiteral("sm"), scale, true));
     m_startColumn->setFixedWidth(scaled(kStartColumnWidth, scale));
     const int gap = scaled(themeSpace(QStringLiteral("sm")), scale);

@@ -40,6 +40,8 @@ public:
     void setFooterEnabled(bool newVersion, bool bringIn, bool more);
     /// Opens the list of versions under the picker, as a click or the V shortcut does.
     void openPopup();
+    /// Closes the list of versions, e.g. before an action chosen from a row's menu opens a window.
+    void closePopup();
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -47,6 +49,8 @@ public:
 signals:
     void versionPicked(const QString &name);
     void newVersionRequested();
+    /// A row was right-clicked; the page shows that version's menu at `globalPosition`.
+    void versionMenuRequested(const QString &name, const QPoint &globalPosition);
 
 protected:
     void paintEvent(QPaintEvent *event) override;

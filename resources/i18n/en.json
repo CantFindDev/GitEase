@@ -7,14 +7,20 @@
   },
   "menu": {
     "aboutGitease": "About GitEase",
-    "aboutGiteaseMenu": "&About GitEase",
-    "aboutQtMenu": "About &Qt",
+    "aboutGiteaseMenu": "About GitEase",
+    "aboutQtMenu": "About Qt",
+    "licencesMore": "Open source licences…",
+    "licencesTitle": "Open source licences",
+    "licencesMissing": "The list of licences wasn't found next to GitEase. It is in LICENSES.md in GitEase's source.",
+    "introductionMenu": "Show the Introduction Again",
+    "introductionHint": "Walk through what GitEase does and set up your name again",
     "chooseFolderOneSpecificProjectInside": "Choose a folder for one specific project inside it instead, for example one book, game or design.",
     "chooseProjectFolder": "Choose a project folder",
-    "closeProjectMenu": "&Close Project",
-    "downloadProjectMoreMenu": "&Download a Project…",
+    "closeProjectMenu": "Close Project",
+    "downloadProjectMoreMenu": "Download a Project…",
     "fileGitease": "{file} — GitEase",
-    "fileMenu": "&File",
+    "mainMenu": "Menu",
+    "fileMenu": "File",
     "folderDoesntExistAnymoreMayHave": "\"{folder}\" doesn't exist anymore. It may have been moved, renamed or deleted.",
     "folderHoldsGitsInternalDataRather": "\"{folder}\" holds Git's internal data rather than your files. Choose the project folder itself.",
     "folderInsideProjectFileGiteaseWorks": "\"{folder}\" is inside the project \"{file}\". GitEase works with whole projects.",
@@ -24,27 +30,27 @@
     "giteaseCantOpenFolder": "GitEase can't open this folder",
     "giteaseIsntKeepingSnapshotsFileYet": "GitEase isn't keeping snapshots of \"{file}\" yet.\n\nStart tracking it? Your files stay exactly as they are.",
     "hGiteaseVersionHPKeep": "<h3>GitEase {version}</h3><p>Keep snapshots of your work and share it with your team.</p><p>Built with Qt {version2}, used under the GNU Lesser General Public License v3. Qt is a trademark of The Qt Company. See \"About Qt\" for details.</p>",
-    "helpMenu": "&Help",
+    "helpMenu": "Help",
     "noLogBody": "GitEase couldn't write one this time, so there is nothing to show.",
     "noLogTitle": "There is no log",
     "noRecentProjects": "No recent projects",
-    "openProjectFolderMoreMenu": "&Open Project Folder…",
-    "openRecentMenu": "Open &Recent",
+    "openProjectFolderMoreMenu": "Open Project Folder…",
+    "openRecentMenu": "Open Recent",
     "openWholeProject": "Open the whole project",
-    "quitMenu": "&Quit",
-    "refreshMenu": "&Refresh",
-    "settingsMoreMenu": "&Settings…",
+    "quitMenu": "Quit",
+    "refreshMenu": "Refresh",
+    "settingsMoreMenu": "Settings…",
     "showLogsHint": "Opens the folder holding what GitEase wrote down about what it did.",
-    "showLogsMenu": "Show the &log",
+    "showLogsMenu": "Show the log",
     "startTracking": "Start tracking",
     "startTrackingFolderQuestion": "Start tracking this folder?",
-    "viewMenu": "&View",
-    "showIconsMenu": "Show the &icons",
-    "showComponentsMenu": "Show the &components",
-    "nextProjectMenu": "&Next Project",
-    "previousProjectMenu": "&Previous Project",
-    "layoutMenu": "&Layout",
-    "resetLayoutMenu": "Reset the &layout",
+    "viewMenu": "View",
+    "showIconsMenu": "Show the icons",
+    "showComponentsMenu": "Show the components",
+    "nextProjectMenu": "Next Project",
+    "previousProjectMenu": "Previous Project",
+    "layoutMenu": "Layout",
+    "resetLayoutMenu": "Reset the layout",
     "viewerRightMenu": "Content Viewer on the right",
     "viewerBottomMenu": "Content Viewer at the bottom",
     "viewerLeftMenu": "Content Viewer on the left",
@@ -64,6 +70,7 @@
     "lastOpened": "Last opened {when}",
     "neverOpened": "Not opened with GitEase yet",
     "removeFromList": "Take this project off the list",
+    "openRecent": "Open",
     "recentLabel": "RECENT PROJECTS",
     "emptyTitle": "No projects yet"
   },
@@ -90,6 +97,26 @@
   },
   "project": {
     "allVersions": "All versions",
+    "undoMenu": "Undo an earlier action",
+    "undoEarlier": "Earlier",
+    "undoEarlierHint": "Undo one of the actions before this one",
+    "undoStep": "{what} ({when})",
+    "undoNothing": "Nothing to undo",
+    "soundTagMore": "Your sound tag…",
+    "soundTagHint": "Choose a short sound that plays for your teammates when your work arrives (they can turn sounds off)",
+    "soundTagRemove": "Remove your sound tag",
+    "adoptedCopies": "GitEase now keeps your own copy of {versions} on this computer. Your snapshots are exactly as they were; Sync shares them like before.",
+    "adoptedCopiesHint": "Your own work stays in your copy until Sync puts it onto the shared version. Nobody else sees your copy.",
+    "historyLocked": "{person} is fixing the wording of some online snapshots right now. Syncing is paused until they're done; GitEase checks every few seconds.",
+    "teamTagsMore": "Tags and conventions…",
+    "teamTagsHint": "Change this project's conventions and tags: names, colours, which there are",
+    "tidyCopiesMore": "Tidy up your copies…",
+    "tidyCopiesHint": "Forget your copies of versions you haven't changed; they come back the next time you open those versions",
+    "tidyCopiesTitle": "Tidy up your copies",
+    "tidyCopiesNone": "Every copy of yours either has work of your own or is the version you're on. Nothing to tidy.",
+    "tidyCopiesQuestion": "Forget your copies of {versions}? Each is exactly the same as its online version, so nothing is lost; opening one again brings its copy back.",
+    "leftOutMore": "Files this project leaves out…",
+    "leftOutHint": "See what the project leaves out of its snapshots, and take back what GitEase added",
     "bigFilesPhotosVideoDMore": "Big files (photos, video, 3D)…",
     "bringChangesMore": "Bring in changes from…",
     "bringingVersionSomeFilesChangedBoth": "Bringing in \"{version}\": some files were changed in both versions.",
@@ -103,6 +130,9 @@
     "decideAboutFilesChangedTwoPlaces": "Decide about the files that were changed in two places first.",
     "deleteNameEverythingAlreadyPartVersion": "Delete \"{name}\"? Everything in it is already part of \"{version}\".",
     "deleteVersion": "Delete a version",
+    "deleteVersionMenu": "Delete \"{version}\"…",
+    "switchToVersionMenu": "Switch to \"{version}\"",
+    "bringInVersionMenu": "Bring \"{version}\" into \"{version2}\"…",
     "deleteVersionQuestion": "Delete version?",
     "editFilesSaveSnapshot": "Edit files, then save a snapshot",
     "everySnapshotSaved": "Every snapshot you saved",
@@ -151,6 +181,9 @@
     "rename": "Rename",
     "renameVersion": "Rename version",
     "renameVersionMore": "Rename \"{version}\"…",
+    "versionColorMenu": "Colour of \"{version}\"",
+    "versionColorAuto": "Chosen for it",
+    "versionColorHint": "The colour this version has everywhere, for the whole team",
     "renameVersionMore2": "Rename this version…",
     "returnLatest": "Return to latest",
     "saveFirstSnapshotChangedFilesAfter": "Save your first snapshot in \"Changed files\". After that you can make versions to try ideas.",
@@ -242,6 +275,15 @@
     "savedVersion": "Saved version",
     "selectFileSeeWhatChanged": "Select a file to see what changed",
     "showFolder": "Show in folder",
+    "editHereMore": "Edit here…",
+    "editHereHint": "Make a quick change to this text file without leaving GitEase",
+    "leaveOut": "Leave out",
+    "leaveOutFile": "This file ({name})",
+    "leaveOutType": "Every {name} file",
+    "leaveOutFolder": "The folder \"{name}\"",
+    "leaveOutLine": "Adds {line} to the project's list of files to leave out",
+    "stopKeepingFileMore": "Stop keeping this file…",
+    "stopKeepingFileHint": "Keeps the file on your disk but out of every snapshot from now on",
     "sideBothChangedFileDoWantQuestion": "You and {side} both changed \"{file}\". Which do you want to keep?",
     "someFileNamesDifferOnlyCapital": "Some file names differ only in capital letters: {examples}. Windows and most Macs treat these as the same file, which can confuse teammates. Keep just one spelling.",
     "someoneElseBothChangedFileSince": "You and someone else both changed \"{file}\" since you last synced. Which do you want to keep? Keeping one replaces the other person's changes in this file.",
@@ -296,6 +338,14 @@
     }
   },
   "composer": {
+    "noTag": "No convention",
+    "previewHint": "The first line Git gets for this snapshot",
+    "tagName": "Convention",
+    "tagHint": "The word the title starts with, like fix or feat: \"fix: your title\". It shows in its own colour, so kinds of change are easy to tell apart.",
+    "scopePlaceholder": "Which part (optional)",
+    "scopeHint": "The part of the project this is about, like \"menu\" or \"chapter 3\". Shown in brackets after the tag in Git.",
+    "breaking": "Breaks something others use",
+    "breakingHint": "Marks a change other people have to adapt to. Git readers see it as a breaking change.",
     "allCountFilesSaved": "All {count} files will be saved",
     "countCountFilesSaved": "{count} of {count2} files will be saved",
     "descriptionPlaceholder": "More about it, if it helps (optional)",
@@ -351,6 +401,9 @@
     "groupBothChanged": "Changed in two places",
     "storedSeparately": "stored alongside the project",
     "storedAlongsideTip": "Stored alongside the project, not inside its history",
+    "lockReserve": "Reserve {name} so nobody else changes it while you work on it",
+    "lockGiveBack": "You reserved {name}. Click to give it back",
+    "lockTheirs": "{person} reserved {name}. Only they can give it back",
     "notesHint": {
       "one": "1 note about this file; open it to read it",
       "other": "{count} notes about this file; open it to read them"
@@ -483,6 +536,23 @@
     "snapshotsIsntVersionYet": "1 of its snapshots isn't in \"{version}\" yet.",
     "snapshotsUpOneWentBack": "Snapshots up to the one you went back to",
     "startNewVersion": "Start a new version",
+    "fixWordingMore": "Fix the wording…",
+    "fixOnlineWordingMore": "Fix the wording for everyone…",
+    "fixOnlineWordingHint": "Change this online snapshot's title for everyone. It and every later snapshot get new ids; other people's GitEase puts their work onto the corrected history when they next sync.",
+    "fixOnlineWordingWindow": "Fix the wording for everyone",
+    "fixOnlineWordingConfirm": "This rewrites snapshots others already have. Syncing pauses for everyone else until it's done, and their GitEase updates their copies by itself. Type the version's name, {version}, to go ahead:",
+    "fixOnlineWordingReason": "Fixing the wording of a snapshot",
+    "reverseMore": "Undo this snapshot…",
+    "reverseHint": "Save a new snapshot that takes this one's changes back out. Nothing already saved or online changes.",
+    "reverseWindow": "Undo this snapshot",
+    "reverseQuestion": "Save a new snapshot that takes the changes of \"{title}\" back out? The snapshot stays in the history, and syncing shares the undo like any other change.",
+    "correctTitleMore": "Correct the title…",
+    "correctTitleHint": "Show a corrected title for this snapshot, for everyone. The snapshot itself stays as it is, so nobody has to do anything.",
+    "correctTitleWindow": "Correct the title",
+    "correctTitleIntro": "This snapshot is already online, so its own title stays. Everyone using GitEase sees this one instead, with the original crossed out beneath it.",
+    "originalTitleHint": "The snapshot's own title, replaced by a correction",
+    "fixWordingHint": "Change this snapshot's title or description. Only this computer has it, so nobody else is affected.",
+    "wordingFixed": "Fixed the wording.",
     "startNewVersionHereMore": "Start a new version from here…",
     "startVersion": "Start version",
     "startedVersionSnapshot": "It started from \"{version}\" at \"{snapshot}\".",
@@ -537,6 +607,17 @@
     "forgetMore": "Forget…",
     "forgetQuestion": "Forget this?",
     "forgetTitleFilesCantBroughtBack": "Forget \"{title}\"? Its files can't be brought back afterwards.",
+    "forgetAll": "Forget all",
+    "forgetAllMore": "Forget all safety backups…",
+    "forgetAllQuestion": "Forget all safety backups?",
+    "forgetAllBody": {
+      "one": "Forget the safety backup ({size})? Its files can't be brought back afterwards. Work you put aside stays.",
+      "other": "Forget all {count} safety backups ({size})? Their files can't be brought back afterwards. Work you put aside stays."
+    },
+    "usage": {
+      "one": "1 safety backup uses {size}",
+      "other": "{count} safety backups use {size}"
+    },
     "noFilesHere": "No files in here",
     "nothingPutAsideWheneverGiteaseKeeps": "Nothing is put aside.\n\nWhenever GitEase keeps your work safe (for example when you switch versions or discard changes), it shows up here so you can bring it back.",
     "putTheseFilesBackIntoProject": "Put these files back into your project folder. Anything unsaved right now is kept safe first."
@@ -550,6 +631,7 @@
     "keptWhenSwitchedVersions": "kept when you switched versions",
     "keptWhenVisitedOldSnapshot": "kept when you visited an old snapshot",
     "keptWhileBigFilesMovedOwn": "kept while big files were moved to their own storage",
+    "keptWhileUndoingSnapshot": "kept while a snapshot was undone",
     "keptWhileBringingAnotherVersion": "kept while bringing in another version",
     "keptWhileBringingOtherWorkBack": "kept while bringing other work back",
     "keptWhileSyncing": "kept while syncing",
@@ -572,7 +654,276 @@
     "runGitCommandAdvanced": "Run a Git command (advanced)",
     "shortGuidePlainWords": "A short guide in plain words",
     "whatDoesErrorMeanQuestion": "What does this error mean?",
-    "switcherName": "Help topic"
+    "switcherName": "Help topic",
+    "whatGiteaseDid": "What GitEase did here"
+  },
+  "clash": {
+    "one": "{person} changed \"{file}\" online while you've been working on it. Sync soon, so the two don't clash.",
+    "many": {
+      "one": "1 file you're working on was changed online: {files}. Sync soon, so they don't clash.",
+      "other": "{count} files you're working on were changed online: {files}. Sync soon, so they don't clash."
+    },
+    "lineUnsaved": "{file}: {person}, {when} (your change isn't saved yet)",
+    "lineUnpublished": "{file}: {person}, {when} (your change is saved but not uploaded yet)",
+    "syncNow": "Sync now",
+    "notNow": "Not now"
+  },
+  "tags": {
+    "feat": "New",
+    "featHint": "Something new: a feature, a scene, a chapter, a new asset.",
+    "fix": "Fix",
+    "fixHint": "Fixed something that was broken or wrong.",
+    "art": "Art",
+    "artHint": "Pictures, models, sounds or other assets changed.",
+    "docs": "Writing",
+    "docsHint": "Text for people: notes, documentation, a script, a readme.",
+    "style": "Tidy-up",
+    "styleHint": "Only the look or layout of the text changed, not what it says or does.",
+    "refactor": "Reorganised",
+    "refactorHint": "Moved or restructured things; everything still works the same.",
+    "perf": "Faster",
+    "perfHint": "Made something quicker or lighter.",
+    "test": "Tests",
+    "testHint": "Checks that make sure things keep working.",
+    "build": "Build",
+    "buildHint": "How the project is put together or exported.",
+    "ci": "Automation",
+    "ciHint": "Things that run by themselves, like automatic checks.",
+    "chore": "Upkeep",
+    "choreHint": "Housekeeping that changes nothing anyone sees.",
+    "revert": "Undo",
+    "revertHint": "Took an earlier change back out."
+  },
+  "editor": {
+    "title": "{file}",
+    "titleModified": "{file} (not saved)",
+    "titleReadOnly": "{file} (read-only)",
+    "save": "Save",
+    "saveHint": "Write your changes into the file",
+    "close": "Close",
+    "openExternal": "Open in its program",
+    "openExternalHint": "Open the file in the program your computer uses for it",
+    "findPlaceholder": "Find",
+    "replacePlaceholder": "Replace with",
+    "previous": "Previous",
+    "next": "Next",
+    "replace": "Replace",
+    "replaceAll": "Replace all",
+    "notFound": "Not found",
+    "matches": {
+      "one": "1 match",
+      "other": "{count} matches"
+    },
+    "replaced": {
+      "one": "Replaced 1",
+      "other": "Replaced {count}"
+    },
+    "tooBig": "This file is {size}, too big to edit here (up to {limit}). Open it in its program instead.",
+    "notText": "This isn't a text file GitEase can edit. Open it in its program instead.",
+    "reserved": "{person} reserved this file, so it opens read-only. Ask them to give it back before changing it.",
+    "missing": "This file isn't on your disk any more.",
+    "changedOnDisk": "This file was changed by another program while you were editing it.",
+    "loadFromDisk": "Load the other version",
+    "keepMine": "Keep mine",
+    "unsavedTitle": "Save your changes?",
+    "unsaved": "Your changes to \"{file}\" are not saved yet.",
+    "dontSave": "Don't save",
+    "keepEditing": "Keep editing",
+    "saveFailedTitle": "The file couldn't be saved",
+    "saveFailed": "GitEase couldn't write \"{file}\": {reason}"
+  },
+  "onboarding": {
+    "back": "Back",
+    "next": "Next",
+    "begin": "Let's start",
+    "finish": "Finish",
+    "skip": "Skip the introduction",
+    "skipHint": "Go straight to your projects. Help → Show the introduction again brings this back.",
+    "welcomeTitle": "Welcome to GitEase",
+    "welcomeBody": "GitEase keeps every version of your project safe, so you can try things freely and work with others without stepping on each other's work.",
+    "promiseNothingLost": "Nothing is ever lost. Before anything risky, GitEase keeps a copy you can bring back.",
+    "promiseSnapshots": "Save a snapshot whenever you reach a good point, and go back to any of them later.",
+    "promiseTogether": "One Sync button shares your work and gets everyone else's.",
+    "nameTitle": "Who are you?",
+    "nameBody": "Your name goes next to every snapshot you save, so your team knows who did what. It is used for every project on this computer.",
+    "name": "Name",
+    "email": "Email",
+    "namePlaceholder": "Ada Lovelace",
+    "emailPlaceholder": "ada@example.com",
+    "nameLater": "You can also do this later; GitEase asks before your first save.",
+    "emailProblem": "That email address is missing an @.",
+    "signInTitle": "Work together online",
+    "signInBody": "To share projects with others, GitEase uses GitHub. Signing in is optional; everything else works without it.",
+    "signIn": "Sign in with GitHub",
+    "signedInAs": "Signed in as {login}.",
+    "signInLater": "You can sign in later with the account button on the Projects screen.",
+    "tourTitle": "The four things you need",
+    "tourBody": "Everything else can wait until you want it.",
+    "tourChanged": "Changed files",
+    "tourChangedBody": "Every file you changed since your last snapshot. Tick the ones to keep, write what you did, and Save.",
+    "tourHistory": "History",
+    "tourHistoryBody": "Every snapshot you saved, newest first. Click one to see what changed, or go back to it.",
+    "tourPutAside": "Put aside",
+    "tourPutAsideBody": "Work moved out of the way for later, and the copies GitEase kept before anything risky.",
+    "tourSync": "Sync",
+    "tourSyncBody": "Gets your team's new snapshots and shares yours, without ever overwriting anyone.",
+    "startTitle": "Let's open a project",
+    "startBody": "Choose a folder on your computer to keep safe, or download a project someone shared with you.",
+    "openFolder": "Open a folder…",
+    "download": "Download a project…"
+  },
+  "ignoreTemplates": {
+    "unity": "Unity",
+    "unreal": "Unreal Engine",
+    "godot": "Godot",
+    "node": "Node.js",
+    "python": "Python"
+  },
+  "ignoreSuggest": {
+    "text": "This looks like a {kind} project. Leave out the files {kind} makes by itself, so snapshots stay small and nobody clashes over them?",
+    "hint": "Adds these lines to the project's list of files to leave out, saved as a snapshot of its own: {lines}",
+    "yes": "Leave them out",
+    "no": "No thanks"
+  },
+  "fixWording": {
+    "windowTitle": "Fix the wording",
+    "intro": "Only this computer has this snapshot, so its words can still change without affecting anyone. Your files stay exactly as they are.",
+    "title": "Title",
+    "description": "Description",
+    "confirm": "Fix the wording",
+    "cancel": "Cancel"
+  },
+  "leftOut": {
+    "windowTitle": "Files this project leaves out",
+    "intro": "Files matching these lines never show in Changed files and are never saved in snapshots. Everyone working on the project shares this list.",
+    "byGitease": "Added with GitEase",
+    "byOthers": "Written by hand or by other programs",
+    "byOthersHint": "GitEase leaves these as they are. Change them in .gitignore with any text editor.",
+    "remove": "Stop leaving these out",
+    "removeHint": "Take the chosen lines out of the list, saved as a snapshot of its own. The files then show in Changed files again.",
+    "noneYet": "Nothing yet. Right-click a file in Changed files → Leave out."
+  },
+  "diffView": {
+    "gutterHint": "Left: the line number before the change. Right: the line number now.",
+    "lineBoth": "Line {before} before · line {now} now",
+    "lineRemoved": "Line {before} before; taken out",
+    "lineAdded": "Line {now} now; new",
+    "lineOnly": "Line {line}"
+  },
+  "tagEditor": {
+    "projectTitle": "Tags and conventions",
+    "centralTitle": "Tags and conventions for every project",
+    "projectIntro": "These lists belong to this project: everyone working on it gets them with the next Sync.",
+    "centralIntro": "Every project starts with these lists until someone changes that project's own.",
+    "conventions": "Conventions",
+    "conventionsIntro": "The word a snapshot's title can start with, chosen beside the title when saving: \"fix\" saves as \"fix: your title\".",
+    "tags": "Tags",
+    "tagsIntro": "Labels a snapshot can carry, like \"In review\". They are never part of the title and can be changed at any time.",
+    "add": "Add",
+    "wordPlaceholder": "A word, for example fix",
+    "namePlaceholder": "A name, for example In review",
+    "colour": "Colour",
+    "colourHint": "Choose its colour",
+    "customColour": "A colour of my own…",
+    "rename": "Rename",
+    "delete": "Delete",
+    "save": "Save",
+    "cancel": "Cancel",
+    "palette": {
+      "grey": "grey",
+      "red": "red",
+      "orange": "orange",
+      "yellow": "yellow",
+      "green": "green",
+      "teal": "teal",
+      "blue": "blue",
+      "purple": "purple"
+    }
+  },
+  "tagPicker": {
+    "filter": "Filter tags",
+    "filterConventions": "Filter conventions",
+    "newTagName": "New tag",
+    "more": "Rename, delete or recolour",
+    "create": "Create \"{name}\"",
+    "clear": "Clear",
+    "none": "No tags yet: type a name to create one",
+    "button": "Tags",
+    "buttonHint": "Give this snapshot tags, like In review",
+    "add": "Add a tag"
+  },
+  "soundTag": {
+    "chooseTitle": "Choose your sound tag",
+    "filter": "Sounds",
+    "tooBigTitle": "Too big",
+    "tooBig": "A sound tag can be up to 1 MB. Choose a shorter or smaller sound.",
+    "tooLongTitle": "Can't use this sound",
+    "tooLong": "A sound tag can be up to 4 seconds long. Choose a shorter one.",
+    "unreadable": "GitEase couldn't play this file. Choose a WAV, MP3, OGG, M4A or FLAC sound."
+  },
+  "profile": {
+    "editMore": "Edit profile…",
+    "editHint": "Your picture, name, email and status",
+    "windowTitle": "Your profile",
+    "intro": "This is how your team sees you: next to your snapshots, notes and reserved files.",
+    "choosePictureMore": "Choose a picture…",
+    "chooseTitle": "Choose a picture",
+    "pictureFilter": "Pictures",
+    "notAPicture": "That file isn't a picture GitEase can read. Try a PNG or JPEG.",
+    "useGitHub": "Use my GitHub picture",
+    "useGitHubHint": "The picture of the GitHub account you signed in with",
+    "removePicture": "Remove picture",
+    "removePictureHint": "Show your initials instead",
+    "pictureShared": "Your team gets your picture the next time GitEase checks online.",
+    "name": "Name",
+    "email": "Email",
+    "namePlaceholder": "e.g. Ada Lovelace",
+    "emailPlaceholder": "e.g. ada@example.com",
+    "emailHint": "Snapshots you already saved keep the email they were saved with.",
+    "status": "Status",
+    "needNameAndEmail": "Your name and an email are both needed.",
+    "emailLooksWrong": "That doesn't look like an email address.",
+    "noProject": "Open a project to change your name and email.",
+    "save": "Save"
+  },
+  "presence": {
+    "online": "Online",
+    "onlineHint": "Your team sees you're here, and GitEase tells you when you're mentioned.",
+    "idle": "Away",
+    "idleHint": "Shown by itself after 10 minutes without using GitEase.",
+    "dnd": "Do not disturb",
+    "dndHint": "No pop-ups and no sounds. Your team sees you're busy.",
+    "invisible": "Invisible",
+    "invisibleHint": "You look offline to your team; notifications still come.",
+    "offline": "Offline",
+    "offlineHint": "",
+    "buttonHint": "Your status: what your team sees, and whether GitEase may notify you",
+    "teamOnline": {
+      "one": "1 teammate online",
+      "other": "{count} teammates online"
+    },
+    "personLine": "{name}: {status}",
+    "muteMenu": "Mute sounds and notifications from",
+    "muteHint": "No sound tag and no pop-ups about this person's work or notes. Their notes still show.",
+    "muteNobody": "Nobody else is online right now",
+    "mentionTitle": "{name} mentioned you",
+    "arrivedTitle": "New work arrived",
+    "arrivedBody": "Your team uploaded new snapshots in {project}."
+  },
+  "actionLog": {
+    "intro": "Every change GitEase made to this project on this computer, newest first. Hover a row for the full date and the snapshots it moved between.",
+    "emptyTitle": "Nothing yet",
+    "emptyBody": "Each time GitEase changes something in this project (saving, switching, syncing, putting work aside) it is listed here.",
+    "listName": "What GitEase did in this project",
+    "done": "Done",
+    "stopped": "Stopped",
+    "failed": "Didn't finish ({code})",
+    "version": "on {version}",
+    "moved": "Went from snapshot {before} to {after}",
+    "kept": {
+      "one": "Kept 1 copy safe in Put aside",
+      "other": "Kept {count} copies safe in Put aside"
+    }
   },
   "errorLibrary": {
     "bGitsOwnWordsProblemB": "<b>Git's own words for this problem</b><br>You may see one of these in the details: {words}",
@@ -586,6 +937,11 @@
     "typeErrorCodeLikeGeFew": "Type an error code like GE-408, a few words like \"internet\", or paste the message you got"
   },
   "consoleView": {
+    "echoCommands": "Show the commands GitEase runs",
+    "echoCommandsHint": "Every action you take elsewhere in GitEase writes the Git commands it runs here, so you can see how it is done in Git. Only commands that change something are shown.",
+    "echoAction": "# {action}",
+    "echoFiles": "  for: {files}",
+    "echoFilesMore": "  for: {files} and {count} more",
     "answersGitAppearHere": "Answers from Git appear here.",
     "bPeopleWhoAlreadyKnowGit": "<b>For people who already know Git.</b> Everything you type runs in this project, exactly as written. Before any command that changes something, GitEase keeps a safety backup of your files (see the \"Put aside\" tab) and remembers where your version pointed. Commands that can throw work away ask you to type the command's name first.",
     "clear": "Clear",
@@ -659,6 +1015,7 @@
     "somebodyWorkingReservedFileAskingOthers": "Somebody working on a reserved file is asking the others to leave it alone.",
     "upDateSinceLastSync": "Up to date since the last sync",
     "versionProjectYoureWorkingBranchGit": "The version of the project you're working on (a \"branch\" in Git).",
+    "copyPairing": "Your copy {branch} → {version}",
     "viewingOldSnapshot": "Viewing an old snapshot",
     "projectNotOnlineYet": "This project isn't online yet",
     "versionNotUploadedYet": "This version hasn't been uploaded yet"
@@ -729,6 +1086,37 @@
     "animationsSystem": "Same as my computer",
     "animationsAlways": "Always",
     "animationsNever": "Off",
+    "safetyBackups": "Safety backups",
+    "safetyBackupsHint": "GitEase takes a safety backup before discarding or restoring files. Once there are more than this, or they need more space, the oldest are forgotten. Work you put aside is never forgotten.",
+    "backupsKeep": "Keep the last:",
+    "backupsSpace": "Space they may use:",
+    "backupsNoLimit": "No limit",
+    "groupTags": "Tags and conventions",
+    "editTagsButton": "Edit…",
+    "editTagsLabel": "Lists every project starts with",
+    "close": "Close",
+    "editTagsHint": "A project uses these until someone changes its own lists; then the project's own are kept with it and shared with the team.",
+    "groupSounds": "Notifications and sounds",
+    "notifyMentions": "Tell me when someone mentions me in a note",
+    "notifyArrivals": "Tell me when my team uploads new work",
+    "notifyHint": "Desktop notifications. Choosing Do not disturb under your name (bottom of the timeline) silences them and every sound.",
+    "producerTags": "Play teammates' sound tags when their work arrives",
+    "producerTagsHint": "Each person can pick a short sound (project menu → Your sound tag…). It plays when their new snapshots show up online, at most every 20 seconds, never when GitEase starts.",
+    "volume": "Volume:",
+    "search": "Find a setting",
+    "nothingFound": "No setting matches that. Try another word, such as \"backup\" or \"dark\".",
+    "groups": "Setting groups",
+    "groupAppearance": "Look",
+    "language": "Language:",
+    "languageHint": "The language of GitEase's words. Changes at once.",
+    "appearanceHint": "Dark, light or the same as your computer; theme colours.",
+    "resetAllMore": "Reset all settings…",
+    "resetAllHint": "Puts every setting in this window back to how GitEase starts.",
+    "resetAllTitle": "Reset all settings",
+    "resetAllQuestion": "Put every setting in this window back to how GitEase starts?",
+    "resetAllKeeps": "Look, animations, safety backup limits and Advanced mode go back to their first values. Your projects, windows, tabs and sign-in stay as they are, and nothing in any project changes.",
+    "resetAll": "Reset",
+    "resetCancel": "Cancel",
     "animationsHint": "Whether things glide and fade in GitEase. \"Same as my computer\" follows your system's setting for animations; choose Always if your computer has them switched off but you want them here."
   },
   "download": {
@@ -826,6 +1214,7 @@
       "other": "Bring back {count} selected"
     },
     "allTip": "Put every file of this work back into your project folder",
+    "thisFile": "Bring back this file",
     "selectedTip": "Put only the ticked files back; the others stay here"
   },
   "bringIn": {
@@ -973,11 +1362,46 @@
   "timeline": {
     "earlierVersion": "Earlier version"
   },
+  "leaveOut": {
+    "windowTitle": "Leave out files",
+    "titleFile": "Leave out \"{name}\"?",
+    "titleType": "Leave out every {name} file?",
+    "titleFolder": "Leave out the folder \"{name}\"?",
+    "whatHappens": "GitEase adds {line} to the project's list of files to leave out and saves that list as a snapshot of its own, so everyone working on the project gets it.",
+    "newFiles": {
+      "one": "1 new file will stop showing in Changed files.",
+      "other": "{count} new files will stop showing in Changed files."
+    },
+    "savedFiles": {
+      "one": "1 file this matches is already kept in your snapshots. Leaving it out doesn't change that by itself.",
+      "other": "{count} files this matches are already kept in your snapshots. Leaving them out doesn't change that by itself."
+    },
+    "stopKeeping": {
+      "one": "Also stop keeping it in snapshots (it stays on your disk)",
+      "other": "Also stop keeping these {count} files in snapshots (they stay on your disk)"
+    },
+    "stopKeepingHint": "From the next snapshot on they are no longer kept. When others sync, the files leave their folders too; every older snapshot still has them.",
+    "confirm": "Leave out",
+    "cancel": "Cancel"
+  },
   "operation": {
     "bringingBack": "Bringing work back",
     "undoingBringBack": "Putting the work back aside",
     "bringingIn": "Bringing in \"{version}\"",
     "checkingBigFileSetup": "Checking how big files are stored",
+    "checkingLeaveOut": "Checking what this leaves out",
+    "fixingWording": "Fixing the wording",
+    "fixingOnlineWording": "Fixing the wording for everyone",
+    "tidyingCopies": "Tidying up your copies",
+    "sharingStatus": "Telling your team you're here",
+    "reversingSnapshot": "Undoing a snapshot",
+    "savingCorrection": "Saving the corrected title",
+    "savingProducerTag": "Saving your sound tag",
+    "savingTeamTags": "Saving the tags and conventions",
+    "savingTags": "Saving the snapshot's tags",
+    "savingVersionColor": "Saving the version's colour",
+    "undoingWording": "Putting the old wording back",
+    "leavingOut": "Leaving files out",
     "checkingFolder": "Checking the folder",
     "checkingOnline": "Checking for new changes",
     "checkingReservations": "Checking which files are reserved",
@@ -986,6 +1410,9 @@
     "downloadingProject": "Downloading the project",
     "finishing": "Finishing",
     "forgettingKeptWork": "Removing kept work",
+    "forgettingSafetyCopies": "Forgetting safety backups",
+    "measuringSafetyCopies": "Measuring safety backups",
+    "tidyingSafetyCopies": "Tidying up old safety backups",
     "givingFileBack": "Giving \"{file}\" back",
     "keepingChoice": "Keeping your choice",
     "loadingSnapshot": "Loading the snapshot",
@@ -1027,6 +1454,17 @@
   "snapshotMessage": {
     "bigFileSetup": "Set up how big files are stored",
     "bigFileSetupFor": "Store big files separately: {kinds}",
+    "leftOut": "Leave out {line}",
+    "leftOutAndForgot": "Leave out {line} and stop keeping the files it matches",
+    "leftOutKind": "Leave out {kind} files",
+    "producerTag": "Update my sound tag",
+    "producerTagRemoved": "Remove my sound tag",
+    "teamTags": "Update the tags and conventions",
+    "versionColor": "Change the colour of {version}",
+    "noLongerLeftOut": "Stop leaving out {line}",
+    "noLongerLeftOutMany": "Stop leaving out {count} kinds of file",
+    "reversed": "Undo \"{title}\"",
+    "reversedBody": "Takes back the changes of snapshot {id}.",
     "broughtInOnline": "Brought in online changes",
     "broughtInVersion": "Brought in {version}",
     "restoredFile": "Restored \"{file}\" to how it was in \"{snapshot}\""
@@ -1060,10 +1498,25 @@
       "message": "GitEase couldn't create a temporary folder.",
       "suggestion": "Check that your disk isn't full, then try again."
     },
+    "err_producerTagNotSaved": {
+      "title": "Your sound tag couldn't be saved",
+      "message": "GitEase couldn't copy the sound into the project.",
+      "suggestion": "Check that the project folder isn't read-only, then try again."
+    },
+    "err_teamTagsNotSaved": {
+      "title": "The team's tags couldn't be saved",
+      "message": "GitEase couldn't write .gitease/config.json.",
+      "suggestion": "Check that the project folder isn't read-only, then try again."
+    },
     "err_bigFileListNotSaved": {
       "title": "The list of big file types couldn't be saved",
       "message": "GitEase couldn't write the file that remembers which files are big.",
       "suggestion": "Check that the project folder isn't read-only, then try again."
+    },
+    "err_leaveOutListNotSaved": {
+      "title": "The list of files to leave out couldn't be saved",
+      "message": "GitEase couldn't write the project's .gitignore file.",
+      "suggestion": "Check that the project folder isn't read-only and the file isn't open elsewhere, then try again."
     },
     "err_bringBackFailed": {
       "title": "Kept work couldn't be brought back",
@@ -1129,6 +1582,11 @@
       "title": "Someone else reserved a file you changed",
       "message": "A teammate reserved one of the files you changed, so it can't be uploaded yet. Nothing of yours was lost.",
       "suggestion": "Ask them to give it back when they're done, then sync again. The details name the file."
+    },
+    "err_giveBackUnsaved": {
+      "title": "Save the file before giving it back",
+      "message": "The file you reserved has changes that aren't saved yet. Giving it back now would let someone else change it on top of your work.",
+      "suggestion": "Save a snapshot with the file (or put your changes aside), then give it back."
     },
     "err_fileTooBig": {
       "title": "A file is too big for {host}",
@@ -1450,6 +1908,100 @@
       "title": "Start a new version to save here",
       "message": "You're looking at an old snapshot. Saving here starts a new version, so nothing newer is affected.",
       "suggestion": "Give the new version a name, then save."
+    },
+    "guard_returnBeforeFixingWording": {
+      "title": "Return to latest first",
+      "message": "You're looking at an old snapshot. Fixing the wording works on the version you're working on.",
+      "suggestion": "Choose \"Return to latest\", then try again."
+    },
+    "guard_wordingNeedsTitle": {
+      "title": "Write a title",
+      "message": "A snapshot needs a title."
+    },
+    "guard_wordingHasNotes": {
+      "title": "This snapshot has notes",
+      "message": "Notes find their snapshot by its title, so changing it would lose them their place.",
+      "suggestion": "Add a note with the correction instead."
+    },
+    "guard_wordingAlreadyOnline": {
+      "title": "This snapshot is already online",
+      "message": "Others may already have it, so its wording can't change any more without changing their copies too.",
+      "suggestion": "Add a note with the correction instead."
+    },
+    "guard_wordingNotOnThisVersion": {
+      "title": "Not on this version",
+      "message": "This snapshot isn't part of the version you're working on."
+    },
+    "guard_wordingAcrossBringIn": {
+      "title": "Can't fix this one",
+      "message": "Another version was brought in after this snapshot, and GitEase only rewords straight lines of snapshots.",
+      "suggestion": "Add a note with the correction instead."
+    },
+    "guard_wordingVersionMoved": {
+      "title": "The version changed meanwhile",
+      "message": "Something else changed the version while the wording was being fixed, so nothing was changed.",
+      "suggestion": "Try again."
+    },
+    "guard_wordingUndoTooLate": {
+      "title": "Too late to undo",
+      "message": "The version has changed since the wording was fixed, so putting the old wording back would undo that too. A copy of how it was is kept under refs/gitease/before-wording/."
+    },
+    "guard_returnBeforeReversing": {
+      "title": "Return to latest first",
+      "message": "You're looking at an old snapshot. Undoing a snapshot saves a new one on the version you're working on.",
+      "suggestion": "Choose \"Return to latest\", then try again."
+    },
+    "guard_cantReverseBringIn": {
+      "title": "Can't undo this one",
+      "message": "This snapshot brought another version in. Undoing it would need to know which side to keep."
+    },
+    "guard_reverseClashes": {
+      "title": "Couldn't undo it by itself",
+      "message": "Later snapshots changed the same parts of these files, so GitEase can't take this one out without guessing. Nothing was changed.",
+      "suggestion": "Restore the files you need from an older snapshot instead (History → a file → Restore)."
+    },
+    "guard_syncBeforeFixingOnline": {
+      "title": "Sync first",
+      "message": "Your copy of this version and the online one differ. Fixing online snapshots needs them to be the same.",
+      "suggestion": "Sync, then try again."
+    },
+    "guard_historyLockTaken": {
+      "title": "Someone else got there first",
+      "message": "Another person started fixing online snapshots at the same moment. Nothing was changed.",
+      "suggestion": "Wait until they're done, sync, then try again."
+    },
+    "guard_rewordOnlineRejected": {
+      "title": "The online version changed meanwhile",
+      "message": "Someone uploaded snapshots while the wording was being fixed, so nothing was uploaded and your copy is back as it was.",
+      "suggestion": "Sync, then try again."
+    },
+    "guard_versionGoneOnline": {
+      "title": "\"{version}\" was removed online",
+      "message": "Someone removed this version from the online copy. Your copy here is safe and nothing was uploaded.",
+      "suggestion": "Choose \"Upload it again\" to put it back online, bring it into another version, or keep it on this computer only."
+    },
+    "guard_historyLocked": {
+      "title": "Syncing is paused for a moment",
+      "message": "{person} is fixing the wording of some online snapshots right now. Syncing waits so nothing gets mixed up.",
+      "suggestion": "Try again in a minute or two; GitEase checks by itself every few seconds."
+    },
+    "guard_repairFailed": {
+      "title": "Your copy couldn't be updated by itself",
+      "message": "Someone fixed the wording of online snapshots, and putting your own snapshots after the corrected ones didn't work out by itself. Nothing was changed; a copy of how it was is kept.",
+      "suggestion": "Ask for help with the Git console, or put your work aside and download the project again."
+    },
+    "guard_nothingToLeaveOut": {
+      "title": "Nothing chosen",
+      "message": "Choose a file or folder to leave out."
+    },
+    "guard_openProjectToLeaveOut": {
+      "title": "Open a project first",
+      "message": "Files can only be left out of an open project."
+    },
+    "guard_returnBeforeLeavingOut": {
+      "title": "Return to latest first",
+      "message": "You're looking at an old snapshot, and leaving files out is saved as a new snapshot.",
+      "suggestion": "Choose \"Return to latest\", then leave the files out again."
     },
     "guard_noBigFileKindsTicked": {
       "title": "Nothing chosen",
@@ -1791,6 +2343,11 @@
   },
   "shell": {
     "newTab": "Open or download another project in a new tab",
+    "tabNewWindow": "Move to a new window",
+    "tabNewWindowHint": "The same as dragging the tab out of the window",
+    "tabClose": "Close this project",
+    "hideRail": "Hide the timeline",
+    "showRail": "Show the timeline",
     "projectsTab": "Projects",
     "onVersion": "On version {version}",
     "tabBusy": "Working…",
@@ -1798,6 +2355,8 @@
   },
   "notes": {
     "snapshotTitle": "Note on \"{title}\"",
+    "correctionSnapshotTitle": "Corrected title of \"{title}\"",
+    "tagsSnapshotTitle": "Tags of \"{title}\"",
     "placeholder": "Add a note to this snapshot…",
     "boxName": "Note on this snapshot",
     "aboutFile": "About {file}",
@@ -1914,7 +2473,9 @@
     "dropHere": "Put it on {side}",
     "putOn": "Put it on {side}",
     "gripHint": "Drag to put it on another side of this screen, or click to choose a side.",
-    "gripName": "Move the {region}"
+    "gripName": "Move the {region}",
+    "pin": "Pin it beside the screen, so it stays open",
+    "unpin": "Let it float over the screen and close when you click elsewhere"
   },
   "inspector": {
     "more": "More for this file",
@@ -2038,7 +2599,8 @@
       "changedFiles": "Changed files",
       "putAside": "Put aside",
       "inspector": "Looking at a picture",
-      "graph": "All versions graph"
+      "graph": "All versions graph",
+      "editor": "The built-in editor"
     },
     "does": {
       "sectionChanges": "Changed files and the timeline",
@@ -2052,6 +2614,8 @@
       "search": "Search",
       "sync": "Sync with the online copy",
       "checkOnline": "Check for new online changes now",
+      "toggleRail": "Hide or show the timeline on the left",
+      "toggleViewer": "Pin the Content Viewer beside the screen, or let it float over it",
       "pickVersion": "Pick the version to work on",
       "newVersion": "Start a new version",
       "undo": "Undo, while the Undo bar is showing",
@@ -2073,7 +2637,12 @@
       "graphZoomIn": "Zoom in",
       "graphZoomOut": "Zoom out",
       "graphFit": "Fit the whole graph",
-      "graphSkip": "Finish a movement at once"
+      "graphSkip": "Finish a movement at once",
+      "editorSave": "Save the file",
+      "editorFind": "Find",
+      "editorReplace": "Find and replace",
+      "editorFindNext": "Next match",
+      "editorFindPrevious": "Previous match"
     }
   },
   "reserved": {
@@ -2092,6 +2661,8 @@
     "emptyBody": "Reserving is offered for files stored alongside the project, once the project is online. Pick such a file in Changed files to reserve it."
   },
   "sync": {
+    "uploadAgain": "Upload it again",
+    "keepHere": "Keep it here only",
     "stage": {
       "preparing": "Getting ready…",
       "checking": "Checking for changes…",

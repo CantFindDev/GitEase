@@ -31,6 +31,7 @@ class GitHubSession;
 class GitMissingPage;
 class RepositoryTabs;
 class ThemeController;
+class OnboardingPage;
 class WelcomePage;
 
 class MainWindow final : public QMainWindow {
@@ -103,6 +104,10 @@ private:
 
     void showSettings();
     void showAbout();
+    /// Shows the introduction from its first step.
+    void showOnboarding();
+    /// Leaves the introduction for the projects, or the Projects screen when none is open.
+    void finishOnboarding();
 
     const platform::IPlatform &m_platform;
     app::AppSettings &m_settings;
@@ -115,6 +120,7 @@ private:
     QStackedWidget *m_pages;
     GitMissingPage *m_gitMissingPage;
     WelcomePage *m_welcomePage;
+    OnboardingPage *m_onboarding; ///< the introduction, on the first start and from Help
     RepositoryTabs *m_projects = nullptr;
     // What the window listens to on behalf of whichever project is in front.
     QList<QMetaObject::Connection> m_currentProject;

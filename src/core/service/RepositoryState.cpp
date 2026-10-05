@@ -24,6 +24,9 @@ void RepositoryState::open(const QString &root, const QString &localFolder, std:
     m_caseMismatches.clear();
     m_putAside.clear();
     m_locks.clear();
+    m_onlineClashes.clear();
+    m_historyLock.reset();
+    m_presence.clear();
     m_pendingNotes.clear();
     m_changedFiles->setLocks({}, {}); // no lock marks left over from the project before
     m_changedFiles->setFiles({});
@@ -36,12 +39,17 @@ void RepositoryState::close()
         return;
     m_root.clear();
     m_localFolder.clear();
+    m_personalId.clear();
+    m_adoptedVersions.clear();
     m_status = {};
     m_hasStatus = false;
     m_caseCollisions.clear();
     m_caseMismatches.clear();
     m_putAside.clear();
     m_locks.clear();
+    m_onlineClashes.clear();
+    m_historyLock.reset();
+    m_presence.clear();
     m_pendingNotes.clear();
     m_changedFiles->setLocks({}, {}); // no lock marks left over from the project before
     m_changedFiles->setFiles({});
@@ -96,6 +104,63 @@ void RepositoryState::setLocks(QList<FileLock> locks)
     }
     m_changedFiles->setLocks(std::move(owners), std::move(mine));
     emit locksChanged();
+}
+
+void RepositoryState::setPresence(QList<PresenceRecord> records)
+{
+    if (records == m_presence)
+        return;
+    m_presence = std::move(records);
+    emit presenceChanged();
+}
+
+void RepositoryState::setHistoryLock(const std::optional<HistoryLock> &lock)
+{
+    if (lock == m_historyLock)
+        return;
+    m_historyLock = lock;
+    emit historyLockChanged();
+}
+
+void RepositoryState::setOnlineClashes(QList<OnlineClash> clashes)
+{
+    if (clashes == m_onlineClashes)
+        return;
+    m_onlineClashes = std::move(clashes);
+    emit onlineClashesChanged();
+}
+
+void RepositoryState::setCorrections(QHash<QString, QString> corrections)
+{
+    if (corrections == m_corrections)
+        return;
+    m_corrections = std::move(corrections);
+    emit fileNotesChanged();
+}
+
+void RepositoryState::setTagSets(QHash<QString, QStringList> sets)
+{
+    if (sets == m_tagSets)
+        return;
+    m_tagSets = std::move(sets);
+    emit tagsChanged();
+}
+
+void RepositoryState::setTagsOn(const QString &snapshotId, const QStringList &ids)
+{
+    if (m_tagSets.value(snapshotId) == ids && m_tagSets.contains(snapshotId))
+        return;
+    m_tagSets.insert(snapshotId, ids);
+    emit tagsChanged();
+}
+
+void RepositoryState::setTagLists(QList<SnapshotTag> conventions, QList<TagDefinition> tags)
+{
+    if (conventions == m_conventions && tags == m_tagDefinitions)
+        return;
+    m_conventions = std::move(conventions);
+    m_tagDefinitions = std::move(tags);
+    emit tagListsChanged();
 }
 
 void RepositoryState::setNotes(const NotesBySnapshot &grouped)

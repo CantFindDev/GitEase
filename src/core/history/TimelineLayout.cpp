@@ -75,7 +75,7 @@ public:
         info.name = name;
         info.fromVersion = fromVersion;
         info.isCurrent = fromVersion && name == m_currentVersion;
-        info.colorIndex = fromVersion ? m_colors.value(name, kTimelineGoneColor) : kTimelineGoneColor;
+        info.colorIndex = m_colors.value(name, kTimelineGoneColor);
         info.tipRow = startRow;
         m_timeline.lanes.append(info);
 
@@ -382,21 +382,52 @@ private:
 
 } // namespace
 
+namespace {
+
+/// Each open project's chosen version colours, by project root.
+QHash<QString, QHash<QString, int>> &chosenByRoot()
+{
+    static QHash<QString, QHash<QString, int>> chosen;
+    return chosen;
+}
+
+} // namespace
+
+void setChosenVersionColors(const QString &root, const QHash<QString, int> &chosen)
+{
+    if (chosen.isEmpty())
+        chosenByRoot().remove(root);
+    else
+        chosenByRoot().insert(root, chosen);
+}
+
 QHash<QString, int> versionColors(const QStringList &names)
 {
     QStringList sorted = names;
     sorted.removeDuplicates();
     std::sort(sorted.begin(), sorted.end());
 
+    QHash<QString, int> chosen;
+    for (const QHash<QString, int> &project : std::as_const(chosenByRoot())) {
+        for (auto it = project.cbegin(); it != project.cend(); ++it) {
+            if (it.value() >= 0 && it.value() < kTimelineGoneColor)
+                chosen.insert(it.key(), it.value());
+        }
+    }
+
     QHash<QString, int> colors;
     const int choices = kTimelineGoneColor - 1; // colors 1 .. kTimelineGoneColor - 1
     QList<bool> used(kTimelineGoneColor, false);
     for (const QString &name : std::as_const(sorted)) {
-        if (isMainName(name))
+        if (chosen.contains(name)) {
+            colors.insert(name, chosen.value(name));
+            used[chosen.value(name)] = true;
+        } else if (isMainName(name)) {
             colors.insert(name, 0);
+        }
     }
     for (const QString &name : std::as_const(sorted)) {
-        if (isMainName(name))
+        if (colors.contains(name))
             continue;
         const int preferred = int(stableHash(name) % uint(choices)) + 1;
         int color = preferred;

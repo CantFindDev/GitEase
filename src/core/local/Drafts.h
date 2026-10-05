@@ -8,6 +8,9 @@ namespace gitease::core {
 struct Draft {
     QString title;
     QString description;
+    QString tag;           ///< the snapshot tag chosen for it (SnapshotTags id), empty for none
+    QString scope;         ///< the part of the project the tag is about, Advanced mode only
+    bool breaking = false; ///< marked as a change others have to adapt to, Advanced mode only
 
     bool isEmpty() const { return title.trimmed().isEmpty() && description.trimmed().isEmpty(); }
 };

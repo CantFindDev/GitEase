@@ -45,8 +45,7 @@ void Application::start(const QString &folderToOpen)
     ui::ThumbnailService::instance().setPlatform(m_platform.get());
 
     // Wording comes from resources/i18n before any window is built, so nothing is shown untranslated.
-    // GITEASE_LANGUAGE lets a language be tried without a Settings control yet (Phase 8).
-    const QString language = qEnvironmentVariable("GITEASE_LANGUAGE", QStringLiteral("en"));
+    const QString language = m_settings.language();
     core::Localization::instance().load(language, m_settings.gitWording());
     // Which git or host output means which problem, and how loud to be about it.
     core::ErrorCatalog::load();

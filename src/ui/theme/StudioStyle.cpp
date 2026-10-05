@@ -282,7 +282,7 @@ void StudioStyle::drawControl(ControlElement element, const QStyleOption *option
             painter->fillRect(option->rect, token("color.line.subtle"));
         return;
     case CE_MenuBarEmptyArea:
-        painter->fillRect(option->rect, option->palette.color(QPalette::Window));
+        painter->fillRect(option->rect, token("color.bg.canvas"));
         return;
     case CE_ProgressBarGroove: {
         const QRectF track = progressTrack(option->rect);

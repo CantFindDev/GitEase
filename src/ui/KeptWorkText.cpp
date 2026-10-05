@@ -41,6 +41,8 @@ QString reason(const core::PutAsideEntry &entry)
         return core::L(QStringLiteral("keptWork.takenBeforeRepairingNotes"));
     if (key == QLatin1StringView("big-files"))
         return core::L(QStringLiteral("keptWork.keptWhileBigFilesMovedOwn"));
+    if (key == QLatin1StringView("reverse"))
+        return core::L(QStringLiteral("keptWork.keptWhileUndoingSnapshot"));
     if (key.startsWith(QLatin1StringView("cancel")))
         return core::L(QStringLiteral("keptWork.takenBeforeGoingBack"));
     return entry.kind == core::PutAsideEntry::Kind::Backup ? core::L(QStringLiteral("keptWork.takenBeforeChange")) : core::L(QStringLiteral("keptWork.keptByGitease"));

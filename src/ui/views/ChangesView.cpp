@@ -10,6 +10,7 @@
 #include "core/fs/PathUtils.h"
 #include "core/lfs/BigFiles.h"
 #include "core/local/Drafts.h"
+#include "core/lfs/IgnoreList.h"
 #include "core/lfs/LargeFileTypes.h"
 #include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
@@ -21,8 +22,10 @@
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/IdentityDialog.h"
 #include "ui/dialogs/MergeEditorDialog.h"
+#include "ui/dialogs/TextEditorDialog.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "app/settings/AppSettings.h"
+#include "ui/components/FileMenu.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Inputs.h"
 #include "ui/components/Labels.h"
@@ -36,6 +39,7 @@
 
 #include <QCheckBox>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -240,6 +244,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(&m_state, &core::RepositoryState::opened, fileDelegate,
             [this, fileDelegate] { fileDelegate->setRepositoryRoot(m_state.root()); });
     connect(fileDelegate, &FileTreeDelegate::decideRequested, this, &ChangesView::showDecisionFor);
+    connect(fileDelegate, &FileTreeDelegate::reserveRequested, this, [this](const QString &path) { reserveOrGiveBack(path, true); });
     m_files->setHeaderHidden(true);
     m_files->setUniformRowHeights(true);
     m_files->setFrameShape(QFrame::NoFrame);
@@ -263,6 +268,10 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
 
     connect(m_composer, &SnapshotComposer::saveRequested, this, &ChangesView::save);
     m_composer->setSaveAndSync(settings.saveAndSync());
+    m_composer->setAdvanced(settings.advancedMode());
+    m_preview->setEditHandler([this](const QString &absolutePath) {
+        openInEditor(QDir(m_state.root()).relativeFilePath(absolutePath));
+    });
     connect(m_composer, &SnapshotComposer::saveAndSyncChanged, this, [&settings](bool on) { settings.setSaveAndSync(on); });
     connect(m_composer, &SnapshotComposer::putAsideRequested, this, &ChangesView::putAside);
     m_draftTimer->setSingleShot(true);
@@ -314,6 +323,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->setSpacing(themeSpace(QStringLiteral("sm")));
     m_composer->addAction(m_discardSelected);
+    m_composer->setTagSource([this] { return m_state.tagDefinitions(); },
+                             [this](const QList<core::TagDefinition> &tags) { whenSucceeded(this, m_backend.saveTagLists(std::nullopt, tags), [] {}); });
     auto *searchRow = new QHBoxLayout;
     searchRow->setSpacing(themeSpace(QStringLiteral("sm")));
     searchRow->addWidget(m_search, 2);
@@ -334,11 +345,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->addLayout(countRow);
     leftLayout->addWidget(m_bulkBar);
     m_columns = new FileTableHeader(m_files, m_model, left);
-    auto *table = new QVBoxLayout;
-    table->setSpacing(0);
-    table->addWidget(m_columns);
-    table->addWidget(m_files, 1);
-    leftLayout->addLayout(table, 1);
+    m_table = FileTableHeader::framed(m_columns, m_files, left);
+    leftLayout->addWidget(m_table, 1);
     leftLayout->addWidget(m_emptyState, 1);
     m_skeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_files);
 
@@ -356,16 +364,17 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
                                       themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")));
     reserveLayout->addWidget(m_reserveText, 1);
     reserveLayout->addWidget(m_reserveButton);
-    connect(m_reserveButton, &QPushButton::clicked, this, &ChangesView::reserveOrGiveBack);
+    connect(m_reserveButton, &QPushButton::clicked, this, [this] { reserveOrGiveBack(m_currentPath, false); });
     m_reserveBar->hide();
 
     auto *right = new QWidget(this);
     // The preview is its own raised pane, like the inspector it becomes (docs/ui/06).
     right->setObjectName(QStringLiteral("previewPane"));
     right->setAttribute(Qt::WA_StyledBackground);
-    right->setStyleSheet(QStringLiteral("#previewPane { background: %1; border-radius: %2px; }")
+    right->setStyleSheet(QStringLiteral("#previewPane { background: %1; border: 1px solid %3; border-radius: %2px; }")
                              .arg(themeColor(QStringLiteral("color.bg.raised")).name())
-                             .arg(themeRadius(QStringLiteral("md"))));
+                             .arg(themeRadius(QStringLiteral("md")))
+                             .arg(themeColor(QStringLiteral("color.line.subtle")).name()));
     auto *rightLayout = new QVBoxLayout(right);
     const int pane = themeSpace(QStringLiteral("md"));
     rightLayout->setContentsMargins(pane, pane, pane, pane);
@@ -384,6 +393,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
 
     auto *regions = new RegionSplit(QStringLiteral("changes"), left, right, core::L(QStringLiteral("layout.viewerName")),
                                     settings, this);
+    regions->watchList(m_files);
+    connect(m_preview, &DiffView::closeRequested, regions, &RegionSplit::dismiss);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -453,6 +464,7 @@ void ChangesView::onStatusChanged()
     // Which of the list and the message is on screen is decided in updateCounts(), because a search
     // that matches nothing is a third case and has its own sentence.
     updateStoredSeparately();
+    m_model.setReservingOffered(m_state.status().hasOnlineCopy());
     updateSizes();
     // While deciding about clashing files, finishing happens from the bar at the top instead.
     m_composer->setVisible(hasFiles && !m_state.status().needsDecisions());
@@ -533,8 +545,10 @@ void ChangesView::updateCounts()
     const bool waiting = m_skeleton->isLoading();
     m_selectAll->setVisible(total > 0);
     updateSelectionActions();
-    m_files->setVisible((total > 0 && !nothingMatches) || waiting);
-    m_columns->setVisible(m_files->isVisibleTo(this));
+    const bool listShown = (total > 0 && !nothingMatches) || waiting;
+    m_files->setVisible(listShown);
+    m_columns->setVisible(listShown);
+    m_table->setVisible(listShown);
     m_emptyState->setVisible(!waiting && (total == 0 || nothingMatches));
     m_search->setEnabled(total > 0 || searching);
     m_arrangement->setEnabled(total > 0 || searching);
@@ -710,16 +724,19 @@ void ChangesView::updateReserveBar()
     }
 }
 
-void ChangesView::reserveOrGiveBack()
+void ChangesView::reserveOrGiveBack(const QString &path, bool fromRow)
 {
-    if (m_currentPath.isEmpty())
+    if (path.isEmpty() || m_runningActions > 0)
         return;
-    const core::FileLock *lock = core::lockFor(m_state.locks(), m_currentPath);
+    const core::FileLock *lock = core::lockFor(m_state.locks(), path);
+    if (fromRow || path != m_currentPath) {
+        whenSucceeded(this, lock && lock->mine ? m_backend.unlockFile(path) : m_backend.lockFile(path), [] {});
+        return;
+    }
     const bool giveBack = lock && lock->mine;
     setActionRunning(true);
     // Never shown as done before the server agrees (docs/ui/08 §3).
     m_reserveButton->setText(core::L(giveBack ? QStringLiteral("changes.givingBack") : QStringLiteral("changes.reserving")));
-    const QString path = m_currentPath;
     core::GitOperation *operation = giveBack ? m_backend.unlockFile(path) : m_backend.lockFile(path);
     onFinished(this, operation, [this] {
         setActionRunning(false);
@@ -800,10 +817,11 @@ void ChangesView::saveFiles(const QString &message, const QList<core::FileChange
     m_saveNotice->hide();
     setActionRunning(true);
     m_composer->setSaving(true);
-    onFinished(this, m_backend.saveSnapshot(message, files, m_composer->note(), m_composer->noteMentions()),
+    onFinished(this, m_backend.saveSnapshot(message, files, m_composer->note(), m_composer->noteMentions(), m_composer->chosenTags()),
         [this] {
             m_composer->setSaving(false);
             m_composer->clearMessage();
+            m_composer->clearChosenTags();
             setActionRunning(false);
             if (m_syncAfterSave) {
                 m_syncAfterSave = false;
@@ -1039,9 +1057,23 @@ void ChangesView::showContextMenu(const QPoint &position)
     QAction *open = menu.addAction(themeIcon(QStringLiteral("edit-file")),
                                    core::L(QStringLiteral("changes.openSelectedFile")));
     open->setEnabled(clicked.isValid() && QFileInfo(absolute).isFile());
+    QAction *editHere = menu.addAction(themeIcon(QStringLiteral("edit-file")), core::L(QStringLiteral("changes.editHereMore")));
+    editHere->setToolTip(core::L(QStringLiteral("changes.editHereHint")));
+    editHere->setEnabled(clicked.isValid() && QFileInfo(absolute).isFile());
     QAction *reveal = menu.addAction(themeIcon(QStringLiteral("open-folder")),
                                      core::L(QStringLiteral("changes.showFolder")));
     reveal->setEnabled(clicked.isValid() && QFileInfo::exists(absolute));
+
+    if (clicked.isValid() && !clicked.data(core::FileTreeModel::IsFolderRole).toBool())
+        addReserveAction(menu, core::lockFor(m_state.locks(), clickedPath), m_model.isReservable(clickedPath), m_runningActions == 0,
+                         [this, clickedPath] { reserveOrGiveBack(clickedPath, true); });
+    if (clicked.isValid() && !anyConflicted) {
+        const bool isFolder = clicked.data(core::FileTreeModel::IsFolderRole).toBool();
+        const auto kind = static_cast<core::ChangeKind>(clicked.data(core::FileTreeModel::KindRole).toInt());
+        const bool saved = !isFolder && kind != core::ChangeKind::New;
+        menu.addSeparator();
+        addLeaveOutMenu(menu, clickedPath, isFolder, saved);
+    }
 
     QAction *chosen = menu.exec(m_files->viewport()->mapToGlobal(position));
     if (chosen == discard)
@@ -1050,8 +1082,113 @@ void ChangesView::showContextMenu(const QPoint &position)
         m_platform.revealInFileManager(absolute);
     else if (chosen == open)
         QDesktopServices::openUrl(QUrl::fromLocalFile(absolute));
+    else if (chosen == editHere)
+        openInEditor(clickedPath);
     else if (chosen == tick || chosen == untick)
         setChecked(files, chosen == tick);
+}
+
+void ChangesView::openInEditor(const QString &path)
+{
+    openInTextEditor(this, m_backend, path);
+}
+
+void ChangesView::addCardActions(QMenu &menu)
+{
+    QAction *aside = menu.addAction(themeIcon(QStringLiteral("put-aside")), core::L(QStringLiteral("composer.putAside")));
+    aside->setEnabled(m_runningActions == 0 && !m_model.files().isEmpty() && !m_state.status().needsDecisions());
+    connect(aside, &QAction::triggered, this, &ChangesView::putAside);
+    QAction *folder = menu.addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("project.openProjectFolder")));
+    folder->setEnabled(m_state.isOpen());
+    connect(folder, &QAction::triggered, this, [this] { m_platform.revealInFileManager(m_state.root()); });
+}
+
+void ChangesView::refreshTags()
+{
+    m_composer->refreshTags();
+}
+
+void ChangesView::setAdvancedMode(bool advanced)
+{
+    m_composer->setAdvanced(advanced);
+}
+
+void ChangesView::addLeaveOutMenu(QMenu &menu, const QString &path, bool isFolder, bool saved)
+{
+    const bool idle = m_runningActions == 0;
+    QMenu *leaveOut = menu.addMenu(themeIcon(QStringLiteral("filter")), core::L(QStringLiteral("changes.leaveOut")));
+    leaveOut->setToolTipsVisible(true);
+    leaveOut->setEnabled(idle);
+    const QList<core::IgnoreChoice> choices = core::IgnoreList::choicesFor(path, isFolder);
+    for (const core::IgnoreChoice &choice : choices) {
+        QString key;
+        switch (choice.scope) {
+        case core::IgnoreScope::File: key = QStringLiteral("changes.leaveOutFile"); break;
+        case core::IgnoreScope::Type: key = QStringLiteral("changes.leaveOutType"); break;
+        case core::IgnoreScope::Folder:
+        case core::IgnoreScope::TopFolder: key = QStringLiteral("changes.leaveOutFolder"); break;
+        }
+        const QVariantMap name{{QStringLiteral("name"), choice.label}};
+        QAction *action = leaveOut->addAction(core::L(key, name));
+        action->setToolTip(core::L(QStringLiteral("changes.leaveOutLine"), {{QStringLiteral("line"), choice.line}}));
+        connect(action, &QAction::triggered, this, [this, choice] { confirmLeaveOut(choice, false); });
+    }
+    if (!saved || choices.isEmpty())
+        return;
+    QAction *stopKeeping = menu.addAction(core::L(QStringLiteral("changes.stopKeepingFileMore")));
+    stopKeeping->setToolTip(core::L(QStringLiteral("changes.stopKeepingFileHint")));
+    stopKeeping->setEnabled(idle);
+    const core::IgnoreChoice file = choices.constFirst();
+    connect(stopKeeping, &QAction::triggered, this, [this, file] { confirmLeaveOut(file, true); });
+}
+
+void ChangesView::confirmLeaveOut(const core::IgnoreChoice &choice, bool stopKeeping)
+{
+    auto preview = std::make_shared<core::IgnorePreview>();
+    whenSucceeded(this, m_backend.previewIgnore(choice.line, [preview](const core::IgnorePreview &found) { *preview = found; }),
+                  [this, choice, stopKeeping, preview] {
+        QString titleKey;
+        switch (choice.scope) {
+        case core::IgnoreScope::File: titleKey = QStringLiteral("leaveOut.titleFile"); break;
+        case core::IgnoreScope::Type: titleKey = QStringLiteral("leaveOut.titleType"); break;
+        case core::IgnoreScope::Folder:
+        case core::IgnoreScope::TopFolder: titleKey = QStringLiteral("leaveOut.titleFolder"); break;
+        }
+        const QVariantMap name{{QStringLiteral("name"), choice.label}};
+        QStringList details{core::L(QStringLiteral("leaveOut.whatHappens"), {{QStringLiteral("line"), choice.line}})};
+        if (preview->newFiles > 0)
+            details.append(core::Ln(QStringLiteral("leaveOut.newFiles"), preview->newFiles));
+        const int savedCount = static_cast<int>(preview->saved.size());
+        if (savedCount > 0)
+            details.append(core::Ln(QStringLiteral("leaveOut.savedFiles"), savedCount));
+
+        QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("leaveOut.windowTitle")),
+                        core::L(titleKey, name), QMessageBox::NoButton, this);
+        box.setInformativeText(details.join(QStringLiteral("\n\n")));
+        if (savedCount > 0) {
+            auto *forget = new QCheckBox(core::Ln(QStringLiteral("leaveOut.stopKeeping"), savedCount), &box);
+            forget->setToolTip(core::L(QStringLiteral("leaveOut.stopKeepingHint")));
+            forget->setChecked(stopKeeping);
+            box.setCheckBox(forget);
+            box.setDetailedText(preview->saved.join(QLatin1Char('\n')));
+        }
+        QPushButton *confirm = box.addButton(core::L(QStringLiteral("leaveOut.confirm")), QMessageBox::AcceptRole);
+        QPushButton *cancel = box.addButton(core::L(QStringLiteral("leaveOut.cancel")), QMessageBox::RejectRole);
+        box.setDefaultButton(confirm);
+        box.setEscapeButton(cancel);
+        box.exec();
+        if (box.clickedButton() != confirm)
+            return;
+
+        const bool forgetSaved = box.checkBox() && box.checkBox()->isChecked();
+        setActionRunning(true);
+        onFinished(this, m_backend.ignorePath(choice.line, forgetSaved), [this] { setActionRunning(false); },
+                   [this](const core::UserFacingError &error) {
+                       setActionRunning(false);
+                       if (error.isError())
+                           ErrorDialog::showError(error, this);
+                   });
+    });
 }
 
 void ChangesView::setChecked(const QList<core::FileChange> &files, bool checked)

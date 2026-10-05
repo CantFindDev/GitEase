@@ -3,6 +3,7 @@
 #include "ui/theme/Motion.h"
 
 #include "core/i18n/Localization.h"
+#include "ui/components/Paint.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
@@ -12,6 +13,7 @@
 #include <QLabel>
 #include <QPainter>
 #include <QPaintEvent>
+#include <QScrollArea>
 #include <QPainterPath>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -36,6 +38,7 @@ FloatingPanel::FloatingPanel(const QString &title, QWidget *parent)
 {
     setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::StrongFocus);
+    setMouseTracking(true);
     setAccessibleName(title);
 
     auto *heading = new QLabel(title, this);
@@ -75,7 +78,7 @@ FloatingPanel::FloatingPanel(const QString &title, QWidget *parent)
 
 int FloatingPanel::shadowMargin() const
 {
-    return std::max(4, Theme::instance().number(QStringLiteral("elevation.popup.shadowBlur"), 16) / 2);
+    return raisedPanelMargin();
 }
 
 void FloatingPanel::showPanel()
@@ -126,13 +129,35 @@ void FloatingPanel::slide(int from, int to, std::function<void()> done)
     animation->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
+void FloatingPanel::setPreferredWidth(int width)
+{
+    m_preferredWidth = width;
+    if (isVisible())
+        place();
+}
+
+int FloatingPanel::contentWidth() const
+{
+    int widest = 0;
+    for (int i = 0; i < m_content->count(); ++i) {
+        QWidget *widget = m_content->itemAt(i)->widget();
+        if (const auto *scroll = qobject_cast<const QScrollArea *>(widget); scroll && scroll->widget())
+            widest = std::max(widest, scroll->widget()->minimumSizeHint().width() + scroll->frameWidth() * 2);
+        else if (widget)
+            widest = std::max(widest, widget->minimumSizeHint().width());
+    }
+    const QMargins margins = layout()->contentsMargins();
+    return widest + margins.left() + margins.right();
+}
+
 void FloatingPanel::place()
 {
     const QWidget *host = parentWidget();
     if (!host)
         return;
-    const int width = std::clamp(int(host->width() * kWidthShare), std::min(kMinWidth, host->width()),
-                                 kMaxWidth);
+    const int wanted = m_preferredWidth > 0 ? m_preferredWidth : std::min(int(host->width() * kWidthShare), kMaxWidth);
+    const int least = std::min(std::max(kMinWidth, contentWidth()), host->width());
+    const int width = std::clamp(wanted, least, std::max(least, host->width()));
     // The shadow margin is inside the panel, so the body itself sits a margin away from the edges.
     setGeometry(host->width() - width, 0, width, host->height());
 }
@@ -142,6 +167,40 @@ bool FloatingPanel::eventFilter(QObject *watched, QEvent *event)
     if (watched == parentWidget() && event->type() == QEvent::Resize && isVisible())
         place();
     return QFrame::eventFilter(watched, event);
+}
+
+void FloatingPanel::mousePressEvent(QMouseEvent *event)
+{
+    m_resizing = event->button() == Qt::LeftButton && event->position().x() < shadowMargin() + themeSpace(QStringLiteral("sm"));
+    if (!m_resizing)
+        QFrame::mousePressEvent(event);
+}
+
+void FloatingPanel::mouseMoveEvent(QMouseEvent *event)
+{
+    if (!m_resizing) {
+        if (event->position().x() < shadowMargin() + themeSpace(QStringLiteral("sm")))
+            setCursor(Qt::SizeHorCursor);
+        else
+            unsetCursor();
+        QFrame::mouseMoveEvent(event);
+        return;
+    }
+    const QWidget *host = parentWidget();
+    if (!host)
+        return;
+    m_preferredWidth = host->width() - host->mapFromGlobal(event->globalPosition().toPoint()).x();
+    place();
+}
+
+void FloatingPanel::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_resizing) {
+        m_resizing = false;
+        emit widthChosen(width());
+        return;
+    }
+    QFrame::mouseReleaseEvent(event);
 }
 
 void FloatingPanel::keyPressEvent(QKeyEvent *event)
@@ -202,31 +261,7 @@ void FloatingPanel::paintEvent(QPaintEvent *event)
 
 void FloatingPanel::paintBackground(QPainter &painter) const
 {
-    const Theme &theme = Theme::instance();
-    painter.setRenderHint(QPainter::Antialiasing);
-
-    const int margin = shadowMargin();
-    const qreal radius = theme.radius(QStringLiteral("lg"));
-    const QRectF body = QRectF(rect()).adjusted(margin, margin, -margin, -margin);
-
-    // A soft shadow built from a few widening, fading outlines: cheaper than a graphics effect, and
-    // safe over a video or 3D viewer, which an effect on this widget would slow down or blank.
-    const double alpha = theme.alpha(QStringLiteral("elevation.popup.shadowAlpha"), 0.35);
-    const int offsetY = theme.number(QStringLiteral("elevation.popup.shadowOffsetY"), 4);
-    const QColor shadowBase = theme.color(QStringLiteral("color.bg.canvas")).darker(300);
-    for (int i = margin; i > 0; --i) {
-        QColor shade = shadowBase;
-        shade.setAlphaF(float(alpha * (1.0 - double(i) / margin) / 3.0));
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(shade);
-        painter.drawRoundedRect(body.adjusted(-i, -i + offsetY, i, i + offsetY), radius + i, radius + i);
-    }
-
-    QPainterPath path;
-    path.addRoundedRect(body, radius, radius);
-    painter.fillPath(path, theme.color(QStringLiteral("color.bg.raised")));
-    painter.setPen(QPen(theme.color(QStringLiteral("color.line.subtle")), 1.0));
-    painter.drawPath(path);
+    paintRaisedPanel(painter, rect(), shadowMargin());
 }
 
 } // namespace gitease::ui

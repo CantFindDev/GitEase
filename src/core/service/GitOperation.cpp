@@ -136,6 +136,7 @@ void ScriptedGitOperation::runNextStep()
         m_changing = true;
         emit changing();
     }
+    emit commandStarted(*step.command);
     GitProcess *process = m_executable.createProcess(*step.command, this);
     m_currentProcess = process;
     connect(process, &GitProcess::progress, this, &GitOperation::progress);

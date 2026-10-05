@@ -44,18 +44,26 @@ add_library(gitease_core STATIC
     core/model/VersionNames.h          core/model/VersionNames.cpp
     core/model/RepoStatus.h
     core/model/SyncAdvice.h
+    core/model/OnlineClash.h
+    core/model/PersonalVersions.h      core/model/PersonalVersions.cpp
+    core/model/Coordination.h          core/model/Coordination.cpp
+    core/model/Presence.h              core/model/Presence.cpp
+    core/model/SnapshotTags.h          core/model/SnapshotTags.cpp
     core/model/FolderInspection.h
     core/model/FileBadges.h            core/model/FileBadges.cpp
     core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
     core/preview/AudioPeaks.h          core/preview/AudioPeaks.cpp
     core/preview/MidiFile.h            core/preview/MidiFile.cpp
     core/preview/FileKinds.h           core/preview/FileKinds.cpp
+    core/preview/TextEditing.h         core/preview/TextEditing.cpp
     core/preview/EmbeddedPreview.h     core/preview/EmbeddedPreview.cpp
     core/model/Snapshot.h
     core/model/Selection.h
     core/model/Timeline.h
     core/lfs/BigFiles.h                core/lfs/BigFiles.cpp
     core/lfs/LargeFileTypes.h          core/lfs/LargeFileTypes.cpp
+    core/lfs/IgnoreList.h              core/lfs/IgnoreList.cpp
+    core/lfs/IgnoreTemplates.h         core/lfs/IgnoreTemplates.cpp
     core/history/TimelineLayout.h      core/history/TimelineLayout.cpp
     core/history/RailLayout.h         core/history/RailLayout.cpp
     core/history/VersionCards.h        core/history/VersionCards.cpp
@@ -64,14 +72,19 @@ add_library(gitease_core STATIC
     core/notes/Notes.h                 core/notes/Notes.cpp
     core/layout/RegionArrangement.h    core/layout/RegionArrangement.cpp
     core/local/Drafts.h                core/local/Drafts.cpp
+    core/local/ActionLog.h             core/local/ActionLog.cpp
+    core/local/ConsoleHistory.h        core/local/ConsoleHistory.cpp
+    core/local/ProjectConfig.h         core/local/ProjectConfig.cpp
     core/local/GiteaseFolder.h         core/local/GiteaseFolder.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
     core/parsing/LockParser.h          core/parsing/LockParser.cpp
     core/parsing/LogParser.h           core/parsing/LogParser.cpp
+    core/parsing/CommitObject.h        core/parsing/CommitObject.cpp
     core/parsing/StatusParser.h        core/parsing/StatusParser.cpp
     core/parsing/ProgressParser.h      core/parsing/ProgressParser.cpp
     core/parsing/VersionParser.h       core/parsing/VersionParser.cpp
     core/safety/SafetyPoints.h         core/safety/SafetyPoints.cpp
+    core/safety/BackupRetention.h      core/safety/BackupRetention.cpp
     core/process/GitCommand.h
     core/process/GitCredentials.h      core/process/GitCredentials.cpp
     core/github/HttpClient.h           core/github/HttpClient.cpp
@@ -91,9 +104,14 @@ add_library(gitease_core STATIC
     core/service/GitServiceConflicts.cpp
     core/service/GitServiceConsole.cpp
     core/service/GitServiceLargeFiles.cpp
+    core/service/GitServiceIgnore.cpp
+    core/service/GitServiceWording.cpp
+    core/service/GitServicePersonal.cpp
+    core/service/GitServiceCoordination.cpp
     core/service/GitServiceNotes.cpp
     core/service/GitServiceFiles.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
+    core/console/AnsiText.h            core/console/AnsiText.cpp
     core/service/ServiceSteps.h        core/service/ServiceSteps.cpp
 )
 target_link_libraries(gitease_core PUBLIC Qt6::Core Qt6::Network gitease_platform)
@@ -136,6 +154,8 @@ add_library(gitease_ui STATIC
     ui/dialogs/IconGalleryDialog.h   ui/dialogs/IconGalleryDialog.cpp
     ui/dialogs/ShortcutsDialog.h     ui/dialogs/ShortcutsDialog.cpp
     ui/shell/Shortcuts.h             ui/shell/Shortcuts.cpp
+    ui/shell/PresenceTracker.h       ui/shell/PresenceTracker.cpp
+    ui/shell/Profile.h               ui/shell/Profile.cpp
     ui/shell/WindowFrame.h           ui/shell/WindowFrame.cpp
     ui/views/ReservedFilesView.h     ui/views/ReservedFilesView.cpp
     ui/dialogs/ComponentGalleryDialog.h ui/dialogs/ComponentGalleryDialog.cpp
@@ -152,6 +172,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
     ui/dialogs/GuideDialog.h         ui/dialogs/GuideDialog.cpp
     ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
+    ui/dialogs/ProfileDialog.h       ui/dialogs/ProfileDialog.cpp
     ui/dialogs/LargeFilesDialog.h    ui/dialogs/LargeFilesDialog.cpp
     ui/dialogs/LeaveVisitDialog.h    ui/dialogs/LeaveVisitDialog.cpp
     ui/dialogs/MergeEditorDialog.h   ui/dialogs/MergeEditorDialog.cpp
@@ -165,11 +186,22 @@ add_library(gitease_ui STATIC
     ui/views/ErrorLibraryView.h      ui/views/ErrorLibraryView.cpp
     ui/views/GitConsoleView.h        ui/views/GitConsoleView.cpp
     ui/views/HelpView.h              ui/views/HelpView.cpp
+    ui/views/ActionLogView.h         ui/views/ActionLogView.cpp
+    ui/pages/OnboardingPage.h        ui/pages/OnboardingPage.cpp
+    ui/widgets/CodeEditor.h          ui/widgets/CodeEditor.cpp
+    ui/dialogs/TextEditorDialog.h    ui/dialogs/TextEditorDialog.cpp
+    ui/dialogs/FixWordingDialog.h    ui/dialogs/FixWordingDialog.cpp
+    ui/dialogs/LeftOutDialog.h       ui/dialogs/LeftOutDialog.cpp
+    ui/dialogs/TagListsDialog.h      ui/dialogs/TagListsDialog.cpp
+    ui/widgets/TagPicker.h           ui/widgets/TagPicker.cpp
+    ui/widgets/TagStrip.h            ui/widgets/TagStrip.cpp
+    ui/TagLook.h                     ui/TagLook.cpp
     ui/views/NotesView.h             ui/views/NotesView.cpp
     ui/views/ProjectFilesView.h      ui/views/ProjectFilesView.cpp
     ui/views/PutAsideView.h          ui/views/PutAsideView.cpp
     ui/views/TimelineView.h          ui/views/TimelineView.cpp
     ui/widgets/NoteCard.h            ui/widgets/NoteCard.cpp
+    ui/widgets/PresenceButton.h      ui/widgets/PresenceButton.cpp
     ui/widgets/NoticeBar.h           ui/widgets/NoticeBar.cpp
     ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
     ui/widgets/BinaryCard.h          ui/widgets/BinaryCard.cpp
@@ -178,8 +210,10 @@ add_library(gitease_ui STATIC
     ui/widgets/FileTableHeader.h     ui/widgets/FileTableHeader.cpp
     ui/widgets/NoteCardView.h        ui/widgets/NoteCardView.cpp
     ui/widgets/GraphView.h           ui/widgets/GraphView.cpp
+    ui/components/FileMenu.h         ui/components/FileMenu.cpp
     ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp
     ui/components/Paint.h            ui/components/Paint.cpp
+    ui/components/AvatarPictures.h   ui/components/AvatarPictures.cpp
     ui/components/HoverFader.h            ui/components/HoverFader.cpp
     ui/components/Buttons.h          ui/components/Buttons.cpp
     ui/components/PageScale.h        ui/components/PageScale.cpp
@@ -191,6 +225,7 @@ add_library(gitease_ui STATIC
     ui/components/RowDelegateBase.h  ui/components/RowDelegateBase.cpp
     ui/shell/StudioSelection.h       ui/shell/StudioSelection.cpp
     ui/components/Inputs.h           ui/components/Inputs.cpp
+    ui/components/PanelSurface.h     ui/components/PanelSurface.cpp
     ui/components/Labels.h           ui/components/Labels.cpp
     ui/components/Feedback.h         ui/components/Feedback.cpp
     ui/components/PopupPanel.h       ui/components/PopupPanel.cpp
@@ -207,6 +242,7 @@ add_library(gitease_ui STATIC
     ui/widgets/AudioCompareView.h    ui/widgets/AudioCompareView.cpp
     ui/widgets/MidiRollView.h        ui/widgets/MidiRollView.cpp
     ui/media/PianoPlayer.h           ui/media/PianoPlayer.cpp
+    ui/media/ProducerTagPlayer.h     ui/media/ProducerTagPlayer.cpp
     ui/widgets/VideoCompareView.h    ui/widgets/VideoCompareView.cpp
     ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp

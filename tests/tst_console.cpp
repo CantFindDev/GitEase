@@ -1,4 +1,6 @@
+#include "core/console/AnsiText.h"
 #include "core/console/CommandSafety.h"
+#include "core/local/ConsoleHistory.h"
 #include "core/service/GitService.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
@@ -8,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <memory>
 
 using namespace gitease;
@@ -34,6 +37,75 @@ private slots:
         QVERIFY(!CommandSafety::splitCommandLine(QStringLiteral("commit -m \"oops"), &error));
         QVERIFY(!error.isEmpty());
         QVERIFY(CommandSafety::splitCommandLine(QStringLiteral("git"))->isEmpty());
+    }
+
+    void readsGitsColours()
+    {
+        const QString esc(QChar(0x1b));
+        const QList<AnsiSpan> spans = parseAnsi(esc + QStringLiteral("[33mcommit abc") + esc + QStringLiteral("[m\n")
+                                                + esc + QStringLiteral("[1;31m-old") + esc + QStringLiteral("[0m")
+                                                + esc + QStringLiteral("[K plain ") + esc + QStringLiteral("[92m+new"));
+        QCOMPARE(spans.size(), 5);
+        QCOMPARE(spans.at(0), (AnsiSpan{QStringLiteral("commit abc"), 3, false}));
+        QCOMPARE(spans.at(1), (AnsiSpan{QStringLiteral("\n"), -1, false}));
+        QCOMPARE(spans.at(2), (AnsiSpan{QStringLiteral("-old"), 1, true}));
+        QCOMPARE(spans.at(3), (AnsiSpan{QStringLiteral(" plain "), -1, false}));
+        QCOMPARE(spans.at(4), (AnsiSpan{QStringLiteral("+new"), 2, false}));
+        QCOMPARE(parseAnsi(QStringLiteral("no colour")), (QList<AnsiSpan>{{QStringLiteral("no colour"), -1, false}}));
+    }
+
+    void keepsTheNewestCommandLines()
+    {
+        QTemporaryDir dir;
+        QStringList lines;
+        for (int i = 0; i < ConsoleHistory::kKept + 5; ++i)
+            lines.append(QStringLiteral("log -%1").arg(i));
+        QVERIFY(ConsoleHistory::write(dir.path(), lines));
+        const QStringList read = ConsoleHistory::read(dir.path());
+        QCOMPARE(read.size(), ConsoleHistory::kKept);
+        QCOMPARE(read.constLast(), lines.constLast());
+        QCOMPARE(read.constFirst(), QStringLiteral("log -5"));
+    }
+
+    void joiningReadsBackTheSame()
+    {
+        const QStringList arguments{QStringLiteral("commit"), QStringLiteral("-m"), QStringLiteral("Yeni kapak, \"final\""),
+                                    QStringLiteral("--"), QStringLiteral("art/my cover.psd"), QStringLiteral("it's"), QString()};
+        const QString line = CommandSafety::joinCommandLine(arguments);
+        QCOMPARE(line, QStringLiteral("commit -m \"Yeni kapak, \\\"final\\\"\" -- \"art/my cover.psd\" \"it's\" \"\""));
+        QCOMPARE(*CommandSafety::splitCommandLine(line), arguments);
+    }
+
+    void echoesOnlyCommandsThatChangeTheProject()
+    {
+        const auto platform = platform::createPlatform();
+        TempRepo repo(QStringLiteral("yankı"));
+        repo.writeFile(QStringLiteral("story.txt"), "one\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("cache.tmp"), "x");
+        GitService service(GitExecutable{TempRepo::gitPath(), platform.get()});
+        QList<QStringList> echoed;
+        QStringList actions;
+        connect(&service, &IGitBackend::commandRunning, this, [&](const QString &action, const GitCommand &command) {
+            actions.append(action);
+            echoed.append(command.arguments);
+        });
+        const auto opened = track(service.openRepository(repo.root()));
+        QTRY_VERIFY_WITH_TIMEOUT(opened->finished, 30000);
+        echoed.clear();
+        actions.clear();
+
+        const auto ignored = track(service.ignorePath(QStringLiteral("*.tmp"), false));
+        QTRY_VERIFY_WITH_TIMEOUT(ignored->finished, 30000);
+        QVERIFY(ignored->succeeded());
+        QVERIFY(!echoed.isEmpty());
+        QVERIFY(std::any_of(echoed.cbegin(), echoed.cend(), [](const QStringList &arguments) {
+            return arguments.value(0) == QLatin1StringView("commit");
+        }));
+        QVERIFY(std::none_of(echoed.cbegin(), echoed.cend(), [](const QStringList &arguments) {
+            return arguments.value(0) == QLatin1StringView("status") || arguments.value(0) == QLatin1StringView("ls-files");
+        }));
+        QVERIFY(std::all_of(actions.cbegin(), actions.cend(), [&](const QString &action) { return action == actions.constFirst(); }));
     }
 
     void risks_data()

@@ -3,6 +3,7 @@
 #include "core/model/FileChange.h"
 
 #include <QColor>
+#include <QPixmap>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
@@ -20,6 +21,7 @@ namespace gitease::ui {
 struct CardStyle {
     QString fillToken = QStringLiteral("color.bg.raised");
     QString radiusToken = QStringLiteral("md");
+    QString hoverToken = QStringLiteral("color.bg.hover");
     bool hovered = false;
     bool selected = false;
     bool outlined = false; // a quiet subtle outline even when not selected
@@ -35,6 +37,11 @@ void paintCard(QPainter &painter, const QRectF &rect, const CardStyle &style);
 /// The whole pixels `text` needs in `font`, rounded up: at fractional display scaling a rounded-down
 /// width makes elidedText() shorten text that would have fitted.
 int fittingWidth(const QFont &font, const QString &text);
+
+/// The room kept around a raised panel's body for its painted shadow.
+int raisedPanelMargin();
+/// Draws a panel floating over a canvas: a soft shadow and a raised rounded body `margin` inside `rect`.
+void paintRaisedPanel(QPainter &painter, const QRectF &rect, int margin);
 
 // Draws the keyboard focus ring just inside `rect`, following `radius`.
 void paintFocusRing(QPainter &painter, const QRectF &rect, qreal radius);
@@ -65,7 +72,18 @@ QSizeF chipSize(const QString &text, const QFont &font, ChipStyle style);
 void paintChip(QPainter &painter, const QRectF &rect, const QString &text, const QFont &font,
                ChipStyle style, const QColor &dot = {});
 
-// Draws a round avatar with a person's initials on their stable colour.
+/// The size a tag chip needs for `text` in `font`.
+QSizeF tagChipSize(const QString &text, const QFont &font);
+/// Draws a snapshot tag at `rect`'s top-left, sized by tagChipSize(): `color` washed in behind its
+/// name, which is written in the same colour.
+void paintTagChip(QPainter &painter, const QRectF &rect, const QString &text, const QFont &font, const QColor &color);
+/// Draws the small round (+) that adds a tag, glyph-sized and centred in `rect`; brighter while `hovered`.
+void paintAddCircle(QPainter &painter, const QRectF &rect, bool hovered);
+
+// Draws a round avatar: the person's profile picture when GitEase knows one, otherwise their
+// initials on their stable colour.
 void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email);
+/// Draws a round avatar from `picture`, or the initials when it is null.
+void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email, const QPixmap &picture);
 
 } // namespace gitease::ui

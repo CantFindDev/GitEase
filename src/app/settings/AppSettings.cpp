@@ -1,6 +1,9 @@
 #include "app/settings/AppSettings.h"
 
+#include <QLocale>
 #include <QSettings>
+
+#include <algorithm>
 
 namespace gitease::app {
 namespace {
@@ -100,6 +103,87 @@ QByteArray AppSettings::studioSplitter() const
     return m_settings.value(QStringLiteral("studio/splitter")).toByteArray();
 }
 
+bool AppSettings::railHidden() const
+{
+    return m_settings.value(QStringLiteral("studio/railHidden"), false).toBool();
+}
+
+void AppSettings::setRailHidden(bool hidden)
+{
+    m_settings.setValue(QStringLiteral("studio/railHidden"), hidden);
+}
+
+bool AppSettings::viewerPinned() const
+{
+    return m_settings.value(QStringLiteral("studio/viewerPinned"), true).toBool();
+}
+
+void AppSettings::setViewerPinned(bool pinned)
+{
+    m_settings.setValue(QStringLiteral("studio/viewerPinned"), pinned);
+}
+
+QByteArray AppSettings::centralTagLists() const
+{
+    return m_settings.value(QStringLiteral("tags/central")).toByteArray();
+}
+
+void AppSettings::setCentralTagLists(const QByteArray &json)
+{
+    m_settings.setValue(QStringLiteral("tags/central"), json);
+}
+
+int AppSettings::detailsPanelWidth() const
+{
+    return m_settings.value(QStringLiteral("studio/detailsPanelWidth"), 0).toInt();
+}
+
+void AppSettings::setDetailsPanelWidth(int width)
+{
+    m_settings.setValue(QStringLiteral("studio/detailsPanelWidth"), width);
+}
+
+double AppSettings::viewerFloatShare() const
+{
+    return m_settings.value(QStringLiteral("studio/viewerFloatShare"), 0.5).toDouble();
+}
+
+void AppSettings::setViewerFloatShare(double share)
+{
+    m_settings.setValue(QStringLiteral("studio/viewerFloatShare"), share);
+}
+
+QString AppSettings::pictureSource() const
+{
+    const QString source = m_settings.value(QStringLiteral("profile/picture"), QStringLiteral("github")).toString();
+    return source == QLatin1String("custom") || source == QLatin1String("none") ? source : QStringLiteral("github");
+}
+
+void AppSettings::setPictureSource(const QString &source)
+{
+    m_settings.setValue(QStringLiteral("profile/picture"), source);
+}
+
+int AppSettings::backupKeepCount() const
+{
+    return std::clamp(m_settings.value(QStringLiteral("backups/keep"), 5).toInt(), 1, 50);
+}
+
+void AppSettings::setBackupKeepCount(int count)
+{
+    m_settings.setValue(QStringLiteral("backups/keep"), std::clamp(count, 1, 50));
+}
+
+qint64 AppSettings::backupMaxBytes() const
+{
+    return std::max<qint64>(0, m_settings.value(QStringLiteral("backups/maxBytes"), qint64(2) * 1024 * 1024 * 1024).toLongLong());
+}
+
+void AppSettings::setBackupMaxBytes(qint64 bytes)
+{
+    m_settings.setValue(QStringLiteral("backups/maxBytes"), std::max<qint64>(0, bytes));
+}
+
 bool AppSettings::saveAndSync() const
 {
     return m_settings.value(QStringLiteral("composer/saveAndSync"), false).toBool();
@@ -170,6 +254,106 @@ bool AppSettings::destructiveActionsEnabled() const
 void AppSettings::setDestructiveActionsEnabled(bool enabled)
 {
     m_settings.setValue(QStringLiteral("advanced/destructive"), enabled);
+}
+
+bool AppSettings::echoCommands() const
+{
+    return advancedMode() && m_settings.value(QStringLiteral("advanced/echoCommands"), false).toBool();
+}
+
+void AppSettings::setEchoCommands(bool echo)
+{
+    m_settings.setValue(QStringLiteral("advanced/echoCommands"), echo);
+}
+
+QString AppSettings::language() const
+{
+    const QString forced = qEnvironmentVariable("GITEASE_LANGUAGE");
+    if (!forced.isEmpty())
+        return forced;
+    const QString system = QLocale::system().name().section(QLatin1Char('_'), 0, 0);
+    return m_settings.value(QStringLiteral("appearance/language"), system == QLatin1StringView("tr") ? system : QStringLiteral("en")).toString();
+}
+
+void AppSettings::setLanguage(const QString &language)
+{
+    m_settings.setValue(QStringLiteral("appearance/language"), language);
+}
+
+QString AppSettings::presenceStatus() const
+{
+    return m_settings.value(QStringLiteral("presence/status"), QStringLiteral("online")).toString();
+}
+
+void AppSettings::setPresenceStatus(const QString &status)
+{
+    m_settings.setValue(QStringLiteral("presence/status"), status);
+}
+
+bool AppSettings::notifyMentions() const
+{
+    return m_settings.value(QStringLiteral("sounds/notifyMentions"), true).toBool();
+}
+
+void AppSettings::setNotifyMentions(bool on)
+{
+    m_settings.setValue(QStringLiteral("sounds/notifyMentions"), on);
+}
+
+bool AppSettings::notifyArrivals() const
+{
+    return m_settings.value(QStringLiteral("sounds/notifyArrivals"), false).toBool();
+}
+
+void AppSettings::setNotifyArrivals(bool on)
+{
+    m_settings.setValue(QStringLiteral("sounds/notifyArrivals"), on);
+}
+
+QStringList AppSettings::mutedPeople() const
+{
+    return m_settings.value(QStringLiteral("sounds/muted")).toStringList();
+}
+
+void AppSettings::setMutedPeople(const QStringList &userIds)
+{
+    m_settings.setValue(QStringLiteral("sounds/muted"), userIds);
+}
+
+bool AppSettings::producerTagsEnabled() const
+{
+    return m_settings.value(QStringLiteral("sounds/producerTags"), false).toBool();
+}
+
+void AppSettings::setProducerTagsEnabled(bool enabled)
+{
+    m_settings.setValue(QStringLiteral("sounds/producerTags"), enabled);
+}
+
+int AppSettings::producerTagVolume() const
+{
+    return std::clamp(m_settings.value(QStringLiteral("sounds/volume"), 70).toInt(), 0, 100);
+}
+
+void AppSettings::setProducerTagVolume(int volume)
+{
+    m_settings.setValue(QStringLiteral("sounds/volume"), std::clamp(volume, 0, 100));
+}
+
+bool AppSettings::onboardingDone() const
+{
+    return m_settings.value(QStringLiteral("onboarding/done"), false).toBool();
+}
+
+void AppSettings::setOnboardingDone(bool done)
+{
+    m_settings.setValue(QStringLiteral("onboarding/done"), done);
+}
+
+void AppSettings::resetPreferences()
+{
+    for (const char *group : {"appearance", "backups", "advanced", "sounds"})
+        m_settings.remove(QString::fromLatin1(group));
 }
 
 bool AppSettings::gitWording() const

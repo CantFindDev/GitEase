@@ -17,6 +17,7 @@
 #include "ui/widgets/NoteCard.h"
 #include "ui/widgets/TimelineDelegate.h"
 
+#include <QMenu>
 #include <QAbstractListModel>
 #include <QCheckBox>
 #include <QComboBox>
@@ -241,6 +242,24 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     m_list->setMouseTracking(true);
     m_list->setAttribute(Qt::WA_Hover);
     m_list->viewport()->setAutoFillBackground(false);
+    // Right-click on a note: the same Show the snapshot, Edit and Delete as the buttons under the list.
+    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_list, &QWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        const QModelIndex index = m_list->indexAt(position);
+        if (!index.isValid())
+            return;
+        m_list->setCurrentIndex(index);
+        QMenu menu(this);
+        for (QPushButton *button : {m_showSnapshot, m_edit, m_delete}) {
+            if (button->isHidden())
+                continue;
+            QAction *action = menu.addAction(button->text());
+            action->setEnabled(button->isEnabled());
+            connect(action, &QAction::triggered, button, &QPushButton::click);
+        }
+        if (!menu.isEmpty())
+            menu.exec(m_list->viewport()->mapToGlobal(position));
+    });
     m_list->viewport()->installEventFilter(this);
     m_list->setAccessibleName(core::L(QStringLiteral("notes.viewTitle")));
     connect(m_list->selectionModel(), &QItemSelectionModel::currentChanged, this, &NotesView::updateTarget);

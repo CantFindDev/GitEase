@@ -36,7 +36,8 @@ public:
         bool hasSize() const { return sizeRight >= sizeLeft; }
         bool hasReserved() const { return reservedRight >= reservedLeft; }
     };
-    /// The columns of a row spanning `rowRect` in a list backed by `model` (nullptr for none).
+    /// The columns of a row spanning `rowRect` in a list backed by `model` (nullptr for none). The
+    /// Reserved column holds the clickable lock while the model offers reserving.
     static Columns columnsFor(const QRect &rowRect, const core::FileTreeModel *model);
 
     /// What a file row's badges are drawn from (core::badgesFor).
@@ -62,10 +63,17 @@ public:
 signals:
     /// The Decide… button on a file both sides changed was pressed; `globalPosition` is under the button.
     void decideRequested(const QModelIndex &index, const QPoint &globalPosition);
+    /// The lock of a file nobody reserved, or the person's own reservation, was clicked.
+    void reserveRequested(const QString &path);
 
 private:
     /// Where the Decide… button of a file both sides changed sits in `rowRect`.
     static QRect decideButtonRect(const QRect &rowRect, const QFont &font);
+    /// Where the clickable lock of a reservable file sits in `rowRect`; empty when the row has none.
+    static QRect lockRect(const QRect &rowRect, const QModelIndex &index);
+    /// Draws the lock of a reservable file: open and muted when nobody reserved it (brighter while
+    /// the pointer is over the row), closed in the owner's colour when somebody did.
+    static void paintLock(QPainter &painter, const QRect &slot, const QModelIndex &index, bool rowHovered, bool slotHovered);
     /// The thumbnail for `repoRelativePath` at `size` logical pixels from ThumbnailService, or a null
     /// pixmap while it is being made or when the file has none; the view repaints when one arrives.
     QPixmap thumbnail(const QString &repoRelativePath, int size) const;

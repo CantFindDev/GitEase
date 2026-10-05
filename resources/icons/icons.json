@@ -78,6 +78,14 @@
       "file": "save.svg",
       "what": "the Save button: saving the ticked files as a snapshot (a floppy disk)"
     },
+    "menu": {
+      "file": "menu.svg",
+      "what": "the main menu: File, View and Help"
+    },
+    "dots": {
+      "file": "dots.svg",
+      "what": "a row's own menu, like a tag's rename, delete and colour"
+    },
     "more": {
       "file": "more.svg",
       "what": "a button that opens a menu"
@@ -257,6 +265,18 @@
     "unlock": {
       "file": "unlock.svg",
       "what": "giving a reserved file back"
+    },
+    "panel-left": {
+      "file": "panel-left.svg",
+      "what": "hiding or showing the timeline on the left"
+    },
+    "tag": {
+      "file": "tag.svg",
+      "what": "the tags a snapshot carries, like In review or Done"
+    },
+    "pin": {
+      "file": "pin.svg",
+      "what": "keeping the Content Viewer open beside the screen"
     },
     "view-split": {
       "file": "view-split.svg",

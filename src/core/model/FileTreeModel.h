@@ -29,6 +29,7 @@ public:
         TickableRole,                ///< false for a file somebody else reserved, and a folder of only those
         SizeRole,                    ///< files: bytes on disk as qint64, invalid when not known
         NoteCountRole,               ///< files: how many notes are about the file, 0 for none
+        ReservableRole,              ///< files: the lock column offers to reserve it or give it back
     };
 
     // How the rows are arranged. Folders is the default; the other two are what the toggle above
@@ -77,6 +78,12 @@ public:
     bool hasSizes() const { return !m_sizes.isEmpty(); }
     /// Whether any file in the list is reserved, so a view can give reservations their own column.
     bool hasLocks() const { return !m_lockOwners.isEmpty(); }
+    /// Turns on the lock column: files stored alongside the project, and reserved ones, can be
+    /// reserved or given back from their row. Only a project with an online copy offers it.
+    void setReservingOffered(bool offered);
+    bool reservingOffered() const { return m_reservingOffered; }
+    /// Whether `path` can be reserved or given back from its row (ReservableRole).
+    bool isReservable(const QString &path) const;
     /// False for a file somebody else reserved: it cannot be ticked, so it is never saved by accident.
     /// The save itself still refuses it (lockedByOthers); this only says so before Save is pressed.
     bool isTickable(const QString &path) const;
@@ -151,6 +158,7 @@ private:
     QHash<QString, qint64> m_sizes;
     QHash<QString, int> m_noteCounts;
     QSet<QString> m_unmarked;
+    bool m_reservingOffered = false;
     std::unique_ptr<Node> m_root;
 };
 

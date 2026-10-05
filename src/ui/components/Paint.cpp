@@ -1,5 +1,7 @@
 #include "ui/components/Paint.h"
 
+#include "ui/components/AvatarPictures.h"
+
 #include "core/model/People.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Motion.h"
@@ -22,9 +24,9 @@ void paintCard(QPainter &painter, const QRectF &rect, const CardStyle &style)
     if (style.selected)
         fill = theme.color(QStringLiteral("color.bg.selected"));
     else if (style.hoverAmount >= 0)
-        fill = Motion::mix(fill, theme.color(QStringLiteral("color.bg.hover")), style.hoverAmount);
+        fill = Motion::mix(fill, theme.color(style.hoverToken), style.hoverAmount);
     else if (style.hovered)
-        fill = theme.color(QStringLiteral("color.bg.hover"));
+        fill = theme.color(style.hoverToken);
     if (style.arrival > 0 && !style.selected)
         fill = Motion::mix(fill, theme.color(QStringLiteral("color.bg.selected")), style.arrival);
 
@@ -169,7 +171,53 @@ void paintChip(QPainter &painter, const QRectF &rect, const QString &text, const
     painter.restore();
 }
 
+QSizeF tagChipSize(const QString &text, const QFont &font)
+{
+    return chipSize(text, font, ChipStyle::Neutral);
+}
+
+void paintTagChip(QPainter &painter, const QRectF &rect, const QString &text, const QFont &font, const QColor &color)
+{
+    const Theme &theme = Theme::instance();
+    const QRectF chip(rect.topLeft(), tagChipSize(text, font));
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    QColor wash = color;
+    wash.setAlphaF(float(theme.alpha(QStringLiteral("alpha.noticeFill"), 0.18)));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(wash);
+    const qreal radius = theme.radius(QStringLiteral("sm"));
+    painter.drawRoundedRect(chip, radius, radius);
+    painter.setFont(font);
+    painter.setPen(color);
+    painter.drawText(chip, Qt::AlignCenter, text);
+    painter.restore();
+}
+
+void paintAddCircle(QPainter &painter, const QRectF &rect, bool hovered)
+{
+    const Theme &theme = Theme::instance();
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QColor ink = theme.color(hovered ? QStringLiteral("color.text.primary") : QStringLiteral("color.text.muted"));
+    const qreal side = std::min({rect.width(), rect.height(), qreal(theme.size(QStringLiteral("glyph"), 12))});
+    const QRectF circle(rect.center().x() - side / 2, rect.center().y() - side / 2, side, side);
+    painter.setPen(QPen(ink, 1.0));
+    painter.setBrush(hovered ? theme.color(QStringLiteral("color.bg.hover")) : Qt::transparent);
+    painter.drawEllipse(circle.adjusted(0.5, 0.5, -0.5, -0.5));
+    const qreal arm = side * 0.25;
+    painter.setPen(QPen(ink, 1.2, Qt::SolidLine, Qt::RoundCap));
+    painter.drawLine(QPointF(circle.center().x() - arm, circle.center().y()), QPointF(circle.center().x() + arm, circle.center().y()));
+    painter.drawLine(QPointF(circle.center().x(), circle.center().y() - arm), QPointF(circle.center().x(), circle.center().y() + arm));
+    painter.restore();
+}
+
 void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email)
+{
+    paintAvatar(painter, rect, name, email, AvatarPictures::instance().forEmail(email));
+}
+
+void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email, const QPixmap &picture)
 {
     const Theme &theme = Theme::instance();
     const qreal side = std::min(rect.width(), rect.height());
@@ -179,6 +227,15 @@ void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, con
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
+    if (!picture.isNull()) {
+        QPainterPath round;
+        round.addEllipse(circle);
+        painter.setClipPath(round, Qt::IntersectClip);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawPixmap(circle, picture, QRectF(picture.rect()));
+        painter.restore();
+        return;
+    }
     painter.setBrush(theme.avatarColor(index));
     painter.drawEllipse(circle);
 
@@ -189,6 +246,39 @@ void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, con
     painter.setPen(theme.color(QStringLiteral("color.onAvatar")));
     painter.drawText(circle, Qt::AlignCenter, core::People::initials(name, email));
     painter.restore();
+}
+
+int raisedPanelMargin()
+{
+    return std::max(4, Theme::instance().number(QStringLiteral("elevation.popup.shadowBlur"), 16) / 2);
+}
+
+void paintRaisedPanel(QPainter &painter, const QRectF &rect, int margin)
+{
+    const Theme &theme = Theme::instance();
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    const qreal radius = theme.radius(QStringLiteral("lg"));
+    const QRectF body = rect.adjusted(margin, margin, -margin, -margin);
+
+    // A soft shadow built from a few widening, fading outlines: cheaper than a graphics effect, and
+    // safe over a video or 3D viewer, which an effect on this widget would slow down or blank.
+    const double alpha = theme.alpha(QStringLiteral("elevation.popup.shadowAlpha"), 0.35);
+    const int offsetY = theme.number(QStringLiteral("elevation.popup.shadowOffsetY"), 4);
+    const QColor shadowBase = theme.color(QStringLiteral("color.bg.canvas")).darker(300);
+    for (int i = margin; i > 0; --i) {
+        QColor shade = shadowBase;
+        shade.setAlphaF(float(alpha * (1.0 - double(i) / margin) / 3.0));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(shade);
+        painter.drawRoundedRect(body.adjusted(-i, -i + offsetY, i, i + offsetY), radius + i, radius + i);
+    }
+
+    QPainterPath path;
+    path.addRoundedRect(body, radius, radius);
+    painter.fillPath(path, theme.color(QStringLiteral("color.bg.raised")));
+    painter.setPen(QPen(theme.color(QStringLiteral("color.line.subtle")), 1.0));
+    painter.drawPath(path);
 }
 
 } // namespace gitease::ui

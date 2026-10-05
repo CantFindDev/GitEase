@@ -15,6 +15,7 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QCursor>
 #include <QHelpEvent>
 #include <QFileInfo>
 #include <QHash>
@@ -161,7 +162,51 @@ FileTreeDelegate::Columns FileTreeDelegate::columnsFor(const QRect &rowRect, con
         columns.sizeRight = right;
         columns.sizeLeft = right - theme.size(QStringLiteral("column.size"), 96);
     }
+    if (model->reservingOffered()) {
+        const int gap = themeSpace(QStringLiteral("xs"));
+        const int glyph = theme.size(QStringLiteral("glyph"), 12);
+        const int width = std::max(fittingWidth(themeFont(QStringLiteral("sm")), core::L(QStringLiteral("files.column.reserved"))), glyph + 2)
+            + glyph + 3 * gap;
+        columns.reservedRight = columns.hasSize() ? columns.sizeLeft - kPadding : right;
+        columns.reservedLeft = columns.reservedRight - width;
+    }
     return columns;
+}
+
+QRect FileTreeDelegate::lockRect(const QRect &rowRect, const QModelIndex &index)
+{
+    if (!index.isValid() || isFolder(index) || !index.data(core::FileTreeModel::ReservableRole).toBool())
+        return {};
+    const Columns columns = columnsFor(rowRect, treeModel(index));
+    if (!columns.hasReserved())
+        return {};
+    const int side = Theme::instance().size(QStringLiteral("glyph"), 12) + 2 + 2 * themeSpace(QStringLiteral("xs"));
+    return {columns.reservedLeft, rowRect.center().y() - side / 2, side, side};
+}
+
+void FileTreeDelegate::paintLock(QPainter &painter, const QRect &slot, const QModelIndex &index, bool rowHovered, bool slotHovered)
+{
+    const Theme &theme = Theme::instance();
+    const QString owner = index.data(core::FileTreeModel::LockOwnerRole).toString();
+    const bool mine = index.data(core::FileTreeModel::LockIsMineRole).toBool();
+    if ((owner.isEmpty() || mine) && slotHovered) {
+        painter.save();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(theme.color(QStringLiteral("color.bg.hover")));
+        const qreal corner = theme.radius(QStringLiteral("sm"));
+        painter.drawRoundedRect(QRectF(slot), corner, corner);
+        painter.restore();
+    }
+    QColor ink;
+    if (owner.isEmpty())
+        ink = theme.color(rowHovered ? QStringLiteral("color.text.primary") : QStringLiteral("color.text.muted"));
+    else if (mine)
+        ink = theme.color(QStringLiteral("color.state.reservedMine"));
+    else
+        ink = theme.avatarColor(core::People::avatarIndex(QString(), owner, theme.avatarColorCount()));
+    const int glyph = theme.size(QStringLiteral("glyph"), 12) + 2;
+    const QRect icon(slot.center().x() - glyph / 2, slot.center().y() - glyph / 2, glyph, glyph);
+    painter.drawPixmap(icon, Icons::instance().pixmap(owner.isEmpty() ? QStringLiteral("unlock") : QStringLiteral("lock"), glyph, ink));
 }
 
 QRect FileTreeDelegate::decideButtonRect(const QRect &rowRect, const QFont &font)
@@ -341,7 +386,7 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
             textRect.setRight(std::min(textRect.right(), button.left() - kPadding));
         } else if (columns.hasSize()) {
             const QRect cell(columns.sizeLeft, content.top(), columns.sizeRight - columns.sizeLeft, content.height());
-            textRect.setRight(cell.left() - kPadding);
+            textRect.setRight(std::min(textRect.right(), cell.left() - kPadding));
             const QVariant bytes = index.data(core::FileTreeModel::SizeRole);
             if (bytes.isValid()) {
                 painter->setFont(themeFont(QStringLiteral("sm")));
@@ -350,6 +395,15 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
                                   QLocale().formattedDataSize(bytes.toLongLong(), 1, QLocale::DataSizeTraditionalFormat));
                 painter->setFont(opt.font);
             }
+        }
+
+        const QRect lock = conflicted ? QRect() : lockRect(card, index);
+        if (columns.hasReserved() && !conflicted)
+            textRect.setRight(std::min(textRect.right(), columns.reservedLeft - kPadding));
+        if (!lock.isEmpty()) {
+            const auto *view = qobject_cast<const QAbstractItemView *>(widget);
+            const bool slotHovered = view && lock.contains(view->viewport()->mapFromGlobal(QCursor::pos()));
+            paintLock(*painter, lock, index, option.state.testFlag(QStyle::State_MouseOver), slotHovered);
         }
 
         // The name brightly, its ending and any folder quietly, so the eye finds the name first
@@ -362,7 +416,9 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         const QString stem = dot > 0 ? file.left(dot) : file; // ".gitignore" keeps its whole name
         const QString ending = dot > 0 ? file.mid(dot) : QString();
         const int endingWidth = fittingWidth(opt.font, ending);
-        const QList<core::FileBadge> badges = core::badgesFor(facts);
+        QList<core::FileBadge> badges = core::badgesFor(facts);
+        if (!lock.isEmpty())
+            badges.removeIf([](const core::FileBadge &badge) { return badge.kind == core::FileBadge::Kind::Reserved && badge.mine; });
         const int badgesWidth = badgeRowWidth(badges);
         const int stemWidth = std::min(fittingWidth(opt.font, stem),
                                        std::max(0, textRect.width() - endingWidth - (badges.isEmpty() ? 0 : badgesWidth + kPadding)));
@@ -411,14 +467,29 @@ bool FileTreeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, con
                                    const QModelIndex &index)
 {
     const bool release = event->type() == QEvent::MouseButtonRelease;
+    if ((release || event->type() == QEvent::MouseButtonPress) && index.isValid()) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        const QRect lock = lockRect(cardRect(option), index);
+        if (mouse->button() == Qt::LeftButton && lock.contains(mouse->position().toPoint())) {
+            const QString owner = index.data(core::FileTreeModel::LockOwnerRole).toString();
+            if (release) {
+                markControlClick(option);
+                if (owner.isEmpty() || index.data(core::FileTreeModel::LockIsMineRole).toBool())
+                    emit reserveRequested(index.data(core::FileTreeModel::PathRole).toString());
+            }
+            return true;
+        }
+    }
     if ((release || event->type() == QEvent::MouseButtonPress) && index.isValid() && !isFolder(index)
         && kindOf(index) == core::ChangeKind::Conflicted) {
         const auto *mouse = static_cast<QMouseEvent *>(event);
         const QRect button = decideButtonRect(cardRect(option), option.font);
         if (mouse->button() == Qt::LeftButton && button.contains(mouse->position().toPoint())) {
             const auto *view = qobject_cast<const QAbstractItemView *>(option.widget);
-            if (release && view)
+            if (release && view) {
+                markControlClick(option);
                 emit decideRequested(index, view->viewport()->mapToGlobal(button.bottomLeft()));
+            }
             return true;
         }
     }
@@ -431,6 +502,16 @@ bool FileTreeDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, con
     if (event->type() != QEvent::ToolTip || !index.isValid() || isFolder(index))
         return QStyledItemDelegate::helpEvent(event, view, option, index);
 
+    if (const QRect lock = lockRect(cardRect(option), index); lock.contains(event->pos())) {
+        const QString owner = index.data(core::FileTreeModel::LockOwnerRole).toString();
+        const QString name = core::PathUtils::displayPath(index.data(core::FileTreeModel::PathRole).toString());
+        const QString lockTip = owner.isEmpty() ? core::L(QStringLiteral("fileTree.lockReserve"), {{QStringLiteral("name"), name}})
+            : index.data(core::FileTreeModel::LockIsMineRole).toBool()
+                ? core::L(QStringLiteral("fileTree.lockGiveBack"), {{QStringLiteral("name"), name}})
+                : core::L(QStringLiteral("fileTree.lockTheirs"), {{QStringLiteral("person"), owner}, {QStringLiteral("name"), name}});
+        QToolTip::showText(event->globalPos(), lockTip, view);
+        return true;
+    }
     QString tip = index.data(Qt::ToolTipRole).toString();
     if (index.data(core::FileTreeModel::KindRole).isValid())
         tip += QLatin1Char('\n') + longDescription(kindOf(index));

@@ -1,4 +1,5 @@
 #include "ui/shell/Shortcuts.h"
+#include "platform/IPlatform.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Labels.h"
 #include "ui/components/Paint.h"
@@ -26,6 +27,7 @@
 #include <QStyledItemDelegate>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QLocale>
 #include <QMessageBox>
 #include <QPointer>
@@ -34,6 +36,8 @@
 #include <QStackedWidget>
 #include <QTreeView>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace gitease::ui {
 namespace {
@@ -122,10 +126,11 @@ QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &paren
 
 } // namespace
 
-PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent)
+PutAsideView::PutAsideView(core::IGitBackend &backend, const platform::IPlatform &platform, app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
     , m_settings(settings)
     , m_backend(backend)
+    , m_platform(platform)
     , m_state(*backend.state())
     , m_files(new core::FileTreeModel(/*checkable=*/true, this))
     , m_stack(new QStackedWidget(this))
@@ -134,6 +139,8 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
                               this))
     , m_title(new QLabel(this))
     , m_details(new QLabel(this))
+    , m_usage(new QLabel(this))
+    , m_forgetAll(new PillButton(core::L(QStringLiteral("putAside.forgetAllMore")), PillButton::Variant::Danger, this))
     , m_bringBack(new PillButton(core::L(QStringLiteral("bringBack.all")), PillButton::Variant::Primary, this))
     , m_bringBackSelected(new PillButton(QString(), PillButton::Variant::Secondary, this))
     , m_forget(new PillButton(core::L(QStringLiteral("putAside.forgetMore")), PillButton::Variant::Danger, this))
@@ -151,6 +158,8 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_list->setAccessibleName(core::L(QStringLiteral("putAside.heading")));
     connect(m_list, &QListWidget::currentRowChanged, this, &PutAsideView::showEntry);
+    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_list, &QWidget::customContextMenuRequested, this, &PutAsideView::showEntryMenu);
     static_cast<PillButton *>(m_bringBack)->setIconName(QStringLiteral("bring-back"));
     static_cast<PillButton *>(m_bringBackSelected)->setIconName(QStringLiteral("bring-back"));
     static_cast<PillButton *>(m_forget)->setIconName(QStringLiteral("discard"));
@@ -164,6 +173,10 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     m_title->setFont(headingFont);
     m_title->setText(core::L(QStringLiteral("putAside.heading")));
     m_details->setForegroundRole(QPalette::PlaceholderText);
+    m_usage->setForegroundRole(QPalette::PlaceholderText);
+    m_usage->setVisible(false);
+    static_cast<PillButton *>(m_forgetAll)->setIconName(QStringLiteral("discard"));
+    connect(m_forgetAll, &QPushButton::clicked, this, &PutAsideView::confirmAndForgetAll);
 
     m_bringBack->setToolTip(Shortcuts::tip(core::L(QStringLiteral("bringBack.allTip")), QStringLiteral("bringBack")));
     Shortcuts::add(this, QStringLiteral("bringBack"), Qt::WidgetWithChildrenShortcut, [this] {
@@ -198,6 +211,8 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     m_fileTree->setHeaderHidden(true);
     m_fileTree->setUniformRowHeights(true);
     connect(m_fileTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &PutAsideView::showFilePreview);
+    m_fileTree->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_fileTree, &QWidget::customContextMenuRequested, this, &PutAsideView::showFileMenu);
     connect(m_preview, &DiffView::closeRequested, m_fileTree->selectionModel(), &QItemSelectionModel::clear);
     connect(m_files, &QAbstractItemModel::modelReset, m_fileTree, &QTreeView::expandAll);
 
@@ -207,7 +222,9 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     headingRow->setSpacing(themeSpace(QStringLiteral("sm")));
     headingRow->addWidget(m_title);
     headingRow->addWidget(m_details, 0, Qt::AlignBaseline);
+    headingRow->addWidget(m_usage, 0, Qt::AlignBaseline);
     headingRow->addStretch();
+    headingRow->addWidget(m_forgetAll);
 
     m_entryHeader = new PaneHeader(QStringLiteral("put-aside"), QString(), this);
     m_entryHeader->addAction(m_bringBackSelected);
@@ -221,6 +238,8 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, app::AppSettings &setting
     files->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.inspectorMin"), 300));
     auto *content = new RegionSplit(QStringLiteral("putAside"), files, m_preview, core::L(QStringLiteral("layout.viewerName")),
                                     m_settings, this);
+    content->watchList(m_fileTree);
+    connect(m_preview, &DiffView::closeRequested, content, &RegionSplit::dismiss);
 
     auto *page = new QWidget(this);
     auto *pageLayout = new QVBoxLayout(page);
@@ -279,6 +298,7 @@ void PutAsideView::rebuildList()
         item->setToolTip(subtitle);
     }
     m_details->setText(core::Ln(QStringLiteral("putAside.count"), int(m_entries.size())));
+    refreshUsage();
     const int shown = std::clamp(int(m_entries.size()), 1, kVisibleCards);
     m_list->setFixedHeight(shown * KeptCardDelegate::cardHeight() + 2 * m_list->frameWidth());
     m_stack->setCurrentIndex(m_entries.isEmpty() ? 1 : 0);
@@ -300,6 +320,81 @@ void PutAsideView::setAdvancedMode(bool advanced)
     // something for good, so it appears only when the person has asked for such actions (docs/01).
     Q_UNUSED(advanced);
     m_forget->setVisible(m_settings.destructiveActionsEnabled());
+    m_forgetAll->setVisible(m_settings.destructiveActionsEnabled() && m_backupUsage.count > 0);
+}
+
+void PutAsideView::refreshUsage()
+{
+    const int request = ++m_usageRequest;
+    const bool anyBackup = std::any_of(m_entries.cbegin(), m_entries.cend(), [](const core::PutAsideEntry &entry) {
+        return entry.kind == core::PutAsideEntry::Kind::Backup;
+    });
+    if (!anyBackup) {
+        m_backupUsage = {};
+        m_usage->setVisible(false);
+        setAdvancedMode(m_settings.advancedMode());
+        return;
+    }
+    QPointer<PutAsideView> self(this);
+    m_backend.loadBackupUsage([self, request](const core::BackupUsage &usage) {
+        if (!self || request != self->m_usageRequest)
+            return;
+        self->m_backupUsage = usage;
+        const QString size = QLocale().formattedDataSize(usage.bytes, 1, QLocale::DataSizeTraditionalFormat);
+        self->m_usage->setText(QStringLiteral("· ") + core::Ln(QStringLiteral("putAside.usage"), usage.count, {{QStringLiteral("size"), size}}));
+        self->m_usage->setVisible(usage.count > 0);
+        self->setAdvancedMode(self->m_settings.advancedMode());
+    });
+}
+
+void PutAsideView::showEntryMenu(const QPoint &position)
+{
+    const int row = m_list->indexAt(position).row();
+    if (row < 0)
+        return;
+    m_list->setCurrentRow(row);
+    QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    QAction *bringBack = menu.addAction(themeIcon(QStringLiteral("bring-back")), m_bringBack->text());
+    bringBack->setToolTip(core::L(QStringLiteral("bringBack.allTip")));
+    bringBack->setEnabled(m_bringBack->isEnabled());
+    connect(bringBack, &QAction::triggered, m_bringBack, &QPushButton::click);
+    if (m_forget->isVisible()) {
+        menu.addSeparator();
+        QAction *forget = menu.addAction(themeIcon(QStringLiteral("discard")), m_forget->text());
+        connect(forget, &QAction::triggered, m_forget, &QPushButton::click);
+    }
+    menu.exec(m_list->viewport()->mapToGlobal(position));
+}
+
+void PutAsideView::showFileMenu(const QPoint &position)
+{
+    const core::FileChange *file = m_files->fileAt(m_fileTree->indexAt(position));
+    if (!file)
+        return;
+    QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    const QString path = file->path;
+    QAction *one = menu.addAction(themeIcon(QStringLiteral("bring-back")), core::L(QStringLiteral("bringBack.thisFile")));
+    one->setEnabled(m_bringBack->isEnabled());
+    connect(one, &QAction::triggered, this, [this, path] { BringBackDialog::bringBack(this, m_backend, m_current, {path}, m_undo); });
+    QAction *all = menu.addAction(m_bringBack->text());
+    all->setEnabled(m_bringBack->isEnabled());
+    connect(all, &QAction::triggered, m_bringBack, &QPushButton::click);
+    menu.exec(m_fileTree->viewport()->mapToGlobal(position));
+}
+
+void PutAsideView::confirmAndForgetAll()
+{
+    const QString size = QLocale().formattedDataSize(m_backupUsage.bytes, 1, QLocale::DataSizeTraditionalFormat);
+    QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("putAside.forgetAllQuestion")),
+                    core::Ln(QStringLiteral("putAside.forgetAllBody"), m_backupUsage.count, {{QStringLiteral("size"), size}}),
+                    QMessageBox::Cancel, this);
+    QPushButton *forget = box.addButton(core::L(QStringLiteral("putAside.forgetAll")), QMessageBox::DestructiveRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton() == forget)
+        whenSucceeded(this, m_backend.forgetAllBackups(), [] {});
 }
 
 void PutAsideView::showEntry(int row)

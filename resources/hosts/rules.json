@@ -456,6 +456,24 @@
       ]
     },
     {
+      "id": "err_giveBackUnsaved",
+      "code": "GE-423",
+      "kind": "NotAllowed",
+      "topic": "largeFiles",
+      "severity": "blocking",
+      "order": 221,
+      "phrases": [
+        "cannot unlock file with uncommitted changes"
+      ],
+      "keywords": [
+        "give",
+        "back",
+        "reserved",
+        "unsaved",
+        "unlock"
+      ]
+    },
+    {
       "id": "err_certificateProblem",
       "code": "GE-402",
       "kind": "NetworkUnavailable",

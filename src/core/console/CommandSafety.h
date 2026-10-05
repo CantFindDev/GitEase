@@ -28,6 +28,10 @@ struct Assessment {
 // or 'single' quotes keep spaces. A leading "git" is dropped. nullopt (with `error`) on unbalanced quotes.
 std::optional<QStringList> splitCommandLine(const QString &line, QString *error = nullptr);
 
+/// The command line splitCommandLine() reads back as `arguments`: an argument with a space or a
+/// quote is wrapped in double quotes, its own double quotes written as \".
+QString joinCommandLine(const QStringList &arguments);
+
 Assessment assess(const QStringList &arguments);
 
 } // namespace CommandSafety

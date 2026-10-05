@@ -34,8 +34,8 @@ QString branchRef(const QString &version)
     return QStringLiteral("refs/heads/") + version;
 }
 
-// Checks that `name` is usable and not taken; fails the operation otherwise.
-void addNewNameChecks(ScriptedGitOperation &operation, const QString &root, const QString &name)
+// Checks that `name` is usable and its copy `branch` not taken; fails the operation otherwise.
+void addNewNameChecks(ScriptedGitOperation &operation, const QString &root, const QString &name, const QString &branch)
 {
     const GitCommand format{{QStringLiteral("check-ref-format"), QStringLiteral("--branch"), name}, root};
     operation.addCommand(format, [name](ScriptedGitOperation &self, const GitResult &result) {
@@ -43,7 +43,7 @@ void addNewNameChecks(ScriptedGitOperation &operation, const QString &root, cons
             self.failWith(blocked(QStringLiteral("guard_versionNameRejected"), {{QStringLiteral("name"), name}}));
         }
     });
-    const GitCommand exists{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), branchRef(name)}, root};
+    const GitCommand exists{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), branchRef(branch)}, root};
     operation.addCommand(exists, [name](ScriptedGitOperation &self, const GitResult &result) {
         if (result.succeeded()) {
             self.failWith(blocked(QStringLiteral("guard_versionNameTaken"), {{QStringLiteral("name"), name}}));
@@ -87,7 +87,7 @@ GitOperation *GitService::loadVersions(std::function<void(const QList<VersionInf
                            QStringLiteral("--format=%(refname:short)%00%(objectname)%00%(upstream:short)"),
                            QStringLiteral("refs/heads")},
                           root};
-    operation->addCommand(list, [list, versions, current](ScriptedGitOperation &self, const GitResult &result) {
+    operation->addCommand(list, [this, list, versions, current](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded()) {
             self.failWith(list, result);
             return;
@@ -97,7 +97,9 @@ GitOperation *GitService::loadVersions(std::function<void(const QList<VersionInf
             if (fields.size() < 3 || fields[0].isEmpty())
                 continue;
             VersionInfo info;
-            info.name = QString::fromUtf8(fields[0]);
+            info.name = versionOfBranch(QString::fromUtf8(fields[0]));
+            if (info.name.isEmpty())
+                continue;
             info.tipId = QString::fromLatin1(fields[1]);
             info.upstream = QString::fromUtf8(fields[2]).trimmed();
             info.isCurrent = info.name == current;
@@ -109,19 +111,21 @@ GitOperation *GitService::loadVersions(std::function<void(const QList<VersionInf
         const GitCommand merged{{QStringLiteral("branch"), QStringLiteral("--merged"), QStringLiteral("HEAD"),
                                  QStringLiteral("--format=%(refname:short)")},
                                 root};
-        operation->addCommand(merged, [versions](ScriptedGitOperation &, const GitResult &result) {
+        operation->addCommand(merged, [this, versions](ScriptedGitOperation &, const GitResult &result) {
             if (!result.succeeded())
                 return;
-            const QStringList names = QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            QStringList names;
+            for (const QString &branch : QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+                names.append(versionOfBranch(branch));
             for (VersionInfo &info : *versions)
                 info.isMergedIntoCurrent = names.contains(info.name);
         });
-        operation->addAction([root, versions](ScriptedGitOperation &self) {
+        operation->addAction([this, root, versions](ScriptedGitOperation &self) {
             for (qsizetype i = 0; i < versions->size(); ++i) {
                 if (versions->at(i).isCurrent)
                     continue;
                 const GitCommand count{{QStringLiteral("rev-list"), QStringLiteral("--count"),
-                                        QStringLiteral("HEAD..") + branchRef(versions->at(i).name)}, root};
+                                        QStringLiteral("HEAD..") + branchRef(localBranch(versions->at(i).name))}, root};
                 self.addCommand(count, [versions, i](ScriptedGitOperation &, const GitResult &result) {
                     if (result.succeeded())
                         (*versions)[i].notInCurrent = QString::fromLatin1(result.standardOutput).trimmed().toInt();
@@ -155,9 +159,9 @@ GitOperation *GitService::createVersion(const QString &name, const QString &from
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     const RepoStatus &status = m_state->status();
-    addNewNameChecks(*operation, root, clean);
+    addNewNameChecks(*operation, root, clean, localBranch(clean));
 
-    QStringList args{QStringLiteral("switch"), QStringLiteral("-c"), clean};
+    QStringList args{QStringLiteral("switch"), QStringLiteral("-c"), localBranch(clean)};
     const bool fromHere = fromSnapshotId.isEmpty() || fromSnapshotId == status.headCommit;
     if (!fromHere) {
         // Unsaved work belongs to the current snapshot, not the old one: keep it aside.
@@ -187,23 +191,39 @@ GitOperation *GitService::switchVersion(const QString &name)
         return enqueue(operation);
     }
 
-    const GitCommand exists{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), branchRef(name)}, root};
-    operation->addCommand(exists, [name](ScriptedGitOperation &self, const GitResult &result) {
-        if (!result.succeeded())
-            self.failWith(blocked(QStringLiteral("guard_versionGone"), {{QStringLiteral("name"), name}}));
+    addAdoptPlainVersionSteps(*operation, root, name);
+    const QString branch = localBranch(name);
+    auto haveCopy = std::make_shared<bool>(true);
+    const GitCommand exists{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), branchRef(branch)}, root};
+    operation->addCommand(exists, [root, name, haveCopy](ScriptedGitOperation &self, const GitResult &result) {
+        if (result.succeeded())
+            return;
+        *haveCopy = false;
+        const GitCommand online{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
+                                 QStringLiteral("refs/remotes/origin/") + name},
+                                root};
+        self.addCommand(online, [name](ScriptedGitOperation &step, const GitResult &answer) {
+            if (!answer.succeeded())
+                step.failWith(blocked(QStringLiteral("guard_versionGone"), {{QStringLiteral("name"), name}}));
+        });
     });
 
     const QString leaving = currentVersionForKeeping();
     SafetyPoints::addPutAsideSteps(*operation, root, status.detached ? QStringLiteral("visit") : QStringLiteral("switch"), leaving);
 
-    const GitCommand switchCommand = writeCommand(root, {QStringLiteral("switch"), name});
-    operation->addCommand(switchCommand, [this, root, leaving, switchCommand](ScriptedGitOperation &self, const GitResult &result) {
-        if (result.succeeded())
-            return;
-        // Nothing moved: give the unsaved work straight back, then explain.
-        const UserFacingError error = GitErrorTranslator::translate(switchCommand, result);
-        addAutoBringBackSteps(self, root, leaving, false);
-        self.addAction([error](ScriptedGitOperation &next) { next.failWith(error); });
+    operation->addAction([this, root, leaving, name, branch, haveCopy](ScriptedGitOperation &step) {
+        const GitCommand switchCommand = *haveCopy
+            ? writeCommand(root, {QStringLiteral("switch"), branch})
+            : writeCommand(root, {QStringLiteral("switch"), QStringLiteral("-c"), branch, QStringLiteral("--track"),
+                                  QStringLiteral("origin/") + name});
+        step.addCommand(switchCommand, [this, root, leaving, switchCommand](ScriptedGitOperation &self, const GitResult &result) {
+            if (result.succeeded())
+                return;
+            // Nothing moved: give the unsaved work straight back, then explain.
+            const UserFacingError error = GitErrorTranslator::translate(switchCommand, result);
+            addAutoBringBackSteps(self, root, leaving, false);
+            self.addAction([error](ScriptedGitOperation &next) { next.failWith(error); });
+        });
     });
     addUnsetConfigSteps(*operation, root, QStringLiteral("visitreturn"));
     addAutoBringBackSteps(*operation, root, name, false);
@@ -224,8 +244,8 @@ GitOperation *GitService::renameVersion(const QString &name, const QString &newN
         addStatusSteps(*operation);
         return enqueue(operation);
     }
-    addNewNameChecks(*operation, root, clean);
-    operation->addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("-m"), name, clean}));
+    addNewNameChecks(*operation, root, clean, localBranch(clean));
+    operation->addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("-m"), localBranch(name), localBranch(clean)}));
     if (m_state->status().visitReturnVersion == name)
         addSetConfigSteps(*operation, root, QStringLiteral("visitreturn"), clean);
     addStatusSteps(*operation);
@@ -242,15 +262,15 @@ GitOperation *GitService::deleteVersion(const QString &name)
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
-    const GitCommand remove = writeCommand(root, {QStringLiteral("branch"), QStringLiteral("-d"), name});
-    operation->addCommand(remove, [remove, name](ScriptedGitOperation &self, const GitResult &result) {
-        if (result.succeeded())
-            return;
-        if (result.standardError.contains(QLatin1StringView("not fully merged"))) {
+    const GitCommand merged{{QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"), branchRef(localBranch(name)), QStringLiteral("HEAD")}, root};
+    operation->addCommand(merged, [name](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded())
             self.failWith(blocked(QStringLiteral("guard_versionHasOwnSnapshots"), {{QStringLiteral("name"), name}}));
-            return;
-        }
-        self.failWith(remove, result);
+    });
+    const GitCommand remove = writeCommand(root, {QStringLiteral("branch"), QStringLiteral("-D"), localBranch(name)});
+    operation->addCommand(remove, [remove](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded())
+            self.failWith(remove, result);
     });
     addStatusSteps(*operation);
     return enqueue(operation);
@@ -313,7 +333,7 @@ GitOperation *GitService::returnToLatest()
 
     // Anything edited while visiting is kept on the old snapshot, never brought back automatically.
     SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("visit-edits"), QString());
-    operation->addCommand(writeCommand(root, {QStringLiteral("switch"), target}));
+    operation->addCommand(writeCommand(root, {QStringLiteral("switch"), localBranch(target)}));
     addUnsetConfigSteps(*operation, root, QStringLiteral("visitreturn"));
     addAutoBringBackSteps(*operation, root, target, false);
     addStatusSteps(*operation);
@@ -328,7 +348,8 @@ GitOperation *GitService::previewBringIn(const QString &version, std::function<v
     const QString root = m_state->root();
     auto preview = std::make_shared<BringInPreview>();
     preview->version = version;
-    const QString ref = branchRef(version);
+    addAdoptPlainVersionSteps(*operation, root, version);
+    const QString ref = branchRef(localBranch(version));
 
     QStringList logArgs{QStringLiteral("log"), QStringLiteral("--max-count=500")};
     logArgs += logFormatArguments();
@@ -376,7 +397,8 @@ GitOperation *GitService::bringInVersion(const QString &version)
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     const QString current = status.versionName;
-    const QString ref = branchRef(version);
+    addAdoptPlainVersionSteps(*operation, root, version);
+    const QString ref = branchRef(localBranch(version));
 
     // Moving straight ahead needs no new snapshot (and no name); otherwise one "brought in" snapshot is made.
     operation->addCommand(GitCommand{{QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"), QStringLiteral("HEAD"), ref}, root},
@@ -643,7 +665,7 @@ GitOperation *GitService::cancelDecisions()
     } else if (!status.pendingBringBack.isEmpty()) {
         // The folder goes back to exactly how it was before the bring-back started: the snapshot, plus
         // whatever was unsaved then (kept under kBringBackBefore). Backed up first anyway.
-        SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("cancel-bring-back"), currentVersionForKeeping());
+        addCreateBackupSteps(*operation, root, QStringLiteral("cancel-bring-back"), currentVersionForKeeping());
         operation->addCommand(writeCommand(root, {QStringLiteral("reset"), QStringLiteral("--hard"), QStringLiteral("-q"), QStringLiteral("HEAD")}));
         operation->addCommand(writeCommand(root, {QStringLiteral("clean"), QStringLiteral("-f"), QStringLiteral("-d"), QStringLiteral("-q")}));
         const GitCommand before{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), QString::fromLatin1(kBringBackBefore)}, root};

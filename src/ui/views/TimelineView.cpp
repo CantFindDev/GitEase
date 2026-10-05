@@ -1,4 +1,6 @@
 #include "ui/shell/Shortcuts.h"
+#include "core/model/SnapshotTags.h"
+#include "core/notes/Notes.h"
 #include "ui/views/TimelineView.h"
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
@@ -15,9 +17,11 @@
 #include "ui/KeptWorkText.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BringInDialog.h"
+#include "ui/dialogs/FixWordingDialog.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/models/TimelineModel.h"
+#include "ui/components/FileMenu.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/FileRefCompleter.h"
 #include "ui/components/Skeleton.h"
@@ -27,6 +31,8 @@
 #include "ui/components/Labels.h"
 #include "ui/components/Paint.h"
 #include "ui/components/RegionSplit.h"
+#include "ui/widgets/TagPicker.h"
+#include "ui/widgets/TagStrip.h"
 #include "ui/widgets/GraphView.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/shell/StudioSelection.h"
@@ -48,6 +54,7 @@
 #include <QApplication>
 #include <QListView>
 #include <QLocale>
+#include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
@@ -94,6 +101,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     : QWidget(parent)
     , m_settings(settings)
     , m_backend(backend)
+    , m_platform(platform)
     , m_state(*backend.state())
     , m_mode(mode)
     , m_model(new TimelineModel(this))
@@ -245,6 +253,16 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_notesTitle->setForegroundRole(QPalette::PlaceholderText);
     m_notesTitle->hide();
     connect(&m_state, &core::RepositoryState::fileNotesChanged, this, &TimelineView::updateNotesByFile);
+    connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] {
+        m_model->setCorrections(m_state.corrections());
+        if (!m_showingKept && !m_snapshot.id.isEmpty()) {
+            const QString corrected = m_state.correctionFor(m_snapshot.id);
+            const QString own = core::SnapshotTags::shownTitle(m_snapshot.subject);
+            m_snapshotTitle->setText(corrected.isEmpty() ? own : corrected);
+            m_originalTitle->setText(own);
+            m_originalTitle->setVisible(!corrected.isEmpty());
+        }
+    });
 
     m_fileArrangement->addOption(QStringLiteral("tree-view"), core::L(QStringLiteral("changes.arrangeFolders")));
     m_fileArrangement->addOption(QStringLiteral("list-view"), core::L(QStringLiteral("changes.arrangeList")));
@@ -358,6 +376,14 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     titleRow->setSpacing(themeSpace(QStringLiteral("sm")));
     titleRow->addWidget(m_kindIcon, 0, Qt::AlignTop);
     titleRow->addWidget(m_snapshotTitle, 1);
+    m_originalTitle = new QLabel(this);
+    QFont struck = themeFont(QStringLiteral("sm"));
+    struck.setStrikeOut(true);
+    m_originalTitle->setFont(struck);
+    m_originalTitle->setForegroundRole(QPalette::PlaceholderText);
+    m_originalTitle->setToolTip(core::L(QStringLiteral("history.originalTitleHint")));
+    m_originalTitle->setWordWrap(true);
+    m_originalTitle->hide();
     auto *metaRow = new QHBoxLayout;
     metaRow->setSpacing(themeSpace(QStringLiteral("xs")));
     metaRow->addWidget(m_avatar);
@@ -372,7 +398,38 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     filesRow->addStretch(1);
     filesRow->addWidget(m_fileArrangement);
     detailsLayout->addLayout(titleRow);
+    detailsLayout->addWidget(m_originalTitle);
     detailsLayout->addLayout(metaRow);
+    m_tagStrip = new TagStrip(this);
+    detailsLayout->addWidget(m_tagStrip);
+    connect(m_tagStrip, &TagStrip::pickRequested, this, [this](const QRect &where) {
+        const core::Snapshot snapshot = shownSnapshot();
+        if (snapshot.id.isEmpty())
+            return;
+        TagPicker::open(m_tagStrip, where, m_state.tagDefinitions(), m_state.tagsOn(snapshot.id),
+                        [this, snapshot](const QStringList &ids) { applySnapshotTags(this, m_backend, m_state, snapshot, ids); },
+                        [this](const QList<core::TagDefinition> &tags) { whenSucceeded(this, m_backend.saveTagLists(std::nullopt, tags), [] {}); });
+    });
+    const auto showTags = [this] {
+        const core::Snapshot snapshot = shownSnapshot();
+        QList<core::TagDefinition> tags;
+        for (const QString &id : m_state.tagsOn(snapshot.id)) {
+            for (const core::TagDefinition &tag : m_state.tagDefinitions()) {
+                if (tag.id == id)
+                    tags.append(tag);
+            }
+        }
+        m_tagStrip->setTags(tags);
+        m_tagStrip->setVisible(!snapshot.id.isEmpty() && !core::isNoteSnapshot(snapshot));
+    };
+    connect(&m_state, &core::RepositoryState::tagsChanged, this, showTags);
+    connect(&m_state, &core::RepositoryState::tagListsChanged, this, showTags);
+    if (m_graph) {
+        const auto graphTags = [this] { m_graph->setTags(m_state.tagSets(), m_state.tagDefinitions()); };
+        connect(&m_state, &core::RepositoryState::tagsChanged, m_graph, graphTags);
+        connect(&m_state, &core::RepositoryState::tagListsChanged, m_graph, graphTags);
+    }
+    m_showTags = showTags;
     detailsLayout->addWidget(m_descriptionCard);
     detailsLayout->addWidget(m_hereLine);
     detailsLayout->addWidget(m_actions);
@@ -397,8 +454,11 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         stacked->setChildrenCollapsible(false);
         right = stacked;
     } else {
-        right = new RegionSplit(QStringLiteral("history"), details, m_preview, core::L(QStringLiteral("layout.viewerName")),
-                                m_settings, this);
+        auto *regions = new RegionSplit(QStringLiteral("history"), details, m_preview, core::L(QStringLiteral("layout.viewerName")),
+                                        m_settings, this);
+        regions->watchList(m_fileTree);
+        connect(m_preview, &DiffView::closeRequested, regions, &RegionSplit::dismiss);
+        right = regions;
     }
 
     if (m_mode == Mode::AllVersions) {
@@ -444,6 +504,8 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         right->setAutoFillBackground(false);
         scroll->viewport()->setAutoFillBackground(false);
         m_inspector->contentLayout()->addWidget(scroll);
+        m_inspector->setPreferredWidth(m_settings.detailsPanelWidth());
+        connect(m_inspector, &FloatingPanel::widthChosen, this, [this](int width) { m_settings.setDetailsPanelWidth(width); });
 
         connect(m_inspector, &FloatingPanel::coverChanged, this, [this] {
             const QRect covered = m_inspector->coveredRect();
@@ -527,7 +589,7 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
     }
     rebuildActionButtons(-1);
     Header header;
-    header.title = snapshot.subject;
+    header.title = core::SnapshotTags::shownTitle(snapshot.subject);
     header.author = snapshot.authorName;
     header.email = snapshot.authorEmail;
     header.meta = core::L(QStringLiteral("history.metaOnline"),
@@ -657,6 +719,7 @@ void TimelineView::reload()
         self->m_model->setTimeline(timeline);
         if (self->m_graph) {
             self->m_graph->setTimeline(timeline);
+            self->m_graph->setTags(self->m_state.tagSets(), self->m_state.tagDefinitions());
             self->updateVersionFocus();
         }
         self->updateHeading();
@@ -937,7 +1000,11 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     const core::Timeline &timeline = m_model->timeline();
     const QString version = row->lane >= 0 && row->lane < timeline.lanes.size() ? timeline.lanes.at(row->lane).name : QString();
     Header header;
-    header.title = m_snapshot.subject;
+    header.title = core::SnapshotTags::shownTitle(m_snapshot.subject);
+    if (const QString corrected = m_state.correctionFor(m_snapshot.id); !corrected.isEmpty()) {
+        header.original = header.title;
+        header.title = corrected;
+    }
     header.author = m_snapshot.authorName;
     header.email = m_snapshot.authorEmail;
     header.meta = core::L(version.isEmpty() ? QStringLiteral("history.metaNoVersion") : QStringLiteral("history.meta"),
@@ -998,6 +1065,8 @@ void TimelineView::showSnapshot(const QModelIndex &index)
 void TimelineView::showHeader(const Header &header)
 {
     m_snapshotTitle->setText(header.title);
+    m_originalTitle->setText(header.original);
+    m_originalTitle->setVisible(!header.original.isEmpty());
     m_kindIcon->setVisible(header.kept);
     const bool person = !header.kept && !header.author.isEmpty();
     m_avatar->setVisible(person);
@@ -1200,15 +1269,22 @@ void TimelineView::updateRestoreButton()
 void TimelineView::showFileContextMenu(const QPoint &position)
 {
     const core::FileChange *file = m_files->fileAt(m_fileTree->indexAt(position));
-    if (!file || m_showingKept || m_showingIncoming)
+    if (!file)
         return;
     QMenu menu(this);
-    QAction *restore = menu.addAction(core::L(QStringLiteral("history.restoreFileHowHereMore")));
-    restore->setEnabled(file->kind != core::ChangeKind::Deleted);
-    if (file->kind == core::ChangeKind::Deleted)
-        restore->setToolTip(core::L(QStringLiteral("history.snapshotDeletedFileNoVersionHere")));
+    menu.setToolTipsVisible(true);
+    QAction *restore = nullptr;
+    if (!m_showingKept && !m_showingIncoming) {
+        restore = menu.addAction(core::L(QStringLiteral("history.restoreFileHowHereMore")));
+        restore->setEnabled(file->kind != core::ChangeKind::Deleted);
+        if (file->kind == core::ChangeKind::Deleted)
+            restore->setToolTip(core::L(QStringLiteral("history.snapshotDeletedFileNoVersionHere")));
+        menu.addSeparator();
+    }
+    addFileOpenActions(menu, this, m_backend, m_platform, file->path);
     const core::FileChange chosen = *file;
-    if (menu.exec(m_fileTree->viewport()->mapToGlobal(position)) == restore)
+    QAction *picked = menu.exec(m_fileTree->viewport()->mapToGlobal(position));
+    if (restore && picked == restore)
         confirmAndRestore(chosen);
 }
 
@@ -1273,6 +1349,74 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
                         core::L(QStringLiteral("history.filesLookExactlyLikeDidHere")),
                         [this, snapshot] { whenSucceeded(this, m_backend.visitSnapshot(snapshot), [] {}); },
                         QStringLiteral("restore")});
+    }
+    if (m_mode == Mode::CurrentVersion && (row->notUploaded || !status.hasOnlineCopy()) && !currentVersion.isEmpty()) {
+        actions.append({core::L(QStringLiteral("history.fixWordingMore")), core::L(QStringLiteral("history.fixWordingHint")),
+                        [this, snapshot, currentVersion] {
+                            FixWordingDialog dialog(snapshot, this);
+                            if (dialog.exec() != QDialog::Accepted)
+                                return;
+                            auto tips = std::make_shared<std::pair<QString, QString>>();
+                            whenSucceeded(this, m_backend.fixSnapshotWording(snapshot, dialog.message(),
+                                                                             [tips](const QString &before, const QString &after) {
+                                                                                 *tips = {before, after};
+                                                                             }),
+                                          [this, tips, currentVersion] {
+                                              if (!m_undo || tips->first.isEmpty())
+                                                  return;
+                                              m_undo(core::L(QStringLiteral("history.wordingFixed")), [this, tips, currentVersion] {
+                                                  whenSucceeded(this, m_backend.undoFixWording(currentVersion, tips->second, tips->first), [] {});
+                                              });
+                                          });
+                        },
+                        QStringLiteral("rename")});
+    }
+    if (m_mode == Mode::CurrentVersion && !currentVersion.isEmpty() && !snapshot.isMerge() && !core::isNoteSnapshot(snapshot)) {
+        actions.append({core::L(QStringLiteral("history.reverseMore")), core::L(QStringLiteral("history.reverseHint")),
+                        [this, snapshot] {
+                            const QString title = m_state.correctionFor(snapshot.id).isEmpty()
+                                ? core::SnapshotTags::shownTitle(snapshot.subject) : m_state.correctionFor(snapshot.id);
+                            const auto answer = QMessageBox::question(this, core::L(QStringLiteral("history.reverseWindow")),
+                                core::L(QStringLiteral("history.reverseQuestion"), {{QStringLiteral("title"), title}}),
+                                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes);
+                            if (answer == QMessageBox::Yes)
+                                whenSucceeded(this, m_backend.reverseSnapshot(snapshot), [] {});
+                        },
+                        QStringLiteral("undo")});
+    }
+    if (m_mode == Mode::CurrentVersion && !row->notUploaded && status.hasOnlineCopy() && m_settings.destructiveActionsEnabled()
+        && !currentVersion.isEmpty()) {
+        actions.append({core::L(QStringLiteral("history.fixOnlineWordingMore")), core::L(QStringLiteral("history.fixOnlineWordingHint")),
+                        [this, snapshot, currentVersion] {
+                            FixWordingDialog dialog(snapshot, this);
+                            dialog.setWindowTitle(core::L(QStringLiteral("history.fixOnlineWordingWindow")));
+                            if (dialog.exec() != QDialog::Accepted)
+                                return;
+                            bool ok = false;
+                            const QString typed = QInputDialog::getText(this, core::L(QStringLiteral("history.fixOnlineWordingWindow")),
+                                core::L(QStringLiteral("history.fixOnlineWordingConfirm"), {{QStringLiteral("version"), currentVersion}}),
+                                QLineEdit::Normal, QString(), &ok);
+                            if (!ok || typed.trimmed() != currentVersion)
+                                return;
+                            whenSucceeded(this, m_backend.fixOnlineSnapshotWording(snapshot, dialog.message(),
+                                                                                   core::L(QStringLiteral("history.fixOnlineWordingReason"))),
+                                          [] {});
+                        },
+                        QStringLiteral("rename"), RowAction::Weight::Danger});
+    }
+    if (m_mode == Mode::CurrentVersion && !row->notUploaded && status.hasOnlineCopy()) {
+        actions.append({core::L(QStringLiteral("history.correctTitleMore")), core::L(QStringLiteral("history.correctTitleHint")),
+                        [this, snapshot] {
+                            bool ok = false;
+                            const QString current = m_state.correctionFor(snapshot.id).isEmpty()
+                                ? core::SnapshotTags::shownTitle(snapshot.subject) : m_state.correctionFor(snapshot.id);
+                            const QString title = QInputDialog::getText(this, core::L(QStringLiteral("history.correctTitleWindow")),
+                                                                        core::L(QStringLiteral("history.correctTitleIntro")),
+                                                                        QLineEdit::Normal, current, &ok).trimmed();
+                            if (ok && !title.isEmpty() && title != current)
+                                whenSucceeded(this, m_backend.correctSnapshotTitle(snapshot, title), [] {});
+                        },
+                        QStringLiteral("rename")});
     }
     actions.append({core::L(QStringLiteral("history.startNewVersionHereMore")),
                     core::L(QStringLiteral("history.trySomethingDifferentStartingSnapshotVersion")),
@@ -1359,6 +1503,8 @@ void TimelineView::rebuildActionButtons(int row)
     }
     const core::TimelineRow *info = m_model->rowAt(row);
     m_hereLine->setVisible(info && !info->isKept && m_model->timeline().headRow == row);
+    if (m_showTags)
+        m_showTags();
     if (!info) {
         m_actions->hide();
         return;

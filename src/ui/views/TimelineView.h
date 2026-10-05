@@ -129,6 +129,7 @@ private:
     /// (docs/ui/05 §2-3): the title, who and when, and anything worth knowing about it.
     struct Header {
         QString title;
+        QString original;           ///< the snapshot's own title when a correction replaces it, struck through
         bool kept = false;          ///< drawn with the put-aside glyph in the kept-work colour
         QString author;
         QString email;
@@ -140,6 +141,7 @@ private:
         QString facts;              ///< how its version relates to others, or where it came from
     };
     void showHeader(const Header &header);
+    QLabel *m_originalTitle = nullptr; ///< the title a correction replaced, struck through
     /// "6 files" over the file table, once the files are in.
     void updateFileCount();
 
@@ -181,6 +183,7 @@ private:
 
     app::AppSettings &m_settings;
     core::IGitBackend &m_backend;
+    const platform::IPlatform &m_platform;
     core::RepositoryState &m_state;
     StudioSelection *m_selection = nullptr;
     Mode m_mode;
@@ -216,6 +219,8 @@ private:
     QWidget *m_actions;
     QHBoxLayout *m_actionsLayout;
     QWidget *m_hereLine; ///< "Your project folder is this snapshot right now", above the buttons
+    class TagStrip *m_tagStrip = nullptr; ///< the shown snapshot's tags and the (+) that changes them
+    std::function<void()> m_showTags; ///< shows the shown snapshot's tags on m_tagStrip
     QLabel *m_filesLabel;
     QTreeView *m_fileTree;
     QPushButton *m_restore;

@@ -1,3 +1,4 @@
+#include "core/model/Coordination.h"
 #include "core/github/DeviceFlow.h"
 #include "core/github/GitHub.h"
 #include "core/process/GitCredentials.h"
@@ -11,6 +12,9 @@
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QProcess>
+#include <QFile>
+#include <QDateTime>
 #include <QTest>
 #include <QTimer>
 
@@ -340,6 +344,249 @@ private slots:
         QVERIFY(loadHistory().incoming.isEmpty());
     }
 
+    void syncCheckWarnsAboutFilesChangedOnlineThatYouAreWorkingOn()
+    {
+        m_repo->writeFile(QStringLiteral("cover.txt"), "cover\n");
+        m_repo->commitAll(QStringLiteral("Cover"));
+        refresh();
+        runOk(m_service->publishProject(m_onlineUrl));
+
+        teammateSaves(QStringLiteral("story.txt"), "their story\n", QStringLiteral("Teammate story"));
+        m_teammate->writeFile(QStringLiteral("cover.txt"), "their cover\n");
+        m_teammate->commitAll(QStringLiteral("Teammate cover"));
+        m_teammate->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), QStringLiteral("HEAD:main")});
+        m_teammate->writeFile(QStringLiteral("other.txt"), "x\n");
+        m_teammate->commitAll(QStringLiteral("Teammate other"));
+        m_teammate->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), QStringLiteral("HEAD:main")});
+
+        m_repo->writeFile(QStringLiteral("story.txt"), "my story\n");
+        m_repo->writeFile(QStringLiteral("cover.txt"), "my cover\n");
+        m_repo->git({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-am"), QStringLiteral("Mine")});
+        m_repo->writeFile(QStringLiteral("story.txt"), "my story, still going\n");
+        refresh();
+        QVERIFY(m_service->state()->onlineClashes().isEmpty());
+
+        runOk(m_service->checkOnline());
+        const QList<OnlineClash> clashes = m_service->state()->onlineClashes();
+        QCOMPARE(clashes.size(), 2);
+        const QString teammate = QString::fromUtf8(m_teammate->git({QStringLiteral("config"), QStringLiteral("user.name")})).trimmed();
+        for (const OnlineClash &clash : clashes) {
+            QCOMPARE(clash.person, teammate);
+            QVERIFY(clash.when.isValid());
+            QCOMPARE(clash.unsaved, clash.path == QLatin1StringView("story.txt"));
+        }
+
+        runOk(m_service->putAside());
+        runOk(m_service->checkOnline());
+        QCOMPARE(m_service->state()->onlineClashes().size(), 2);
+    }
+
+    void syncCheckFindsNoClashWhenNothingOverlaps()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("other.txt"), "x\n", QStringLiteral("Teammate other"));
+        m_repo->writeFile(QStringLiteral("story.txt"), "mine\n");
+        refresh();
+        runOk(m_service->checkOnline());
+        QVERIFY(m_service->state()->onlineClashes().isEmpty());
+        QCOMPARE(state().behindCount, 1);
+    }
+
+    void syncKeepsPersonalCopiesOnThisComputerOnly()
+    {
+        const QString copy = copyOf(QStringLiteral("main"));
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname:short)"),
+                                                QStringLiteral("refs/heads")})).trimmed(),
+                 copy);
+        QCOMPARE(m_service->state()->adoptedVersions(), QStringList{QStringLiteral("main")});
+        QCOMPARE(state().versionName, QStringLiteral("main"));
+
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("notes.txt"), "from the teammate\n", QStringLiteral("Teammate notes"));
+        m_repo->writeFile(QStringLiteral("mine.txt"), "mine\n");
+        m_repo->commitAll(QStringLiteral("Mine"));
+        refresh();
+        runOk(m_service->sync());
+
+        const QByteArray online = onlineHead();
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), copy}).trimmed(), online);
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("origin/main")}).trimmed(), online);
+        const QString onlineBranches = QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
+                                                                      QStringLiteral("--format=%(refname)")}));
+        QCOMPARE(onlineBranches.trimmed(), QStringLiteral("refs/heads/main"));
+    }
+
+    void syncLetsYouOpenAVersionThatOnlyExistsOnline()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        m_teammate = std::make_unique<TempRepo>(QStringLiteral("takım arkadaşı"));
+        m_teammate->git({QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("origin"), m_onlineUrl});
+        m_teammate->git({QStringLiteral("fetch"), QStringLiteral("-q"), QStringLiteral("origin")});
+        m_teammate->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), QStringLiteral("art-pass"), QStringLiteral("origin/main")});
+        m_teammate->writeFile(QStringLiteral("art.txt"), "art\n");
+        m_teammate->commitAll(QStringLiteral("Art pass"));
+        m_teammate->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), QStringLiteral("art-pass")});
+
+        runOk(m_service->checkOnline());
+        runOk(m_service->switchVersion(QStringLiteral("art-pass")));
+        QCOMPARE(state().versionName, QStringLiteral("art-pass"));
+        QCOMPARE(state().branch, copyOf(QStringLiteral("art-pass")));
+        QCOMPARE(state().upstream, QStringLiteral("origin/art-pass"));
+        QVERIFY(m_repo->exists(QStringLiteral("art.txt")));
+    }
+
+    void syncWaitsWhileSomeoneElseHoldsTheHistoryLock()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        pushLock(QStringLiteral("Mert"), QDateTime::currentDateTimeUtc().addSecs(600));
+        m_repo->writeFile(QStringLiteral("mine.txt"), "mine\n");
+        m_repo->commitAll(QStringLiteral("Mine"));
+        refresh();
+        const QByteArray before = onlineHead();
+
+        const auto blockedSync = track(m_service->sync());
+        QTRY_VERIFY_WITH_TIMEOUT(blockedSync->finished, 60000);
+        QVERIFY(!blockedSync->succeeded());
+        QCOMPARE(blockedSync->error.id, QStringLiteral("guard_historyLocked"));
+        QCOMPARE(onlineHead(), before);
+        QVERIFY(m_service->state()->historyLock().has_value());
+
+        pushLock(QStringLiteral("Mert"), QDateTime::currentDateTimeUtc().addSecs(-60));
+        runOk(m_service->sync());
+        QVERIFY(!m_service->state()->historyLock().has_value());
+        QVERIFY(onlineHead() != before);
+    }
+
+    void syncRepairsYourCopyAfterSomeoneFixedOnlineWording()
+    {
+        m_repo->writeFile(QStringLiteral("a.txt"), "a\n");
+        m_repo->commitAll(QStringLiteral("Chaptr one"));
+        m_repo->writeFile(QStringLiteral("b.txt"), "b\n");
+        m_repo->commitAll(QStringLiteral("Chapter two"));
+        refresh();
+        runOk(m_service->publishProject(m_onlineUrl));
+
+        // A second computer downloads the project and saves something of its own, not uploaded yet.
+        QTemporaryDir otherDir;
+        const QString otherRoot = QDir(otherDir.path()).filePath(QStringLiteral("ikinci bilgisayar"));
+        GitService other(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        runOk(other.cloneProject(m_onlineUrl, otherRoot));
+        for (const QStringList &setting : {QStringList{QStringLiteral("user.name"), QStringLiteral("Mert")},
+                                           QStringList{QStringLiteral("user.email"), QStringLiteral("mert@example.com")}}) {
+            QProcess config;
+            config.setWorkingDirectory(otherRoot);
+            config.start(TempRepo::gitPath(), QStringList{QStringLiteral("config")} + setting);
+            QVERIFY(config.waitForFinished(30000));
+        }
+        runOk(other.openRepository(otherRoot));
+        QFile extra(QDir(otherRoot).filePath(QStringLiteral("c.txt")));
+        QVERIFY(extra.open(QIODevice::WriteOnly));
+        extra.write("c\n");
+        extra.close();
+        runOk(other.refreshStatus());
+        runOk(other.saveSnapshot(QStringLiteral("Chapter three"), other.state()->status().files));
+
+        // This computer fixes the older online snapshot's wording for everyone.
+        Snapshot target;
+        runOk(m_service->loadTimeline(false, [&target](const Timeline &timeline) {
+            for (const TimelineRow &row : timeline.rows) {
+                if (row.snapshot.subject == QLatin1StringView("Chaptr one"))
+                    target = row.snapshot;
+            }
+        }));
+        QVERIFY(!target.id.isEmpty());
+        runOk(m_service->fixOnlineSnapshotWording(target, QStringLiteral("Chapter one"), QStringLiteral("typo")));
+        QCOMPARE(subjectOf(QStringLiteral("HEAD~1")), QStringLiteral("Chapter one"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed(), onlineHead());
+        QVERIFY(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/lock")}).trimmed().isEmpty());
+        QVERIFY(!m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/rewrites")}).trimmed().isEmpty());
+
+        // The other computer syncs: its own snapshot ends up after the corrected history, once.
+        runOk(other.sync());
+        QProcess log;
+        log.setWorkingDirectory(otherRoot);
+        log.start(TempRepo::gitPath(), {QStringLiteral("log"), QStringLiteral("--format=%s")});
+        QVERIFY(log.waitForFinished(30000));
+        const QStringList subjects = QString::fromUtf8(log.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        QCOMPARE(subjects.mid(0, 3), (QStringList{QStringLiteral("Chapter three"), QStringLiteral("Chapter two"), QStringLiteral("Chapter one")}));
+        QVERIFY(!subjects.contains(QStringLiteral("Chaptr one")));
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("log"), QStringLiteral("-1"),
+                                                QStringLiteral("--format=%s"), QStringLiteral("main")})).trimmed(),
+                 QStringLiteral("Chapter three"));
+    }
+
+    void syncShowsWhoOfTheTeamIsOnline()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        QTemporaryDir otherDir;
+        const QString otherRoot = QDir(otherDir.path()).filePath(QStringLiteral("ikinci"));
+        GitService other(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        runOk(other.cloneProject(m_onlineUrl, otherRoot));
+        for (const QStringList &setting : {QStringList{QStringLiteral("user.name"), QStringLiteral("Mert")},
+                                           QStringList{QStringLiteral("user.email"), QStringLiteral("mert@example.com")}}) {
+            QProcess config;
+            config.setWorkingDirectory(otherRoot);
+            config.start(TempRepo::gitPath(), QStringList{QStringLiteral("config")} + setting);
+            QVERIFY(config.waitForFinished(30000));
+        }
+        runOk(other.openRepository(otherRoot));
+        runOk(other.publishPresence(PresenceStatus::DoNotDisturb, QByteArrayLiteral("\x89PNG picture")));
+
+        runOk(m_service->checkOnline());
+        const QList<PresenceRecord> team = m_service->state()->presence();
+        QCOMPARE(team.size(), 1);
+        QCOMPARE(team.first().name, QStringLiteral("Mert"));
+        QCOMPARE(team.first().status, PresenceStatus::DoNotDisturb);
+        QCOMPARE(team.first().picture, QByteArrayLiteral("\x89PNG picture"));
+
+        runOk(other.publishPresence(PresenceStatus::Invisible, {}));
+        runOk(m_service->checkOnline());
+        QVERIFY(m_service->state()->presence().isEmpty());
+        QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
+                                               QStringLiteral("refs/heads")})).trimmed().count(QLatin1Char('\n')) == 0);
+    }
+
+    void syncAsksBeforeUploadingAVersionRemovedOnline()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        runOk(m_service->createVersion(QStringLiteral("idea")));
+        m_repo->writeFile(QStringLiteral("idea.txt"), "idea\n");
+        m_repo->commitAll(QStringLiteral("Idea"));
+        refresh();
+        runOk(m_service->sync());
+        m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("branch"), QStringLiteral("-D"), QStringLiteral("idea")});
+
+        const auto stopped = track(m_service->sync());
+        QTRY_VERIFY_WITH_TIMEOUT(stopped->finished, 60000);
+        QVERIFY(!stopped->succeeded());
+        QCOMPARE(stopped->error.id, QStringLiteral("guard_versionGoneOnline"));
+        QVERIFY(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/heads/idea")}).trimmed().isEmpty());
+
+        runOk(m_service->uploadVersionAgain());
+        QVERIFY(!m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/heads/idea")}).trimmed().isEmpty());
+    }
+
+    void syncedCopiesCanBeTidiedAway()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        runOk(m_service->createVersion(QStringLiteral("idea")));
+        runOk(m_service->sync());
+        runOk(m_service->createVersion(QStringLiteral("mine")));
+        m_repo->writeFile(QStringLiteral("mine.txt"), "mine\n");
+        m_repo->commitAll(QStringLiteral("Mine"));
+        refresh();
+        runOk(m_service->switchVersion(QStringLiteral("main")));
+
+        QStringList candidates;
+        runOk(m_service->loadTidyCandidates([&candidates](const QStringList &found) { candidates = found; }));
+        QCOMPARE(candidates, QStringList{QStringLiteral("idea")});
+        runOk(m_service->forgetCopies({QStringLiteral("idea"), QStringLiteral("mine")}));
+        QVERIFY(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("refs/heads/") + copyOf(QStringLiteral("idea"))}).trimmed().isEmpty());
+        QVERIFY(!m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("refs/heads/") + copyOf(QStringLiteral("mine"))}).trimmed().isEmpty());
+        runOk(m_service->switchVersion(QStringLiteral("idea")));
+        QCOMPARE(state().versionName, QStringLiteral("idea"));
+    }
+
     void publishThenCompareTheProjectFiles()
     {
         ProjectFiles online;
@@ -509,6 +756,40 @@ private:
         m_teammate->writeFile(path, content);
         m_teammate->commitAll(message);
         m_teammate->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), QStringLiteral("HEAD:main")});
+    }
+
+    /// This person's copy of `version` (docs/03), as GitEase adopted it when the project opened.
+    QString copyOf(const QString &version) const
+    {
+        const QString id = QString::fromUtf8(m_repo->git({QStringLiteral("config"), QStringLiteral("gitease.personalid")})).trimmed();
+        return QStringLiteral("gitease/") + id + QLatin1Char('/') + version;
+    }
+
+    /// Puts a history lock held by `person` until `expires` straight into the online copy, as their GitEase would.
+    void pushLock(const QString &person, const QDateTime &expires)
+    {
+        HistoryLock lock;
+        lock.ownerId = QStringLiteral("mert");
+        lock.ownerName = person;
+        lock.version = QStringLiteral("main");
+        lock.acquiredAt = expires.addSecs(-600);
+        lock.expiresAt = expires;
+        const QString json = m_repo->path(QStringLiteral("../lock.json"));
+        QFile file(json);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(Coordination::serializeLock(lock));
+        file.close();
+        const QString blob = QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("hash-object"), QStringLiteral("-w"), json})).trimmed();
+        QProcess mktree;
+        mktree.start(TempRepo::gitPath(), {QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("mktree")});
+        mktree.write(QStringLiteral("100644 blob %1\tlock.json\n").arg(blob).toUtf8());
+        mktree.closeWriteChannel();
+        QVERIFY(mktree.waitForFinished(30000));
+        const QString tree = QString::fromUtf8(mktree.readAllStandardOutput()).trimmed();
+        const QString commit = QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("-c"), QStringLiteral("user.name=Mert"),
+                                                              QStringLiteral("-c"), QStringLiteral("user.email=mert@example.com"), QStringLiteral("commit-tree"), tree,
+                                                              QStringLiteral("-m"), QStringLiteral("lock")})).trimmed();
+        m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("update-ref"), QStringLiteral("refs/gitease/lock/history"), commit});
     }
 
     const RepoStatus &state() const { return m_service->state()->status(); }

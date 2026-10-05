@@ -2,6 +2,7 @@
 #include "core/model/FileTreeModel.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitService.h"
+#include "core/service/OperationQueue.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
 #include "support/OperationTracker.h"
@@ -9,10 +10,13 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+#include <functional>
 #include <memory>
 
 using namespace gitease;
@@ -178,6 +182,22 @@ private slots:
                  QStringLiteral("Ayşe Yılmaz <ayse@example.com>"));
     }
 
+    void savingIdentityForAllProjectsAlsoChangesThisProjectsOwn()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.git({QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.name"), QStringLiteral("Eski Ad")});
+        repo.git({QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.email"), QStringLiteral("eski@example.com")});
+        open(repo.root());
+
+        const Identity me{QStringLiteral("Yeni Ad"), QStringLiteral("yeni@example.com")};
+        const auto saved = track(m_service->saveIdentity(me, /*forAllProjects=*/true));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.name")})).trimmed(), me.name);
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.email")})).trimmed(), me.email);
+    }
+
     void blockedWithoutMessage()
     {
         TempRepo repo;
@@ -265,6 +285,79 @@ private slots:
         QVERIFY(!repo.exists(QStringLiteral("staged.txt")));
         QVERIFY(!repo.exists(QStringLiteral("loose.txt")));
         QVERIFY(m_service->state()->status().files.isEmpty());
+    }
+
+    void oldSafetyBackupsBeyondTheCountAreForgottenButPutAsideWorkStays()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "saved\n");
+        repo.commitAll(QStringLiteral("first"));
+        m_service->setBackupLimits({2, 0});
+        open(repo.root());
+
+        repo.writeFile(QStringLiteral("a.txt"), "put aside\n");
+        refresh();
+        runOk(m_service->putAside());
+        for (const QByteArray content : {"one\n", "two\n", "three\n"}) {
+            repo.writeFile(QStringLiteral("a.txt"), content);
+            runOk(m_service->discardChanges(refresh().files));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!m_service->queue()->isBusy(), 30000);
+
+        const QStringList backups = refsUnder(repo, SafetyPoints::kRefPrefix);
+        QCOMPARE(backups.size(), 2);
+        QCOMPARE(repo.git({QStringLiteral("show"), backups[0] + QStringLiteral(":a.txt")}), QByteArray("three\n"));
+        QCOMPARE(repo.git({QStringLiteral("show"), backups[1] + QStringLiteral(":a.txt")}), QByteArray("two\n"));
+        QCOMPARE(refsUnder(repo, SafetyPoints::kAsidePrefix).size(), 1);
+        QCOMPARE(m_service->state()->putAside().size(), 3);
+    }
+
+    void safetyBackupsOverTheSizeAreForgottenOldestFirst()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("big.bin"), "saved");
+        repo.commitAll(QStringLiteral("first"));
+        open(repo.root());
+
+        for (int i = 0; i < 3; ++i) {
+            repo.writeFile(QStringLiteral("big.bin"), randomBytes(64 * 1024));
+            runOk(m_service->discardChanges(refresh().files));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!m_service->queue()->isBusy(), 30000);
+        BackupUsage usage;
+        runOk(m_service->loadBackupUsage([&](const BackupUsage &measured) { usage = measured; }));
+        QCOMPARE(usage.count, 3);
+        QVERIFY2(usage.bytes > 3 * 60 * 1024, qPrintable(QString::number(usage.bytes)));
+
+        const QString newest = refsUnder(repo, SafetyPoints::kRefPrefix).constFirst();
+        m_service->setBackupLimits({50, 100 * 1024});
+        QTRY_VERIFY_WITH_TIMEOUT(!m_service->queue()->isBusy(), 30000);
+        QCOMPARE(refsUnder(repo, SafetyPoints::kRefPrefix), QStringList{newest});
+    }
+
+    void forgetAllForgetsOnlySafetyBackups()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "saved\n");
+        repo.commitAll(QStringLiteral("first"));
+        open(repo.root());
+        repo.writeFile(QStringLiteral("a.txt"), "thrown away\n");
+        runOk(m_service->discardChanges(refresh().files));
+        repo.writeFile(QStringLiteral("a.txt"), "put aside\n");
+        refresh();
+        runOk(m_service->putAside());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_service->queue()->isBusy(), 30000);
+
+        runOk(m_service->forgetAllBackups());
+        QVERIFY(refsUnder(repo, SafetyPoints::kRefPrefix).isEmpty());
+        QCOMPARE(refsUnder(repo, SafetyPoints::kAsidePrefix).size(), 1);
+        QCOMPARE(m_service->state()->putAside().size(), 1);
+        BackupUsage usage{1, 1};
+        runOk(m_service->loadBackupUsage([&](const BackupUsage &measured) { usage = measured; }));
+        QCOMPARE(usage, BackupUsage{});
     }
 
     void safetyRefNames()
@@ -604,6 +697,39 @@ private slots:
     }
 
 private:
+    /// Runs `operation` to the end and fails the test unless it succeeded.
+    void runOk(GitOperation *operation)
+    {
+        const auto outcome = track(operation);
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000); }();
+        if (!outcome->succeeded())
+            QTest::qFail(qPrintable(outcome->error.details), __FILE__, __LINE__);
+    }
+
+    /// Reads the project's status again and returns it.
+    RepoStatus refresh()
+    {
+        runOk(m_service->refreshStatus());
+        return m_service->state()->status();
+    }
+
+    /// The refs under `prefix`, newest first by name.
+    static QStringList refsUnder(const TempRepo &repo, const QString &prefix)
+    {
+        QStringList refs = QString::fromUtf8(repo.git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)"), prefix}))
+                               .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        std::sort(refs.begin(), refs.end(), std::greater<>());
+        return refs;
+    }
+
+    /// Bytes that do not compress, so each backup of them takes its full size on disk.
+    static QByteArray randomBytes(int size)
+    {
+        QByteArray bytes(size, Qt::Uninitialized);
+        QRandomGenerator::global()->fillRange(reinterpret_cast<quint32 *>(bytes.data()), size / 4);
+        return bytes;
+    }
+
     RepoStatus open(const QString &root)
     {
         const auto outcome = track(m_service->openRepository(root));

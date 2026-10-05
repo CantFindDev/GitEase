@@ -18,6 +18,8 @@ public:
 
     /// `view` under its header, with no gap between them, in one widget for a layout to hold.
     static QWidget *withHeader(QTreeView *view, core::FileTreeModel &model, QWidget *parent);
+    /// `header` over `view` in one outlined frame, the names on a tinted band; for a screen that keeps its header.
+    static QWidget *framed(FileTableHeader *header, QTreeView *view, QWidget *parent);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override { return sizeHint(); }

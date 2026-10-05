@@ -102,6 +102,7 @@ private slots:
         QTest::newRow("branch exists") << QByteArray("fatal: a branch named 'ideas' already exists") << QStringLiteral("GE-303");
         QTest::newRow("clone into full folder") << QByteArray("fatal: destination path 'story' already exists and is not an empty directory.") << QStringLiteral("GE-420");
         QTest::newRow("stash in the way") << QByteArray("notes.txt already exists, no checkout\nerror: could not restore untracked files from stash") << QStringLiteral("GE-313");
+        QTest::newRow("give back unsaved") << QByteArray("Cannot unlock file with uncommitted changes") << QStringLiteral("GE-423");
         QTest::newRow("empty repo") << QByteArray("fatal: your current branch 'main' does not have any commits yet") << QStringLiteral("GE-312");
     }
 

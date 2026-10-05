@@ -21,6 +21,10 @@ namespace gitease::app {
 class AppSettings;
 }
 
+namespace gitease::platform {
+class IPlatform;
+}
+
 namespace gitease::ui {
 
 class DiffView;
@@ -36,7 +40,7 @@ class Skeleton;
 class ProjectFilesView final : public QWidget {
     Q_OBJECT
 public:
-    ProjectFilesView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent = nullptr);
+    ProjectFilesView(core::IGitBackend &backend, const platform::IPlatform &platform, app::AppSettings &settings, QWidget *parent = nullptr);
     ~ProjectFilesView() override;
 
     /// Loads only while on screen, and again when the project changed while it was not.
@@ -53,10 +57,20 @@ private:
     void readSizes();
     void showPreview(const QModelIndex &index);
     void updateSummary();
+    /// Feeds the list who reserved what and which files can be reserved from their row, and turns the
+    /// lock column on for a project with an online copy.
+    void updateReserving();
+    /// Reads which kinds of file the project stores alongside itself, once per snapshot.
+    void loadLargeFileSetup();
+    /// Reserves `path`, or gives it back when it is the person's own reservation.
+    void reserveOrGiveBack(const QString &path);
+    /// Right-click on a row: the same actions the viewer's buttons and the lock offer for that file.
+    void showContextMenu(const QPoint &position);
     /// What the list was loaded for; a different answer means it is out of date.
     QString stateKey() const;
 
     core::IGitBackend &m_backend;
+    const platform::IPlatform &m_platform;
     core::RepositoryState &m_state;
     core::FileTreeModel *m_model;
     QWidget *m_table = nullptr; ///< the tree under its sortable column names
@@ -83,6 +97,8 @@ private:
     bool m_loading = false;
     bool m_reloadAgain = false;
     QString m_loadedFor;
+    QStringList m_trackedPatterns; ///< the kinds of file stored alongside the project
+    QString m_setupHead;           ///< the snapshot m_trackedPatterns were read at
     int m_request = 0;
 };
 

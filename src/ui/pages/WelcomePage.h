@@ -32,6 +32,8 @@ signals:
     void recentProjectChosen(const QString &folder);
     /// The person asked for a project to leave the list; the window forgets it and tells us again.
     void recentProjectRemoved(const QString &folder);
+    /// "Show in folder" was chosen on a recent project's card.
+    void recentProjectShowFolder(const QString &folder);
     /// A folder was dragged onto the window.
     void folderDropped(const QString &folder);
     void guideRequested();
@@ -64,6 +66,7 @@ private:
     PillButton *m_download;
     QLabel *m_accountHint;
     PillButton *m_guide;
+    class PresenceButton *m_you = nullptr; ///< your picture and name, above the guide
     QLabel *m_dropHint;
     QLabel *m_recentTitle;
     QWidget *m_recentArea;      ///< the scrolling column of recent cards

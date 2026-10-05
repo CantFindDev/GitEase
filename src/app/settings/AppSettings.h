@@ -63,6 +63,25 @@ public:
     bool saveAndSync() const;
     void setSaveAndSync(bool on);
     void setStudioSplitter(const QByteArray &state);
+    /// Whether the rail (the timeline on the left) is hidden, in every window and project.
+    bool railHidden() const;
+    void setRailHidden(bool hidden);
+    /// Whether every screen's Content Viewer is pinned beside its region; unpinned it floats over it.
+    bool viewerPinned() const;
+    void setViewerPinned(bool pinned);
+    /// The central conventions and tags every project starts from, in .gitease/config.json's shape;
+    /// empty until changed in Settings.
+    QByteArray centralTagLists() const;
+    void setCentralTagLists(const QByteArray &json);
+    /// The width chosen for the snapshot details over "All versions"; 0 until one is chosen.
+    int detailsPanelWidth() const;
+    void setDetailsPanelWidth(int width);
+    /// The share of a screen's width the unpinned Content Viewer takes, 0 to 1.
+    double viewerFloatShare() const;
+    void setViewerFloatShare(double share);
+    /// Where this person's profile picture comes from: "github" (the default), "custom" or "none".
+    QString pictureSource() const;
+    void setPictureSource(const QString &source);
 
     /// Every window that was open, with its tabs, restored on the next launch (docs/07). A list
     /// saved before windows existed (tabs/open) reads as one window.
@@ -79,6 +98,45 @@ public:
     bool destructiveActionsEnabled() const;
     void setDestructiveActionsEnabled(bool enabled);
 
+    /// Whether the Git console echoes the commands GitEase's own actions run (docs/01). Reads false
+    /// while Advanced mode is off.
+    bool echoCommands() const;
+    void setEchoCommands(bool echo);
+
+    /// The language of GitEase's words ("en", "tr"); by default the computer's own when GitEase has it.
+    /// GITEASE_LANGUAGE, when set, still wins (for trying a language out).
+    QString language() const;
+    void setLanguage(const QString &language);
+
+    /// The status this person chose ("online", "dnd", "invisible"; docs/08). Default online.
+    QString presenceStatus() const;
+    void setPresenceStatus(const QString &status);
+    /// Whether a desktop notification says so when someone @mentions this person in a note. Default on.
+    bool notifyMentions() const;
+    void setNotifyMentions(bool on);
+    /// Whether a desktop notification says so when teammates' new snapshots arrive online. Default off.
+    bool notifyArrivals() const;
+    void setNotifyArrivals(bool on);
+
+    /// The people (note userIds) whose sound tags and notifications stay quiet.
+    QStringList mutedPeople() const;
+    void setMutedPeople(const QStringList &userIds);
+
+    /// Whether teammates' producer tags play when their work arrives (docs/08). Off until chosen.
+    bool producerTagsEnabled() const;
+    void setProducerTagsEnabled(bool enabled);
+    /// How loud producer tags play, 0..100 (default 70).
+    int producerTagVolume() const;
+    void setProducerTagVolume(int volume);
+
+    /// Whether the introduction was finished or skipped once; until then it opens on start.
+    bool onboardingDone() const;
+    void setOnboardingDone(bool done);
+
+    /// Puts every preference the Settings window shows back to how GitEase starts: appearance,
+    /// animations, safety backup limits and everything under Advanced. Windows and projects stay.
+    void resetPreferences();
+
     // "Original Git words" instead of GitEase's own: a wording overlay, not a second interface
     // (docs/09). Only offered while Advanced mode is on.
     bool gitWording() const;
@@ -90,6 +148,13 @@ public:
     // following it would leave GitEase with no movement at all.
     AnimationMode animationMode() const;
     void setAnimationMode(AnimationMode mode);
+
+    /// How many safety backups each project keeps (1 to 50, default 5) before the oldest are forgotten.
+    int backupKeepCount() const;
+    void setBackupKeepCount(int count);
+    /// How much space one project's safety backups may take, in bytes; 0 means no limit. Default 2 GB.
+    qint64 backupMaxBytes() const;
+    void setBackupMaxBytes(qint64 bytes);
 
     // Whether a file of this kind ("md") is shown rendered rather than as its source. Remembered
     // per file type, because the answer is about the kind of file and not about one file.

@@ -34,7 +34,7 @@ GitOperation *GitService::runConsoleCommand(const QStringList &arguments, bool l
     if (!lookOnly && m_state->status().hasFirstSnapshot()) {
         // Everything needed to get back: the files (as a backup entry) and where the version pointed.
         auto backupRef = std::make_shared<QString>();
-        SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("console"), currentVersionForKeeping(), backupRef);
+        addCreateBackupSteps(*operation, root, QStringLiteral("console"), currentVersionForKeeping(), backupRef);
         const QString headRef = QStringLiteral("refs/gitease/before-console/%1")
                                     .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
         operation->addCommand(writeCommand(root, {QStringLiteral("update-ref"), headRef, QStringLiteral("HEAD")}),
@@ -43,7 +43,7 @@ GitOperation *GitService::runConsoleCommand(const QStringList &arguments, bool l
             operation->addAction([backupRef, onBackup](ScriptedGitOperation &) { onBackup(*backupRef); });
     }
 
-    GitCommand command{arguments, root};
+    GitCommand command{QStringList{QStringLiteral("-c"), QStringLiteral("color.ui=always")} + arguments, root};
     command.readOnly = lookOnly;
     operation->addCommand(command, [onResult](ScriptedGitOperation &, const GitResult &result) {
         onResult(result); // the console shows git's own answer, success or not

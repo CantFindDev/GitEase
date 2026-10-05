@@ -1,3 +1,4 @@
+#include "core/notes/Notes.h"
 #include "core/history/TimelineLayout.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitService.h"
@@ -132,7 +133,7 @@ private slots:
         const Timeline before = loadTimeline(true);
         const int coverColor = before.lanes[before.rows[rowOf(before, QStringLiteral("Notes"))].lane].colorIndex;
 
-        m_repo->git({QStringLiteral("checkout"), QStringLiteral("-q"), QStringLiteral("cover-ideas")});
+        m_repo->git({QStringLiteral("checkout"), QStringLiteral("-q"), copyOf(QStringLiteral("cover-ideas"))});
         refresh();
         const Timeline timeline = loadTimeline(false);
         QCOMPARE(timeline.rows.size(), 3); // Notes, Orange cover, First snapshot
@@ -153,7 +154,7 @@ private slots:
         const QString remote = remoteDir.filePath(QStringLiteral("online kopya.git"));
         m_repo->git({QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("--bare"), remote});
         m_repo->git({QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("origin"), remote});
-        m_repo->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), QStringLiteral("main")});
+        m_repo->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), copyOf(QStringLiteral("main")) + QStringLiteral(":main")});
         m_repo->writeFile(QStringLiteral("story.txt"), "one\ntwo\nthree\n");
         m_repo->commitAll(QStringLiteral("Not uploaded yet"));
         refresh();
@@ -249,6 +250,123 @@ private slots:
         QVERIFY(std::any_of(text.hunks.first().lines.cbegin(), text.hunks.first().lines.cend(), [](const DiffLine &line) {
             return line.type == DiffLine::Type::Added && line.text == QLatin1StringView("two");
         }));
+    }
+
+    void fixesAnOlderSnapshotsWordingAndKeepsEverythingElse()
+    {
+        m_repo->writeFile(QStringLiteral("a.txt"), "a\n");
+        m_repo->commitAll(QStringLiteral("Chaptr one"));
+        m_repo->writeFile(QStringLiteral("b.txt"), "b\n");
+        m_repo->commitAll(QStringLiteral("Chapter two\n\nWith a body."));
+        m_repo->writeFile(QStringLiteral("unsaved.txt"), "work in progress\n");
+        m_repo->git({QStringLiteral("add"), QStringLiteral("unsaved.txt")});
+        refresh();
+        const QByteArray oldHead = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed();
+        const QByteArray oldTree = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD^{tree}")}).trimmed();
+        const QByteArray author = m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%an %ae %at"), QStringLiteral("HEAD~1")});
+
+        const Snapshot target = *findSnapshot(loadTimeline(false), QStringLiteral("Chaptr one"));
+        QString before, after;
+        const auto fixed = track(m_service->fixSnapshotWording(target, QStringLiteral("Chapter one\n\nFixed."),
+                                                               [&](const QString &b, const QString &a) { before = b; after = a; }));
+        QTRY_VERIFY_WITH_TIMEOUT(fixed->finished, 30000);
+        QVERIFY2(fixed->succeeded(), qPrintable(fixed->error.title() + fixed->error.details));
+
+        QCOMPARE(before.toLatin1(), oldHead);
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed(), after.toLatin1());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD^{tree}")}).trimmed(), oldTree);
+        QCOMPARE(m_repo->git({QStringLiteral("log"), QStringLiteral("-2"), QStringLiteral("--format=%B%x00")}),
+                 QByteArray("Chapter two\n\nWith a body.\n\0\nChapter one\n\nFixed.\n\0\n", 50));
+        QCOMPARE(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%an %ae %at"), QStringLiteral("HEAD~1")}), author);
+        QCOMPARE(m_repo->git({QStringLiteral("status"), QStringLiteral("--porcelain")}).trimmed(), QByteArray("A  unsaved.txt"));
+        QVERIFY(!m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/before-wording/")}).isEmpty());
+
+        const auto undone = track(m_service->undoFixWording(QStringLiteral("main"), after, before));
+        QTRY_VERIFY_WITH_TIMEOUT(undone->finished, 30000);
+        QVERIFY(undone->succeeded());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed(), oldHead);
+    }
+
+    void refusesToRewordAcrossABringIn()
+    {
+        const Snapshot target = *findSnapshot(loadTimeline(false), QStringLiteral("Story edit"));
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const auto fixed = track(m_service->fixSnapshotWording(target, QStringLiteral("Story edited")));
+        QTRY_VERIFY_WITH_TIMEOUT(fixed->finished, 30000);
+        QVERIFY(!fixed->succeeded());
+        QCOMPARE(fixed->error.id, QStringLiteral("guard_wordingAcrossBringIn"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
+    }
+
+    void reversingASnapshotSavesANewOneAndKeepsUnsavedWork()
+    {
+        m_repo->writeFile(QStringLiteral("cover.txt"), "blue\n");
+        m_repo->commitAll(QStringLiteral("Blue cover"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "red\n");
+        m_repo->commitAll(QStringLiteral("Red cover"));
+        m_repo->writeFile(QStringLiteral("other.txt"), "x\n");
+        m_repo->commitAll(QStringLiteral("Other"));
+        m_repo->writeFile(QStringLiteral("unsaved.txt"), "work in progress\n");
+        refresh();
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed();
+
+        const Snapshot red = *findSnapshot(loadTimeline(false), QStringLiteral("Red cover"));
+        const auto reversed = track(m_service->reverseSnapshot(red));
+        QTRY_VERIFY_WITH_TIMEOUT(reversed->finished, 30000);
+        QVERIFY2(reversed->succeeded(), qPrintable(reversed->error.title() + reversed->error.details));
+
+        QCOMPARE(m_repo->readFile(QStringLiteral("cover.txt")), QByteArray("blue\n"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD~1")}).trimmed(), head);
+        QCOMPARE(m_repo->readFile(QStringLiteral("unsaved.txt")), QByteArray("work in progress\n"));
+        QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")}))
+                    .contains(QStringLiteral("Red cover")));
+    }
+
+    void aReversalThatClashesChangesNothing()
+    {
+        m_repo->writeFile(QStringLiteral("cover.txt"), "blue\n");
+        m_repo->commitAll(QStringLiteral("Blue cover"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "red\n");
+        m_repo->commitAll(QStringLiteral("Red cover"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "green\n");
+        m_repo->commitAll(QStringLiteral("Green cover"));
+        m_repo->writeFile(QStringLiteral("unsaved.txt"), "keep me\n");
+        refresh();
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        const Snapshot red = *findSnapshot(loadTimeline(false), QStringLiteral("Red cover"));
+        const auto reversed = track(m_service->reverseSnapshot(red));
+        QTRY_VERIFY_WITH_TIMEOUT(reversed->finished, 30000);
+        QVERIFY(!reversed->succeeded());
+        QCOMPARE(reversed->error.id, QStringLiteral("guard_reverseClashes"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
+        QCOMPARE(m_repo->readFile(QStringLiteral("cover.txt")), QByteArray("green\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("unsaved.txt")), QByteArray("keep me\n"));
+        QVERIFY(!m_repo->exists(QStringLiteral(".git/REVERT_HEAD")));
+    }
+
+    void savesAndRemovesASoundTag()
+    {
+        QTemporaryDir dir;
+        const QString sound = dir.filePath(QStringLiteral("ding.WAV"));
+        QFile file(sound);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("RIFF-not-really");
+        file.close();
+        const QString userId = noteUserId(QString::fromUtf8(m_repo->git({QStringLiteral("config"), QStringLiteral("user.email")})).trimmed());
+        const QString path = QStringLiteral(".gitease/tags/") + userId + QStringLiteral(".wav");
+
+        const auto saved = track(m_service->saveProducerTag(sound));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.title() + saved->error.details));
+        QCOMPARE(m_repo->git({QStringLiteral("show"), QStringLiteral("--name-only"), QStringLiteral("--format="), QStringLiteral("HEAD")}).trimmed(),
+                 path.toUtf8());
+
+        const auto removed = track(m_service->saveProducerTag(QString()));
+        QTRY_VERIFY_WITH_TIMEOUT(removed->finished, 30000);
+        QVERIFY(removed->succeeded());
+        QVERIFY(!m_repo->exists(path));
+        QVERIFY(m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease/tags")}).trimmed().isEmpty());
     }
 
     void restoreFileMakesANewSnapshotAndKeepsHistory()
@@ -413,6 +531,45 @@ private slots:
         QCOMPARE(notes.first().text, QStringLiteral("Check the ending"));
     }
 
+    void tagsGoWithASaveAndChangeLater()
+    {
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+        const auto tagsOf = [this, &runOk](const QString &subject) {
+            NoteSources sources;
+            runOk(m_service->loadNotes([&sources](const NoteSources &result) { sources = result; }));
+            const Timeline timeline = loadTimeline(false);
+            QList<Snapshot> history;
+            for (const TimelineRow &row : timeline.rows)
+                history.append(row.snapshot);
+            const Snapshot *target = findSnapshot(timeline, subject);
+            NotesBySnapshot grouped = groupNotes(sources.files, sources.addedIn, history);
+            const QHash<QString, QStringList> sets = takeTagSets(grouped);
+            return target ? std::optional<QStringList>(sets.value(target->id)) : std::nullopt;
+        };
+
+        m_repo->writeFile(QStringLiteral("story.txt"), "tagged\n");
+        refresh();
+        const RepositoryState &state = *m_service->state();
+        runOk(m_service->saveSnapshot(QStringLiteral("Tagged save"), {*findFile(state.status().files, QStringLiteral("story.txt"))}, {}, {},
+                                      {QStringLiteral("in-review"), QStringLiteral("art")}));
+        QCOMPARE(tagsOf(QStringLiteral("Tagged save")).value_or(QStringList()),
+                 (QStringList{QStringLiteral("in-review"), QStringLiteral("art")}));
+        QVERIFY(state.status().files.isEmpty());
+
+        const Snapshot tagged = *findSnapshot(loadTimeline(false), QStringLiteral("Tagged save"));
+        runOk(m_service->setSnapshotTags(tagged, {QStringLiteral("done")}));
+        QCOMPARE(tagsOf(QStringLiteral("Tagged save")).value_or(QStringList()), QStringList{QStringLiteral("done")});
+        const Timeline after = loadTimeline(false);
+        QVERIFY(isNoteSnapshot(after.rows.first().snapshot));
+
+        runOk(m_service->setSnapshotTags(tagged, {}));
+        QVERIFY(tagsOf(QStringLiteral("Tagged save")).value_or(QStringList{QStringLiteral("x")}).isEmpty());
+    }
+
     void aWaitingNoteCanBeChangedOrRemoved()
     {
         const auto runOk = [](GitOperation *operation) {
@@ -482,6 +639,13 @@ private slots:
     }
 
 private:
+    /// This person's copy of `version` (docs/03), as GitEase adopted it when the project opened.
+    QString copyOf(const QString &version) const
+    {
+        const QString id = QString::fromUtf8(m_repo->git({QStringLiteral("config"), QStringLiteral("gitease.personalid")})).trimmed();
+        return QStringLiteral("gitease/") + id + QLatin1Char('/') + version;
+    }
+
     Timeline loadTimeline(bool allVersions)
     {
         Timeline result;

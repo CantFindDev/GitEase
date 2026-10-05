@@ -31,6 +31,9 @@ public:
     // Slides the panel back out of view, hides it and reports closed(). Does nothing while hidden.
     void hidePanel();
 
+    /// The width a person chose by dragging the left edge; 0 uses the share of the parent.
+    void setPreferredWidth(int width);
+
     /// The part of the parent the panel's body hides completely, in the parent's coordinates; empty
     /// while hidden. A canvas underneath can skip repainting it.
     QRect coveredRect() const;
@@ -40,11 +43,16 @@ signals:
     void closed();
     /// coveredRect() changed: the panel moved, resized, appeared or went away.
     void coverChanged();
+    /// The left edge was dragged to `width`, for remembering.
+    void widthChosen(int width);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
     void moveEvent(QMoveEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
@@ -53,6 +61,8 @@ protected:
 private:
     // Puts the panel against the parent's right edge at the width the parent's size allows.
     void place();
+    /// The narrowest the panel gets without cutting off its content.
+    int contentWidth() const;
     // Moves the panel from `from` to `to` along the top edge, then runs `done`.
     void slide(int from, int to, std::function<void()> done);
 
@@ -66,6 +76,8 @@ private:
 
     QVBoxLayout *m_content;
     QToolButton *m_close;
+    int m_preferredWidth = 0;
+    bool m_resizing = false;
     /// The shadow and body drawn once per size and theme; a repaint copies only what it needs.
     QPixmap m_background;
 };

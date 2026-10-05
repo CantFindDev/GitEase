@@ -63,6 +63,9 @@ public:
     /// nothing means those choices last as long as the window does.
     explicit DiffView(app::AppSettings *settings = nullptr, QWidget *parent = nullptr);
 
+    /// Offers "Edit here…" in the ⋯ menu for a file on disk; `edit` gets its absolute path.
+    void setEditHandler(std::function<void(const QString &absolutePath)> edit) { m_edit = std::move(edit); }
+
     /// The file the Inspector is about. An empty path hides the header, for when nothing is chosen.
     void setPath(const QString &repoRelativePath);
     /// Where the notes about files come from (docs/06): the open file's notes show under its
@@ -177,6 +180,7 @@ private:
 
     app::AppSettings *m_settings;
     const platform::IPlatform *m_platform = nullptr;
+    std::function<void(const QString &)> m_edit; ///< opens the built-in editor; empty when not offered
     std::function<QString()> m_root;
     QString m_path;
     Storage m_storage = Storage::Unknown;

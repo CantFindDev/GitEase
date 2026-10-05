@@ -141,7 +141,8 @@ QList<RailRow> buildRail(const RailInput &input)
         if (rows.at(i).kind == RailRow::Kind::Snapshot)
             parent = i;
         else if (rows.at(i).kind == RailRow::Kind::Note && parent >= 0)
-            rows[i].laneThrough = !rows.at(parent).lastInRun;
+            rows[i].laneThrough = !rows.at(parent).lastInRun
+                || (i + 1 < rows.size() && rows.at(i + 1).kind == RailRow::Kind::Note);
     }
     return rows;
 }

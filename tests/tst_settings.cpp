@@ -96,6 +96,43 @@ private slots:
         QVERIFY(settings.destructiveActionsEnabled());
     }
 
+    void echoNeedsAdvancedMode()
+    {
+        AppSettings settings(*m_settings);
+        settings.setEchoCommands(true);
+        QVERIFY(!settings.echoCommands());
+        settings.setAdvancedMode(true);
+        QVERIFY(settings.echoCommands());
+    }
+
+    void resetPutsPreferencesBackButKeepsProjects()
+    {
+        AppSettings settings(*m_settings);
+        const QString project = makeFolder(QStringLiteral("Proje C"));
+        RecentReposStore(*m_settings).add(project);
+        settings.setThemeMode(ThemeMode::Light);
+        settings.setAnimationMode(AnimationMode::Never);
+        settings.setBackupKeepCount(12);
+        settings.setBackupMaxBytes(0);
+        settings.setAdvancedMode(true);
+        settings.setDestructiveActionsEnabled(true);
+        settings.setGitWording(true);
+        settings.setEchoCommands(true);
+
+        settings.resetPreferences();
+
+        QCOMPARE(settings.themeMode(), ThemeMode::Dark);
+        QCOMPARE(settings.animationMode(), AnimationMode::System);
+        QCOMPARE(settings.backupKeepCount(), 5);
+        QCOMPARE(settings.backupMaxBytes(), qint64(2) * 1024 * 1024 * 1024);
+        QVERIFY(!settings.advancedMode());
+        settings.setAdvancedMode(true);
+        QVERIFY(!settings.destructiveActionsEnabled());
+        QVERIFY(!settings.gitWording());
+        QVERIFY(!settings.echoCommands());
+        QCOMPARE(RecentReposStore(*m_settings).existingEntries(), QStringList{project});
+    }
+
     void recentProjectsRememberWhenTheyWereOpened()
     {
         const QString a = makeFolder(QStringLiteral("Proje A"));

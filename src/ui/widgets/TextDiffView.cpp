@@ -1,7 +1,11 @@
 #include "ui/widgets/TextDiffView.h"
 #include "ui/theme/Theme.h"
 
+#include "core/i18n/Localization.h"
+
+#include <QHelpEvent>
 #include <QPaintEvent>
+#include <QToolTip>
 #include <QPainter>
 #include <QTextBlock>
 #include <QTextLayout>
@@ -24,6 +28,17 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override { m_view->paintGutter(event); }
+
+    bool event(QEvent *event) override
+    {
+        if (event->type() == QEvent::ToolTip) {
+            const auto *help = static_cast<QHelpEvent *>(event);
+            const QString tip = m_view->gutterTip(help->pos());
+            QToolTip::showText(help->globalPos(), tip.isEmpty() ? core::L(QStringLiteral("diffView.gutterHint")) : tip, this);
+            return true;
+        }
+        return QWidget::event(event);
+    }
 
 private:
     TextDiffView *m_view;
@@ -128,6 +143,30 @@ int TextDiffView::gutterWidth() const
     return padding + columns * column + (columns - 1) * padding + padding + 1;
 }
 
+QString TextDiffView::gutterTip(const QPoint &position) const
+{
+    const QPointF offset = contentOffset();
+    for (QTextBlock block = firstVisibleBlock(); block.isValid(); block = block.next()) {
+        const QRectF bounds = blockBoundingGeometry(block).translated(offset);
+        if (bounds.top() > position.y())
+            break;
+        if (!block.isVisible() || bounds.bottom() < position.y())
+            continue;
+        const LineNumbers numbers = m_numbers.value(block.blockNumber());
+        if (!m_twoColumns)
+            return numbers.after > 0 ? core::L(QStringLiteral("diffView.lineOnly"), {{QStringLiteral("line"), numbers.after}}) : QString();
+        if (numbers.before > 0 && numbers.after > 0)
+            return core::L(QStringLiteral("diffView.lineBoth"),
+                           {{QStringLiteral("before"), numbers.before}, {QStringLiteral("now"), numbers.after}});
+        if (numbers.before > 0)
+            return core::L(QStringLiteral("diffView.lineRemoved"), {{QStringLiteral("before"), numbers.before}});
+        if (numbers.after > 0)
+            return core::L(QStringLiteral("diffView.lineAdded"), {{QStringLiteral("now"), numbers.after}});
+        return {};
+    }
+    return {};
+}
+
 void TextDiffView::updateGutterWidth()
 {
     setViewportMargins(gutterWidth(), 0, 0, 0);
@@ -152,11 +191,20 @@ void TextDiffView::paintGutter(QPaintEvent *event)
 
     const QFont font = themeMonoFont(QStringLiteral("sm"));
     painter.setFont(font);
-    painter.setPen(themeColor(QStringLiteral("color.text.muted")));
     const QFontMetrics metrics(font);
     const int padding = themeSpace(QStringLiteral("sm"));
     const int column = metrics.horizontalAdvance(QString(std::max(m_digits, 3), QLatin1Char('9')));
     const QPointF offset = contentOffset();
+    const QColor muted = themeColor(QStringLiteral("color.text.muted"));
+    const QColor added = themeColor(QStringLiteral("color.state.added"));
+    const QColor removed = themeColor(QStringLiteral("color.state.deleted"));
+    const auto tint = [](QColor color) {
+        color.setAlphaF(0.16f);
+        return color;
+    };
+    const int divider = padding + column + padding / 2;
+    if (m_twoColumns)
+        painter.fillRect(QRect(divider, event->rect().top(), 1, event->rect().height()), themeColor(QStringLiteral("color.line.subtle")));
 
     for (QTextBlock block = firstVisibleBlock(); block.isValid(); block = block.next()) {
         const QRectF bounds = blockBoundingGeometry(block).translated(offset);
@@ -168,15 +216,21 @@ void TextDiffView::paintGutter(QPaintEvent *event)
         const QTextLayout *layout = block.layout();
         const int lineHeight = layout && layout->lineCount() > 0 ? int(layout->lineAt(0).height()) : metrics.height();
         const int top = int(bounds.top() + (layout && layout->lineCount() > 0 ? layout->lineAt(0).y() : 0));
+        const bool isRemoved = m_twoColumns && numbers.before > 0 && numbers.after == 0;
+        const bool isAdded = m_twoColumns && numbers.after > 0 && numbers.before == 0;
+        if (isRemoved || isAdded)
+            painter.fillRect(QRect(0, int(bounds.top()), separator, int(bounds.height())), tint(isRemoved ? removed : added));
         int left = padding;
-        const auto draw = [&](int value) {
-            if (value > 0)
+        const auto draw = [&](int value, const QColor &ink) {
+            if (value > 0) {
+                painter.setPen(ink);
                 painter.drawText(QRect(left, top, column, lineHeight), Qt::AlignRight | Qt::AlignVCenter, QString::number(value));
+            }
             left += column + padding;
         };
         if (m_twoColumns)
-            draw(numbers.before);
-        draw(numbers.after);
+            draw(numbers.before, isRemoved ? removed : muted);
+        draw(numbers.after, isAdded ? added : muted);
     }
 }
 

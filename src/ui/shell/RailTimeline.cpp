@@ -1,4 +1,6 @@
 #include "ui/theme/Motion.h"
+#include "ui/TagLook.h"
+#include "core/model/SnapshotTags.h"
 #include "ui/components/HoverFader.h"
 #include "ui/shell/RailTimeline.h"
 #include "core/notes/NoteRefs.h"
@@ -14,6 +16,7 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/NoteCard.h"
+#include "ui/widgets/TagPicker.h"
 #include "ui/widgets/TimelineDelegate.h"
 
 #include <QKeyEvent>
@@ -41,12 +44,28 @@ constexpr int kPlaceholderRows = 6;
 /// lays the whole rail out again every frame.
 constexpr int kMaxRowsForGrowing = 3000;
 
-/// The full height of a snapshot or put-aside row in the rail.
+/// The height of a card's title line: the whole of a put-aside row.
+int titleLineHeight()
+{
+    return Theme::instance().rowHeight(QStringLiteral("row.timeline"), themeFont(QStringLiteral("md")), themeSpace(QStringLiteral("sm")));
+}
+
+/// The height of a snapshot card's tags line, under its title.
+int tagLineHeight()
+{
+    return int(tagChipSize(QStringLiteral("Ag"), themeFont(QStringLiteral("sm"))).height()) + themeSpace(QStringLiteral("sm"));
+}
+
+/// The full height of a put-aside row in the rail.
 int snapshotRowHeight()
 {
-    const Theme &theme = Theme::instance();
-    return theme.rowHeight(QStringLiteral("row.timeline"), themeFont(QStringLiteral("md")), themeSpace(QStringLiteral("sm")))
-        + theme.size(QStringLiteral("rowGap"), 2);
+    return titleLineHeight() + Theme::instance().size(QStringLiteral("rowGap"), 2);
+}
+
+/// The full height of a snapshot row: its title, then its tags.
+int taggedRowHeight()
+{
+    return snapshotRowHeight() + tagLineHeight();
 }
 
 // A row's facts in the colour of the text around them.
@@ -254,7 +273,7 @@ QString RailModel::accessibleText(int row) const
         return {};
     if (entry->isKept)
         return KeptWorkText::title(entry->kept) + QStringLiteral(", ") + KeptWorkText::reason(entry->kept);
-    QString text = core::L(QStringLiteral("rail.row.snapshotName"), {{QStringLiteral("title"), entry->snapshot.subject}})
+    QString text = core::L(QStringLiteral("rail.row.snapshotName"), {{QStringLiteral("title"), core::SnapshotTags::shownTitle(entry->snapshot.subject)}})
         + QStringLiteral(", ")
         + core::L(QStringLiteral("rail.row.snapshotDescription"),
                   {{QStringLiteral("author"), entry->snapshot.authorName},
@@ -340,9 +359,9 @@ QSize RailDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
     case core::RailRow::Kind::IncomingSnapshot:
         break;
     }
-    const int full = snapshotRowHeight();
-    const auto *view = qobject_cast<const RailTimeline *>(option.widget);
     const core::TimelineRow *entry = model->timelineRow(index.row());
+    const int full = row->kind == core::RailRow::Kind::Snapshot && entry && !entry->isKept ? taggedRowHeight() : snapshotRowHeight();
+    const auto *view = qobject_cast<const RailTimeline *>(option.widget);
     if (!view || !entry)
         return {width, full};
     return {width, std::max(1, int(std::lround(full * view->growAmount(entry->snapshot.id))))};
@@ -373,7 +392,7 @@ void RailDelegate::paint(QPainter *painter, const QStyleOptionViewItem &viewOpti
         if (grown < 1.0) {
             painter->setClipRect(option.rect);
             painter->setOpacity(grown);
-            option.rect.setHeight(snapshotRowHeight());
+            option.rect.setHeight(entry && !entry->isKept ? taggedRowHeight() : snapshotRowHeight());
         }
         paintSnapshot(painter, option, *model, index.row());
         break;
@@ -395,7 +414,9 @@ void RailDelegate::paintChangedFiles(QPainter *painter, const QStyleOptionViewIt
     CardStyle style;
     style.selected = option.state.testFlag(QStyle::State_Selected);
     style.hoverAmount = HoverFader::amount(option);
-    style.fillToken = QStringLiteral("color.bg.raised");
+    style.fillToken = QStringLiteral("color.bg.card");
+    style.hoverToken = QStringLiteral("color.bg.cardHover");
+    style.outlined = true;
     paintCard(*painter, card, style);
     if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange))
         paintFocusRing(*painter, card, theme.radius(QStringLiteral("md")));
@@ -478,7 +499,7 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
     const QRect rect = option.rect.adjusted(0, 0, 0, -gap);
     const int indent = laneIndent();
     const int laneX = rect.left() + indent / 2;
-    const int nodeY = rect.center().y();
+    const int nodeY = rect.top() + titleLineHeight() / 2;
     const core::TimelineLane lane = model.history().lanes.value(entry->lane);
     const QColor laneColor = kept ? token("color.keptWork") : TimelineDelegate::laneColor(lane.colorIndex);
 
@@ -506,7 +527,9 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
     // The card.
     const QRect card(rect.left() + indent, rect.top(), rect.width() - indent, rect.height());
     CardStyle style;
-    style.fillToken = QStringLiteral("color.bg.panel");
+    style.fillToken = QStringLiteral("color.bg.card");
+    style.hoverToken = QStringLiteral("color.bg.cardHover");
+    style.outlined = true;
     style.radiusToken = QStringLiteral("sm");
     if (const auto *view = qobject_cast<const RailTimeline *>(option.widget); view && !kept)
         style.arrival = view->arrivalAmount(entry->snapshot.id);
@@ -517,7 +540,7 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
         paintFocusRing(*painter, card, theme.radius(QStringLiteral("sm")));
 
     const int padding = themeSpace(QStringLiteral("sm"));
-    QRect text = card.adjusted(padding, 0, -padding, 0);
+    QRect text(card.left() + padding, card.top(), card.width() - 2 * padding, titleLineHeight());
 
     // Right-hand marks, right to left: "not uploaded yet", the notes count, then the chips
     // ("you are here", "from ada-edits"). A missing mark leaves no gap.
@@ -563,12 +586,79 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
         text.setRight(int(at.left()) - 4);
     }
 
-    const QString title = kept ? KeptWorkText::title(entry->kept) : entry->snapshot.subject;
+    const core::TaggedTitle tagged = core::SnapshotTags::parse(entry->snapshot.subject);
     QFont titleFont = themeFont(QStringLiteral("md"));
     const QFontMetrics metrics(titleFont);
     painter->setFont(titleFont);
+    if (const core::SnapshotTag *tag = kept ? nullptr : core::SnapshotTags::find(tagged.tag)) {
+        const QString word = TagLook::name(*tag) + QStringLiteral(": ");
+        const int wordWidth = std::min(fittingWidth(titleFont, word), text.width() / 2);
+        painter->setPen(TagLook::color(*tag));
+        painter->drawText(QRect(text.left(), text.top(), wordWidth, text.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                          metrics.elidedText(word, Qt::ElideRight, wordWidth));
+        text.setLeft(text.left() + wordWidth);
+    }
+    const QString corrected = kept ? QString() : model.correction(entry->snapshot.id);
+    const QString title = kept ? KeptWorkText::title(entry->kept) : (corrected.isEmpty() ? tagged.title : corrected);
     painter->setPen(kept ? laneColor : token("color.text.primary"));
     painter->drawText(text, Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(title, Qt::ElideRight, text.width()));
+    if (kept)
+        return;
+
+    const QRect line = tagLineRect(option.rect);
+    const QList<core::TagDefinition> tags = model.tagsOn(entry->snapshot.id);
+    const QRect add = addButtonRect(option.rect, tags);
+    qreal x = line.left();
+    for (const core::TagDefinition &tag : tags) {
+        const QSizeF size = tagChipSize(tag.name, small);
+        if (x + size.width() > add.left())
+            break;
+        paintTagChip(*painter, QRectF(x, add.top(), size.width(), size.height()), tag.name, small, TagLook::resolve(tag.color));
+        x += size.width() + themeSpace(QStringLiteral("xs"));
+    }
+    paintAddCircle(*painter, add, style.hoverAmount > 0.5 || style.selected);
+}
+
+QRect RailDelegate::tagsAreaRect(const QRect &rowRect, const QList<core::TagDefinition> &tags)
+{
+    const QRect add = addButtonRect(rowRect, tags);
+    const int left = tagLineRect(rowRect).left();
+    return {left, add.top(), add.right() + 1 - left, add.height()};
+}
+
+QRect RailDelegate::addButtonRect(const QRect &rowRect, const QList<core::TagDefinition> &tags)
+{
+    const QFont small = themeFont(QStringLiteral("sm"));
+    const QRect line = tagLineRect(rowRect);
+    const int plus = int(tagChipSize(QStringLiteral("Ag"), small).height());
+    const int room = line.right() - plus;
+    int x = line.left();
+    for (const core::TagDefinition &tag : tags) {
+        const int width = int(std::ceil(tagChipSize(tag.name, small).width()));
+        if (x + width > room)
+            break;
+        x += width + themeSpace(QStringLiteral("xs"));
+    }
+    return {x, line.top() + (line.height() - plus) / 2, plus, plus};
+}
+
+QList<core::TagDefinition> RailModel::tagsOn(const QString &snapshotId) const
+{
+    QList<core::TagDefinition> tags;
+    for (const QString &id : m_tagSets.value(snapshotId)) {
+        for (const core::TagDefinition &tag : m_tagDefinitions) {
+            if (tag.id == id)
+                tags.append(tag);
+        }
+    }
+    return tags;
+}
+
+QRect RailDelegate::tagLineRect(const QRect &rowRect)
+{
+    const int padding = themeSpace(QStringLiteral("sm"));
+    const int left = rowRect.left() + laneIndent() + padding;
+    return {left, rowRect.top() + titleLineHeight() - padding / 2, rowRect.right() - padding - left, tagLineHeight()};
 }
 
 int RailDelegate::noteHeight(const core::Note &note, int width)
@@ -614,7 +704,7 @@ QRect RailDelegate::uploadMarkRect(const QRect &rowRect)
     const Theme &theme = Theme::instance();
     const QRect rect = rowRect.adjusted(0, 0, 0, -theme.size(QStringLiteral("rowGap"), 2));
     const int width = theme.size(QStringLiteral("glyph"), 12);
-    return {rect.right() - themeSpace(QStringLiteral("sm")) - width + 1, rect.top(), width, rect.height()};
+    return {rect.right() - themeSpace(QStringLiteral("sm")) - width + 1, rect.top(), width, titleLineHeight()};
 }
 
 QRect RailDelegate::noteToggleRect(const QRect &rowRect, bool notUploaded)
@@ -625,7 +715,7 @@ QRect RailDelegate::noteToggleRect(const QRect &rowRect, bool notUploaded)
         + QFontMetrics(themeFont(QStringLiteral("sm"))).horizontalAdvance(QStringLiteral("99"));
     const int right = notUploaded ? uploadMarkRect(rowRect).left() - themeSpace(QStringLiteral("xs")) - 1
                                   : rect.right() - themeSpace(QStringLiteral("sm"));
-    return {right - width, rect.top(), width, rect.height()};
+    return {right - width, rect.top(), width, titleLineHeight()};
 }
 
 void RailDelegate::paintIncomingSnapshot(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model, int row) const
@@ -658,7 +748,9 @@ void RailDelegate::paintIncomingSnapshot(QPainter *painter, const QStyleOptionVi
 
     const QRect card(rect.left() + indent, rect.top(), rect.width() - indent, rect.height());
     CardStyle style;
-    style.fillToken = QStringLiteral("color.bg.panel");
+    style.fillToken = QStringLiteral("color.bg.card");
+    style.hoverToken = QStringLiteral("color.bg.cardHover");
+    style.outlined = true;
     style.radiusToken = QStringLiteral("sm");
     style.selected = option.state.testFlag(QStyle::State_Selected);
     style.hoverAmount = HoverFader::amount(option);
@@ -728,11 +820,22 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     setContextMenuPolicy(Qt::CustomContextMenu);
     connect(this, &QWidget::customContextMenuRequested, this, [this](const QPoint &position) {
         const QModelIndex index = indexAt(position);
-        const core::TimelineRow *entry = m_model->timelineRow(index.row());
-        if (!entry)
+        const core::RailRow *rail = m_model->railRow(index.row());
+        if (!rail)
+            return;
+        const QPoint where = viewport()->mapToGlobal(position);
+        if (rail->kind == core::RailRow::Kind::ChangedFiles || rail->kind == core::RailRow::Kind::IncomingSnapshot) {
+            setCurrentIndex(index);
+            if (rail->kind == core::RailRow::Kind::ChangedFiles)
+                emit changedFilesMenuRequested(where);
+            else
+                emit incomingMenuRequested(where);
+            return;
+        }
+        if (!m_model->timelineRow(index.row()))
             return;
         setCurrentIndex(index); // chooses it, which shows it
-        emit rowMenuRequested(viewport()->mapToGlobal(position));
+        emit rowMenuRequested(where);
     });
     connect(&m_state, &core::RepositoryState::opened, this, [this] {
         m_loadedFor.clear();
@@ -749,6 +852,8 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     });
     connect(&m_state, &core::RepositoryState::putAsideChanged, this, &RailTimeline::reload);
     connect(&m_state, &core::RepositoryState::locksChanged, this, &RailTimeline::refreshCounts);
+    connect(&m_state, &core::RepositoryState::tagsChanged, this, &RailTimeline::refreshCounts);
+    connect(&m_state, &core::RepositoryState::tagListsChanged, this, &RailTimeline::refreshCounts);
     connect(&Theme::instance(), &Theme::changed, viewport(), QOverload<>::of(&QWidget::update));
     reload();
 }
@@ -798,6 +903,8 @@ void RailTimeline::refreshCounts()
     m_model->setWaiting(!m_state.hasStatus());
     m_model->setReservedByYou(int(std::count_if(m_state.locks().cbegin(), m_state.locks().cend(),
                                                 [](const core::FileLock &lock) { return lock.mine; })));
+    m_model->setCorrections(m_state.corrections());
+    m_model->setTags(m_state.tagSets(), m_state.tagDefinitions());
     m_model->setContent(shown, int(status.shownFiles().size()), decide, m_showPutAside && m_filter.isEmpty(),
                         m_notes, m_notesOpenFor);
     emit matchCountChanged(matches);
@@ -830,8 +937,38 @@ qreal RailTimeline::arrivalAmount(const QString &snapshotId) const
     return std::clamp(1.0 - gone, 0.0, 1.0);
 }
 
+void RailTimeline::noteMentions()
+{
+    QSet<QString> now;
+    QList<core::Note> fresh;
+    for (const QList<core::Note> &notes : std::as_const(m_notes)) {
+        for (const core::Note &note : notes) {
+            const QString key = note.notePath + QLatin1Char('#') + note.entryId;
+            now.insert(key);
+            if (m_mentionsSeenOnce && !m_mentionsSeen.contains(key) && NoteCard::tagsMe(note))
+                fresh.append(note);
+        }
+    }
+    m_mentionsSeen = now;
+    m_mentionsSeenOnce = true;
+    for (const core::Note &note : std::as_const(fresh))
+        emit mentionedYou(note);
+}
+
 void RailTimeline::noteArrivals()
 {
+    QSet<QString> incomingNow;
+    QStringList arrivedBy;
+    for (const core::Snapshot &snapshot : std::as_const(m_history.incoming)) {
+        incomingNow.insert(snapshot.id);
+        if (m_incomingSeenOnce && !m_incomingSeen.contains(snapshot.id) && !arrivedBy.contains(snapshot.authorEmail))
+            arrivedBy.append(snapshot.authorEmail);
+    }
+    m_incomingSeen = incomingNow;
+    m_incomingSeenOnce = true;
+    if (!arrivedBy.isEmpty())
+        emit teammateWorkArrived(arrivedBy);
+
     QSet<QString> now;
     for (const core::TimelineRow &row : std::as_const(m_history.rows)) {
         if (!row.isKept)
@@ -861,7 +998,9 @@ void RailTimeline::paintEvent(QPaintEvent *event)
     const int height = Theme::instance().size(QStringLiteral("row.card"), 44);
     int top = m_model->rowCount() > 0 ? visualRect(m_model->index(m_model->rowCount() - 1, 0)).bottom() + gap : gap;
     CardStyle style;
-    style.fillToken = QStringLiteral("color.bg.panel");
+    style.fillToken = QStringLiteral("color.bg.card");
+    style.hoverToken = QStringLiteral("color.bg.cardHover");
+    style.outlined = true;
     style.radiusToken = QStringLiteral("sm");
     painter.setOpacity(0.5);
     for (int i = 0; i < kPlaceholderRows && top < viewport()->height(); ++i, top += height + gap)
@@ -900,6 +1039,9 @@ void RailTimeline::reload()
                     snapshots.append(row.snapshot);
             }
             self->m_notes = core::groupNotes(sources.files, sources.addedIn, snapshots);
+            self->m_state.setCorrections(core::takeCorrections(self->m_notes));
+            self->m_state.setTagSets(core::takeTagSets(self->m_notes));
+            self->noteMentions();
             self->m_state.setNotes(self->m_notes);
         }), [this] {
             refreshCounts();
@@ -1023,6 +1165,21 @@ void RailTimeline::mouseReleaseEvent(QMouseEvent *event)
                 event->accept();
                 return;
             }
+        }
+        const core::RailRow *rail = m_model->railRow(index.row());
+        const core::TimelineRow *shown = m_model->timelineRow(index.row());
+        if (rail && rail->kind == core::RailRow::Kind::Snapshot && shown && !shown->isKept
+            && RailDelegate::tagsAreaRect(visualRect(index), m_model->tagsOn(shown->snapshot.id)).contains(event->pos())) {
+            const core::Snapshot snapshot = shown->snapshot;
+            const QRect line = RailDelegate::addButtonRect(visualRect(index), m_model->tagsOn(snapshot.id));
+            TagPicker::open(this, QRect(viewport()->mapToGlobal(line.topLeft()), line.size()), m_state.tagDefinitions(),
+                            m_state.tagsOn(snapshot.id),
+                            [this, snapshot](const QStringList &ids) { applySnapshotTags(this, m_backend, m_state, snapshot, ids); },
+                            [this](const QList<core::TagDefinition> &tags) {
+                                whenSucceeded(this, m_backend.saveTagLists(std::nullopt, tags), [] {});
+                            });
+            event->accept();
+            return;
         }
         if (const core::TimelineRow *entry = snapshotWithNotes(index);
             entry && RailDelegate::noteToggleRect(visualRect(index), entry->notUploaded).contains(event->pos())) {

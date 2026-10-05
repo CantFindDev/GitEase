@@ -1,0 +1,265 @@
+#include "core/service/GitService.h"
+// GitService: coordinating history rewrites through the online copy alone (docs/13): the history
+// lock, rewrite records, and repairing this computer's copy after someone else's rewrite.
+
+#include "core/errors/UserFacingError.h"
+#include "core/i18n/Localization.h"
+#include "core/model/Coordination.h"
+#include "core/model/Presence.h"
+#include "core/notes/Notes.h"
+#include "core/service/GitOperation.h"
+#include "core/service/RepositoryState.h"
+#include "core/service/ServiceSteps.h"
+
+#include <QDateTime>
+
+#include <algorithm>
+#include <memory>
+
+namespace gitease::core {
+
+using namespace ServiceSteps;
+
+void GitService::addFetchRefspecSteps(ScriptedGitOperation &operation, const QString &root)
+{
+    auto present = std::make_shared<QStringList>();
+    operation.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get-all"), QStringLiteral("remote.origin.fetch")}, root},
+                         [present](ScriptedGitOperation &, const GitResult &result) {
+                             if (result.succeeded())
+                                 *present = QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+                         });
+    operation.addAction([root, present](ScriptedGitOperation &self) {
+        for (const QString &spec : Coordination::fetchRefspecs()) {
+            if (!present->contains(spec))
+                self.addCommand(writeCommand(root, {QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--add"),
+                                                    QStringLiteral("remote.origin.fetch"), spec}));
+        }
+    });
+}
+
+void GitService::addReadLockSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<LockState> lock)
+{
+    operation.addCommand(GitCommand{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
+                                     QString(Coordination::kLockCopy)},
+                                    root},
+                         [root, lock](ScriptedGitOperation &self, const GitResult &result) {
+                             lock->commit.clear();
+                             lock->record.reset();
+                             if (!result.succeeded())
+                                 return;
+                             lock->commit = firstLine(result.standardOutput);
+                             self.addCommand(GitCommand{{QStringLiteral("cat-file"), QStringLiteral("-p"), lock->commit + QStringLiteral(":lock.json")}, root},
+                                             [lock](ScriptedGitOperation &, const GitResult &answer) {
+                                                 if (answer.succeeded())
+                                                     lock->record = Coordination::parseLock(answer.standardOutput);
+                                             });
+                         });
+    operation.addAction([this, lock](ScriptedGitOperation &) {
+        const bool heldByOther = lock->record && lock->record->ownerId != m_state->personalId()
+                                 && !lock->record->isExpired(QDateTime::currentDateTimeUtc());
+        m_state->setHistoryLock(heldByOther ? lock->record : std::nullopt);
+    });
+}
+
+void GitService::addRecordCommitSteps(ScriptedGitOperation &operation, const QString &root, const QString &fileName,
+                                      const QByteArray &json, const QString &message, std::shared_ptr<QString> commit)
+{
+    addRecordCommitSteps(operation, root, {{fileName, json}}, message, std::move(commit));
+}
+
+void GitService::addRecordCommitSteps(ScriptedGitOperation &operation, const QString &root,
+                                      const QList<std::pair<QString, QByteArray>> &files, const QString &message,
+                                      std::shared_ptr<QString> commit)
+{
+    auto entries = std::make_shared<QByteArray>();
+    auto tree = std::make_shared<QString>();
+    for (const auto &[fileName, contents] : files) {
+        GitCommand store = writeCommand(root, {QStringLiteral("hash-object"), QStringLiteral("-w"), QStringLiteral("--stdin")});
+        store.standardInput = contents;
+        operation.addCommand(store, [store, entries, fileName](ScriptedGitOperation &self, const GitResult &result) {
+            if (!result.succeeded())
+                self.failWith(store, result);
+            entries->append(QStringLiteral("100644 blob %1\t%2\n").arg(firstLine(result.standardOutput), fileName).toUtf8());
+        });
+    }
+    operation.addAction([root, message, entries, tree, commit](ScriptedGitOperation &self) {
+        GitCommand mktree = writeCommand(root, {QStringLiteral("mktree")});
+        mktree.standardInput = *entries;
+        self.addCommand(mktree, [mktree, tree](ScriptedGitOperation &step, const GitResult &result) {
+            if (!result.succeeded())
+                step.failWith(mktree, result);
+            *tree = firstLine(result.standardOutput);
+        });
+        self.addAction([root, message, tree, commit](ScriptedGitOperation &step) {
+            GitCommand make = writeCommand(root, {QStringLiteral("commit-tree"), *tree, QStringLiteral("-F"), QStringLiteral("-")});
+            make.standardInput = message.toUtf8() + '\n';
+            step.addCommand(make, [make, commit](ScriptedGitOperation &last, const GitResult &result) {
+                if (!result.succeeded())
+                    last.failWith(make, result);
+                *commit = firstLine(result.standardOutput);
+            });
+        });
+    });
+}
+
+void GitService::addReleaseLockSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QString> lockCommit)
+{
+    operation.addAction([root, lockCommit](ScriptedGitOperation &self) {
+        if (lockCommit->isEmpty())
+            return;
+        self.addCommand(writeCommand(root, {QStringLiteral("push"), QStringLiteral("--force-with-lease=") + QString(Coordination::kLockRef)
+                                                + QLatin1Char(':') + *lockCommit,
+                                            QStringLiteral("origin"), QLatin1Char(':') + QString(Coordination::kLockRef)}),
+                        [](ScriptedGitOperation &, const GitResult &) {});
+        self.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-d"), QString(Coordination::kLockCopy)}),
+                        [](ScriptedGitOperation &, const GitResult &) {});
+        self.addAction([lockCommit](ScriptedGitOperation &) { lockCommit->clear(); });
+    });
+}
+
+// Records already applied here are remembered in local config (gitease.rewriteapplied), so a
+// repair never runs twice; the person's own rewrites are marked when they are made.
+void GitService::addRepairSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
+                                std::function<void(ScriptedGitOperation &, const UserFacingError &)> onFail)
+{
+    auto applied = std::make_shared<QStringList>();
+    auto records = std::make_shared<QList<RewriteRecord>>();
+    operation.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--get-all"),
+                                     QStringLiteral("gitease.rewriteapplied")},
+                                    root},
+                         [applied](ScriptedGitOperation &, const GitResult &result) {
+                             if (result.succeeded())
+                                 *applied = QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+                         });
+    const GitCommand list{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QString(Coordination::kRewritesCopy)}, root};
+    operation.addCommand(list, [root, records](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded())
+            return;
+        for (const QString &commit : QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+            self.addCommand(GitCommand{{QStringLiteral("cat-file"), QStringLiteral("-p"), commit + QStringLiteral(":rewrite.json")}, root},
+                            [records](ScriptedGitOperation &, const GitResult &answer) {
+                                if (!answer.succeeded())
+                                    return;
+                                if (std::optional<RewriteRecord> record = Coordination::parseRewrite(answer.standardOutput))
+                                    records->append(*record);
+                            });
+        }
+    });
+    operation.addAction([this, root, version, applied, records, onFail](ScriptedGitOperation &self) {
+        std::sort(records->begin(), records->end(), [](const RewriteRecord &a, const RewriteRecord &b) { return a.at < b.at; });
+        const QString branch = localBranch(version);
+        for (const RewriteRecord &record : std::as_const(*records)) {
+            if (record.version != version || applied->contains(record.id))
+                continue;
+            const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
+            const GitCommand contains{{QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"), record.oldTip, QStringLiteral("HEAD")}, root};
+            self.addCommand(contains, [root, branch, version, record, stamp, onFail](ScriptedGitOperation &step, const GitResult &result) {
+                if (result.succeeded()) {
+                    step.addCommand(writeCommand(root, {QStringLiteral("update-ref"),
+                                                        QStringLiteral("refs/gitease/before-repair/%1-%2").arg(stamp, version),
+                                                        QStringLiteral("HEAD")}));
+                    const GitCommand same{{QStringLiteral("rev-parse"), QStringLiteral("HEAD")}, root};
+                    step.addCommand(same, [root, branch, record, onFail](ScriptedGitOperation &next, const GitResult &head) {
+                        if (firstLine(head.standardOutput) == record.oldTip) {
+                            next.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("refs/heads/") + branch,
+                                                                record.newTip, record.oldTip}));
+                            next.addCommand(writeCommand(root, {QStringLiteral("reset"), QStringLiteral("-q"), QStringLiteral("--mixed")}),
+                                            [](ScriptedGitOperation &, const GitResult &) {});
+                            return;
+                        }
+                        const GitCommand replay = writeCommand(root, {QStringLiteral("-c"), QStringLiteral("rebase.autoStash=false"),
+                                                                      QStringLiteral("rebase"), QStringLiteral("--onto"), record.newTip,
+                                                                      record.oldTip, branch});
+                        next.addCommand(replay, [root, onFail](ScriptedGitOperation &last, const GitResult &answer) {
+                            if (answer.succeeded())
+                                return;
+                            last.addCommand(writeCommand(root, {QStringLiteral("rebase"), QStringLiteral("--abort")}),
+                                            [](ScriptedGitOperation &, const GitResult &) {});
+                            onFail(last, blocked(QStringLiteral("guard_repairFailed")));
+                        });
+                    });
+                }
+                step.addCommand(writeCommand(root, {QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--add"),
+                                                    QStringLiteral("gitease.rewriteapplied"), record.id}));
+            });
+        }
+    });
+}
+
+void GitService::addReadPresenceSteps(ScriptedGitOperation &operation, const QString &root)
+{
+    auto records = std::make_shared<QList<PresenceRecord>>();
+    const GitCommand list{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QString(Presence::kCopy)}, root};
+    operation.addCommand(list, [root, records](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded())
+            return;
+        for (const QString &commit : QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+            const GitCommand status{{QStringLiteral("cat-file"), QStringLiteral("-p"), commit + QLatin1Char(':') + QString(Presence::kRecordFile)}, root};
+            self.addCommand(status, [root, commit, records](ScriptedGitOperation &step, const GitResult &answer) {
+                if (!answer.succeeded())
+                    return;
+                std::optional<PresenceRecord> record = Presence::parse(answer.standardOutput);
+                if (!record)
+                    return;
+                records->append(*record);
+                const qsizetype at = records->size() - 1;
+                const GitCommand picture{{QStringLiteral("cat-file"), QStringLiteral("blob"),
+                                          commit + QLatin1Char(':') + QString(Presence::kPictureFile)},
+                                         root};
+                step.addCommand(picture, [records, at](ScriptedGitOperation &, const GitResult &image) {
+                    if (image.succeeded() && image.standardOutput.size() <= Presence::kPictureMaxBytes)
+                        (*records)[at].picture = image.standardOutput;
+                });
+            });
+        }
+    });
+    operation.addAction([this, records](ScriptedGitOperation &) {
+        records->removeIf([this](const PresenceRecord &record) { return record.personalId == m_state->personalId(); });
+        m_state->setPresence(*records);
+    });
+}
+
+GitOperation *GitService::publishPresence(PresenceStatus status, const QByteArray &picture)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.sharingStatus")));
+    operation->setBackground(true);
+    const RepoStatus &repo = m_state->status();
+    if (!m_state->isOpen() || !repo.hasOnlineCopy() || m_state->personalId().isEmpty()) {
+        operation->addAction([](ScriptedGitOperation &self) { self.finishEarly(); });
+        return enqueue(operation);
+    }
+    const QString root = m_state->root();
+    const QString ref = QString(Presence::kRef) + m_state->personalId();
+    if (status == PresenceStatus::Invisible || status == PresenceStatus::Offline) {
+        operation->addCommand(writeCommand(root, {QStringLiteral("push"), QStringLiteral("--quiet"), QStringLiteral("origin"), QLatin1Char(':') + ref}),
+                              [](ScriptedGitOperation &, const GitResult &) {});
+        return enqueue(operation);
+    }
+    auto name = std::make_shared<QString>();
+    auto email = std::make_shared<QString>();
+    operation->addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("user.name")}, root},
+                          [name](ScriptedGitOperation &, const GitResult &result) { *name = firstLine(result.standardOutput); });
+    operation->addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("user.email")}, root},
+                          [email](ScriptedGitOperation &, const GitResult &result) { *email = firstLine(result.standardOutput); });
+    operation->addAction([this, root, ref, status, name, email, picture](ScriptedGitOperation &self) {
+        PresenceRecord record;
+        record.personalId = m_state->personalId();
+        record.userId = noteUserId(*email);
+        record.name = *name;
+        record.status = status;
+        record.updatedAt = QDateTime::currentDateTimeUtc();
+        auto commit = std::make_shared<QString>();
+        QList<std::pair<QString, QByteArray>> files{{QString(Presence::kRecordFile), Presence::serialize(record)}};
+        if (!picture.isEmpty() && picture.size() <= Presence::kPictureMaxBytes)
+            files.emplaceBack(QString(Presence::kPictureFile), picture);
+        addRecordCommitSteps(self, root, files, QStringLiteral("GitEase presence"), commit);
+        self.addAction([root, ref, commit](ScriptedGitOperation &step) {
+            step.addCommand(writeCommand(root, {QStringLiteral("push"), QStringLiteral("--quiet"), QStringLiteral("origin"),
+                                                QLatin1Char('+') + *commit + QLatin1Char(':') + ref}),
+                            [](ScriptedGitOperation &, const GitResult &) {});
+        });
+    });
+    return enqueue(operation);
+}
+
+} // namespace gitease::core

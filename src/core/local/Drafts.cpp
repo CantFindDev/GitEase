@@ -35,8 +35,13 @@ Draft read(const QString &localFolder)
     if (localFolder.isEmpty())
         return {};
     const QJsonObject object = readObject(draftPath(localFolder));
-    return {object.value(QLatin1StringView("title")).toString(),
-            object.value(QLatin1StringView("description")).toString()};
+    Draft draft;
+    draft.title = object.value(QLatin1StringView("title")).toString();
+    draft.description = object.value(QLatin1StringView("description")).toString();
+    draft.tag = object.value(QLatin1StringView("tag")).toString();
+    draft.scope = object.value(QLatin1StringView("scope")).toString();
+    draft.breaking = object.value(QLatin1StringView("breaking")).toBool();
+    return draft;
 }
 
 bool write(const QString &localFolder, const Draft &draft)
@@ -53,6 +58,9 @@ bool write(const QString &localFolder, const Draft &draft)
     object.insert(QStringLiteral("schemaVersion"), kSchemaVersion);
     object.insert(QStringLiteral("title"), draft.title);
     object.insert(QStringLiteral("description"), draft.description);
+    object.insert(QStringLiteral("tag"), draft.tag);
+    object.insert(QStringLiteral("scope"), draft.scope);
+    object.insert(QStringLiteral("breaking"), draft.breaking);
 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))

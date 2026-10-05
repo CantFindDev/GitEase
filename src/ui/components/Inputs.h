@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QAbstractButton>
+
 #include "ui/theme/Motion.h"
 
 #include <QLineEdit>
@@ -87,6 +89,24 @@ private:
     int m_hovered = -1;
     Motion::Tween *m_slide;  // 0 = at m_slideFrom, 1 = on the chosen option
     QRectF m_slideFrom;
+};
+
+/// An on/off switch: a pill whose knob slides to the right, in the accent colour, when on. Checkable
+/// like a check box (toggled, setChecked); its accessible name is the setting it switches.
+class Switch final : public QAbstractButton {
+    Q_OBJECT
+public:
+    explicit Switch(QWidget *parent = nullptr);
+
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void nextCheckState() override;
+    void checkStateSet() override;
+
+private:
+    Motion::Tween *m_knob; ///< 0 = off, 1 = on
 };
 
 } // namespace gitease::ui

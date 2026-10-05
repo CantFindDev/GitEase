@@ -256,6 +256,14 @@ void TestRailLayout::notesFollowTheirSnapshotAndNoteSnapshotsAreHidden()
     QCOMPARE(kinds(folded), (QList<K>{K::ChangedFiles, K::AuthorHeader, K::Snapshot, K::Snapshot}));
     QCOMPARE(folded.at(2).noteCount, 2);
     QVERIFY(!folded.at(2).notesOpen);
+
+    input.notesOpenFor = QStringLiteral("c");
+    input.notes.insert(QStringLiteral("c"), {first, second});
+    const QList<RailRow> last = buildRail(input);
+    QCOMPARE(kinds(last), (QList<K>{K::ChangedFiles, K::AuthorHeader, K::Snapshot, K::Snapshot, K::Note, K::Note}));
+    QVERIFY(last.at(3).lastInRun);
+    QVERIFY(last.at(4).laneThrough);
+    QVERIFY(!last.at(5).laneThrough);
 }
 
 void TestRailLayout::aLongHistoryIsQuick()

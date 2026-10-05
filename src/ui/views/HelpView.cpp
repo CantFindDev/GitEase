@@ -4,6 +4,7 @@
 #include "ui/components/Inputs.h"
 #include "ui/components/Labels.h"
 #include "ui/theme/Theme.h"
+#include "ui/views/ActionLogView.h"
 #include "ui/views/ErrorLibraryView.h"
 
 #include <QStackedWidget>
@@ -13,7 +14,7 @@
 
 namespace gitease::ui {
 
-HelpView::HelpView(QWidget *parent)
+HelpView::HelpView(const core::RepositoryState &state, QWidget *parent)
     : QWidget(parent)
     , m_switch(new SegmentedToggle(this))
     , m_pages(new QStackedWidget(this))
@@ -22,6 +23,7 @@ HelpView::HelpView(QWidget *parent)
     auto *header = new PaneHeader(QStringLiteral("help"), core::L(QStringLiteral("project.help")), this);
     m_switch->addOption(QStringLiteral("help"), core::L(QStringLiteral("help.howGiteaseWorks")));
     m_switch->addOption(QStringLiteral("search"), core::L(QStringLiteral("help.whatDoesErrorMeanQuestion")));
+    m_switch->addOption(QStringLiteral("log"), core::L(QStringLiteral("help.whatGiteaseDid")));
     m_switch->setAccessibleName(core::L(QStringLiteral("help.switcherName")));
     m_switch->setToolTip(core::L(QStringLiteral("help.shortGuidePlainWords")));
     header->addAction(m_switch);
@@ -38,6 +40,7 @@ HelpView::HelpView(QWidget *parent)
 
     m_pages->addWidget(guide);
     m_pages->addWidget(m_errors);
+    m_pages->addWidget(new ActionLogView(state, this));
     connect(m_switch, &SegmentedToggle::currentIndexChanged, m_pages, &QStackedWidget::setCurrentIndex);
 
     auto *card = new Card(this);

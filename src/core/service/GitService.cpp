@@ -6,6 +6,7 @@
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
 #include "core/i18n/Localization.h"
+#include "core/local/ActionLog.h"
 #include "core/local/GiteaseFolder.h"
 #include "core/log/Log.h"
 #include "core/model/FileLock.h"
@@ -19,10 +20,12 @@
 #include "core/service/ServiceSteps.h"
 #include "platform/IPlatform.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 
 #include <memory>
 
@@ -137,8 +140,51 @@ ScriptedGitOperation *GitService::blockedOperation(const QString &description, U
 
 GitOperation *GitService::enqueue(ScriptedGitOperation *operation)
 {
+    recordInActionLog(operation);
+    connect(operation, &GitOperation::commandStarted, this, [this, operation](const GitCommand &command) {
+        if (!command.readOnly && !operation->isBackground())
+            emit commandRunning(operation->description(), command);
+    });
     m_queue->enqueue(operation);
     return operation;
+}
+
+void GitService::recordInActionLog(GitOperation *operation)
+{
+    struct Watch {
+        bool changed = false;
+        QString localFolder;
+        ActionRecord record;
+        QSet<QString> entriesBefore;
+    };
+    auto watch = std::make_shared<Watch>();
+    connect(operation, &GitOperation::started, this, [this, watch] {
+        const RepoStatus &status = m_state->status();
+        watch->localFolder = m_state->localFolder();
+        watch->record.version = status.detached ? QString() : status.versionName;
+        watch->record.before = status.headCommit;
+        for (const PutAsideEntry &entry : m_state->putAside())
+            watch->entriesBefore.insert(entry.ref);
+    });
+    connect(operation, &GitOperation::changing, this, [watch] { watch->changed = true; });
+    connect(operation, &GitOperation::finished, this, [this, operation, watch] {
+        if (!watch->changed || watch->localFolder.isEmpty() || operation->isBackground())
+            return;
+        ActionRecord &record = watch->record;
+        record.when = QDateTime::currentDateTime();
+        record.what = operation->description();
+        record.succeeded = operation->state() == GitOperation::State::Succeeded;
+        record.errorCode = operation->error().code;
+        if (m_state->localFolder() == watch->localFolder) {
+            record.after = m_state->status().headCommit;
+            for (const PutAsideEntry &entry : m_state->putAside()) {
+                if (!watch->entriesBefore.contains(entry.ref))
+                    record.backups.append(entry.ref);
+            }
+        }
+        if (!ActionLog::append(watch->localFolder, record))
+            qCWarning(logBackup) << "could not add to the action log in" << watch->localFolder;
+    });
 }
 
 std::optional<UserFacingError> GitService::blockedWhileDeciding() const
@@ -218,6 +264,7 @@ GitOperation *GitService::openRepository(const QString &root)
             : QDir(QDir::cleanPath(lines.first())).filePath(QStringLiteral("gitease"));
         m_state->open(cleanRoot, localFolder, FileSystemProbe::isCaseSensitive(cleanRoot));
     });
+    addPersonalVersionSteps(*operation, cleanRoot);
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -326,6 +373,8 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
                 return; // a different project was opened meanwhile
             if (!status->detached)
                 status->visitReturnVersion.clear(); // left over from a visit ended by another tool
+            status->branch = status->versionName;
+            status->versionName = versionOfBranch(status->branch);
             const bool hasSnapshot = status->hasFirstSnapshot();
             QHash<QString, QByteArray> newContents;
             QHash<QString, QString> onDisk;
@@ -381,7 +430,7 @@ void GitService::repairGiteaseFolder(const GiteaseRepair &repair)
 
     auto *operation = newOperation(L(QStringLiteral("operation.repairingGiteaseFolder")));
     const QString root = m_state->root();
-    SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("repair"), currentVersionForKeeping());
+    addCreateBackupSteps(*operation, root, QStringLiteral("repair"), currentVersionForKeeping());
     QStringList remove = repair.remove;
     if (!repair.restore.isEmpty()) {
         if (m_state->status().hasFirstSnapshot()) {
@@ -457,7 +506,7 @@ GitOperation *GitService::loadDiff(const FileChange &file, std::function<void(co
 }
 
 GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileChange> &files, const QString &note,
-                                       const QStringList &noteMentions)
+                                       const QStringList &noteMentions, const QStringList &tags)
 {
     const QString description = L(QStringLiteral("operation.savingSnapshot"));
     const RepoStatus &status = m_state->status();
@@ -518,15 +567,28 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
     if (!toAdd.isEmpty())
         operation->addCommand(pathspecCommand(root, {QStringLiteral("add"), QStringLiteral("--all")}, toAdd));
 
-    // 3. Commit only those paths (and the notes, when there are some); anything else stays as it is.
+    // 3. Commit only those paths (and the note and the tags, when there are some); anything else
+    //    stays as it is. A note file without a target belongs to the snapshot that adds it.
+    const auto commitWith = [root, message, toCommit, tags](ScriptedGitOperation &self, const QStringList &notePaths) {
+        if (tags.isEmpty()) {
+            if (!notePaths.isEmpty())
+                self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, notePaths));
+            addCommitSteps(self, root, message, toCommit + notePaths);
+            return;
+        }
+        addWriteNoteSteps(self, root, std::nullopt, QString(), tagsNoteText(tags), {},
+                          [root, message, toCommit, notePaths](ScriptedGitOperation &inner, const QString &path) {
+                              const QStringList written = notePaths + QStringList{path};
+                              inner.addCommand(pathspecCommand(root, {QStringLiteral("add")}, written));
+                              addCommitSteps(inner, root, message, toCommit + written);
+                          },
+                          QString(kTagsKind));
+    };
     if (note.trimmed().isEmpty()) {
-        addCommitSteps(*operation, root, message, toCommit);
+        commitWith(*operation, {});
     } else {
         addWriteNoteSteps(*operation, root, std::nullopt, QString(), note, noteMentions,
-                          [root, message, toCommit](ScriptedGitOperation &self, const QString &path) {
-                              self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
-                              addCommitSteps(self, root, message, toCommit + QStringList{path});
-                          });
+                          [commitWith](ScriptedGitOperation &self, const QString &path) { commitWith(self, {path}); });
     }
 
     addStatusSteps(*operation);
@@ -562,7 +624,7 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files,
 
     // 2. Safety backup of everything, so this can be undone.
     auto backupRef = std::make_shared<QString>();
-    SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("discard"), currentVersionForKeeping(), backupRef);
+    addCreateBackupSteps(*operation, root, QStringLiteral("discard"), currentVersionForKeeping(), backupRef);
     if (onBackup)
         operation->addAction([backupRef, onBackup](ScriptedGitOperation &) { onBackup(*backupRef); });
 
@@ -655,17 +717,22 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     auto collected = std::make_shared<Collected>();
 
     const GitCommand listVersions{versionTipArguments(), root};
-    operation->addCommand(listVersions, [collected, listVersions](ScriptedGitOperation &self, const GitResult &result) {
-        if (!result.succeeded())
+    operation->addCommand(listVersions, [this, collected, listVersions](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded()) {
             self.failWith(listVersions, result);
-        else
-            collected->versions = parseVersionTips(result.standardOutput);
+            return;
+        }
+        for (VersionTip tip : parseVersionTips(result.standardOutput)) {
+            tip.name = versionOfBranch(tip.name);
+            if (!tip.name.isEmpty())
+                collected->versions.append(tip);
+        }
     });
 
     GitCommand current{{QStringLiteral("symbolic-ref"), QStringLiteral("-q"), QStringLiteral("--short"), QStringLiteral("HEAD")}, root};
-    operation->addCommand(current, [collected](ScriptedGitOperation &, const GitResult &result) {
+    operation->addCommand(current, [this, collected](ScriptedGitOperation &, const GitResult &result) {
         if (result.succeeded()) // fails while visiting an old snapshot; that's fine
-            collected->currentVersion = QString::fromUtf8(result.standardOutput).trimmed();
+            collected->currentVersion = versionOfBranch(QString::fromUtf8(result.standardOutput).trimmed());
     });
 
     GitCommand head{{QStringLiteral("rev-parse"), QStringLiteral("HEAD")}, root};
@@ -784,6 +851,7 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
 
     operation->addAction([collected, allVersions, onResult](ScriptedGitOperation &) {
         if (allVersions) {
+            hideNoteSnapshots(collected->snapshots, collected->versions, collected->onlineTips, collected->head);
             onResult(buildTimeline(collected->snapshots, collected->versions, collected->currentVersion,
                                    collected->notUploaded, collected->kept, collected->head, collected->onlineTips,
                                    collected->notGotYet));
@@ -853,7 +921,7 @@ GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, cons
     const QString root = m_state->root();
 
     addIdentityCheckSteps(*operation, root);
-    SafetyPoints::addCreateSteps(*operation, root, QStringLiteral("restore"), currentVersionForKeeping());
+    addCreateBackupSteps(*operation, root, QStringLiteral("restore"), currentVersionForKeeping());
     if (pathInSnapshot.isEmpty() || pathInSnapshot == path) {
         operation->addCommand(pathspecCommand(root, {QStringLiteral("restore"), QStringLiteral("--source=") + snapshot.id,
                                                      QStringLiteral("--staged"), QStringLiteral("--worktree")},
@@ -912,6 +980,13 @@ GitOperation *GitService::saveIdentity(const Identity &identity, bool forAllProj
         operation->addCommand(writeCommand(folder, {QStringLiteral("config"),
                                                     global ? QStringLiteral("--global") : QStringLiteral("--local"),
                                                     key, value}));
+        if (!global || !m_state->isOpen())
+            continue;
+        const GitCommand ownValue{{QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--get"), key}, folder};
+        operation->addCommand(ownValue, [folder, key, value](ScriptedGitOperation &self, const GitResult &result) {
+            if (result.succeeded())
+                self.addCommand(writeCommand(folder, {QStringLiteral("config"), QStringLiteral("--local"), key, value}));
+        });
     }
     return enqueue(operation);
 }

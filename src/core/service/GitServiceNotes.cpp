@@ -1,4 +1,5 @@
 #include "core/service/GitService.h"
+#include "core/local/GiteaseFolder.h"
 // GitService: notes people leave on snapshots (docs/06), stored as files under .gitease/notes/.
 
 #include "core/errors/UserFacingError.h"
@@ -150,6 +151,56 @@ GitOperation *GitService::addNote(const Snapshot &target, const QString &file, c
     return enqueue(operation);
 }
 
+GitOperation *GitService::correctSnapshotTitle(const Snapshot &target, const QString &title)
+{
+    const QString description = L(QStringLiteral("operation.savingCorrection"));
+    const RepoStatus &status = m_state->status();
+    if (!m_state->isOpen() || !status.hasFirstSnapshot())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteNeedsSnapshot"))));
+    if (status.isVisiting())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnToAddNote"))));
+    if (status.needsDecisions())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decideBeforeSaving"))));
+    if (title.trimmed().isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_wordingNeedsTitle"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    addIdentityCheckSteps(*operation, root);
+    addWriteNoteSteps(*operation, root, target, QString(), title.trimmed(), {}, [root, target](ScriptedGitOperation &self, const QString &path) {
+        self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+        addCommitSteps(self, root,
+                       noteSnapshotMessage(L(QStringLiteral("notes.correctionSnapshotTitle"), {{QStringLiteral("title"), target.subject}})),
+                       {path});
+    }, QString(kCorrectionKind));
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::setSnapshotTags(const Snapshot &target, const QStringList &ids)
+{
+    const QString description = L(QStringLiteral("operation.savingTags"));
+    const RepoStatus &status = m_state->status();
+    if (!m_state->isOpen() || !status.hasFirstSnapshot())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteNeedsSnapshot"))));
+    if (status.isVisiting())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnToAddNote"))));
+    if (status.needsDecisions())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decideBeforeSaving"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    addIdentityCheckSteps(*operation, root);
+    addWriteNoteSteps(*operation, root, target, QString(), tagsNoteText(ids), {}, [root, target](ScriptedGitOperation &self, const QString &path) {
+        self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+        addCommitSteps(self, root,
+                       noteSnapshotMessage(L(QStringLiteral("notes.tagsSnapshotTitle"), {{QStringLiteral("title"), target.subject}})),
+                       {path});
+    }, QString(kTagsKind));
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
 GitOperation *GitService::holdFileNote(const QString &file, const QString &text, const QStringList &mentions)
 {
     const QString description = L(QStringLiteral("operation.savingNote"));
@@ -291,7 +342,8 @@ namespace ServiceSteps {
 
 void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, const std::optional<Snapshot> &target,
                        const QString &file, const QString &text, const QStringList &mentions,
-                       std::function<void(ScriptedGitOperation &, const QString &path)> written)
+                       std::function<void(ScriptedGitOperation &, const QString &path)> written,
+                       const QString &kind)
 {
     auto name = std::make_shared<QString>();
     auto email = std::make_shared<QString>();
@@ -303,7 +355,7 @@ void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, con
                              });
     }
     const QString noteId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    operation.addAction([root, target, file, text, mentions, name, email, noteId, written](ScriptedGitOperation &self) {
+    operation.addAction([root, target, file, text, mentions, name, email, noteId, written, kind](ScriptedGitOperation &self) {
         const QDateTime now = QDateTime::currentDateTimeUtc();
         NoteFile note;
         note.author = *name;
@@ -320,6 +372,7 @@ void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, con
         entry.text = text.trimmed();
         entry.createdAt = now;
         entry.mentions = mentions;
+        entry.kind = kind;
         note.entries = {entry};
 
         const QString path = QString(kNotesFolder) + QLatin1Char('/') + note.userId + QLatin1Char('/') + noteId
@@ -337,4 +390,56 @@ void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, con
 }
 
 } // namespace ServiceSteps
+GitOperation *GitService::saveProducerTag(const QString &sourceFile)
+{
+    const QString description = L(QStringLiteral("operation.savingProducerTag"));
+    const RepoStatus &status = m_state->status();
+    if (!m_state->isOpen() || !status.hasFirstSnapshot())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noteNeedsSnapshot"))));
+    if (status.isVisiting())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnToAddNote"))));
+    if (status.needsDecisions())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_decideBeforeSaving"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    addIdentityCheckSteps(*operation, root);
+    auto email = std::make_shared<QString>();
+    operation->addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("user.email")}, root},
+                          [email](ScriptedGitOperation &, const GitResult &result) {
+                              *email = firstLine(result.standardOutput);
+                          });
+    operation->addAction([root, sourceFile, email](ScriptedGitOperation &self) {
+        const QString folder = QString(kGiteaseFolder) + QStringLiteral("/tags");
+        const QString userId = noteUserId(*email);
+        const QDir tags(PathUtils::absolutePath(root, folder));
+        QStringList touched;
+        for (const QString &old : tags.entryList({userId + QStringLiteral(".*")}, QDir::Files)) {
+            QFile::remove(tags.filePath(old));
+            touched.append(folder + QLatin1Char('/') + old);
+        }
+        if (!sourceFile.isEmpty()) {
+            QDir().mkpath(tags.path());
+            const QString name = userId + QLatin1Char('.') + QFileInfo(sourceFile).suffix().toLower();
+            if (!QFile::copy(sourceFile, tags.filePath(name))) {
+                self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_producerTagNotSaved"), {}, sourceFile));
+                return;
+            }
+            touched.append(folder + QLatin1Char('/') + name);
+        }
+        if (touched.isEmpty()) {
+            self.finishEarly();
+            return;
+        }
+        touched.removeDuplicates();
+        self.addCommand(pathspecCommand(root, {QStringLiteral("add"), QStringLiteral("--all")}, touched));
+        addCommitSteps(self, root,
+                       L(sourceFile.isEmpty() ? QStringLiteral("snapshotMessage.producerTagRemoved")
+                                              : QStringLiteral("snapshotMessage.producerTag")),
+                       touched);
+    });
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
 } // namespace gitease::core

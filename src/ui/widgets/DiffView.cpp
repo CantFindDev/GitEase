@@ -237,6 +237,11 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
         QAction *open = moreMenu->addAction(themeIcon(QStringLiteral("external-link")), core::L(QStringLiteral("inspector.openMenu")),
                                             this, [onDisk] { QDesktopServices::openUrl(QUrl::fromLocalFile(onDisk)); });
         open->setEnabled(!onDisk.isEmpty());
+        if (m_edit) {
+            QAction *editHere = moreMenu->addAction(themeIcon(QStringLiteral("edit-file")), core::L(QStringLiteral("changes.editHereMore")),
+                                                    this, [this, onDisk] { m_edit(onDisk); });
+            editHere->setEnabled(!onDisk.isEmpty() && QFileInfo(onDisk).isFile());
+        }
         if (m_platform) {
             QAction *reveal = moreMenu->addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("inspector.showInFolder")),
                                                   this, [this, onDisk] { m_platform->revealInFileManager(onDisk); });

@@ -21,6 +21,8 @@ public:
     void paintGutter(QPaintEvent *event);
     /// The gutter's width for the numbers shown now: one column per side, or one for a whole file.
     int gutterWidth() const;
+    /// What the numbers at `position` in the gutter mean ("Line 5 before · line 6 now"); empty off a line.
+    QString gutterTip(const QPoint &position) const;
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

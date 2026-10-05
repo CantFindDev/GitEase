@@ -258,6 +258,23 @@ private slots:
         QCOMPARE(model.checkedCount(), 6);
     }
 
+    void onlyStoredAlongsideOrReservedFilesCanBeReservedFromTheirRow()
+    {
+        FileTreeModel model(false);
+        model.setFiles(sampleFiles());
+        model.setStoredSeparately({QStringLiteral("art/characters/hero.png")});
+        model.setLocks({{QStringLiteral("README.md"), QStringLiteral("Ada")}}, {});
+        const QModelIndex hero = model.indexForPath(QStringLiteral("art/characters/hero.png"));
+        QVERIFY(!hero.data(Role::ReservableRole).toBool());
+
+        model.setReservingOffered(true);
+        QVERIFY(hero.data(Role::ReservableRole).toBool());
+        QVERIFY(model.isReservable(QStringLiteral("README.md")));
+        QVERIFY(!model.isReservable(QStringLiteral("chapters/chapter-1.txt")));
+        QVERIFY(model.index(0, 0).data(Role::IsFolderRole).toBool());
+        QVERIFY(!model.index(0, 0).data(Role::ReservableRole).toBool());
+    }
+
     void sizesAreReportedPerFile()
     {
         FileTreeModel model(true);

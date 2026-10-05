@@ -7,13 +7,15 @@
       "base": "#23262F",
       "panel": "#2D2F3B",
       "raised": "#31333F",
+      "card": "#353846",
+      "cardHover": "#3E4252",
       "hover": "#363945",
       "selected": "#2A3A52",
       "canvas": "#1C1E25",
       "input": "#262933"
     },
     "line": {
-      "subtle": "#353841",
+      "subtle": "#454956",
       "selected": "#2B89D3",
       "tabActive": "#474B57"
     },
@@ -40,6 +42,46 @@
       "reserved": "#C9B6FF",
       "note": "#C084FC",
       "reservedMine": "#9EA3AE"
+    },
+    "tag": {
+      "feat": "#4ADE80",
+      "fix": "#FB7185",
+      "art": "#E879F9",
+      "docs": "#60A5FA",
+      "style": "#C4B5FD",
+      "refactor": "#A78BFA",
+      "perf": "#FB923C",
+      "test": "#2DD4BF",
+      "build": "#C9A27E",
+      "ci": "#7DA2C9",
+      "chore": "#9EA3AE",
+      "revert": "#D08BA0"
+    },
+    "palette": {
+      "grey": "#A1A7B3",
+      "red": "#F87171",
+      "orange": "#FB923C",
+      "yellow": "#FACC15",
+      "green": "#4ADE80",
+      "teal": "#2DD4BF",
+      "blue": "#60A5FA",
+      "purple": "#C084FC"
+    },
+    "syntax": {
+      "comment": "#7C8594",
+      "string": "#A5D6A7",
+      "number": "#F9C97C",
+      "keyword": "#93B4FF",
+      "heading": "#F0F2F5",
+      "key": "#C4B5FD",
+      "findMatch": "#5C4A1E"
+    },
+    "presence": {
+      "online": "#4ADE80",
+      "idle": "#FBBF24",
+      "dnd": "#FB7185",
+      "invisible": "#9EA3AE",
+      "offline": "#6B7280"
     },
     "audio": {
       "wave": "#F7941D"

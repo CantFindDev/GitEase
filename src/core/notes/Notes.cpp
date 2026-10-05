@@ -67,6 +67,7 @@ std::optional<NoteFile> parseNoteFile(const QByteArray &json)
         note.deleted = entry.value(QStringLiteral("deleted")).toBool(false);
         for (const QJsonValue &mention : entry.value(QStringLiteral("mentions")).toArray())
             note.mentions.append(mention.toString());
+        note.kind = entry.value(QStringLiteral("kind")).toString();
         file.entries.append(note);
     }
     return file;
@@ -86,6 +87,8 @@ QByteArray serializeNoteFile(const NoteFile &file)
         };
         if (!note.mentions.isEmpty())
             entry.insert(QStringLiteral("mentions"), QJsonArray::fromStringList(note.mentions));
+        if (!note.kind.isEmpty())
+            entry.insert(QStringLiteral("kind"), note.kind);
         entries.append(entry);
     }
     const QJsonObject object{
@@ -192,6 +195,37 @@ bool isNoteSnapshot(const Snapshot &snapshot)
     return snapshot.description.trimmed().endsWith(kNoteMarker);
 }
 
+void hideNoteSnapshots(QList<Snapshot> &snapshots, QList<VersionTip> &versions, QList<VersionTip> &onlineTips, QString &headId)
+{
+    QHash<QString, QString> under;
+    for (const Snapshot &snapshot : std::as_const(snapshots)) {
+        if (isNoteSnapshot(snapshot) && !snapshot.isMerge())
+            under.insert(snapshot.id, snapshot.parents.value(0));
+    }
+    if (under.isEmpty())
+        return;
+    const auto resolve = [&under](QString id) {
+        for (int guard = 0; under.contains(id) && guard < 100000; ++guard)
+            id = under.value(id);
+        return id;
+    };
+    snapshots.removeIf([&under](const Snapshot &snapshot) { return under.contains(snapshot.id); });
+    for (Snapshot &snapshot : snapshots) {
+        QStringList parents;
+        for (const QString &parent : std::as_const(snapshot.parents)) {
+            const QString shown = resolve(parent);
+            if (!shown.isEmpty() && !parents.contains(shown))
+                parents.append(shown);
+        }
+        snapshot.parents = parents;
+    }
+    for (QList<VersionTip> *tips : {&versions, &onlineTips}) {
+        for (VersionTip &tip : *tips)
+            tip.snapshotId = resolve(tip.snapshotId);
+    }
+    headId = resolve(headId);
+}
+
 NotesBySnapshot groupNotes(const QList<std::pair<QString, NoteFile>> &files, const QHash<QString, QString> &addedIn,
                            const QList<Snapshot> &history)
 {
@@ -228,12 +262,60 @@ NotesBySnapshot groupNotes(const QList<std::pair<QString, NoteFile>> &files, con
             note.notePath = path;
             note.mentions = entry.mentions;
             note.entryId = entry.id;
+            note.kind = entry.kind;
             grouped[target].append(note);
         }
     }
     for (QList<Note> &notes : grouped)
         std::stable_sort(notes.begin(), notes.end(), [](const Note &a, const Note &b) { return a.when < b.when; });
     return grouped;
+}
+
+QString tagsNoteText(const QStringList &ids)
+{
+    return ids.isEmpty() ? QStringLiteral("-") : ids.join(QLatin1Char('\n'));
+}
+
+QHash<QString, QStringList> takeTagSets(NotesBySnapshot &grouped)
+{
+    QHash<QString, QStringList> sets;
+    QHash<QString, QDateTime> newest;
+    for (auto it = grouped.begin(); it != grouped.end();) {
+        QList<Note> &notes = it.value();
+        for (const Note &note : std::as_const(notes)) {
+            if (note.kind != kTagsKind)
+                continue;
+            if (!newest.contains(it.key()) || note.when >= newest.value(it.key())) {
+                newest.insert(it.key(), note.when);
+                QStringList ids = note.text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+                ids.removeAll(QStringLiteral("-"));
+                sets.insert(it.key(), ids);
+            }
+        }
+        notes.removeIf([](const Note &note) { return note.kind == kTagsKind; });
+        it = notes.isEmpty() ? grouped.erase(it) : std::next(it);
+    }
+    return sets;
+}
+
+QHash<QString, QString> takeCorrections(NotesBySnapshot &grouped)
+{
+    QHash<QString, QString> corrections;
+    QHash<QString, QDateTime> newest;
+    for (auto it = grouped.begin(); it != grouped.end();) {
+        QList<Note> &notes = it.value();
+        for (const Note &note : std::as_const(notes)) {
+            if (note.kind != kCorrectionKind)
+                continue;
+            if (!newest.contains(it.key()) || note.when >= newest.value(it.key())) {
+                newest.insert(it.key(), note.when);
+                corrections.insert(it.key(), note.text.trimmed());
+            }
+        }
+        notes.removeIf([](const Note &note) { return note.kind == kCorrectionKind; });
+        it = notes.isEmpty() ? grouped.erase(it) : std::next(it);
+    }
+    return corrections;
 }
 
 } // namespace gitease::core

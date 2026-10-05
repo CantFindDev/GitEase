@@ -4,6 +4,7 @@
 #include "ui/components/Paint.h"
 #include "ui/theme/Theme.h"
 
+#include <QAbstractItemView>
 #include <QPainter>
 
 namespace gitease::ui {
@@ -12,6 +13,26 @@ QRect RowDelegateBase::cardRect(const QStyleOptionViewItem &option)
 {
     const int gap = Theme::instance().size(QStringLiteral("rowGap"), 2);
     return option.rect.adjusted(0, gap / 2, 0, -(gap - gap / 2));
+}
+
+namespace {
+
+constexpr char kControlClick[] = "gitease.controlClick";
+
+} // namespace
+
+bool RowDelegateBase::takeControlClick(QAbstractItemView *view)
+{
+    if (!view || !view->property(kControlClick).toBool())
+        return false;
+    view->setProperty(kControlClick, false);
+    return true;
+}
+
+void RowDelegateBase::markControlClick(const QStyleOptionViewItem &option)
+{
+    if (auto *view = qobject_cast<QAbstractItemView *>(const_cast<QWidget *>(option.widget)))
+        view->setProperty(kControlClick, true);
 }
 
 QRect RowDelegateBase::paintRowBackground(QPainter &painter, const QStyleOptionViewItem &option, RowSurface surface,

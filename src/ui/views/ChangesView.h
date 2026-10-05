@@ -13,6 +13,7 @@
 
 class QCheckBox;
 class QLabel;
+class QMenu;
 class QLineEdit;
 class QPushButton;
 class QTimer;
@@ -20,6 +21,7 @@ class QToolButton;
 class QTreeView;
 
 namespace gitease::core {
+struct IgnoreChoice;
 class FileTreeModel;
 class IGitBackend;
 class RepositoryState;
@@ -64,6 +66,13 @@ public:
     /// Writes a draft still waiting for its pause, so closing never loses a half-written title.
     ~ChangesView() override;
 
+    /// Advanced mode adds the snapshot tag's extra fields to the Save box.
+    void setAdvancedMode(bool advanced);
+    /// Reads the snapshot tags again, after the project's team tags changed.
+    void refreshTags();
+    /// The Changed files card's right-click menu: Put aside, the same as the button, and the project folder.
+    void addCardActions(QMenu &menu);
+
 signals:
     // A snapshot was saved with "Save and sync": the page runs the one Sync.
     void syncRequested();
@@ -89,7 +98,9 @@ private:
     // "Reserve this file so others don't change it" for projects that store big files separately.
     void loadLargeFileSetup();
     void updateReserveBar();
-    void reserveOrGiveBack();
+    /// Reserves `path`, or gives it back when it is the person's own reservation. `fromRow` (a row's
+    /// lock or menu) shows a problem in a window; otherwise the reserve bar above the preview tells it.
+    void reserveOrGiveBack(const QString &path, bool fromRow);
     /// After a save stopped at somebody else's reservation: says so and offers to save the other files.
     void offerSavingTheRest(const QString &message, const QList<core::FileChange> &files, const core::UserFacingError &error);
     void decide(core::ConflictChoice choice);
@@ -102,6 +113,14 @@ private:
     void confirmAndDiscard(const QList<core::FileChange> &files);
     void includeCaseRenames();
     void showContextMenu(const QPoint &position);
+    /// Adds the "Leave out" submenu for the row at `path` to `menu`, with "Stop keeping this file…"
+    /// when `saved`; picking one asks first through confirmLeaveOut().
+    void addLeaveOutMenu(QMenu &menu, const QString &path, bool isFolder, bool saved);
+    /// Shows what leaving out `choice` touches and, once confirmed, writes it and saves it.
+    /// `stopKeeping` pre-ticks no longer keeping the saved files it matches.
+    void confirmLeaveOut(const core::IgnoreChoice &choice, bool stopKeeping);
+    /// Opens `path` (repo-relative) in the built-in editor; read-only when someone else reserved it.
+    void openInEditor(const QString &path);
     // Re-opens the folders the person had open, after a search or an arrangement changed the rows.
     void restoreExpansion();
     // Which files this project stores alongside itself, so the list can mark them.
@@ -137,6 +156,7 @@ private:
     PillButton *m_discardDeciding; // the same Discard… beside the count while the composer hides for decisions
     QTreeView *m_files;
     FileTableHeader *m_columns = nullptr; ///< the sortable column names above m_files
+    QWidget *m_table = nullptr; ///< the file list and its column names in one outlined frame
     StudioSelection *m_selection = nullptr;
     EmptyState *m_emptyState;
     Skeleton *m_skeleton = nullptr; ///< file rows shown until the project's first status is read

@@ -125,6 +125,11 @@ VersionPicker::VersionPicker(QWidget *parent)
         emit versionPicked(item->data(Qt::DisplayRole).toString());
     };
     connect(m_list, &QListWidget::itemActivated, this, pick);
+    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_list, &QWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        if (const QListWidgetItem *item = m_list->itemAt(position))
+            emit versionMenuRequested(item->data(Qt::DisplayRole).toString(), m_list->viewport()->mapToGlobal(position));
+    });
     connect(m_list, &QListWidget::itemClicked, this, pick);
     connect(m_search, &SearchField::searchChanged, this, &VersionPicker::fillList);
     // From the search box, Down and Enter reach the list, as in any finder.
@@ -193,6 +198,11 @@ QSize VersionPicker::sizeHint() const
     const int height = std::max(Theme::instance().size(QStringLiteral("row.picker"), 32),
                                 label + QFontMetrics(name).height() + 2 * themeSpace(QStringLiteral("xs")) + 2);
     return {200, height};
+}
+
+void VersionPicker::closePopup()
+{
+    m_popup->hide();
 }
 
 QSize VersionPicker::minimumSizeHint() const

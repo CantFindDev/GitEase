@@ -6,8 +6,10 @@
 
 #include "core/errors/GitErrorTranslator.h"
 #include "core/fs/PathUtils.h"
+#include "core/log/Log.h"
 #include "core/model/BringBack.h"
 #include "core/parsing/LogParser.h"
+#include "core/safety/BackupRetention.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/DiffLoader.h"
 #include "core/service/GitOperation.h"
@@ -16,6 +18,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
 
 #include <memory>
 
@@ -29,7 +32,58 @@ bool isAutomaticReason(const QString &reason)
 {
     return reason == QLatin1StringView("switch") || reason == QLatin1StringView("visit")
            || reason == QLatin1StringView("bring-in") || reason == QLatin1StringView("sync")
-           || reason == QLatin1StringView("big-files");
+           || reason == QLatin1StringView("big-files") || reason == QLatin1StringView("reverse");
+}
+
+/// Measures every safety copy into `sizes`, newest first. Never fails the operation: what can't be
+/// read counts as nothing.
+void addMeasureBackupsSteps(ScriptedGitOperation &operation, const QString &root,
+                            std::shared_ptr<QList<BackupSize>> sizes)
+{
+    operation.addCommand(GitCommand{SafetyPoints::listArguments(), root}, [root, sizes](ScriptedGitOperation &step, const GitResult &listed) {
+        if (!listed.succeeded())
+            return;
+        auto backups = std::make_shared<QList<PutAsideEntry>>(
+            BackupRetention::backupsNewestFirst(SafetyPoints::parseEntries(listed.standardOutput)));
+        *sizes = BackupRetention::attributeSizes(*backups, {}, {});
+        if (backups->isEmpty())
+            return;
+        GitCommand held{{QStringLiteral("diff-tree"), QStringLiteral("--stdin"), QStringLiteral("-r"), QStringLiteral("-z"),
+                         QStringLiteral("--root"), QStringLiteral("--no-renames")}, root};
+        held.standardInput = BackupRetention::diffTreeInput(*backups);
+        step.addCommand(held, [root, backups, sizes](ScriptedGitOperation &next, const GitResult &diffed) {
+            if (!diffed.succeeded())
+                return;
+            auto objects = std::make_shared<QHash<QString, QStringList>>(BackupRetention::parseHeldObjects(diffed.standardOutput));
+            QSet<QString> unique;
+            QByteArray input;
+            for (const QStringList &ids : std::as_const(*objects)) {
+                for (const QString &id : ids) {
+                    if (!unique.contains(id)) {
+                        unique.insert(id);
+                        input += id.toLatin1() + '\n';
+                    }
+                }
+            }
+            if (input.isEmpty())
+                return;
+            GitCommand sized{{QStringLiteral("cat-file"), QStringLiteral("--batch-check=%(objectname) %(objectsize:disk)")}, root};
+            sized.standardInput = input;
+            next.addCommand(sized, [backups, objects, sizes](ScriptedGitOperation &, const GitResult &checked) {
+                if (checked.succeeded())
+                    *sizes = BackupRetention::attributeSizes(*backups, *objects, BackupRetention::parseObjectSizes(checked.standardOutput));
+            });
+        });
+    });
+}
+
+/// One `update-ref --stdin` that deletes `entries`, each only while it still holds what was read.
+GitCommand forgetEntriesCommand(const QString &root, const QList<PutAsideEntry> &entries)
+{
+    GitCommand command = writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("--stdin")});
+    for (const PutAsideEntry &entry : entries)
+        command.standardInput += "delete " + entry.ref.toUtf8() + ' ' + entry.id.toLatin1() + '\n';
+    return command;
 }
 
 QStringList nulSeparatedPaths(const QByteArray &output)
@@ -280,10 +334,11 @@ void GitService::addAutoBringBackSteps(ScriptedGitOperation &operation, const QS
                 || !isAutomaticReason(entry.reason))
                 continue;
             const bool sameBase = entry.baseId == *head;
-            // These three leave the version pointing at different snapshots than the work was taken from.
+            // These leave the version pointing at different snapshots than the work was taken from.
             const bool followsNewSnapshots = entry.reason == QLatin1StringView("bring-in")
                                              || entry.reason == QLatin1StringView("sync")
-                                             || entry.reason == QLatin1StringView("big-files");
+                                             || entry.reason == QLatin1StringView("big-files")
+                                             || entry.reason == QLatin1StringView("reverse");
             if (!sameBase && !(allowMovedBase && followsNewSnapshots))
                 continue;
             addApplyEntrySteps(step, root, entry);
@@ -355,7 +410,7 @@ GitOperation *GitService::bringBack(const PutAsideEntry &entry, const BringBackR
         result->left = int(plan.stay.size());
         auto safetyCopy = std::make_shared<QString>();
         if (!plan.overwrite.isEmpty()) {
-            SafetyPoints::addCreateSteps(step, root, QStringLiteral("bring-back"), version, safetyCopy);
+            addCreateBackupSteps(step, root, QStringLiteral("bring-back"), version, safetyCopy);
             addRevertToSnapshotSteps(step, root, withOriginalNames(plan.overwrite, *files));
         }
         auto split = std::make_shared<SafetyPoints::Split>();
@@ -483,6 +538,73 @@ GitOperation *GitService::forgetPutAside(const PutAsideEntry &entry)
     operation->addCommand(writeCommand(m_state->root(), {QStringLiteral("update-ref"), QStringLiteral("-d"), entry.ref, entry.id}));
     addStatusSteps(*operation);
     return enqueue(operation);
+}
+
+GitOperation *GitService::forgetAllBackups()
+{
+    const QString description = L(QStringLiteral("operation.forgettingSafetyCopies"));
+    if (const auto blocked = blockedWhileDeciding())
+        return enqueue(blockedOperation(description, *blocked));
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    const GitCommand list{SafetyPoints::listArguments(), root};
+    operation->addCommand(list, [root, list](ScriptedGitOperation &step, const GitResult &listed) {
+        if (!listed.succeeded()) {
+            step.failWith(list, listed);
+            return;
+        }
+        const QList<PutAsideEntry> backups = BackupRetention::backupsNewestFirst(SafetyPoints::parseEntries(listed.standardOutput));
+        if (!backups.isEmpty())
+            step.addCommand(forgetEntriesCommand(root, backups));
+    });
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::loadBackupUsage(std::function<void(const BackupUsage &)> onResult)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.measuringSafetyCopies")));
+    auto sizes = std::make_shared<QList<BackupSize>>();
+    addMeasureBackupsSteps(*operation, m_state->root(), sizes);
+    operation->addAction([sizes, onResult](ScriptedGitOperation &) { onResult(BackupRetention::usage(*sizes)); });
+    return enqueue(operation);
+}
+
+void GitService::setBackupLimits(const BackupLimits &limits)
+{
+    if (limits == m_backupLimits)
+        return;
+    m_backupLimits = limits;
+    tidyBackups();
+}
+
+void GitService::addCreateBackupSteps(ScriptedGitOperation &operation, const QString &root, const QString &reason,
+                                      const QString &versionName, std::shared_ptr<QString> createdRef)
+{
+    SafetyPoints::addCreateSteps(operation, root, reason, versionName, std::move(createdRef));
+    operation.addAction([this](ScriptedGitOperation &) { tidyBackups(); });
+}
+
+void GitService::tidyBackups()
+{
+    if (m_tidyQueued || !m_state->isOpen())
+        return;
+    m_tidyQueued = true;
+    auto *operation = newOperation(L(QStringLiteral("operation.tidyingSafetyCopies")));
+    connect(operation, &QObject::destroyed, this, [this] { m_tidyQueued = false; });
+    const QString root = m_state->root();
+    auto sizes = std::make_shared<QList<BackupSize>>();
+    operation->addAction([this](ScriptedGitOperation &) { m_tidyQueued = false; });
+    addMeasureBackupsSteps(*operation, root, sizes);
+    operation->addAction([this, root, sizes](ScriptedGitOperation &step) {
+        const QList<PutAsideEntry> forget = BackupRetention::toForget(*sizes, m_backupLimits);
+        if (forget.isEmpty() || m_state->root() != root)
+            return;
+        qCInfo(logBackup).noquote() << "forgetting" << forget.size() << "old safety copies";
+        step.addCommand(forgetEntriesCommand(root, forget), [](ScriptedGitOperation &, const GitResult &) {});
+        addStatusSteps(step);
+    });
+    enqueue(operation);
 }
 
 GitOperation *GitService::loadPutAsideFiles(const PutAsideEntry &entry,

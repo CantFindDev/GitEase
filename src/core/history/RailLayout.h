@@ -58,7 +58,7 @@ struct RailRow {
     /// Note: the snapshot it is about and its place in that snapshot's list of notes.
     QString noteSnapshot;
     int noteIndex = -1;
-    /// Note: the version's lane carries on through this row to the next snapshot.
+    /// Note: the version's lane carries on through this row, to the next note or the next snapshot.
     bool laneThrough = false;
 
     bool selectable() const { return kind != Kind::AuthorHeader; }

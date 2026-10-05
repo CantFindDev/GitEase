@@ -18,7 +18,8 @@ inline bool isIgnoreListPath(const QString &path)
 }
 
 struct RepoStatus {
-    QString versionName;        // current branch; empty when detached
+    QString versionName;        // the version being worked on (shared name); empty when detached
+    QString branch;             // the local branch checked out: the personal copy, gitease/<id>/<version>
     QString headCommit;         // empty before the first snapshot
     bool detached = false;
     QString upstream;           // e.g. "origin/main"; empty if never synced

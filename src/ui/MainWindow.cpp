@@ -1,3 +1,5 @@
+#include "ui/components/Buttons.h"
+#include "ui/theme/Icons.h"
 #include "ui/shell/WindowFrame.h"
 #include "ui/theme/Theme.h"
 #include "ui/dialogs/ShortcutsDialog.h"
@@ -28,6 +30,10 @@
 #include "ui/pages/GitMissingPage.h"
 #include "ui/online/GitHubSession.h"
 #include "ui/pages/RepositoryTabs.h"
+#include "core/resources/ResourcePaths.h"
+#include "ui/pages/OnboardingPage.h"
+#include "ui/shell/PresenceTracker.h"
+#include "ui/shell/Profile.h"
 #include "ui/pages/WelcomePage.h"
 #include "ui/components/RegionSplit.h"
 #include "ui/widgets/AppStatusBar.h"
@@ -42,6 +48,10 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QFile>
+#include <QVBoxLayout>
+#include <QDialogButtonBox>
+#include <QTextBrowser>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QPainter>
@@ -58,16 +68,27 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     , m_recentRepos(recentRepos)
     , m_theme(theme)
     , m_session(session)
-    , m_pages(new QStackedWidget(this))
+    , m_pages((PresenceTracker::install(settings, qApp), Profile::install(settings, session, qApp), new QStackedWidget(this)))
     , m_gitMissingPage(new GitMissingPage(m_pages))
     , m_welcomePage(new WelcomePage(session, m_pages))
+    , m_onboarding(new OnboardingPage(session, m_pages))
     , m_statusBar(new AppStatusBar(this))
 {
     setWindowTitle(QStringLiteral("GitEase"));
     resize(960, 640);
+    RegionLayouts &layouts = RegionLayouts::instance();
+    layouts.setRailHidden(settings.railHidden());
+    layouts.setViewerPinned(settings.viewerPinned());
+    connect(&layouts, &RegionLayouts::railHiddenChanged, this, [this](bool hidden) { m_settings.setRailHidden(hidden); });
+    connect(&layouts, &RegionLayouts::viewerPinnedChanged, this, [this](bool pinned) { m_settings.setViewerPinned(pinned); });
 
     m_pages->addWidget(m_gitMissingPage);
     m_pages->addWidget(m_welcomePage);
+    m_pages->addWidget(m_onboarding);
+    connect(m_onboarding, &OnboardingPage::finished, this, &MainWindow::finishOnboarding);
+    connect(m_pages, &QStackedWidget::currentChanged, this, [this] { m_statusBar->setVisible(m_pages->currentWidget() != m_onboarding); });
+    connect(m_onboarding, &OnboardingPage::openFolderRequested, this, &MainWindow::chooseFolder);
+    connect(m_onboarding, &OnboardingPage::downloadRequested, this, &MainWindow::downloadProject);
     setCentralWidget(m_pages);
     setStatusBar(m_statusBar);
 
@@ -85,6 +106,7 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     // A folder dragged onto the window opens it, and a project can be taken off the list without
     // opening it first (docs/07).
     connect(m_welcomePage, &WelcomePage::folderDropped, this, &MainWindow::inspectAndOpen);
+    connect(m_welcomePage, &WelcomePage::recentProjectShowFolder, this, [this](const QString &folder) { m_platform.revealInFileManager(folder); });
     connect(m_welcomePage, &WelcomePage::recentProjectRemoved, this, [this](const QString &folder) {
         m_recentRepos.remove(folder);
         m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
@@ -127,7 +149,23 @@ void MainWindow::changeEvent(QEvent *event)
 
 void MainWindow::createMenus()
 {
-    QMenu *fileMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.fileMenu")));
+#ifdef Q_OS_MACOS
+    const auto topMenu = [this](const QString &title) { return menuBar()->addMenu(title); };
+#else
+    auto *mainMenu = new QMenu(this);
+    mainMenu->setAccessibleName(core::L(QStringLiteral("menu.mainMenu")));
+    auto *menuCorner = new QWidget(menuBar());
+    auto *menuCornerLayout = new QHBoxLayout(menuCorner);
+    menuCornerLayout->setContentsMargins(themeSpace(QStringLiteral("sm")), 0, 0, 0);
+    auto *menuButton = new IconButton(QStringLiteral("menu"), core::L(QStringLiteral("menu.mainMenu")), menuCorner, false);
+    menuCornerLayout->addWidget(menuButton);
+    connect(menuButton, &QToolButton::clicked, this, [mainMenu, menuButton] {
+        mainMenu->popup(menuButton->mapToGlobal(QPoint(0, menuButton->height())));
+    });
+    menuBar()->setCornerWidget(menuCorner, Qt::TopLeftCorner);
+    const auto topMenu = [mainMenu](const QString &title) { return mainMenu->addMenu(title); };
+#endif
+    QMenu *fileMenu = topMenu(core::L(QStringLiteral("menu.fileMenu")));
 
     m_openAction = fileMenu->addAction(core::L(QStringLiteral("menu.openProjectFolderMoreMenu")), QKeySequence::Open, this,
                                        &MainWindow::chooseFolder);
@@ -146,7 +184,7 @@ void MainWindow::createMenus()
     QAction *quitAction = fileMenu->addAction(core::L(QStringLiteral("menu.quitMenu")), QKeySequence::Quit, this, &MainWindow::quitRequested);
     quitAction->setMenuRole(QAction::QuitRole);
 
-    QMenu *viewMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.viewMenu")));
+    QMenu *viewMenu = topMenu(core::L(QStringLiteral("menu.viewMenu")));
     m_refreshAction = viewMenu->addAction(core::L(QStringLiteral("menu.refreshMenu")), QKeySequence::Refresh, this,
                                           [this] { refreshStatus(true); });
     // The layout only ever moves what a screen already has (docs/07, strict layout): these put the
@@ -173,7 +211,7 @@ void MainWindow::createMenus()
                                                   QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab), this,
                                                   [this] { stepThroughProjects(-1); });
 
-    QMenu *helpMenu = menuBar()->addMenu(core::L(QStringLiteral("menu.helpMenu")));
+    QMenu *helpMenu = topMenu(core::L(QStringLiteral("menu.helpMenu")));
     // Somewhere to send a person when something went wrong: the log is the first thing worth
     // looking at, and it is no use if nobody can find it (docs/10).
     QAction *logsAction = helpMenu->addAction(core::L(QStringLiteral("menu.showLogsMenu")), this, [this] {
@@ -186,6 +224,8 @@ void MainWindow::createMenus()
         m_platform.revealInFileManager(core::Log::currentFile());
     });
     logsAction->setToolTip(core::L(QStringLiteral("menu.showLogsHint")));
+    QAction *introAction = helpMenu->addAction(core::L(QStringLiteral("menu.introductionMenu")), this, &MainWindow::showOnboarding);
+    introAction->setToolTip(core::L(QStringLiteral("menu.introductionHint")));
     QAction *keysAction = helpMenu->addAction(core::L(QStringLiteral("menu.shortcutsMenu")), this, [this] { ShortcutsDialog(this).exec(); });
     keysAction->setToolTip(Shortcuts::tip(core::L(QStringLiteral("menu.shortcutsHint")), QStringLiteral("shortcuts")));
 #ifndef NDEBUG
@@ -205,6 +245,18 @@ void MainWindow::createMenus()
     QAction *aboutQtAction = helpMenu->addAction(core::L(QStringLiteral("menu.aboutQtMenu")), qApp, &QApplication::aboutQt);
     aboutQtAction->setMenuRole(QAction::AboutQtRole);
 
+#ifndef Q_OS_MACOS
+    QList<QMenu *> menus{mainMenu};
+    while (!menus.isEmpty()) {
+        QMenu *menu = menus.takeFirst();
+        for (QAction *action : menu->actions()) {
+            if (action->menu())
+                menus.append(action->menu());
+            else if (!action->shortcut().isEmpty())
+                addAction(action);
+        }
+    }
+#endif
     updateActions();
 }
 
@@ -284,6 +336,7 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
         connect(welcome, &WelcomePage::downloadRequested, this, &MainWindow::downloadProject);
         connect(welcome, &WelcomePage::recentProjectChosen, this, &MainWindow::inspectAndOpen);
         connect(welcome, &WelcomePage::folderDropped, this, &MainWindow::inspectAndOpen);
+        connect(welcome, &WelcomePage::recentProjectShowFolder, this, [this](const QString &folder) { m_platform.revealInFileManager(folder); });
         connect(welcome, &WelcomePage::recentProjectRemoved, this, [this, welcome](const QString &folder) {
             m_recentRepos.remove(folder);
             welcome->setRecentProjects(m_recentRepos.existingProjects());
@@ -300,6 +353,7 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
         updateActions();
     });
     connect(m_projects, &RepositoryTabs::emptied, this, [this] { emit emptied(this); });
+    connect(m_projects, &RepositoryTabs::showFolderRequested, this, [this](const QString &root) { m_platform.revealInFileManager(root); });
     connect(m_projects, &RepositoryTabs::tearOffRequested, this, [this](int index, const QPoint &where) {
         emit tearOffRequested(this, index, where);
     });
@@ -324,7 +378,23 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
             &MainWindow::rebuildRepositoryPage);
 
     m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
-    m_pages->setCurrentWidget(m_welcomePage);
+    m_onboarding->setBackend(m_backend);
+    m_pages->setCurrentWidget(m_settings.onboardingDone() ? static_cast<QWidget *>(m_welcomePage) : m_onboarding);
+    updateActions();
+}
+
+void MainWindow::showOnboarding()
+{
+    m_onboarding->restart();
+    m_pages->setCurrentWidget(m_onboarding);
+    updateActions();
+}
+
+void MainWindow::finishOnboarding()
+{
+    m_settings.setOnboardingDone(true);
+    const bool projectsOpen = m_projects && m_projects->currentBackend();
+    m_pages->setCurrentWidget(projectsOpen ? static_cast<QWidget *>(m_projects) : m_welcomePage);
     updateActions();
 }
 
@@ -379,13 +449,17 @@ void MainWindow::followCurrentProject(core::IGitBackend *backend)
 
     core::RepositoryState *state = backend->state();
     m_currentProject.append(connect(state, &core::RepositoryState::statusChanged, this,
-                                    [this, state] { m_statusBar->showRepositoryStatus(state->status()); }));
+                                    [this, state] { m_statusBar->showRepositoryStatus(state->status(), m_settings.advancedMode()); }));
     m_currentProject.append(connect(state, &core::RepositoryState::locksChanged, this,
                                     [this, state] { m_statusBar->showLocks(state->locks()); }));
+    m_currentProject.append(connect(state, &core::RepositoryState::presenceChanged, this,
+                                    [this, state] { m_statusBar->showPresence(state->presence()); }));
 
     core::OperationQueue *queue = backend->queue();
     m_currentProject.append(connect(queue, &core::OperationQueue::operationStarted, this,
                                     [this](core::GitOperation *operation) {
+                                        if (operation->isBackground())
+                                            return;
                                         m_statusBar->setBusy(true, operation->description());
                                         connect(operation, &core::GitOperation::stageChanged, m_statusBar,
                                                 [this](const QString &stage, int count) {
@@ -399,8 +473,9 @@ void MainWindow::followCurrentProject(core::IGitBackend *backend)
 
     backend->setOnlineAccount(m_session.isSignedIn() ? m_session.user().login : QString());
     if (state->hasStatus())
-        m_statusBar->showRepositoryStatus(state->status());
+        m_statusBar->showRepositoryStatus(state->status(), m_settings.advancedMode());
     m_statusBar->showLocks(state->locks());
+    m_statusBar->showPresence(state->presence());
     if (state->isOpen()) {
         setWindowTitle(core::L(QStringLiteral("menu.fileGitease"),
                                {{QStringLiteral("file"), QFileInfo(state->root()).fileName()}}));
@@ -567,7 +642,7 @@ void MainWindow::showSettings()
     connect(&dialog, &SettingsDialog::wordingChanged, this, [this] {
         // Reloading the wording makes every screen re-read its sentences, because they all listen
         // for it (that is what the hot reload in debug builds already does).
-        const QString language = qEnvironmentVariable("GITEASE_LANGUAGE", QStringLiteral("en"));
+        const QString language = m_settings.language();
         core::Localization::instance().load(language, m_settings.gitWording());
     });
     connect(&dialog, &SettingsDialog::advancedModeChanged, this, [this](bool advanced) {
@@ -575,13 +650,33 @@ void MainWindow::showSettings()
             m_projects->setAdvancedMode(advanced);
     });
     dialog.exec();
+    if (m_projects)
+        m_projects->applyBackupLimits();
 }
 
 void MainWindow::showAbout()
 {
-    QMessageBox::about(
-        this, core::L(QStringLiteral("menu.aboutGitease")),
-        core::L(QStringLiteral("menu.hGiteaseVersionHPKeep"), {{QStringLiteral("version"), QApplication::applicationVersion()}, {QStringLiteral("version2"), QString::fromLatin1(qVersion())}}));
+    QMessageBox box(QMessageBox::NoIcon, core::L(QStringLiteral("menu.aboutGitease")),
+                    core::L(QStringLiteral("menu.hGiteaseVersionHPKeep"), {{QStringLiteral("version"), QApplication::applicationVersion()}, {QStringLiteral("version2"), QString::fromLatin1(qVersion())}}),
+                    QMessageBox::Close, this);
+    box.setIconPixmap(windowIcon().pixmap(64, 64));
+    QPushButton *licences = box.addButton(core::L(QStringLiteral("menu.licencesMore")), QMessageBox::ActionRole);
+    box.exec();
+    if (box.clickedButton() != licences)
+        return;
+    QDialog dialog(this);
+    dialog.setWindowTitle(core::L(QStringLiteral("menu.licencesTitle")));
+    auto *text = new QTextBrowser(&dialog);
+    text->setOpenExternalLinks(true);
+    QFile file(core::ResourcePaths::file(QStringLiteral("licenses/LICENSES.md")));
+    text->setMarkdown(file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : core::L(QStringLiteral("menu.licencesMissing")));
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(text, 1);
+    layout->addWidget(buttons);
+    dialog.resize(760, 600);
+    dialog.exec();
 }
 
 } // namespace gitease::ui

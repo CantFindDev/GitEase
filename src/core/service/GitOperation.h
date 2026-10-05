@@ -32,6 +32,11 @@ public:
     /// The step a long operation is on ("checking", "uploading", …), or empty; the UI words it.
     QString stage() const { return m_stage; }
 
+    /// Work GitEase does by itself on a timer (checking online, telling the team you're here): kept
+    /// out of the action log and the command echo, which are about what the person did.
+    bool isBackground() const { return m_background; }
+    void setBackground(bool background) { m_background = background; }
+
 signals:
     void started();
     void progress(int percent, const QString &phase);
@@ -40,6 +45,8 @@ signals:
     void changing();
     /// The operation moved on to `stage`; `count` is how many things that stage handles (0 = not known).
     void stageChanged(const QString &stage, int count);
+    /// A git command is about to run as part of this operation.
+    void commandStarted(const gitease::core::GitCommand &command);
 
 protected:
     virtual void run() = 0;
@@ -53,6 +60,7 @@ private:
     State m_state = State::Pending;
     UserFacingError m_error;
     QString m_stage;
+    bool m_background = false;
 
 protected:
     bool m_changing = false; ///< `changing()` was emitted

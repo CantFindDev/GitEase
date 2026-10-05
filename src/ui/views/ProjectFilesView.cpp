@@ -1,27 +1,35 @@
 #include "ui/views/ProjectFilesView.h"
+#include "platform/IPlatform.h"
 #include "ui/components/Skeleton.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
+#include "core/lfs/LargeFileTypes.h"
+#include "core/model/FileLock.h"
 #include "core/model/FileTreeModel.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
 #include "core/service/RepositoryState.h"
 #include "ui/OperationFeedback.h"
+#include "ui/components/FileMenu.h"
 #include "ui/components/Inputs.h"
 #include "ui/components/Labels.h"
 #include "ui/components/RegionSplit.h"
+#include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
+#include "ui/dialogs/TextEditorDialog.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTableHeader.h"
 #include "ui/widgets/FileTreeDelegate.h"
 
+#include <QDir>
 #include <QCheckBox>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QMenu>
 #include <QPainter>
 #include <QPointer>
 #include <QSet>
@@ -79,9 +87,10 @@ QHash<QString, qint64> sizesOnDisk(const QString &root, const QStringList &paths
 
 } // namespace
 
-ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings &settings, QWidget *parent)
+ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::IPlatform &platform, app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
     , m_backend(backend)
+    , m_platform(platform)
     , m_state(*backend.state())
     , m_model(new core::FileTreeModel(false, this))
     , m_delegate(nullptr)
@@ -139,6 +148,10 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     m_tree->setMouseTracking(true);
     m_tree->setAccessibleName(core::L(QStringLiteral("files.title")));
     connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this, &ProjectFilesView::showPreview);
+    connect(m_delegate, &FileTreeDelegate::reserveRequested, this, &ProjectFilesView::reserveOrGiveBack);
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tree, &QWidget::customContextMenuRequested, this, &ProjectFilesView::showContextMenu);
+    connect(&m_state, &core::RepositoryState::locksChanged, this, &ProjectFilesView::updateReserving);
     connect(m_sizeWatcher, &QFutureWatcher<QHash<QString, qint64>>::finished, this, [this] {
         m_diskSizes = m_sizeWatcher->result();
         if (m_files.side == core::ProjectSide::ThisComputer)
@@ -172,9 +185,10 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     auto *right = new QWidget(this);
     right->setObjectName(QStringLiteral("previewPane"));
     right->setAttribute(Qt::WA_StyledBackground);
-    right->setStyleSheet(QStringLiteral("#previewPane { background: %1; border-radius: %2px; }")
+    right->setStyleSheet(QStringLiteral("#previewPane { background: %1; border: 1px solid %3; border-radius: %2px; }")
                              .arg(themeColor(QStringLiteral("color.bg.raised")).name())
-                             .arg(themeRadius(QStringLiteral("md"))));
+                             .arg(themeRadius(QStringLiteral("md")))
+                             .arg(themeColor(QStringLiteral("color.line.subtle")).name()));
     auto *rightLayout = new QVBoxLayout(right);
     const int pane = themeSpace(QStringLiteral("md"));
     rightLayout->setContentsMargins(pane, pane, pane, pane);
@@ -187,8 +201,14 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, app::AppSettings 
     layout->addWidget(split);
 
     m_preview->showEmpty();
-    m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); });
+    m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); }, &m_platform);
     connect(m_preview, &DiffView::closeRequested, m_tree->selectionModel(), &QItemSelectionModel::clear);
+    split->watchList(m_tree);
+    connect(m_preview, &DiffView::closeRequested, split, &RegionSplit::dismiss);
+    m_preview->setEditHandler([this](const QString &absolutePath) {
+        if (m_backend.state())
+            openInTextEditor(this, m_backend, QDir(m_backend.state()->root()).relativeFilePath(absolutePath));
+    });
     connect(&m_state, &core::RepositoryState::opened, this, [this] {
         m_loadedFor.clear();
         if (m_active)
@@ -236,6 +256,10 @@ void ProjectFilesView::reload()
         updateSummary();
     }
     m_loadedFor = stateKey();
+    if (m_state.status().headCommit != m_setupHead) {
+        m_setupHead = m_state.status().headCommit;
+        loadLargeFileSetup();
+    }
     const core::ProjectSide side = m_side->currentIndex() == 1 ? core::ProjectSide::Online : core::ProjectSide::ThisComputer;
     const bool differences = m_differences->isChecked();
     auto files = std::make_shared<core::ProjectFiles>();
@@ -316,6 +340,7 @@ void ProjectFilesView::rebuildList()
     }
     m_model->setFiles(list);
     m_model->setUnmarked(unmarked);
+    updateReserving();
     if (online) {
         m_model->setSizes(sizes);
     } else {
@@ -331,6 +356,64 @@ void ProjectFilesView::rebuildList()
         m_stack->setCurrentWidget(m_table);
     }
     updateSummary();
+}
+
+void ProjectFilesView::updateReserving()
+{
+    QHash<QString, QString> owners;
+    QSet<QString> mine;
+    for (const core::FileLock &lock : m_state.locks()) {
+        owners.insert(lock.path, lock.owner);
+        if (lock.mine)
+            mine.insert(lock.path);
+    }
+    m_model->setLocks(std::move(owners), std::move(mine));
+    QSet<QString> stored;
+    for (const core::FileChange &file : m_model->files()) {
+        if (core::LargeFileTypes::matches(file.path, m_trackedPatterns))
+            stored.insert(file.path);
+    }
+    m_model->setStoredSeparately(std::move(stored));
+    m_model->setReservingOffered(m_files.available && m_state.status().hasOnlineCopy());
+}
+
+void ProjectFilesView::loadLargeFileSetup()
+{
+    QPointer<ProjectFilesView> self(this);
+    m_backend.loadLargeFileSetup([self](const core::LargeFileSetup &setup) {
+        if (!self)
+            return;
+        self->m_trackedPatterns = setup.trackedPatterns;
+        self->updateReserving();
+    });
+}
+
+void ProjectFilesView::reserveOrGiveBack(const QString &path)
+{
+    const core::FileLock *lock = core::lockFor(m_state.locks(), path);
+    whenSucceeded(this, lock && lock->mine ? m_backend.unlockFile(path) : m_backend.lockFile(path), [] {});
+}
+
+void ProjectFilesView::showContextMenu(const QPoint &position)
+{
+    const QModelIndex index = m_tree->indexAt(position);
+    if (!index.isValid())
+        return;
+    const QString path = index.data(core::FileTreeModel::PathRole).toString();
+    QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    if (index.data(core::FileTreeModel::IsFolderRole).toBool()) {
+        const QString absolute = core::PathUtils::absolutePath(m_state.root(), path);
+        QAction *reveal = menu.addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("changes.showFolder")));
+        reveal->setEnabled(QFileInfo::exists(absolute));
+        connect(reveal, &QAction::triggered, this, [this, absolute] { m_platform.revealInFileManager(absolute); });
+    } else {
+        addFileOpenActions(menu, this, m_backend, m_platform, path);
+        menu.addSeparator();
+        addReserveAction(menu, core::lockFor(m_state.locks(), path), m_model->isReservable(path), true,
+                         [this, path] { reserveOrGiveBack(path); });
+    }
+    menu.exec(m_tree->viewport()->mapToGlobal(position));
 }
 
 void ProjectFilesView::reveal(const QString &path)

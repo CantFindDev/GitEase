@@ -23,6 +23,7 @@ struct NoteEntry {
     bool deleted = false;
     /// The people the message tags, by userId, or kEveryoneMention for "@everyone".
     QStringList mentions;
+    QString kind; ///< empty for a message; kCorrectionKind when it is a corrected title (docs/03, Case C)
 };
 
 /// A note file under .gitease/notes/<userId>/<uuid>.json, in docs/06's schema version 1.
@@ -50,6 +51,7 @@ struct Note {
     QString notePath;      ///< the repository path of the note file it came from
     QString entryId;
     QStringList mentions;  ///< userIds it tags, or kEveryoneMention
+    QString kind;          ///< empty for a message, kCorrectionKind for a corrected title
 };
 
 /// Someone who can be tagged in a note: the name they save snapshots under and their userId.
@@ -59,6 +61,9 @@ struct NotePerson {
 
     bool operator==(const NotePerson &) const = default;
 };
+
+/// The kind of a note entry that corrects its snapshot's title instead of saying something about it.
+inline constexpr QLatin1StringView kCorrectionKind{"correction"};
 
 /// What "@everyone" (or "@all") is stored as in a note's mentions.
 inline constexpr QLatin1StringView kEveryoneMention{"everyone"};
@@ -72,6 +77,20 @@ bool mentionsPerson(const Note &note, const QString &userId);
 
 /// Notes grouped by the snapshot they are about, each list oldest first.
 using NotesBySnapshot = QHash<QString, QList<Note>>;
+
+/// Takes the title corrections out of `grouped` and returns the newest one per snapshot id; the
+/// rest of the notes stay. A deleted correction is already gone from `grouped`.
+QHash<QString, QString> takeCorrections(NotesBySnapshot &grouped);
+
+/// The kind of a note entry that sets its snapshot's tags; the newest one per snapshot counts.
+inline constexpr QLatin1StringView kTagsKind{"tags"};
+
+/// The text of a tags entry for `ids`: one id per line, or "-" for none (an empty entry reads as deleted).
+QString tagsNoteText(const QStringList &ids);
+
+/// Takes the tags entries out of `grouped` and returns the newest tag ids per snapshot id; the
+/// rest of the notes stay. A snapshot whose newest entry cleared its tags maps to an empty list.
+QHash<QString, QStringList> takeTagSets(NotesBySnapshot &grouped);
 
 /// Every note file in the current snapshot, and which snapshot added each (for groupNotes).
 struct NoteSources {
@@ -107,6 +126,11 @@ QString noteSnapshotMessage(const QString &title);
 
 /// Whether a snapshot only carries a note, so the timeline shows the note under its target instead.
 bool isNoteSnapshot(const Snapshot &snapshot);
+
+/// Takes the note snapshots (notes, corrected titles, tags) out of `snapshots` for the All versions
+/// graph: whatever pointed at one (a later snapshot's parent, a version, where the folder is) points
+/// at the nearest snapshot under it instead.
+void hideNoteSnapshots(QList<Snapshot> &snapshots, QList<VersionTip> &versions, QList<VersionTip> &onlineTips, QString &headId);
 
 /// Turns note files into the notes each snapshot shows. `addedIn` maps a note file's path to the
 /// snapshot that added it, which is its target when the file names none. A target missing from

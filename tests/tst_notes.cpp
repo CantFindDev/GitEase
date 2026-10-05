@@ -21,6 +21,7 @@ private slots:
     void anEntryIsEditedOrDeletedInPlace();
     void mentionsFindPeopleAndEveryone();
     void pendingNotesBelongToNoSnapshotYet();
+    void correctionsKeepTheirKindAndTheNewestWins();
 
 private:
     static NoteFile sample();
@@ -196,4 +197,37 @@ void TestNotes::pendingNotesBelongToNoSnapshotYet()
 }
 
 QTEST_GUILESS_MAIN(TestNotes)
+void TestNotes::correctionsKeepTheirKindAndTheNewestWins()
+{
+    const QDateTime base(QDate(2026, 10, 4), QTime(9, 0), QTimeZone::UTC);
+    NoteFile first = sample();
+    first.entries.first().file.clear();
+    first.entries.first().kind = QString(kCorrectionKind);
+    first.entries.first().text = QStringLiteral("Chapter three");
+    first.entries.first().createdAt = base;
+    const std::optional<NoteFile> read = parseNoteFile(serializeNoteFile(first));
+    QVERIFY(read);
+    QCOMPARE(read->entries.first().kind, QString(kCorrectionKind));
+
+    NoteFile second = first;
+    second.entries.first().text = QStringLiteral("Chapter 3: the storm");
+    second.entries.first().createdAt = base.addSecs(60);
+    NoteFile message = sample();
+    message.entries.first().createdAt = base.addSecs(30);
+
+    const QList<Snapshot> history{snapshot(QStringLiteral("abc"), QStringLiteral("Chapter 3"), base)};
+    NotesBySnapshot grouped = groupNotes({{QStringLiteral(".gitease/notes/u/2.json"), second},
+                                          {QStringLiteral(".gitease/notes/u/1.json"), first},
+                                          {QStringLiteral(".gitease/notes/u/3.json"), message}},
+                                         {}, history);
+    const QHash<QString, QString> corrections = takeCorrections(grouped);
+    QCOMPARE(corrections.value(QStringLiteral("abc")), QStringLiteral("Chapter 3: the storm"));
+    QCOMPARE(grouped.value(QStringLiteral("abc")).size(), 1);
+    QCOMPARE(grouped.value(QStringLiteral("abc")).first().text, message.entries.first().text);
+
+    NotesBySnapshot onlyCorrections = groupNotes({{QStringLiteral(".gitease/notes/u/1.json"), first}}, {}, history);
+    QCOMPARE(takeCorrections(onlyCorrections).size(), 1);
+    QVERIFY(onlyCorrections.isEmpty());
+}
+
 #include "tst_notes.moc"

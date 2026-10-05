@@ -1,3 +1,4 @@
+#include "ui/components/PanelSurface.h"
 #include "ui/pages/RepositoryPage.h"
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
@@ -7,6 +8,7 @@
 #include "core/fs/PathUtils.h"
 #include "core/history/TimelineLayout.h"
 #include "core/lfs/BigFiles.h"
+#include "core/lfs/IgnoreTemplates.h"
 #include "core/model/SyncAdvice.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
@@ -18,6 +20,16 @@
 #include "ui/dialogs/BringInDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/LargeFilesDialog.h"
+#include "ui/dialogs/LeftOutDialog.h"
+#include "ui/dialogs/TagListsDialog.h"
+#include "ui/media/ProducerTagPlayer.h"
+#include "ui/shell/PresenceTracker.h"
+#include "ui/shell/Profile.h"
+#include "ui/components/AvatarPictures.h"
+#include "ui/components/RegionSplit.h"
+#include "core/notes/Notes.h"
+#include "core/model/Identity.h"
+#include "core/local/ProjectConfig.h"
 #include "ui/dialogs/PublishDialog.h"
 #include "ui/dialogs/SignInDialog.h"
 #include "ui/online/GitHubSession.h"
@@ -42,6 +54,8 @@
 #include "ui/widgets/NoteCard.h"
 #include "ui/shell/MarksLegend.h"
 #include "ui/shell/RailNav.h"
+#include "ui/widgets/PresenceButton.h"
+#include "ui/dialogs/ProfileDialog.h"
 #include "ui/shell/RailTimeline.h"
 #include "ui/shell/VersionPicker.h"
 #include "ui/widgets/DiffView.h"
@@ -51,7 +65,14 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QChildEvent>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QUrl>
+#include <QEventLoop>
+#include <QMediaPlayer>
+#include <QFileDialog>
+#include <QLocale>
 #include <QScreen>
 #include <QTabBar>
 #include <QHBoxLayout>
@@ -114,13 +135,13 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
                                 m_screens))
     , m_history(new TimelineView(backend, platform, TimelineView::Mode::CurrentVersion, settings, m_screens))
     , m_allVersions(new TimelineView(backend, platform, TimelineView::Mode::AllVersions, settings, m_screens))
-    , m_putAside(new PutAsideView(backend, settings, m_screens))
-    , m_help(new HelpView(m_screens))
-    , m_files(new ProjectFilesView(backend, settings, m_screens))
+    , m_putAside(new PutAsideView(backend, platform, settings, m_screens))
+    , m_help(new HelpView(m_state, m_screens))
+    , m_files(new ProjectFilesView(backend, platform, settings, m_screens))
     , m_notes(new NotesView(backend, m_screens))
     , m_selection(new StudioSelection(this))
-    , m_reserved(new ReservedFilesView(backend, m_screens))
-    , m_console(new GitConsoleView(backend, m_screens))
+    , m_reserved(new ReservedFilesView(backend, platform, m_screens))
+    , m_console(new GitConsoleView(backend, settings, m_screens))
 {
     // The project's name lives on its tab and its folder in the tab's tooltip; the rail footer opens
     // the folder. Nothing that used to be in the header is gone, only moved (docs/ui/03 §3).
@@ -134,6 +155,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_versionPicker->setMenus(m_bringInMenu, m_moreMenu);
     connect(m_versionPicker, &VersionPicker::versionPicked, this, &RepositoryPage::onVersionPicked);
     connect(m_versionPicker, &VersionPicker::newVersionRequested, this, &RepositoryPage::startNewVersion);
+    connect(m_versionPicker, &VersionPicker::versionMenuRequested, this, &RepositoryPage::showVersionMenu);
     connect(m_bringInMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildBringInMenu);
     m_moreMenu->setToolTipsVisible(true);
     connect(m_moreMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildMoreMenu);
@@ -179,6 +201,83 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
             [this] { whenSucceeded(this, m_backend.returnToLatest(), [] {}); });
     connect(m_visitNotice->addButton(core::L(QStringLiteral("project.keepWorkingHereMore"))), &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
     m_visitNotice->hide();
+    m_lockNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
+    m_lockNotice->setIconName(QStringLiteral("lock"));
+    m_lockNotice->hide();
+    connect(&m_state, &core::RepositoryState::historyLockChanged, this, [this] {
+        const std::optional<core::HistoryLock> &held = m_state.historyLock();
+        m_lockNotice->setVisible(held.has_value());
+        if (held) {
+            m_lockNotice->setText(core::L(QStringLiteral("project.historyLocked"), {{QStringLiteral("person"), held->ownerName}}));
+            m_lockNotice->setToolTip(held->reason);
+        }
+        m_checkTimer->setInterval(held ? core::Coordination::kLockedPollSeconds * 1000 : 5 * 60 * 1000);
+        updateSyncButton();
+    });
+    m_adoptNotice = new NoticeBar(NoticeBar::Tone::Info, this);
+    m_adoptNotice->setIconName(QStringLiteral("versions"));
+    m_adoptNotice->setToolTip(core::L(QStringLiteral("project.adoptedCopiesHint")));
+    connect(m_adoptNotice->addButton(core::L(QStringLiteral("project.ok"))), &QPushButton::clicked, m_adoptNotice, &QWidget::hide);
+    m_adoptNotice->hide();
+    m_templateNotice = new NoticeBar(NoticeBar::Tone::Info, this);
+    m_templateNotice->setIconName(QStringLiteral("filter"));
+    connect(m_templateNotice->addButton(core::L(QStringLiteral("ignoreSuggest.yes"))), &QPushButton::clicked, this, [this] {
+        m_templateNotice->hide();
+        whenSucceeded(this, m_backend.applyIgnoreTemplate(m_suggestedTemplate), [] {});
+    });
+    connect(m_templateNotice->addButton(core::L(QStringLiteral("ignoreSuggest.no"))), &QPushButton::clicked, this, [this] {
+        core::IgnoreTemplates::decline(m_state.localFolder(), m_suggestedTemplate);
+        m_templateNotice->hide();
+    });
+    m_templateNotice->hide();
+    m_clashNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
+    m_clashNotice->setIconName(QStringLiteral("warning"));
+    connect(m_clashNotice->addButton(core::L(QStringLiteral("clash.syncNow"))), &QPushButton::clicked, this, [this] {
+        m_clashNotice->hide();
+        startSync();
+    });
+    connect(m_clashNotice->addButton(core::L(QStringLiteral("clash.notNow"))), &QPushButton::clicked, this, [this] {
+        m_dismissedClashes.clear();
+        for (const core::OnlineClash &clash : m_state.onlineClashes())
+            m_dismissedClashes.append(clash.path);
+        m_clashNotice->hide();
+    });
+    m_clashNotice->hide();
+    connect(&m_state, &core::RepositoryState::onlineClashesChanged, this, &RepositoryPage::updateClashNotice);
+    m_producerTags = new ProducerTagPlayer(this);
+    m_presenceTimer = new QTimer(this);
+    m_presenceTimer->setInterval(core::Presence::kHeartbeatMinutes * 60 * 1000);
+    connect(m_presenceTimer, &QTimer::timeout, this, &RepositoryPage::sharePresence);
+    m_presenceTimer->start();
+    connect(&PresenceTracker::instance(), &PresenceTracker::statusChanged, this, &RepositoryPage::sharePresence);
+    connect(&Profile::instance(), &Profile::changed, this, &RepositoryPage::sharePresence);
+    connect(&m_state, &core::RepositoryState::presenceChanged, this, [this] { AvatarPictures::instance().takeFrom(m_state.presence()); });
+    connect(m_timeline, &RailTimeline::mentionedYou, this, [this](const core::Note &note) {
+        if (m_settings.notifyMentions() && !PresenceTracker::instance().isMuted(note.userId))
+            PresenceTracker::instance().notify(core::L(QStringLiteral("presence.mentionTitle"), {{QStringLiteral("name"), note.author}}),
+                                               note.text.left(200));
+    });
+    connect(m_timeline, &RailTimeline::teammateWorkArrived, this, [this](const QStringList &emails) {
+        const bool anyoneUnmuted = std::any_of(emails.cbegin(), emails.cend(), [](const QString &email) {
+            return !PresenceTracker::instance().isMuted(core::noteUserId(email));
+        });
+        if (m_settings.notifyArrivals() && anyoneUnmuted) {
+            PresenceTracker::instance().notify(core::L(QStringLiteral("presence.arrivedTitle")),
+                                               core::L(QStringLiteral("presence.arrivedBody"),
+                                                       {{QStringLiteral("project"), QFileInfo(m_state.root()).fileName()}}));
+        }
+        if (!m_settings.producerTagsEnabled() || !PresenceTracker::instance().mayNotify())
+            return;
+        for (const QString &email : emails) {
+            if (email.compare(m_myEmail, Qt::CaseInsensitive) == 0 || PresenceTracker::instance().isMuted(core::noteUserId(email)))
+                continue;
+            const QString file = ProducerTagPlayer::tagFile(m_state.root(), core::noteUserId(email));
+            if (!file.isEmpty()) {
+                m_producerTags->play(file, m_settings.producerTagVolume());
+                return;
+            }
+        }
+    });
     m_ignoreNotice->setIconName(QStringLiteral("filter"));
     m_ignoreNotice->setText(core::L(QStringLiteral("project.ignoreListChanged")));
     m_ignoreNotice->setToolTip(core::L(QStringLiteral("project.ignoreListChangedHint")));
@@ -257,6 +356,18 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         railSearch->setFocus(Qt::ShortcutFocusReason);
         railSearch->selectAll();
     });
+    connect(m_timeline, &RailTimeline::changedFilesMenuRequested, this, [this](const QPoint &where) {
+        QMenu menu(this);
+        m_changes->addCardActions(menu);
+        menu.exec(where);
+    });
+    connect(m_timeline, &RailTimeline::incomingMenuRequested, this, [this](const QPoint &where) {
+        QMenu menu(this);
+        QAction *sync = menu.addAction(themeIcon(QStringLiteral("sync")), m_sync->text());
+        sync->setEnabled(m_sync->isEnabled());
+        connect(sync, &QAction::triggered, this, &RepositoryPage::onSyncClicked);
+        menu.exec(where);
+    });
     connect(m_timeline, &RailTimeline::rowMenuRequested, this, [this](const QPoint &where) {
         // The rail chose the row a moment ago; the History panel now has it and owns its actions.
         m_history->showMenuForSelection(where);
@@ -334,7 +445,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
 
     // The rail on the left, the workspace on the right, separated by space rather than a line.
     const int gutter = themeSpace(QStringLiteral("lg"));
-    auto *rail = new QWidget(this);
+    auto *rail = new PanelSurface(QStringLiteral("color.bg.panel"), Qt::RightEdge, this);
     m_rail = rail;
     rail->setAccessibleName(core::L(QStringLiteral("rail.name")));
     auto *railLayout = new QVBoxLayout(rail);
@@ -350,11 +461,15 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     railLayout->addWidget(railSearch);
     railLayout->addWidget(m_timeline, 1);
     railLayout->addWidget(m_tabBar);
+    QWidget *console = m_tabBar->takeCard(ConsoleTab);
+    railLayout->addWidget(console);
+    auto *presence = new PresenceButton(rail);
+    presence->setTeam(m_state.presence());
+    connect(&m_state, &core::RepositoryState::presenceChanged, presence, [this, presence] { presence->setTeam(m_state.presence()); });
+    connect(presence, &PresenceButton::profileRequested, this, [this] { ProfileDialog(&m_backend, window()).exec(); });
     auto *footer = new QHBoxLayout;
     footer->setSpacing(themeSpace(QStringLiteral("xs")));
-    QWidget *console = m_tabBar->takeCard(ConsoleTab);
-    footer->addWidget(console);
-    footer->addStretch(1);
+    footer->addWidget(presence, 1);
     // The rail's Tab order follows docs/ui/09 §1, not the order the widgets were made in.
     QWidget::setTabOrder(m_viewToggle, railSearch);
     QWidget::setTabOrder(railSearch, m_versionPicker);
@@ -364,23 +479,36 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     QWidget::setTabOrder(checkNow, m_timeline);
     QWidget::setTabOrder(m_timeline, m_tabBar);
     QWidget::setTabOrder(m_tabBar, console);
+    QWidget::setTabOrder(console, presence);
     footer->addWidget(legend);
     footer->addWidget(showFolder);
     railLayout->addLayout(footer);
     rail->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.railMin"), 260));
     rail->setMaximumWidth(Theme::instance().size(QStringLiteral("pane.railMax"), 420));
+    rail->setVisible(!RegionLayouts::instance().railHidden());
+    connect(&RegionLayouts::instance(), &RegionLayouts::railHiddenChanged, rail, [rail](bool hidden) { rail->setVisible(!hidden); });
 
     auto *workspace = new QWidget(this);
     auto *workspaceLayout = new QVBoxLayout(workspace);
     workspaceLayout->setContentsMargins(themeSpace(QStringLiteral("sm")), gutter, gutter, themeSpace(QStringLiteral("sm")));
     workspaceLayout->setSpacing(themeSpace(QStringLiteral("sm")));
     workspaceLayout->addWidget(m_visitNotice);
+    workspaceLayout->addWidget(m_lockNotice);
+    workspaceLayout->addWidget(m_adoptNotice);
+    workspaceLayout->addWidget(m_templateNotice);
+    workspaceLayout->addWidget(m_clashNotice);
     workspaceLayout->addWidget(m_ignoreNotice);
     workspaceLayout->addWidget(m_decisionNotice);
     workspaceLayout->addWidget(m_undoNotice);
     workspaceLayout->addWidget(m_syncNotice);
     workspaceLayout->addWidget(m_screens, 1);
     workspace->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.workspaceMin"), 380));
+    const auto fitWorkspaceMargin = [workspaceLayout, gutter](bool railHidden) {
+        workspaceLayout->setContentsMargins(railHidden ? gutter : themeSpace(QStringLiteral("sm")), gutter, gutter,
+                                            themeSpace(QStringLiteral("sm")));
+    };
+    fitWorkspaceMargin(RegionLayouts::instance().railHidden());
+    connect(&RegionLayouts::instance(), &RegionLayouts::railHiddenChanged, workspace, fitWorkspaceMargin);
 
     auto *studio = new QSplitter(Qt::Horizontal, this);
     studio->addWidget(rail);
@@ -430,9 +558,111 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
 void RepositoryPage::setAdvancedMode(bool advanced)
 {
     setConsoleAvailable(advanced);
+    m_changes->setAdvancedMode(advanced);
     m_history->setAdvancedMode(advanced);
     m_allVersions->setAdvancedMode(advanced);
     m_putAside->setAdvancedMode(advanced);
+}
+
+void RepositoryPage::tidyCopies()
+{
+    auto candidates = std::make_shared<QStringList>();
+    whenSucceeded(this, m_backend.loadTidyCandidates([candidates](const QStringList &found) { *candidates = found; }), [this, candidates] {
+        if (candidates->isEmpty()) {
+            QMessageBox::information(this, core::L(QStringLiteral("project.tidyCopiesTitle")), core::L(QStringLiteral("project.tidyCopiesNone")));
+            return;
+        }
+        const auto answer = QMessageBox::question(this, core::L(QStringLiteral("project.tidyCopiesTitle")),
+                                                  core::L(QStringLiteral("project.tidyCopiesQuestion"),
+                                                          {{QStringLiteral("versions"), candidates->join(core::L(QStringLiteral("common.listSeparator")))}}),
+                                                  QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer == QMessageBox::Yes)
+            whenSucceeded(this, m_backend.forgetCopies(*candidates), [] {});
+    });
+}
+
+void RepositoryPage::sharePresence()
+{
+    if (m_state.isOpen() && m_state.status().hasOnlineCopy())
+        m_backend.publishPresence(PresenceTracker::instance().effective(), Profile::instance().pictureBytes());
+}
+
+void RepositoryPage::chooseSoundTag()
+{
+    const QString file = QFileDialog::getOpenFileName(this, core::L(QStringLiteral("soundTag.chooseTitle")), QString(),
+                                                      core::L(QStringLiteral("soundTag.filter")) + QStringLiteral(" (*.wav *.mp3 *.ogg *.m4a *.flac)"));
+    if (file.isEmpty())
+        return;
+    if (QFileInfo(file).size() > kSoundTagMaxBytes) {
+        QMessageBox::information(this, core::L(QStringLiteral("soundTag.tooBigTitle")), core::L(QStringLiteral("soundTag.tooBig")));
+        return;
+    }
+    QMediaPlayer probe;
+    QEventLoop wait;
+    QTimer::singleShot(4000, &wait, &QEventLoop::quit);
+    connect(&probe, &QMediaPlayer::durationChanged, &wait, [&wait](qint64 duration) {
+        if (duration > 0)
+            wait.quit();
+    });
+    connect(&probe, &QMediaPlayer::errorOccurred, &wait, &QEventLoop::quit);
+    probe.setSource(QUrl::fromLocalFile(file));
+    wait.exec();
+    if (probe.duration() <= 0 || probe.duration() > kSoundTagMaxMs) {
+        QMessageBox::information(this, core::L(QStringLiteral("soundTag.tooLongTitle")),
+                                 core::L(probe.duration() <= 0 ? QStringLiteral("soundTag.unreadable") : QStringLiteral("soundTag.tooLong")));
+        return;
+    }
+    whenSucceeded(this, m_backend.saveProducerTag(file), [] {});
+}
+
+RepositoryPage::~RepositoryPage()
+{
+    disconnect(&m_state, nullptr, this, nullptr);
+    disconnect(&PresenceTracker::instance(), nullptr, this, nullptr);
+    disconnect(&Profile::instance(), nullptr, this, nullptr);
+    disconnect(&RegionLayouts::instance(), nullptr, this, nullptr);
+    disconnect(&NoteLinks::instance(), nullptr, this, nullptr);
+    for (QObject *child : findChildren<QObject *>())
+        disconnect(child, nullptr, this, nullptr);
+}
+
+void RepositoryPage::loadTagLists()
+{
+    if (!m_state.isOpen())
+        return;
+    QFile config(QDir(m_state.root()).filePath(QString(core::ProjectConfig::kPath)));
+    const QByteArray project = config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray();
+    const QByteArray central = m_settings.centralTagLists();
+    const QList<core::SnapshotTag> conventions = core::ProjectConfig::conventions(project)
+                                                     .value_or(core::ProjectConfig::conventions(central).value_or(core::SnapshotTags::defaults()));
+    const QList<core::TagDefinition> tags = core::ProjectConfig::tags(project)
+                                                .value_or(core::ProjectConfig::tags(central).value_or(core::SnapshotTags::defaultTags()));
+    core::SnapshotTags::setProjectConventions(m_state.root(), conventions);
+    core::setChosenVersionColors(m_state.root(), core::ProjectConfig::versionColors(project));
+    m_state.setTagLists(conventions, tags);
+    m_changes->refreshTags();
+}
+
+void RepositoryPage::suggestIgnoreTemplate()
+{
+    m_templateNotice->hide();
+    if (!m_state.isOpen())
+        return;
+    const QDir top(m_state.root());
+    const QStringList folders = top.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
+    const QStringList files = top.entryList(QDir::Files | QDir::Hidden);
+    QFile ignoreList(top.filePath(QStringLiteral(".gitignore")));
+    const QByteArray current = ignoreList.open(QIODevice::ReadOnly) ? ignoreList.readAll() : QByteArray();
+    m_suggestedTemplate = core::IgnoreTemplates::suggestion(core::IgnoreTemplates::detect(folders, files), current,
+                                                           core::IgnoreTemplates::declined(m_state.localFolder()));
+    const core::IgnoreTemplate *chosen = core::IgnoreTemplates::find(m_suggestedTemplate);
+    if (!chosen)
+        return;
+    const QString kind = core::L(QStringLiteral("ignoreTemplates.") + chosen->id);
+    m_templateNotice->setText(core::L(QStringLiteral("ignoreSuggest.text"), {{QStringLiteral("kind"), kind}}));
+    m_templateNotice->setToolTip(core::L(QStringLiteral("ignoreSuggest.hint"),
+                                         {{QStringLiteral("lines"), core::IgnoreTemplates::missingLines(*chosen, current).join(QStringLiteral(", "))}}));
+    m_templateNotice->show();
 }
 
 void RepositoryPage::onOpened()
@@ -443,6 +673,16 @@ void RepositoryPage::onOpened()
     m_versionsLoadedFor.clear();
     m_tabBar->setCurrentIndex(ChangesTab);
     showTab(ChangesTab);
+    loadTagLists();
+    QTimer::singleShot(3000, this, &RepositoryPage::sharePresence);
+    auto identity = std::make_shared<core::Identity>();
+    onFinished(this, m_backend.readIdentity([identity](const core::Identity &read) { *identity = read; }),
+               [this, identity] {
+                   m_myEmail = identity->email;
+                   Profile::instance().setIdentity(identity->name, identity->email);
+               },
+               [](const core::UserFacingError &) {});
+    suggestIgnoreTemplate();
     m_lastCheckProblem.clear();
     m_projectFiles.clear();
     if (m_state.isOpen()) {
@@ -479,10 +719,18 @@ void RepositoryPage::showEvent(QShowEvent *event)
 void RepositoryPage::onStatusChanged()
 {
     m_fileThere.clear();
+    if (const QStringList adopted = m_state.adoptedVersions(); !adopted.isEmpty()) {
+        m_state.setAdoptedVersions({});
+        m_adoptNotice->setText(core::L(QStringLiteral("project.adoptedCopies"),
+                                       {{QStringLiteral("versions"), adopted.join(core::L(QStringLiteral("common.listSeparator")))}}));
+        m_adoptNotice->show();
+    }
+    updateClashNotice();
     const core::RepoStatus &status = m_state.status();
     const QString key = QStringLiteral("%1|%2|%3").arg(status.versionName, status.headCommit).arg(status.detached);
     if (m_state.isOpen() && m_state.hasStatus() && key != m_versionsLoadedFor) {
         m_versionsLoadedFor = key;
+        loadTagLists();
         loadVersionList();
     }
     rebuildVersionPicker();
@@ -713,6 +961,9 @@ void RepositoryPage::rebuildMoreMenu()
     rename->setEnabled(!current.isEmpty());
     connect(rename, &QAction::triggered, this, &RepositoryPage::renameCurrentVersion);
 
+    if (!current.isEmpty())
+        addVersionColorMenu(*m_moreMenu, current);
+
     QAction *bigFiles = m_moreMenu->addAction(core::L(QStringLiteral("project.bigFilesPhotosVideoDMore")));
     bigFiles->setToolTip(core::L(QStringLiteral("project.keepHugeFilesOutHistoryProject")));
     connect(bigFiles, &QAction::triggered, this, [this] {
@@ -720,6 +971,38 @@ void RepositoryPage::rebuildMoreMenu()
         if (dialog.exec() == QDialog::Accepted)
             m_backend.refreshLocks();
     });
+
+    QMenu *undoMenu = m_moreMenu->addMenu(core::L(QStringLiteral("project.undoMenu")));
+    undoMenu->setIcon(themeIcon(QStringLiteral("undo")));
+    connect(undoMenu, &QMenu::aboutToShow, this, [this, undoMenu] {
+        undoMenu->clear();
+        fillUndoMenu(*undoMenu, false);
+    });
+
+    QAction *soundTag = m_moreMenu->addAction(core::L(QStringLiteral("project.soundTagMore")));
+    soundTag->setToolTip(core::L(QStringLiteral("project.soundTagHint")));
+    connect(soundTag, &QAction::triggered, this, &RepositoryPage::chooseSoundTag);
+    if (!ProducerTagPlayer::tagFile(m_state.root(), core::noteUserId(m_myEmail)).isEmpty()) {
+        QAction *removeTag = m_moreMenu->addAction(core::L(QStringLiteral("project.soundTagRemove")));
+        connect(removeTag, &QAction::triggered, this, [this] { whenSucceeded(this, m_backend.saveProducerTag(QString()), [] {}); });
+    }
+
+    QAction *teamTags = m_moreMenu->addAction(core::L(QStringLiteral("project.teamTagsMore")));
+    teamTags->setToolTip(core::L(QStringLiteral("project.teamTagsHint")));
+    connect(teamTags, &QAction::triggered, this, [this] {
+        TagListsDialog dialog(TagListsDialog::Scope::Project, m_state.conventions(), m_state.tagDefinitions(), this);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        whenSucceeded(this, m_backend.saveTagLists(dialog.conventions(), dialog.tags()), [this] { loadTagLists(); });
+    });
+
+    QAction *tidy = m_moreMenu->addAction(core::L(QStringLiteral("project.tidyCopiesMore")));
+    tidy->setToolTip(core::L(QStringLiteral("project.tidyCopiesHint")));
+    connect(tidy, &QAction::triggered, this, &RepositoryPage::tidyCopies);
+
+    QAction *leftOut = m_moreMenu->addAction(core::L(QStringLiteral("project.leftOutMore")));
+    leftOut->setToolTip(core::L(QStringLiteral("project.leftOutHint")));
+    connect(leftOut, &QAction::triggered, this, [this] { LeftOutDialog(m_backend, this).exec(); });
 
     m_moreMenu->addSeparator();
     QMenu *remove = m_moreMenu->addMenu(core::L(QStringLiteral("project.deleteVersion")));
@@ -732,16 +1015,7 @@ void RepositoryPage::rebuildMoreMenu()
         del->setToolTip(version.isMergedIntoCurrent
                             ? core::L(QStringLiteral("project.everythingAlreadyPartVersionNothingLost"), {{QStringLiteral("version"), current}})
                             : core::L(QStringLiteral("project.hasSnapshotsArentVersionYetBring"), {{QStringLiteral("version"), current}}));
-        connect(del, &QAction::triggered, this, [this, name = version.name, current] {
-            const auto answer = QMessageBox::question(this, core::L(QStringLiteral("project.deleteVersionQuestion")),
-                core::L(QStringLiteral("project.deleteNameEverythingAlreadyPartVersion"), {{QStringLiteral("name"), name}, {QStringLiteral("version"), current}}),
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-            if (answer == QMessageBox::Yes)
-                whenSucceeded(this, m_backend.deleteVersion(name), [this] {
-                    m_versionsLoadedFor.clear();
-                    onStatusChanged();
-                });
-        });
+        connect(del, &QAction::triggered, this, [this, name = version.name] { confirmDeleteVersion(name); });
     }
     if (remove->isEmpty())
         remove->addAction(core::L(QStringLiteral("project.noOtherVersions")))->setEnabled(false);
@@ -779,11 +1053,100 @@ void RepositoryPage::startNewVersion()
 
 void RepositoryPage::renameCurrentVersion()
 {
-    const QString current = m_state.status().versionName;
-    const QString name = VersionNameDialog::ask(this, core::L(QStringLiteral("project.renameVersion")), core::L(QStringLiteral("project.newNameVersion"), {{QStringLiteral("version"), current}}), current,
+    renameVersionNamed(m_state.status().versionName);
+}
+
+void RepositoryPage::renameVersionNamed(const QString &version)
+{
+    const QString name = VersionNameDialog::ask(this, core::L(QStringLiteral("project.renameVersion")), core::L(QStringLiteral("project.newNameVersion"), {{QStringLiteral("version"), version}}), version,
                                                 core::L(QStringLiteral("project.rename")));
     if (!name.isEmpty())
-        whenSucceeded(this, m_backend.renameVersion(current, name), [] {});
+        whenSucceeded(this, m_backend.renameVersion(version, name), [] {});
+}
+
+void RepositoryPage::addVersionColorMenu(QMenu &menu, const QString &name)
+{
+    QMenu *colour = menu.addMenu(core::L(QStringLiteral("project.versionColorMenu"), {{QStringLiteral("version"), name}}));
+    colour->setToolTipsVisible(true);
+    colour->menuAction()->setToolTip(core::L(QStringLiteral("project.versionColorHint")));
+    const int chosen = core::ProjectConfig::versionColors([this] {
+        QFile config(QDir(m_state.root()).filePath(QString(core::ProjectConfig::kPath)));
+        return config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray();
+    }()).value(name, -1);
+    QAction *automatic = colour->addAction(core::L(QStringLiteral("project.versionColorAuto")));
+    automatic->setCheckable(true);
+    automatic->setChecked(chosen < 0);
+    connect(automatic, &QAction::triggered, this, [this, name] {
+        whenSucceeded(this, m_backend.saveVersionColor(name, -1), [this] { loadTagLists(); });
+    });
+    colour->addSeparator();
+    for (int index = 0; index < core::kTimelineGoneColor; ++index) {
+        QAction *swatch = colour->addAction(colorDot(TimelineDelegate::laneColor(index)), QString());
+        swatch->setCheckable(true);
+        swatch->setChecked(chosen == index);
+        connect(swatch, &QAction::triggered, this, [this, name, index] {
+            whenSucceeded(this, m_backend.saveVersionColor(name, index), [this] { loadTagLists(); });
+        });
+    }
+}
+
+void RepositoryPage::confirmDeleteVersion(const QString &name)
+{
+    const QString current = m_state.status().versionName;
+    const auto answer = QMessageBox::question(this, core::L(QStringLiteral("project.deleteVersionQuestion")),
+        core::L(QStringLiteral("project.deleteNameEverythingAlreadyPartVersion"), {{QStringLiteral("name"), name}, {QStringLiteral("version"), current}}),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer == QMessageBox::Yes)
+        whenSucceeded(this, m_backend.deleteVersion(name), [this] {
+            m_versionsLoadedFor.clear();
+            onStatusChanged();
+        });
+}
+
+void RepositoryPage::showVersionMenu(const QString &name, const QPoint &globalPosition)
+{
+    const core::RepoStatus &status = m_state.status();
+    const QString current = status.detached ? QString() : status.versionName;
+    const auto local = std::find_if(m_versions.cbegin(), m_versions.cend(), [&name](const core::VersionInfo &version) {
+        return version.name == name;
+    });
+    const bool isLocal = local != m_versions.cend();
+    const bool isCurrent = name == current;
+
+    // Actions that open a window run once the list has closed, so the window is not hidden behind it.
+    std::function<void()> then;
+    QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    if (!isCurrent) {
+        QAction *switchTo = menu.addAction(themeIcon(QStringLiteral("switch-to")), core::L(QStringLiteral("project.switchToVersionMenu"), {{QStringLiteral("version"), name}}));
+        connect(switchTo, &QAction::triggered, this, [&then, this, name] { then = [this, name] { switchVersion(name); }; });
+        if (isLocal && !current.isEmpty()) {
+            QAction *bringInAction = menu.addAction(themeIcon(QStringLiteral("bring-in")), core::L(QStringLiteral("project.bringInVersionMenu"), {{QStringLiteral("version"), name}, {QStringLiteral("version2"), current}}));
+            connect(bringInAction, &QAction::triggered, this, [&then, this, name] { then = [this, name] { bringIn(name); }; });
+        }
+        menu.addSeparator();
+    }
+    if (isLocal) {
+        QAction *rename = menu.addAction(themeIcon(QStringLiteral("rename")), core::L(QStringLiteral("project.renameVersionMore"), {{QStringLiteral("version"), name}}));
+        connect(rename, &QAction::triggered, this, [&then, this, name] { then = [this, name] { renameVersionNamed(name); }; });
+        addVersionColorMenu(menu, name);
+    }
+    if (isLocal && !isCurrent && name != status.visitReturnVersion) {
+        menu.addSeparator();
+        QAction *del = menu.addAction(themeIcon(QStringLiteral("discard")), core::L(QStringLiteral("project.deleteVersionMenu"), {{QStringLiteral("version"), name}}));
+        del->setEnabled(local->isMergedIntoCurrent);
+        del->setToolTip(local->isMergedIntoCurrent
+                            ? core::L(QStringLiteral("project.everythingAlreadyPartVersionNothingLost"), {{QStringLiteral("version"), current}})
+                            : core::L(QStringLiteral("project.hasSnapshotsArentVersionYetBring"), {{QStringLiteral("version"), current}}));
+        connect(del, &QAction::triggered, this, [&then, this, name] { then = [this, name] { confirmDeleteVersion(name); }; });
+    }
+    if (menu.isEmpty())
+        return;
+    menu.exec(globalPosition);
+    if (then) {
+        m_versionPicker->closePopup();
+        then();
+    }
 }
 
 void RepositoryPage::updateSyncButton()
@@ -924,6 +1287,17 @@ void RepositoryPage::startSync()
         }
         if (offerBigFileStorage(error))
             return; // the offer was taken: the files are stored separately and the upload ran again
+        if (error.id == QLatin1StringView("guard_versionGoneOnline")) {
+            m_syncNotice->setText(error.message());
+            m_syncNotice->clearButtons();
+            connect(m_syncNotice->addButton(core::L(QStringLiteral("sync.uploadAgain"))), &QPushButton::clicked, this, [this] {
+                m_syncNotice->hide();
+                whenSucceeded(this, m_backend.uploadVersionAgain(), [] {});
+            });
+            connect(m_syncNotice->addButton(core::L(QStringLiteral("sync.keepHere"))), &QPushButton::clicked, m_syncNotice, &QWidget::hide);
+            m_syncNotice->show();
+            return;
+        }
         if (error.kind == core::UserFacingError::Kind::NetworkUnavailable) {
             m_syncNotice->setText(core::L(QStringLiteral("sync.offline")));
             m_syncNotice->clearButtons();
@@ -980,6 +1354,44 @@ bool RepositoryPage::offerBigFileStorage(const core::UserFacingError &error)
     return true;
 }
 
+void RepositoryPage::updateClashNotice()
+{
+    const QList<core::OnlineClash> &clashes = m_state.onlineClashes();
+    const core::RepoStatus &status = m_state.status();
+    QStringList paths;
+    for (const core::OnlineClash &clash : clashes)
+        paths.append(clash.path);
+    if (clashes.isEmpty() || status.behindCount == 0 || status.needsDecisions() || paths == m_dismissedClashes) {
+        m_clashNotice->hide();
+        return;
+    }
+    m_dismissedClashes.clear();
+
+    const QLocale locale;
+    QStringList lines;
+    for (const core::OnlineClash &clash : clashes) {
+        const QString person = clash.person.isEmpty() ? core::L(QStringLiteral("common.someoneElse")) : clash.person;
+        lines.append(core::L(clash.unsaved ? QStringLiteral("clash.lineUnsaved") : QStringLiteral("clash.lineUnpublished"),
+                             {{QStringLiteral("file"), clash.path}, {QStringLiteral("person"), person},
+                              {QStringLiteral("when"), locale.toString(clash.when, QLocale::ShortFormat)}}));
+    }
+    const core::OnlineClash &first = clashes.constFirst();
+    if (clashes.size() == 1) {
+        const QString person = first.person.isEmpty() ? core::L(QStringLiteral("common.someoneElse")) : first.person;
+        m_clashNotice->setText(core::L(QStringLiteral("clash.one"), {{QStringLiteral("person"), person},
+                                                                     {QStringLiteral("file"), QFileInfo(first.path).fileName()}}));
+    } else {
+        constexpr int kNamed = 3;
+        QStringList names;
+        for (const core::OnlineClash &clash : clashes.mid(0, kNamed))
+            names.append(QFileInfo(clash.path).fileName());
+        m_clashNotice->setText(core::Ln(QStringLiteral("clash.many"), int(clashes.size()),
+                                        {{QStringLiteral("files"), names.join(core::L(QStringLiteral("common.listSeparator")))}}));
+    }
+    m_clashNotice->setToolTip(lines.join(QLatin1Char('\n')));
+    m_clashNotice->show();
+}
+
 void RepositoryPage::checkOnline()
 {
     const core::RepoStatus &status = m_state.status();
@@ -998,22 +1410,59 @@ void RepositoryPage::checkOnline()
 
 void RepositoryPage::showUndo(const QString &message, std::function<void()> undo)
 {
+    const quint64 id = ++m_undoCounter;
+    m_undoSteps.append({id, message, std::move(undo), QDateTime::currentDateTime()});
+    while (m_undoSteps.size() > kUndoSteps)
+        m_undoSteps.removeFirst();
+
     m_undoNotice->setText(message);
     m_undoNotice->clearButtons();
     QPushButton *button = m_undoNotice->addButton(core::L(QStringLiteral("project.undo")));
     button->setIcon(themeIcon(QStringLiteral("undo")));
     button->setToolTip(Shortcuts::tip(core::L(QStringLiteral("project.undo")), QStringLiteral("undo")));
     m_undoButton = button;
-    connect(button, &QPushButton::clicked, this, [this, undo = std::move(undo)] {
-        m_undoNotice->hide();
-        // Undo is itself an operation, and it must not be the one that hides its own bar first.
-        m_undoRunning = true;
-        undo();
-        m_undoRunning = false;
-    });
+    connect(button, &QPushButton::clicked, this, [this, id] { runUndo(id); });
+    if (m_undoSteps.size() > 1) {
+        QPushButton *earlier = m_undoNotice->addButton(core::L(QStringLiteral("project.undoEarlier")));
+        earlier->setToolTip(core::L(QStringLiteral("project.undoEarlierHint")));
+        connect(earlier, &QPushButton::clicked, this, [this, earlier] {
+            QMenu menu(this);
+            fillUndoMenu(menu, true);
+            menu.exec(earlier->mapToGlobal(QPoint(0, earlier->height())));
+        });
+    }
     QPushButton *dismiss = m_undoNotice->addButton(core::L(QStringLiteral("project.ok")));
     connect(dismiss, &QPushButton::clicked, m_undoNotice, &QWidget::hide);
     m_undoNotice->show();
+}
+
+void RepositoryPage::runUndo(quint64 id)
+{
+    const auto step = std::find_if(m_undoSteps.cbegin(), m_undoSteps.cend(), [id](const UndoStep &candidate) { return candidate.id == id; });
+    if (step == m_undoSteps.cend())
+        return;
+    const std::function<void()> undo = step->undo;
+    m_undoSteps.erase(step);
+    m_undoNotice->hide();
+    // Undo is itself an operation, and it must not be the one that hides its own bar first.
+    m_undoRunning = true;
+    undo();
+    m_undoRunning = false;
+}
+
+void RepositoryPage::fillUndoMenu(QMenu &menu, bool skipNewest)
+{
+    const QLocale locale;
+    for (qsizetype i = m_undoSteps.size() - (skipNewest ? 2 : 1); i >= 0; --i) {
+        const UndoStep &step = m_undoSteps.at(i);
+        const quint64 id = step.id;
+        menu.addAction(core::L(QStringLiteral("project.undoStep"),
+                               {{QStringLiteral("what"), step.message},
+                                {QStringLiteral("when"), locale.toString(step.when.time(), QLocale::ShortFormat)}}),
+                       this, [this, id] { runUndo(id); });
+    }
+    if (menu.isEmpty())
+        menu.addAction(core::L(QStringLiteral("project.undoNothing")))->setEnabled(false);
 }
 
 void RepositoryPage::followFileRef(const QString &path, const QString &snapshotId)
@@ -1061,6 +1510,12 @@ void RepositoryPage::addShortcuts()
             onSyncClicked();
     });
     Shortcuts::add(this, QStringLiteral("checkOnline"), Qt::WindowShortcut, [this] { checkOnline(); });
+    Shortcuts::add(this, QStringLiteral("toggleRail"), Qt::WindowShortcut, [] {
+        RegionLayouts::instance().setRailHidden(!RegionLayouts::instance().railHidden());
+    });
+    Shortcuts::add(this, QStringLiteral("toggleViewer"), Qt::WindowShortcut, [] {
+        RegionLayouts::instance().setViewerPinned(!RegionLayouts::instance().viewerPinned());
+    });
     Shortcuts::add(this, QStringLiteral("pickVersion"), Qt::WindowShortcut, [this] { m_versionPicker->openPopup(); });
     Shortcuts::add(this, QStringLiteral("newVersion"), Qt::WindowShortcut, [this] { startNewVersion(); });
     Shortcuts::add(this, QStringLiteral("undo"), Qt::WindowShortcut, [this] {
@@ -1084,7 +1539,9 @@ void RepositoryPage::focusRegion(int step)
             }
         }
     }
-    QList<QWidget *> regions{m_rail};
+    QList<QWidget *> regions;
+    if (m_rail->isVisible())
+        regions << m_rail;
     if (screen)
         regions << screen;
     if (inspector)
@@ -1096,6 +1553,8 @@ void RepositoryPage::focusRegion(int step)
         if (focus && (focus == regions[i] || regions[i]->isAncestorOf(focus)))
             current = int(i);
     }
+    if (regions.isEmpty())
+        return;
     const int count = int(regions.size());
     const int next = current < 0 ? 0 : (current + step + count) % count;
     QWidget *region = regions[next];

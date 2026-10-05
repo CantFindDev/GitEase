@@ -14,7 +14,12 @@ inline constexpr int kTimelineGoneColor = kTimelineColorCount - 1; // gray: a ve
 // A color for every version that stays the same whichever version is current: main/master is always
 // color 0 (blue); the others get a color from their name, and different versions get different colors
 // while there are enough. Red is never used: it's reserved for kept work.
+/// A colour chosen for a version by hand (setChosenVersionColors) wins over the one from its name.
 QHash<QString, int> versionColors(const QStringList &names);
+
+/// The colours the project at `root` chose for its versions (.gitease/config.json), by version name,
+/// each a colour index below kTimelineGoneColor; an empty map forgets the project.
+void setChosenVersionColors(const QString &root, const QHash<QString, int> &chosen);
 
 // Arranges snapshots into one lane (column) per version, so lines never cross:
 //  - each version claims its own snapshots by walking back along its first parents;

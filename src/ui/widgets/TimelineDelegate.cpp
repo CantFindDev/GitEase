@@ -1,4 +1,6 @@
 #include "ui/widgets/TimelineDelegate.h"
+#include "ui/TagLook.h"
+#include "core/model/SnapshotTags.h"
 #include "core/i18n/Localization.h"
 #include "ui/theme/Theme.h"
 
@@ -180,6 +182,9 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     if (visiting && timeline.headRow == index.row())
         pills.append({core::L(QStringLiteral("historyRow.here")), option.palette.color(QPalette::Highlight)});
     if (!row->isKept) {
+        const core::TaggedTitle tagged = core::SnapshotTags::parse(row->snapshot.subject);
+        if (const core::SnapshotTag *tag = core::SnapshotTags::find(tagged.tag))
+            pills.append({TagLook::name(*tag), TagLook::color(*tag)});
         for (int laneIndex : model->tipLanesAt(index.row())) {
             const core::TimelineLane &lane = timeline.lanes[laneIndex];
             pills.append({lane.isCurrent ? core::L(QStringLiteral("historyRow.nameHere"), {{QStringLiteral("name"), lane.name}}) : core::L(QStringLiteral("historyRow.nameLatest"), {{QStringLiteral("name"), lane.name}}),
@@ -209,7 +214,7 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     painter->setFont(subjectFont);
     painter->setPen(row->isKept && !selected ? keptColor : textColor);
     const QRect subjectRect(x, firstLineTop, rect.right() - 8 - x, lineHeight);
-    const QString subject = row->isKept ? KeptWorkText::title(row->kept) : row->snapshot.subject;
+    const QString subject = row->isKept ? KeptWorkText::title(row->kept) : model->titleOf(row->snapshot);
     painter->drawText(subjectRect, Qt::AlignLeft | Qt::AlignVCenter,
                       QFontMetrics(subjectFont).elidedText(subject, Qt::ElideRight, subjectRect.width()));
 

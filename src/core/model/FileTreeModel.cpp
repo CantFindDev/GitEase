@@ -120,6 +120,20 @@ int FileTreeModel::tickableCount() const
     return int(std::count_if(m_files.cbegin(), m_files.cend(), [this](const FileChange &file) { return isTickable(file.path); }));
 }
 
+void FileTreeModel::setReservingOffered(bool offered)
+{
+    if (offered == m_reservingOffered)
+        return;
+    m_reservingOffered = offered;
+    if (m_root)
+        emitChangedRecursively(m_root.get());
+}
+
+bool FileTreeModel::isReservable(const QString &path) const
+{
+    return m_reservingOffered && (m_storedSeparately.contains(path) || m_lockOwners.contains(path));
+}
+
 bool FileTreeModel::isTickable(const QString &path) const
 {
     return !m_lockOwners.contains(path) || m_myLocks.contains(path);
@@ -640,6 +654,8 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
         return node->tickableCount > 0;
     case NoteCountRole:
         return file ? m_noteCounts.value(file->path) : 0;
+    case ReservableRole:
+        return file && isReservable(file->path);
     case SizeRole: {
         const auto size = file ? m_sizes.constFind(file->path) : m_sizes.constEnd();
         return size != m_sizes.constEnd() ? QVariant(*size) : QVariant();

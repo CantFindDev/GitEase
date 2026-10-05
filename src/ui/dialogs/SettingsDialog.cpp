@@ -1,95 +1,417 @@
+#include "ui/components/PanelSurface.h"
 #include "ui/dialogs/SettingsDialog.h"
 
 #include "app/settings/AppSettings.h"
 #include "core/i18n/Localization.h"
+#include "core/local/ProjectConfig.h"
+#include "ui/components/Buttons.h"
+#include "ui/components/Inputs.h"
+#include "ui/components/Paint.h"
+#include "ui/dialogs/TagListsDialog.h"
+#include "ui/shell/RailNav.h"
+#include "ui/theme/Icons.h"
+#include "ui/theme/Theme.h"
 
-#include <QCheckBox>
-#include <QGroupBox>
 #include <QComboBox>
-#include <QDialogButtonBox>
-#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLocale>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QSpinBox>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace gitease::ui {
+namespace {
+
+/// The width of every control on the right of a row, so they line up down the card. A window size,
+/// like a dialog's minimum width, not a token.
+constexpr int kControlWidth = 220;
+/// The width of the list of sections on the left.
+constexpr int kSidebarWidth = 230;
+
+/// A section's rows on one raised, rounded surface, a thin line between each two.
+class SettingsCard final : public QWidget {
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        CardStyle style;
+        style.fillToken = QStringLiteral("color.bg.raised");
+        style.outlined = true;
+        paintCard(painter, rect(), style);
+        painter.setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), 1.0));
+        bool first = true;
+        const int inset = themeSpace(QStringLiteral("lg"));
+        for (QObject *child : children()) {
+            auto *row = qobject_cast<QWidget *>(child);
+            if (!row || !row->isVisible())
+                continue;
+            if (!first)
+                painter.drawLine(QPointF(inset, row->y() + 0.5), QPointF(width() - inset, row->y() + 0.5));
+            first = false;
+        }
+    }
+};
+
+/// A muted, wrapped line of explanation.
+QLabel *muted(const QString &text, const QString &fontToken, QWidget *parent)
+{
+    auto *label = new QLabel(text, parent);
+    label->setWordWrap(true);
+    label->setFont(themeFont(fontToken));
+    label->setForegroundRole(QPalette::PlaceholderText);
+    return label;
+}
+
+/// A combo box at the shared control width.
+QComboBox *choice(QWidget *parent)
+{
+    auto *combo = new QComboBox(parent);
+    combo->setFixedWidth(kControlWidth);
+    return combo;
+}
+
+} // namespace
 
 SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     : QDialog(parent)
+    , m_settings(settings)
+    , m_search(new SearchField(core::L(QStringLiteral("settings.search")), this))
+    , m_nav(new RailNav(this))
+    , m_scroll(new QScrollArea(this))
+    , m_page(new QWidget(m_scroll))
+    , m_nothingFound(muted(core::L(QStringLiteral("settings.nothingFound")), QStringLiteral("md"), m_page))
 {
     setWindowTitle(core::L(QStringLiteral("settings.settings")));
+    auto *pageLayout = new QVBoxLayout(m_page);
+    const int gutter = themeSpace(QStringLiteral("lg"));
+    pageLayout->setContentsMargins(gutter, gutter, gutter, gutter);
+    pageLayout->setSpacing(themeSpace(QStringLiteral("xl")));
+    m_nothingFound->hide();
 
-    auto *theme = new QComboBox(this);
+    const int look = addSection(core::L(QStringLiteral("settings.groupAppearance")), QString(), QStringLiteral("eye"));
+    auto *theme = choice(this);
     theme->addItem(core::L(QStringLiteral("settings.dark")), int(app::ThemeMode::Dark));
     theme->addItem(core::L(QStringLiteral("settings.light")), int(app::ThemeMode::Light));
     theme->addItem(core::L(QStringLiteral("settings.sameMyComputer")), int(app::ThemeMode::System));
-    theme->setCurrentIndex(theme->findData(int(settings.themeMode())));
     connect(theme, &QComboBox::currentIndexChanged, this, [this, theme] {
         emit themeModeChanged(app::ThemeMode(theme->currentData().toInt()));
     });
+    addRow(look, core::L(QStringLiteral("settings.appearance")), core::L(QStringLiteral("settings.appearanceHint")), theme);
 
-    auto *motion = new QComboBox(this);
+    auto *motion = choice(this);
     motion->addItem(core::L(QStringLiteral("settings.animationsSystem")), int(app::AnimationMode::System));
     motion->addItem(core::L(QStringLiteral("settings.animationsAlways")), int(app::AnimationMode::Always));
     motion->addItem(core::L(QStringLiteral("settings.animationsNever")), int(app::AnimationMode::Never));
-    motion->setToolTip(core::L(QStringLiteral("settings.animationsHint")));
-    motion->setAccessibleName(core::L(QStringLiteral("settings.animations")));
-    motion->setCurrentIndex(motion->findData(int(settings.animationMode())));
     connect(motion, &QComboBox::currentIndexChanged, this, [this, motion] {
         emit animationModeChanged(app::AnimationMode(motion->currentData().toInt()));
     });
+    addRow(look, core::L(QStringLiteral("settings.animations")), core::L(QStringLiteral("settings.animationsHint")), motion);
 
-    auto *form = new QFormLayout;
-    form->addRow(core::L(QStringLiteral("settings.appearance")), theme);
-    form->addRow(core::L(QStringLiteral("settings.animations")), motion);
+    auto *language = choice(this);
+    language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+    language->addItem(QStringLiteral("Türkçe"), QStringLiteral("tr"));
+    connect(language, &QComboBox::currentIndexChanged, this, [this, language] {
+        m_settings.setLanguage(language->currentData().toString());
+        emit wordingChanged();
+    });
+    addRow(look, core::L(QStringLiteral("settings.language")), core::L(QStringLiteral("settings.languageHint")), language);
+    m_rows.last().words += QStringLiteral(" English Türkçe");
 
-    // ---- Advanced (docs/01) ----
-    // Two switches that do different things: one changes what you can see, the other what you can
-    // do. They are deliberately separate, and the second is off until somebody asks for it.
-    auto *advanced = new QCheckBox(core::L(QStringLiteral("settings.advancedMode")), this);
-    advanced->setToolTip(core::L(QStringLiteral("settings.advancedModeHint")));
-    advanced->setChecked(settings.advancedMode());
+    const int backups = addSection(core::L(QStringLiteral("settings.safetyBackups")), core::L(QStringLiteral("settings.safetyBackupsHint")),
+                                   QStringLiteral("put-aside"));
+    auto *keep = new QSpinBox(this);
+    keep->setRange(1, 50);
+    keep->setFixedWidth(kControlWidth);
+    connect(keep, &QSpinBox::valueChanged, this, [this](int count) { m_settings.setBackupKeepCount(count); });
+    addRow(backups, core::L(QStringLiteral("settings.backupsKeep")), QString(), keep);
 
-    auto *advancedBox = new QGroupBox(core::L(QStringLiteral("settings.advanced")), this);
-    auto *destructive = new QCheckBox(core::L(QStringLiteral("settings.destructiveActions")), advancedBox);
-    destructive->setToolTip(core::L(QStringLiteral("settings.destructiveActionsHint")));
-    destructive->setChecked(settings.destructiveActionsEnabled());
+    auto *space = choice(this);
+    constexpr qint64 kGigabyte = qint64(1024) * 1024 * 1024;
+    for (const qint64 bytes : {kGigabyte / 2, kGigabyte, 2 * kGigabyte, 5 * kGigabyte, 10 * kGigabyte})
+        space->addItem(QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat), bytes);
+    space->addItem(core::L(QStringLiteral("settings.backupsNoLimit")), qint64(0));
+    connect(space, &QComboBox::currentIndexChanged, this, [this, space] {
+        m_settings.setBackupMaxBytes(space->currentData().toLongLong());
+    });
+    addRow(backups, core::L(QStringLiteral("settings.backupsSpace")), QString(), space);
 
-    auto *wording = new QComboBox(advancedBox);
+    const int sounds = addSection(core::L(QStringLiteral("settings.groupSounds")), core::L(QStringLiteral("settings.notifyHint")),
+                                  QStringLiteral("volume-off"));
+    auto *mentions = new Switch(this);
+    connect(mentions, &Switch::toggled, this, [this](bool on) { m_settings.setNotifyMentions(on); });
+    addRow(sounds, core::L(QStringLiteral("settings.notifyMentions")), QString(), mentions);
+    auto *arrivals = new Switch(this);
+    connect(arrivals, &Switch::toggled, this, [this](bool on) { m_settings.setNotifyArrivals(on); });
+    addRow(sounds, core::L(QStringLiteral("settings.notifyArrivals")), QString(), arrivals);
+    auto *tagsOn = new Switch(this);
+    connect(tagsOn, &Switch::toggled, this, [this](bool on) { m_settings.setProducerTagsEnabled(on); });
+    addRow(sounds, core::L(QStringLiteral("settings.producerTags")), core::L(QStringLiteral("settings.producerTagsHint")), tagsOn);
+    auto *volume = new QSlider(Qt::Horizontal, this);
+    volume->setRange(0, 100);
+    volume->setFixedWidth(kControlWidth);
+    connect(volume, &QSlider::valueChanged, this, [this](int value) { m_settings.setProducerTagVolume(value); });
+    connect(tagsOn, &Switch::toggled, volume, &QWidget::setEnabled);
+    addRow(sounds, core::L(QStringLiteral("settings.volume")), QString(), volume);
+
+    const int tagLists = addSection(core::L(QStringLiteral("settings.groupTags")), QString(), QStringLiteral("tag"));
+    auto *editTags = new PillButton(core::L(QStringLiteral("settings.editTagsButton")), PillButton::Variant::Secondary, this);
+    editTags->setIconName(QStringLiteral("tag"));
+    connect(editTags, &QPushButton::clicked, this, [this] {
+        const QByteArray central = m_settings.centralTagLists();
+        TagListsDialog dialog(TagListsDialog::Scope::Central,
+                              core::ProjectConfig::conventions(central).value_or(core::SnapshotTags::defaults()),
+                              core::ProjectConfig::tags(central).value_or(core::SnapshotTags::defaultTags()), this);
+        if (dialog.exec() == QDialog::Accepted)
+            m_settings.setCentralTagLists(core::ProjectConfig::withTags(core::ProjectConfig::withConventions(central, dialog.conventions()),
+                                                                        dialog.tags()));
+    });
+    addRow(tagLists, core::L(QStringLiteral("settings.editTagsLabel")), core::L(QStringLiteral("settings.editTagsHint")), editTags);
+
+    const int advancedSection = addSection(core::L(QStringLiteral("settings.advanced")), QString(), QStringLiteral("console"));
+    auto *advanced = new Switch(this);
+    addRow(advancedSection, core::L(QStringLiteral("settings.advancedMode")), core::L(QStringLiteral("settings.advancedModeHint")), advanced);
+    auto *destructive = new Switch(this);
+    addRow(advancedSection, core::L(QStringLiteral("settings.destructiveActions")), core::L(QStringLiteral("settings.destructiveActionsHint")),
+           destructive, true);
+    auto *wording = choice(this);
     wording->addItem(core::L(QStringLiteral("settings.giteaseWords")), false);
     wording->addItem(core::L(QStringLiteral("settings.gitWords")), true);
-    wording->setCurrentIndex(settings.gitWording() ? 1 : 0);
-    wording->setToolTip(core::L(QStringLiteral("settings.wordingHint")));
+    addRow(advancedSection, core::L(QStringLiteral("settings.wording")), core::L(QStringLiteral("settings.wordingHint")), wording, true);
+    auto *echo = new Switch(this);
+    addRow(advancedSection, core::L(QStringLiteral("consoleView.echoCommands")), core::L(QStringLiteral("consoleView.echoCommandsHint")), echo,
+           true);
 
-    auto *advancedForm = new QFormLayout(advancedBox);
-    advancedForm->addRow(QString(), destructive);
-    advancedForm->addRow(core::L(QStringLiteral("settings.wording")), wording);
-    advancedBox->setVisible(settings.advancedMode());
-
-    connect(advanced, &QCheckBox::toggled, this, [this, advancedBox, &settings](bool on) {
-        settings.setAdvancedMode(on);
-        advancedBox->setVisible(on);
+    connect(advanced, &Switch::toggled, this, [this](bool on) {
+        m_settings.setAdvancedMode(on);
+        applyFilter();
         emit advancedModeChanged(on);
-        // Turning Advanced mode off takes the Git wording with it, so the window re-reads either way.
         emit wordingChanged();
     });
-    connect(destructive, &QCheckBox::toggled, this, [this, &settings](bool on) {
-        settings.setDestructiveActionsEnabled(on);
-        emit advancedModeChanged(settings.advancedMode());
+    connect(destructive, &Switch::toggled, this, [this](bool on) {
+        m_settings.setDestructiveActionsEnabled(on);
+        emit advancedModeChanged(m_settings.advancedMode());
     });
-    connect(wording, &QComboBox::currentIndexChanged, this, [this, wording, &settings] {
-        settings.setGitWording(wording->currentData().toBool());
+    connect(wording, &QComboBox::currentIndexChanged, this, [this, wording] {
+        m_settings.setGitWording(wording->currentData().toBool());
         emit wordingChanged();
     });
+    connect(echo, &Switch::toggled, this, [this](bool on) { m_settings.setEchoCommands(on); });
 
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    m_reload = [this, theme, motion, keep, space, advanced, destructive, wording, echo, tagsOn, volume, mentions, arrivals, language] {
+        const QSignalBlocker blockLanguage(language);
+        const QSignalBlocker blockMentions(mentions);
+        const QSignalBlocker blockArrivals(arrivals);
+        const QSignalBlocker blockTags(tagsOn);
+        const QSignalBlocker blockVolume(volume);
+        const QSignalBlocker blockTheme(theme);
+        const QSignalBlocker blockMotion(motion);
+        const QSignalBlocker blockKeep(keep);
+        const QSignalBlocker blockSpace(space);
+        const QSignalBlocker blockAdvanced(advanced);
+        const QSignalBlocker blockDestructive(destructive);
+        const QSignalBlocker blockWording(wording);
+        const QSignalBlocker blockEcho(echo);
+        language->setCurrentIndex(std::max(0, language->findData(m_settings.language())));
+        mentions->setChecked(m_settings.notifyMentions());
+        arrivals->setChecked(m_settings.notifyArrivals());
+        tagsOn->setChecked(m_settings.producerTagsEnabled());
+        volume->setValue(m_settings.producerTagVolume());
+        volume->setEnabled(m_settings.producerTagsEnabled());
+        theme->setCurrentIndex(theme->findData(int(m_settings.themeMode())));
+        motion->setCurrentIndex(motion->findData(int(m_settings.animationMode())));
+        keep->setValue(m_settings.backupKeepCount());
+        int chosenSpace = space->findData(m_settings.backupMaxBytes());
+        if (chosenSpace < 0) {
+            space->addItem(QLocale().formattedDataSize(m_settings.backupMaxBytes(), 1, QLocale::DataSizeTraditionalFormat),
+                           m_settings.backupMaxBytes());
+            chosenSpace = space->count() - 1;
+        }
+        space->setCurrentIndex(chosenSpace);
+        advanced->setChecked(m_settings.advancedMode());
+        destructive->setChecked(m_settings.destructiveActionsEnabled());
+        wording->setCurrentIndex(m_settings.gitWording() ? 1 : 0);
+        echo->setChecked(m_settings.echoCommands());
+    };
+    m_reload();
 
-    auto *layout = new QVBoxLayout(this);
-    layout->addLayout(form);
-    layout->addWidget(advanced);
-    layout->addWidget(advancedBox);
-    layout->addStretch();
-    layout->addWidget(buttons);
-    setMinimumWidth(420);
+    pageLayout->addWidget(m_nothingFound);
+    pageLayout->addStretch();
+    m_scroll->setWidget(m_page);
+    m_scroll->setWidgetResizable(true);
+    m_scroll->setFrameShape(QFrame::NoFrame);
+    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    m_nav->setCompact(true);
+    m_nav->setAccessibleName(core::L(QStringLiteral("settings.groups")));
+    m_nav->setCurrentIndex(0);
+    connect(m_nav, &RailNav::currentChanged, this, [this] {
+        applyFilter();
+        m_scroll->verticalScrollBar()->setValue(0);
+    });
+    connect(m_search, &SearchField::searchChanged, this, &SettingsDialog::applyFilter);
+
+    auto *reset = new PillButton(core::L(QStringLiteral("settings.resetAllMore")), PillButton::Variant::Ghost, this);
+    reset->setIconName(QStringLiteral("undo"));
+    reset->setInkToken(QStringLiteral("color.action.discard"));
+    reset->setToolTip(core::L(QStringLiteral("settings.resetAllHint")));
+    connect(reset, &QPushButton::clicked, this, &SettingsDialog::confirmReset);
+
+    auto *sidebar = new PanelSurface(QStringLiteral("color.bg.panel"), Qt::RightEdge, this);
+    sidebar->setFixedWidth(kSidebarWidth);
+    auto *sideLayout = new QVBoxLayout(sidebar);
+    sideLayout->setContentsMargins(gutter, gutter, gutter, gutter);
+    sideLayout->setSpacing(themeSpace(QStringLiteral("md")));
+    sideLayout->addWidget(m_search);
+    sideLayout->addWidget(m_nav);
+    sideLayout->addStretch(1);
+    sideLayout->addWidget(reset, 0, Qt::AlignLeft);
+
+    auto *close = new PillButton(core::L(QStringLiteral("settings.close")), PillButton::Variant::Primary, this);
+    close->setDefault(true);
+    connect(close, &QPushButton::clicked, this, &QDialog::reject);
+    auto *footer = new QHBoxLayout;
+    footer->setContentsMargins(gutter, gutter, gutter, gutter);
+    footer->addStretch(1);
+    footer->addWidget(close);
+
+    auto *content = new QVBoxLayout;
+    content->setContentsMargins(0, 0, 0, 0);
+    content->addWidget(m_scroll, 1);
+    content->addLayout(footer);
+
+    auto *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(sidebar);
+    layout->addLayout(content, 1);
+    setMinimumSize(760, 500);
+    resize(880, 600);
+    applyFilter();
+    m_search->setFocus();
+}
+
+int SettingsDialog::addSection(const QString &title, const QString &intro, const QString &iconName)
+{
+    auto *section = new QWidget(m_page);
+    auto *layout = new QVBoxLayout(section);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(themeSpace(QStringLiteral("sm")));
+    auto *heading = new QLabel(title, section);
+    QFont headingFont = themeFont(QStringLiteral("hero"));
+    headingFont.setBold(true);
+    heading->setFont(headingFont);
+    layout->addWidget(heading);
+    if (!intro.isEmpty())
+        layout->addWidget(muted(intro, QStringLiteral("md"), section));
+    layout->addSpacing(themeSpace(QStringLiteral("xs")));
+    auto *card = new SettingsCard(section);
+    auto *rows = new QVBoxLayout(card);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+    layout->addWidget(card);
+    static_cast<QVBoxLayout *>(m_page->layout())->addWidget(section);
+    m_sections.append({section, card, rows});
+    m_nav->addTab(title, intro, iconName);
+    return int(m_sections.size() - 1);
+}
+
+void SettingsDialog::addRow(int section, const QString &label, const QString &hint, QWidget *control, bool advancedOnly)
+{
+    const Section &into = m_sections.at(section);
+    auto *row = new QWidget(into.card);
+    auto *layout = new QHBoxLayout(row);
+    const int padding = themeSpace(QStringLiteral("lg"));
+    layout->setContentsMargins(padding, themeSpace(QStringLiteral("md")), padding, themeSpace(QStringLiteral("md")));
+    layout->setSpacing(themeSpace(QStringLiteral("xl")));
+    auto *words = new QVBoxLayout;
+    words->setSpacing(2);
+    QString shown = label;
+    if (shown.endsWith(QLatin1Char(':')))
+        shown.chop(1);
+    auto *name = new QLabel(shown, row);
+    name->setFont(themeFont(QStringLiteral("md")));
+    name->setWordWrap(true);
+    words->addWidget(name);
+    if (!hint.isEmpty())
+        words->addWidget(muted(hint, QStringLiteral("sm"), row));
+    layout->addLayout(words, 1);
+    control->setParent(row);
+    control->setAccessibleName(label);
+    if (!hint.isEmpty())
+        control->setToolTip(hint);
+    layout->addWidget(control, 0, Qt::AlignVCenter);
+    into.rows->addWidget(row);
+    auto *heading = into.widget->findChild<QLabel *>();
+    m_rows.append({section, row, (heading ? heading->text() : QString()) + QLatin1Char(' ') + label + QLatin1Char(' ') + hint, advancedOnly});
+}
+
+void SettingsDialog::applyFilter()
+{
+    const QStringList terms = m_search->text().simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const bool searching = !terms.isEmpty();
+    const bool advanced = m_settings.advancedMode();
+    const int current = m_nav->currentIndex();
+    QList<int> shownIn(m_sections.size(), 0);
+    QList<int> availableIn(m_sections.size(), 0);
+    int shownRows = 0;
+    for (const Row &row : std::as_const(m_rows)) {
+        const bool allowed = !row.advancedOnly || advanced;
+        const bool matches = std::all_of(terms.cbegin(), terms.cend(), [&row](const QString &term) {
+            return row.words.contains(term, Qt::CaseInsensitive);
+        });
+        const bool shown = allowed && (searching ? matches : row.section == current);
+        row.widget->setVisible(shown);
+        availableIn[row.section] += allowed ? 1 : 0;
+        if (shown) {
+            ++shownIn[row.section];
+            ++shownRows;
+        }
+    }
+    int visibleSections = 0;
+    for (int i = 0; i < m_sections.size(); ++i) {
+        const bool visible = shownIn.at(i) > 0;
+        m_sections.at(i).widget->setVisible(visible);
+        m_sections.at(i).card->update();
+        m_nav->setCardVisible(i, availableIn.at(i) > 0);
+        visibleSections += visible ? 1 : 0;
+    }
+    m_nothingFound->setVisible(visibleSections == 0);
+    m_search->setMatchCount(searching ? shownRows : -1);
+}
+
+void SettingsDialog::confirmReset()
+{
+    QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("settings.resetAllTitle")),
+                    core::L(QStringLiteral("settings.resetAllQuestion")), QMessageBox::NoButton, this);
+    box.setInformativeText(core::L(QStringLiteral("settings.resetAllKeeps")));
+    QPushButton *confirm = box.addButton(core::L(QStringLiteral("settings.resetAll")), QMessageBox::DestructiveRole);
+    QPushButton *cancel = box.addButton(core::L(QStringLiteral("settings.resetCancel")), QMessageBox::RejectRole);
+    box.setDefaultButton(cancel);
+    box.setEscapeButton(cancel);
+    box.exec();
+    if (box.clickedButton() != confirm)
+        return;
+
+    m_settings.resetPreferences();
+    m_reload();
+    applyFilter();
+    emit themeModeChanged(m_settings.themeMode());
+    emit animationModeChanged(m_settings.animationMode());
+    emit advancedModeChanged(m_settings.advancedMode());
+    emit wordingChanged();
 }
 
 } // namespace gitease::ui

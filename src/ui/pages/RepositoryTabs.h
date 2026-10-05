@@ -108,6 +108,8 @@ public:
     static bool carriesTab(const QMimeData *payload);
 
     void setAdvancedMode(bool advanced);
+    /// Hands the safety backup limits from Settings to every open project; lower ones tidy at once.
+    void applyBackupLimits();
     // Builds every page again, which is how a change of wording reaches every sentence.
     void rebuildPages();
 
@@ -126,6 +128,12 @@ signals:
     void openProjectsChanged();
     /// The [+] after the last tab was pressed: the window builds a Projects screen for showWelcomeTab.
     void newTabRequested();
+    /// "Show in folder" was chosen on the tab of the project at `root`.
+    void showFolderRequested(const QString &root);
+
+protected:
+    /// Draws the tab strip as the window's darkest band, with a line where the project starts.
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     using Tab = Detached;

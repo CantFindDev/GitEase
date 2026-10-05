@@ -1,3 +1,4 @@
+#include "ui/components/PanelSurface.h"
 #include "ui/pages/RepositoryTabs.h"
 
 #include "core/fs/PathUtils.h"
@@ -10,6 +11,8 @@
 #include "ui/pages/RepositoryPage.h"
 #include "core/history/TimelineLayout.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/RegionSplit.h"
+#include "ui/shell/Shortcuts.h"
 #include "core/service/GitOperation.h"
 #include "core/service/OperationQueue.h"
 #include "ui/theme/Icons.h"
@@ -42,6 +45,12 @@
 
 namespace gitease::ui {
 namespace {
+
+/// The safety backup limits Settings holds, as the backend takes them.
+core::BackupLimits backupLimits(const app::AppSettings &settings)
+{
+    return {settings.backupKeepCount(), settings.backupMaxBytes()};
+}
 
 /// What a dragged project tab carries: which strip it came from and which tab it was.
 constexpr QLatin1StringView kTabMime{"application/x-gitease-project-tab"};
@@ -373,6 +382,33 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     m_tabs->setElideMode(Qt::ElideRight);
 
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) { requestCloseTab(index); });
+    // Right-click on a project's tab: what its close button and dragging it out already do, and its folder.
+    m_tabs->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tabs->tabBar(), &QWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        const int index = m_tabs->tabBar()->tabAt(position);
+        if (!isProjectTab(index))
+            return;
+        const QString root = m_open.at(index).root;
+        QMenu menu(this);
+        menu.setToolTipsVisible(true);
+        QAction *folder = menu.addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("changes.showFolder")));
+        QAction *newWindow = menu.addAction(themeIcon(QStringLiteral("pop-out")), core::L(QStringLiteral("shell.tabNewWindow")));
+        newWindow->setToolTip(core::L(QStringLiteral("shell.tabNewWindowHint")));
+        newWindow->setEnabled(m_open.size() > 1);
+        menu.addSeparator();
+        QAction *close = menu.addAction(themeIcon(QStringLiteral("close")), core::L(QStringLiteral("shell.tabClose")));
+        const QPoint where = m_tabs->tabBar()->mapToGlobal(position);
+        const QAction *chosen = menu.exec(where);
+        const int now = m_tabs->tabBar()->tabAt(position);
+        if (!chosen || now != index || !isProjectTab(now))
+            return;
+        if (chosen == folder)
+            emit showFolderRequested(root);
+        else if (chosen == newWindow)
+            emit tearOffRequested(index, where - QPoint(window()->width() / 3, 16));
+        else if (chosen == close)
+            requestCloseTab(index);
+    });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         Tab *tab = tabAt(index);
         if (tab)
@@ -398,6 +434,16 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     auto *cornerLayout = new QHBoxLayout(corner);
     cornerLayout->setContentsMargins(0, 0, themeSpace(QStringLiteral("sm")), 0);
     cornerLayout->setSpacing(themeSpace(QStringLiteral("xs")));
+    RegionLayouts &layouts = RegionLayouts::instance();
+    auto *railToggle = new IconButton(QStringLiteral("panel-left"), QString(), corner);
+    const auto showRailState = [railToggle](bool hidden) {
+        railToggle->setToolTip(Shortcuts::tip(core::L(hidden ? QStringLiteral("shell.showRail") : QStringLiteral("shell.hideRail")),
+                                              QStringLiteral("toggleRail")));
+    };
+    showRailState(layouts.railHidden());
+    connect(&layouts, &RegionLayouts::railHiddenChanged, railToggle, showRailState);
+    connect(railToggle, &QToolButton::clicked, this, [] { RegionLayouts::instance().setRailHidden(!RegionLayouts::instance().railHidden()); });
+    cornerLayout->addWidget(railToggle);
     cornerLayout->addWidget(new AccountButton(session, corner));
     m_newTab = new IconButton(QStringLiteral("new-version"), core::L(QStringLiteral("shell.newTab")), m_tabs);
     connect(m_newTab, &QToolButton::clicked, this, &RepositoryTabs::newTabRequested);
@@ -513,6 +559,7 @@ void RepositoryTabs::addTab(const QString &root, bool front)
     tab.backend = m_makeBackend(this);
     if (!tab.backend)
         return;
+    tab.backend->setBackupLimits(backupLimits(m_settings));
     tab.host = new QWidget(m_tabs);
     auto *hostLayout = new QVBoxLayout(tab.host);
     hostLayout->setContentsMargins(0, 0, 0, 0);
@@ -589,6 +636,13 @@ void RepositoryTabs::closeWelcomeTab()
     page->deleteLater();
 }
 
+void RepositoryTabs::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    const QRect bar = m_tabs->tabBar()->geometry().translated(m_tabs->pos());
+    paintPanelSurface(painter, QRect(0, 0, width(), bar.bottom() + 1), QStringLiteral("color.bg.canvas"), Qt::BottomEdge);
+}
+
 void RepositoryTabs::placeNewTabButton()
 {
     if (!m_newTab)
@@ -600,7 +654,7 @@ void RepositoryTabs::placeNewTabButton()
     if (bar->count() > 0)
         x = bar->geometry().left() + bar->tabRect(bar->count() - 1).right() + gap + 1;
     const QWidget *corner = m_tabs->cornerWidget(Qt::TopRightCorner);
-    const int limit = (corner && corner->isVisible() ? corner->geometry().left() : m_tabs->width()) - size.width() - gap;
+    const int limit = m_tabs->width() - (corner && corner->isVisible() ? corner->sizeHint().width() : 0) - size.width() - gap;
     m_newTab->setGeometry(std::min(x, limit), bar->geometry().top() + (bar->height() - size.height()) / 2, size.width(), size.height());
     m_newTab->raise();
     m_newTab->show();
@@ -944,6 +998,14 @@ void RepositoryTabs::setAdvancedMode(bool advanced)
     for (Tab &tab : m_open) {
         if (tab.page)
             tab.page->setAdvancedMode(advanced);
+    }
+}
+
+void RepositoryTabs::applyBackupLimits()
+{
+    for (Tab &tab : m_open) {
+        if (tab.backend)
+            tab.backend->setBackupLimits(backupLimits(m_settings));
     }
 }
 

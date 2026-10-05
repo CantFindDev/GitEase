@@ -1,4 +1,5 @@
 #include "ui/models/TimelineModel.h"
+#include "core/model/SnapshotTags.h"
 
 #include "ui/KeptWorkText.h"
 
@@ -123,7 +124,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return {};
     switch (role) {
     case Qt::DisplayRole:
-        return row->isKept ? KeptWorkText::title(row->kept) : row->snapshot.subject;
+        return row->isKept ? KeptWorkText::title(row->kept) : titleOf(row->snapshot);
     case Qt::ToolTipRole:
         if (row->isKept)
             return KeptWorkText::title(row->kept) + QLatin1Char('\n') + KeptWorkText::reason(row->kept);
@@ -134,6 +135,21 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     default:
         return {};
     }
+}
+
+void TimelineModel::setCorrections(QHash<QString, QString> corrections)
+{
+    if (corrections == m_corrections)
+        return;
+    m_corrections = std::move(corrections);
+    if (rowCount() > 0)
+        emit dataChanged(index(0, 0), index(rowCount() - 1, 0));
+}
+
+QString TimelineModel::titleOf(const core::Snapshot &snapshot) const
+{
+    const QString corrected = m_corrections.value(snapshot.id);
+    return corrected.isEmpty() ? core::SnapshotTags::shownTitle(snapshot.subject) : corrected;
 }
 
 } // namespace gitease::ui

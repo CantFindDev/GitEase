@@ -67,7 +67,15 @@ GitOperation *GitService::cloneProject(const QString &url, const QString &folder
             self.failWith(blocked(QStringLiteral("guard_downloadFolderNotCreated")));
         }
     });
-    operation->addCommand(progressCommand(parent, {QStringLiteral("clone"), QStringLiteral("--progress"), QStringLiteral("--"),
+    operation->addCommand(progressCommand(parent, {
+#ifdef Q_OS_WIN
+                                                      QStringLiteral("-c"), QStringLiteral("core.longpaths=true"),
+#endif
+                                                      QStringLiteral("clone"), QStringLiteral("--progress"),
+#ifdef Q_OS_WIN
+                                                      QStringLiteral("--config"), QStringLiteral("core.longpaths=true"),
+#endif
+                                                      QStringLiteral("--"),
                                                    url, target.absoluteFilePath()}));
     return enqueue(operation);
 }
@@ -104,16 +112,90 @@ GitOperation *GitService::publishProject(const QString &url)
 GitOperation *GitService::checkOnline()
 {
     auto *operation = newOperation(L(QStringLiteral("operation.checkingOnline")));
+    operation->setBackground(true);
     operation->addAction([this](ScriptedGitOperation &self) {
         if (!m_state->isOpen() || !m_state->status().hasOnlineCopy() || m_state->status().needsDecisions()) {
             self.finishEarly();
             return;
         }
         const QString root = m_state->root();
+        addFetchRefspecSteps(self, root);
         self.addCommand(writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--quiet"), kRemote}));
+        addReadLockSteps(self, root, std::make_shared<LockState>());
+        addReadPresenceSteps(self, root);
         addStatusSteps(self);
+        self.addAction([this, root](ScriptedGitOperation &next) { addOnlineClashSteps(next, root); });
     });
     return enqueue(operation);
+}
+
+void GitService::addOnlineClashSteps(ScriptedGitOperation &operation, const QString &root)
+{
+    const RepoStatus &status = m_state->status();
+    const QString online = onlineRefForCurrentVersion();
+    if (online.isEmpty() || status.behindCount == 0) {
+        m_state->setOnlineClashes({});
+        return;
+    }
+    QStringList unsaved;
+    for (const FileChange &file : status.files)
+        unsaved.append(file.path);
+
+    auto base = std::make_shared<QString>();
+    auto changedOnline = std::make_shared<QStringList>();
+    auto unpublished = std::make_shared<QStringList>();
+    const auto quietFailure = [this](ScriptedGitOperation &self) {
+        m_state->setOnlineClashes({});
+        self.finishEarly();
+    };
+    const GitCommand mergeBase{{QStringLiteral("merge-base"), QStringLiteral("HEAD"), online}, root};
+    operation.addCommand(mergeBase, [base, quietFailure](ScriptedGitOperation &self, const GitResult &result) {
+        *base = firstLine(result.standardOutput);
+        if (!result.succeeded() || base->isEmpty())
+            quietFailure(self);
+    });
+    operation.addAction([root, online, base, changedOnline, unpublished, quietFailure](ScriptedGitOperation &self) {
+        const auto namesInto = [quietFailure](std::shared_ptr<QStringList> into) {
+            return [into, quietFailure](ScriptedGitOperation &step, const GitResult &result) {
+                if (!result.succeeded()) {
+                    quietFailure(step);
+                    return;
+                }
+                for (const QByteArray &part : result.standardOutput.split('\0')) {
+                    if (!part.isEmpty())
+                        into->append(QString::fromUtf8(part));
+                }
+            };
+        };
+        self.addCommand(GitCommand{{QStringLiteral("diff"), QStringLiteral("--name-only"), QStringLiteral("-z"),
+                                    QStringLiteral("--no-renames"), *base, online},
+                                   root},
+                        namesInto(changedOnline));
+        self.addCommand(GitCommand{{QStringLiteral("diff"), QStringLiteral("--name-only"), QStringLiteral("-z"),
+                                    QStringLiteral("--no-renames"), *base, QStringLiteral("HEAD")},
+                                   root},
+                        namesInto(unpublished));
+    });
+    operation.addAction([this, root, online, base, changedOnline, unpublished, unsaved](ScriptedGitOperation &self) {
+        changedOnline->removeIf([](const QString &path) { return isNotePath(path); });
+        auto clashes = std::make_shared<QList<OnlineClash>>(findOnlineClashes(*changedOnline, unsaved, *unpublished));
+        constexpr qsizetype kNamedAtMost = 20;
+        if (clashes->size() > kNamedAtMost)
+            clashes->resize(kNamedAtMost);
+        for (qsizetype i = 0; i < clashes->size(); ++i) {
+            const GitCommand who{{QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%an%x00%at"),
+                                  *base + QStringLiteral("..") + online, QStringLiteral("--"), clashes->at(i).path},
+                                 root};
+            self.addCommand(who, [clashes, i](ScriptedGitOperation &, const GitResult &result) {
+                const QList<QByteArray> parts = result.standardOutput.trimmed().split('\0');
+                if (!result.succeeded() || parts.size() < 2)
+                    return;
+                (*clashes)[i].person = QString::fromUtf8(parts.at(0));
+                (*clashes)[i].when = QDateTime::fromSecsSinceEpoch(parts.at(1).toLongLong());
+            });
+        }
+        self.addAction([this, clashes](ScriptedGitOperation &) { m_state->setOnlineClashes(*clashes); });
+    });
 }
 
 GitOperation *GitService::sync()
@@ -148,13 +230,94 @@ GitOperation *GitService::sync()
     return enqueue(operation);
 }
 
+GitOperation *GitService::uploadVersionAgain()
+{
+    const RepoStatus &status = m_state->status();
+    if (m_state->isOpen() && !status.versionName.isEmpty()) {
+        auto *forget = newOperation(L(QStringLiteral("operation.syncing")));
+        forget->addCommand(writeCommand(m_state->root(), {QStringLiteral("branch"), QStringLiteral("--unset-upstream"),
+                                                          localBranch(status.versionName)}),
+                           [](ScriptedGitOperation &, const GitResult &) {});
+        enqueue(forget);
+    }
+    return sync();
+}
+
+GitOperation *GitService::loadTidyCandidates(std::function<void(const QStringList &)> onResult)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.loadingVersions")));
+    const QString root = m_state->root();
+    const QString current = currentVersionForKeeping();
+    auto candidates = std::make_shared<QStringList>();
+    const GitCommand list{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname:short)%00%(objectname)%00%(upstream)"),
+                           QStringLiteral("refs/heads")},
+                          root};
+    operation->addCommand(list, [this, root, current, candidates](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded())
+            return;
+        for (const QByteArray &line : result.standardOutput.split('\n')) {
+            const QList<QByteArray> fields = line.split('\0');
+            if (fields.size() < 3 || fields.at(2).trimmed().isEmpty())
+                continue;
+            const QString version = versionOfBranch(QString::fromUtf8(fields.at(0)));
+            if (version.isEmpty() || version == current)
+                continue;
+            const QString tip = QString::fromLatin1(fields.at(1)).trimmed();
+            const GitCommand online{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
+                                     QString::fromUtf8(fields.at(2)).trimmed()},
+                                    root};
+            self.addCommand(online, [candidates, version, tip](ScriptedGitOperation &, const GitResult &answer) {
+                if (answer.succeeded() && firstLine(answer.standardOutput) == tip)
+                    candidates->append(version);
+            });
+        }
+    });
+    operation->addAction([candidates, onResult](ScriptedGitOperation &) { onResult(*candidates); });
+    return enqueue(operation);
+}
+
+GitOperation *GitService::forgetCopies(const QStringList &versions)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.tidyingCopies")));
+    const QString root = m_state->root();
+    const QString current = currentVersionForKeeping();
+    for (const QString &version : versions) {
+        if (version == current)
+            continue;
+        const QString branch = localBranch(version);
+        // Only a copy exactly equal to its online version goes; anything else stays.
+        const GitCommand compare{{QStringLiteral("rev-parse"), QStringLiteral("refs/heads/") + branch,
+                            branch + QStringLiteral("@{upstream}")},
+                           root};
+        operation->addCommand(compare, [root, branch](ScriptedGitOperation &self, const GitResult &result) {
+            const QStringList tips = QString::fromLatin1(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            if (!result.succeeded() || tips.size() != 2 || tips.at(0) != tips.at(1))
+                return;
+            self.addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("-D"), branch}),
+                            [](ScriptedGitOperation &, const GitResult &) {});
+        });
+    }
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
 void GitService::addSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry)
 {
     const GitCommand fetch = progressCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--progress"), kRemote});
     operation.addStage(mayRetry ? QStringLiteral("checking") : QStringLiteral("retrying"));
+    addFetchRefspecSteps(operation, root);
     operation.addCommand(fetch, [this, root, version, fetch](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded())
             addStopSyncSteps(self, root, version, GitErrorTranslator::translate(fetch, result));
+    });
+
+    addReadLockSteps(operation, root, std::make_shared<LockState>());
+    operation.addAction([this, root, version](ScriptedGitOperation &self) {
+        if (const std::optional<HistoryLock> &held = m_state->historyLock())
+            addStopSyncSteps(self, root, version, blocked(QStringLiteral("guard_historyLocked"), {{QStringLiteral("person"), held->ownerName}}));
+    });
+    addRepairSteps(operation, root, version, [this, root, version](ScriptedGitOperation &self, const UserFacingError &error) {
+        addStopSyncSteps(self, root, version, error);
     });
 
     auto onlineTip = std::make_shared<QString>();
@@ -164,13 +327,24 @@ void GitService::addSyncSteps(ScriptedGitOperation &operation, const QString &ro
                                  *onlineTip = firstLine(result.standardOutput);
                          });
 
-    operation.addAction([this, root, version, mayRetry, onlineTip](ScriptedGitOperation &self) {
+    auto wasOnline = std::make_shared<bool>(false);
+    operation.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"),
+                                     QStringLiteral("branch.") + localBranch(version) + QStringLiteral(".merge")},
+                                    root},
+                         [wasOnline](ScriptedGitOperation &, const GitResult &result) { *wasOnline = result.succeeded(); });
+
+    operation.addAction([this, root, version, mayRetry, onlineTip, wasOnline](ScriptedGitOperation &self) {
+        if (onlineTip->isEmpty() && *wasOnline) {
+            // Someone removed it online: uploading it again is the person's choice, never a side effect.
+            addStopSyncSteps(self, root, version, blocked(QStringLiteral("guard_versionGoneOnline"), {{QStringLiteral("version"), version}}));
+            return;
+        }
         if (onlineTip->isEmpty()) {
             addPushSteps(self, root, version, mayRetry); // this version isn't online yet
             return;
         }
         // Remember which online version this one belongs to, so the status shows "N new / N to upload".
-        self.addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("--set-upstream-to=origin/") + version, version}),
+        self.addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("--set-upstream-to=origin/") + version, localBranch(version)}),
                         [](ScriptedGitOperation &, const GitResult &) {});
 
         auto counts = std::make_shared<std::pair<int, int>>(0, 0); // mine only, online only
@@ -259,7 +433,7 @@ void GitService::addIntegrateSteps(ScriptedGitOperation &operation, const QStrin
 
 void GitService::addPushSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry)
 {
-    const QString refspec = QStringLiteral("refs/heads/%1:refs/heads/%1").arg(version);
+    const QString refspec = QStringLiteral("refs/heads/%1:refs/heads/%2").arg(localBranch(version), version);
     const GitCommand push = progressCommand(root, {QStringLiteral("push"), QStringLiteral("--progress"), QStringLiteral("-u"), kRemote, refspec});
     operation.addStage(QStringLiteral("uploading"));
     operation.addCommand(push, [this, root, version, mayRetry, push](ScriptedGitOperation &self, const GitResult &result) {
@@ -307,11 +481,15 @@ void GitService::addContinueReplaySteps(ScriptedGitOperation &operation, const Q
                                                                                                    const GitResult &list) {
             if (hasUnmergedFiles(list))
                 return; // the next replayed snapshot also changed files both sides changed
-            const QString output = QString::fromUtf8(result.standardOutput) + result.standardError;
-            if (output.contains(QLatin1StringView("nothing to commit")) || output.contains(QLatin1StringView("No changes"))) {
+            const GitCommand empty{{QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("--quiet"), QStringLiteral("HEAD")}, root};
+            step.addCommand(empty, [this, root, version, syncPending, next, result](ScriptedGitOperation &probe, const GitResult &answer) {
+                if (!answer.succeeded()) {
+                    probe.failWith(next, result);
+                    return;
+                }
                 // The decisions made this snapshot identical to what's online already: leave it out.
                 const GitCommand skip = writeCommand(root, {QStringLiteral("rebase"), QStringLiteral("--skip")});
-                step.addCommand(skip, [this, root, version, syncPending, skip](ScriptedGitOperation &last, const GitResult &skipped) {
+                probe.addCommand(skip, [this, root, version, syncPending, skip](ScriptedGitOperation &last, const GitResult &skipped) {
                     if (skipped.succeeded()) {
                         if (syncPending)
                             addPushSteps(last, root, version, true);
@@ -322,9 +500,7 @@ void GitService::addContinueReplaySteps(ScriptedGitOperation &operation, const Q
                             op.failWith(skip, skipped);
                     });
                 });
-                return;
-            }
-            step.failWith(next, result);
+            });
         });
     });
 }

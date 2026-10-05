@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/errors/UserFacingError.h"
+#include "core/model/Coordination.h"
 #include "core/local/GiteaseFolder.h"
 #include "core/process/GitProcess.h"
 #include "core/service/IGitBackend.h"
@@ -19,7 +20,8 @@ class ScriptedGitOperation;
 // GitServiceVersions.cpp (versions, visiting, bringing in, decisions),
 // GitServicePutAside.cpp (put aside, bring back, backups), GitServiceOnline.cpp (download, publish, sync),
 // GitServiceConflicts.cpp (both sides of a file, saving a combined file),
-// GitServiceLargeFiles.cpp (big files and the reservations that go with them).
+// GitServiceLargeFiles.cpp (big files and the reservations that go with them),
+// GitServiceIgnore.cpp (leaving files out), GitServiceWording.cpp (fixing unpublished snapshots' wording).
 class GitService final : public IGitBackend {
     Q_OBJECT
 public:
@@ -38,7 +40,7 @@ public:
     GitOperation *loadDiff(const FileChange &file, std::function<void(const FileDiff &)> onResult,
                            const QObject *requester = nullptr) override;
     GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files, const QString &note = {},
-                               const QStringList &noteMentions = {}) override;
+                               const QStringList &noteMentions = {}, const QStringList &tags = {}) override;
     GitOperation *discardChanges(const QList<FileChange> &files,
                                  std::function<void(const QString &backupRef)> onBackup = {}) override;
     GitOperation *includeCaseRenames(const QList<CaseMismatch> &renames) override;
@@ -70,6 +72,11 @@ public:
 
     GitOperation *visitSnapshot(const Snapshot &snapshot) override;
     GitOperation *returnToLatest() override;
+    GitOperation *fixSnapshotWording(const Snapshot &snapshot, const QString &message,
+                                     std::function<void(const QString &before, const QString &after)> onDone = {}) override;
+    GitOperation *undoFixWording(const QString &version, const QString &rewrittenTip, const QString &originalTip) override;
+    GitOperation *reverseSnapshot(const Snapshot &snapshot) override;
+    GitOperation *fixOnlineSnapshotWording(const Snapshot &snapshot, const QString &message, const QString &reason) override;
 
     GitOperation *previewBringIn(const QString &version,
                                  std::function<void(const BringInPreview &)> onResult) override;
@@ -88,6 +95,17 @@ public:
                             std::function<void(const BringBackResult &)> onResult = {}) override;
     GitOperation *undoBringBack(const BringBackResult &result) override;
     GitOperation *forgetPutAside(const PutAsideEntry &entry) override;
+    GitOperation *forgetAllBackups() override;
+    GitOperation *loadBackupUsage(std::function<void(const BackupUsage &)> onResult) override;
+    GitOperation *previewIgnore(const QString &line, std::function<void(const IgnorePreview &)> onResult) override;
+    GitOperation *ignorePath(const QString &line, bool stopKeeping) override;
+    GitOperation *applyIgnoreTemplate(const QString &templateId) override;
+    GitOperation *stopLeavingOut(const QStringList &lines) override;
+    GitOperation *saveTagLists(const std::optional<QList<SnapshotTag>> &conventions,
+                               const std::optional<QList<TagDefinition>> &tags) override;
+    GitOperation *saveVersionColor(const QString &name, int index) override;
+    GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture) override;
+    void setBackupLimits(const BackupLimits &limits) override;
     GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
                                     std::function<void(const QList<FileChange> &)> onResult) override;
     GitOperation *loadPutAsideDiff(const PutAsideEntry &entry, const FileChange &file,
@@ -98,6 +116,9 @@ public:
     GitOperation *publishProject(const QString &url) override;
     GitOperation *checkOnline() override;
     GitOperation *sync() override;
+    GitOperation *uploadVersionAgain() override;
+    GitOperation *loadTidyCandidates(std::function<void(const QStringList &)> onResult) override;
+    GitOperation *forgetCopies(const QStringList &versions) override;
 
     GitOperation *loadLargeFileSetup(std::function<void(const LargeFileSetup &)> onResult) override;
     GitOperation *setLargeFileTypes(const QStringList &patterns, const QStringList &stopTracking = {}) override;
@@ -117,6 +138,9 @@ public:
     GitOperation *loadNotes(std::function<void(const NoteSources &)> onResult) override;
     GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text,
                           const QStringList &mentions = {}) override;
+    GitOperation *correctSnapshotTitle(const Snapshot &target, const QString &title) override;
+    GitOperation *setSnapshotTags(const Snapshot &target, const QStringList &ids) override;
+    GitOperation *saveProducerTag(const QString &sourceFile) override;
     GitOperation *holdFileNote(const QString &file, const QString &text, const QStringList &mentions = {}) override;
     GitOperation *changeHeldNote(const Note &note, const std::optional<QString> &text) override;
     GitOperation *editNote(const Note &note, const QString &text, const QStringList &mentions = {}) override;
@@ -130,6 +154,10 @@ public:
     GitOperation *saveIdentity(const Identity &identity, bool forAllProjects) override;
 
 private:
+    /// Rewrites .gitease/config.json with `change` and saves it as a snapshot titled `message`
+    /// when it changed; `description` names the operation.
+    GitOperation *saveProjectConfig(const QString &description, std::function<QByteArray(const QByteArray &)> change,
+                                    const QString &message);
     /// Edits (a text) or deletes (none) the user's own `note`, as editNote and deleteNote describe.
     GitOperation *changeNote(const Note &note, const std::optional<QString> &text, const QStringList &mentions);
 
@@ -144,12 +172,74 @@ private:
     // waiting one instead. Other screens' waiting previews are left alone.
     void replacePendingDiff(const QObject *requester, GitOperation *operation);
 
+    /// Writes `lines` into GitEase's section of .gitignore and saves it as its own snapshot with
+    /// `message` (`messageWhenForgetting` when saved files stopped being kept, with `stopKeeping`).
+    GitOperation *leaveOut(const QStringList &lines, bool stopKeeping, const QString &message,
+                           const QString &messageWhenForgetting, const QStringList &remove = {});
+
+    /// The local branch that is this person's copy of `version` (docs/03).
+    QString localBranch(const QString &version) const;
+    /// The version a local branch stands for; empty for someone else's copy.
+    QString versionOfBranch(const QString &branch) const;
+    /// Reads (or picks and stores) the personal id and turns the project's plain branches into
+    /// personal copies, once; an unborn first branch is pointed at its copy too.
+    void addPersonalVersionSteps(ScriptedGitOperation &operation, const QString &root);
+    /// Adopts a plain branch `version` made by another program meanwhile, when there is no copy of it yet.
+    void addAdoptPlainVersionSteps(ScriptedGitOperation &operation, const QString &root, const QString &version);
+
+    /// The history lock as this computer last fetched it: the commit holding it, and what it says.
+    struct LockState {
+        QString commit;
+        std::optional<HistoryLock> record;
+    };
+    /// Adds GitEase's fetch lines for the lock and rewrite records to the project's remote, once.
+    void addFetchRefspecSteps(ScriptedGitOperation &operation, const QString &root);
+    /// Reads the fetched history lock into `lock` and tells the state who holds it, if someone else does.
+    void addReadLockSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<LockState> lock);
+    /// Stores `json` as `fileName` in a commit of its own (not on any version) and gives its id in `commit`.
+    void addRecordCommitSteps(ScriptedGitOperation &operation, const QString &root, const QString &fileName,
+                              const QByteArray &json, const QString &message, std::shared_ptr<QString> commit);
+    /// Stores each (name, contents) of `files` in one commit of its own and gives its id in `commit`.
+    void addRecordCommitSteps(ScriptedGitOperation &operation, const QString &root,
+                              const QList<std::pair<QString, QByteArray>> &files, const QString &message,
+                              std::shared_ptr<QString> commit);
+    /// Reads the team's statuses fetched from the online copy into the state; never fails.
+    void addReadPresenceSteps(ScriptedGitOperation &operation, const QString &root);
+    /// Gives the history lock back online if it is still the one in `lockCommit`; never fails.
+    void addReleaseLockSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QString> lockCommit);
+    /// Puts this computer's copy of `version` onto rewritten online history (docs/13): for each new
+    /// rewrite record, a pointer first, then a move or a replay of the person's own snapshots.
+    void addRepairSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
+                        std::function<void(ScriptedGitOperation &, const UserFacingError &)> onFail);
+
+    /// What rewording works through: the commits to copy, oldest first, their copies, and the tips.
+    struct Rewording {
+        QString oldHead;
+        QString newHead;
+        QStringList commits;          ///< the snapshot being fixed, then every later one up to the tip
+        QHash<QString, QString> copy; ///< old id → new id
+    };
+    /// Makes `snapshot` (with `message`) and every later one of `version` again from the same trees,
+    /// keeps a pointer to the old tip and moves this person's copy to the new one, if nothing moved it.
+    void addRewordSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
+                        const Snapshot &snapshot, const QString &message, std::shared_ptr<Rewording> work);
+
+    /// Adds `operation` to the project's action log when it ends, if it changed anything (docs/05).
+    void recordInActionLog(GitOperation *operation);
+
     // Guard rails shared by actions that move the project folder to another snapshot.
     std::optional<UserFacingError> blockedWhileDeciding() const;
     std::optional<UserFacingError> blockedBeforeFirstSnapshot() const;
 
     // The version unsaved work belongs to right now (empty while visiting an old snapshot).
     QString currentVersionForKeeping() const;
+
+    /// SafetyPoints::addCreateSteps, then queues tidyBackups() to run once this operation is over.
+    void addCreateBackupSteps(ScriptedGitOperation &operation, const QString &root, const QString &reason,
+                              const QString &versionName, std::shared_ptr<QString> createdRef = {});
+    /// Queues one quiet operation that forgets the safety copies beyond m_backupLimits. A second
+    /// request while one waits is dropped.
+    void tidyBackups();
 
     // Applies a kept entry onto the (clean) project folder. Clashing files wait for decisions.
     void addApplyEntrySteps(ScriptedGitOperation &operation, const QString &root, const PutAsideEntry &entry);
@@ -166,6 +256,10 @@ private:
     // Unless `allowMovedBase`, only work based on exactly the current snapshot is brought back.
     void addAutoBringBackSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
                                bool allowMovedBase);
+
+    /// After an online check: records the files changed online that this person is working on too
+    /// (unsaved, or in snapshots not uploaded yet), with who changed each. Never fails the check.
+    void addOnlineClashSteps(ScriptedGitOperation &operation, const QString &root);
 
     // Syncing (GitServiceOnline.cpp). Each step list ends the sync itself: done, waiting for decisions, or failed.
     void addSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry);
@@ -194,6 +288,8 @@ private:
 
     GitExecutable m_executable;
     QString m_onlineAccount;
+    BackupLimits m_backupLimits;
+    bool m_tidyQueued = false;
     RepositoryState *m_state;
     OperationQueue *m_queue;
     QPointer<GitOperation> m_pendingRefresh;

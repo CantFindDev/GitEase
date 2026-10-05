@@ -9,6 +9,7 @@
 #include <QAbstractButton>
 #include <QEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QScrollBar>
 #include <QTransform>
 #include <QTreeView>
@@ -106,14 +107,59 @@ FileTableHeader::FileTableHeader(QTreeView *view, core::FileTreeModel &model, QW
     relayout();
 }
 
+namespace {
+
+/// A file list and its column names in one square-cornered outlined frame: the names on the panel colour with a
+/// line under them, the rows on the base colour.
+class FramedTable final : public QWidget {
+public:
+    explicit FramedTable(QWidget *parent)
+        : QWidget(parent)
+    {
+    }
+
+    QWidget *header = nullptr;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        QPainterPath body;
+        body.addRect(frame);
+        painter.fillPath(body, themeColor(QStringLiteral("color.bg.base")));
+        if (header) {
+            const qreal bottom = header->geometry().bottom() + 1;
+            QPainterPath band;
+            band.addRect(QRectF(0, 0, width(), bottom));
+            painter.fillPath(body.intersected(band), themeColor(QStringLiteral("color.bg.panel")));
+            painter.setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), 1.0));
+            painter.drawLine(QPointF(1, bottom - 0.5), QPointF(width() - 1, bottom - 0.5));
+        }
+        painter.setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), 1.0));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(body);
+    }
+};
+
+} // namespace
+
 QWidget *FileTableHeader::withHeader(QTreeView *view, core::FileTreeModel &model, QWidget *parent)
 {
-    auto *table = new QWidget(parent);
+    return framed(new FileTableHeader(view, model, parent), view, parent);
+}
+
+QWidget *FileTableHeader::framed(FileTableHeader *header, QTreeView *view, QWidget *parent)
+{
+    auto *table = new FramedTable(parent);
     auto *layout = new QVBoxLayout(table);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(1, 1, 1, 1);
     layout->setSpacing(0);
-    layout->addWidget(new FileTableHeader(view, model, table));
+    table->header = header;
+    layout->addWidget(header);
     layout->addWidget(view, 1);
+    view->viewport()->setAutoFillBackground(false);
     return table;
 }
 

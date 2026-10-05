@@ -25,14 +25,42 @@
     "syncGetIncomingPublishOutgoing": "Sync: pull {incoming}, push {outgoing}",
     "upDate": "Up to date"
   },
+  "leaveOut": {
+    "windowTitle": "Add to .gitignore"
+  },
+  "tags": {
+    "feat": "feat",
+    "fix": "fix",
+    "art": "art",
+    "docs": "docs",
+    "style": "style",
+    "refactor": "refactor",
+    "perf": "perf",
+    "test": "test",
+    "build": "build",
+    "ci": "ci",
+    "chore": "chore",
+    "revert": "revert"
+  },
+  "fixWording": {
+    "windowTitle": "Reword commit (amend)"
+  },
   "composer": {
+    "noTag": "No type",
+    "tagName": "Commit type",
+    "scopePlaceholder": "Scope (optional)",
+    "breaking": "BREAKING CHANGE",
     "saveSnapshot": "Commit",
     "savingMore": "Committing…"
   },
   "changes": {
+    "leaveOut": "Ignore (.gitignore)",
+    "stopKeepingFileMore": "Stop tracking (git rm --cached)…",
     "changedFiles": "Working tree"
   },
   "history": {
+    "reverseMore": "Revert commit…",
+    "fixWordingMore": "Reword commit…",
     "goBackSnapshot": "Check out this commit",
     "startNewVersionHereMore": "Branch from here…",
     "startNewVersion": "New branch",

@@ -24,6 +24,10 @@ public:
     // An empty text shows them all. Row numbers outside this class are always view rows, so
     // everything that takes one translates it back to the timeline itself.
     void setFilter(const QString &text);
+    /// The corrected titles to show instead of the snapshots' own (docs/03, Case C).
+    void setCorrections(QHash<QString, QString> corrections);
+    /// The title a row shows: its correction, or its own title without the tag.
+    QString titleOf(const core::Snapshot &snapshot) const;
     QString filter() const { return m_filter; }
     // How many snapshots the timeline holds, whatever the filter is showing.
     int totalCount() const { return int(m_timeline.rows.size()); }
@@ -40,6 +44,7 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
 
 private:
+    QHash<QString, QString> m_corrections;
     // Which rows of the timeline are on screen, in order. Rebuilt whenever the filter changes.
     void rebuildVisible();
     // The timeline row a view row stands for, or -1.

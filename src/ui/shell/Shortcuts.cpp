@@ -22,6 +22,8 @@ const QList<Entry> &all()
         {QStringLiteral("search"), QKeySequence(Qt::Key_Slash), S::Project, {}},
         {QStringLiteral("sync"), QKeySequence(Qt::Key_P), S::Project, {}},
         {QStringLiteral("checkOnline"), QKeySequence(Qt::Key_F), S::Project, {}},
+        {QStringLiteral("toggleRail"), QKeySequence(Qt::CTRL | Qt::Key_B), S::Project, {}},
+        {QStringLiteral("toggleViewer"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B), S::Project, {}},
         {QStringLiteral("pickVersion"), QKeySequence(Qt::Key_V), S::Project, {}},
         {QStringLiteral("newVersion"), QKeySequence(Qt::Key_N), S::Project, {}},
         {QStringLiteral("undo"), QKeySequence(Qt::CTRL | Qt::Key_Z), S::Project, {}},
@@ -44,6 +46,11 @@ const QList<Entry> &all()
         {QStringLiteral("graphZoomOut"), QKeySequence(Qt::Key_Minus), S::Graph, {}},
         {QStringLiteral("graphFit"), QKeySequence(Qt::Key_Home), S::Graph, {}},
         {QStringLiteral("graphSkip"), QKeySequence(Qt::Key_Escape), S::Graph, {}},
+        {QStringLiteral("editorSave"), QKeySequence(Qt::CTRL | Qt::Key_S), S::Editor, {}},
+        {QStringLiteral("editorFind"), QKeySequence(Qt::CTRL | Qt::Key_F), S::Editor, {}},
+        {QStringLiteral("editorReplace"), QKeySequence(Qt::CTRL | Qt::Key_H), S::Editor, {}},
+        {QStringLiteral("editorFindNext"), QKeySequence(Qt::Key_F3), S::Editor, {}},
+        {QStringLiteral("editorFindPrevious"), QKeySequence(Qt::SHIFT | Qt::Key_F3), S::Editor, {}},
     };
     return entries;
 }
@@ -114,6 +121,8 @@ QString scopeName(Scope scope)
         return core::L(QStringLiteral("shortcuts.scope.inspector"));
     case Scope::Graph:
         return core::L(QStringLiteral("shortcuts.scope.graph"));
+    case Scope::Editor:
+        return core::L(QStringLiteral("shortcuts.scope.editor"));
     }
     return {};
 }

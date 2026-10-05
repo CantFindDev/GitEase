@@ -1,16 +1,20 @@
 #pragma once
 
 #include "core/fs/CaseMismatchScanner.h"
+#include "core/lfs/IgnoreList.h"
 #include "core/model/BringBack.h"
 #include "core/model/BringIn.h"
 #include "core/model/PutAsideEntry.h"
+#include "core/safety/BackupRetention.h"
 #include "core/model/FileDiff.h"
 #include "core/model/FileLock.h"
 #include "core/model/FolderInspection.h"
 #include "core/model/Identity.h"
 #include "core/model/LargeFileSetup.h"
 #include "core/model/ProjectFiles.h"
+#include "core/model/Presence.h"
 #include "core/model/Snapshot.h"
+#include "core/model/SnapshotTags.h"
 #include "core/model/Timeline.h"
 #include "core/notes/Notes.h"
 #include "core/process/GitCommand.h"
@@ -33,6 +37,13 @@ class IGitBackend : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
+
+signals:
+    /// A command that can change the project is about to run for the action described by `action`;
+    /// the Git console echoes it when asked to (docs/01, "Show me the commands I'm running").
+    void commandRunning(const QString &action, const gitease::core::GitCommand &command);
+
+public:
 
     virtual RepositoryState *state() const = 0;
     virtual OperationQueue *queue() const = 0;
@@ -64,9 +75,10 @@ public:
 
     // Saves exactly `files` as a new snapshot. Fails with IdentityMissing if no name/email is set.
     /// `note`, when not empty, is saved in the same snapshot as a note about it (docs/06), tagging
-    /// `noteMentions` (userIds, or kEveryoneMention).
+    /// `noteMentions` (userIds, or kEveryoneMention). `tags` (tag ids) go on the new snapshot.
     virtual GitOperation *saveSnapshot(const QString &message, const QList<FileChange> &files,
-                                       const QString &note = {}, const QStringList &noteMentions = {}) = 0;
+                                       const QString &note = {}, const QStringList &noteMentions = {},
+                                       const QStringList &tags = {}) = 0;
 
     // Puts `files` back to how they were in the last snapshot, after making a safety backup.
     // `onBackup` receives the backup's ref (e.g. for an Undo button).
@@ -143,6 +155,19 @@ public:
     virtual GitOperation *visitSnapshot(const Snapshot &snapshot) = 0;
     // Goes back to the version the visit started from and brings its unsaved work back.
     virtual GitOperation *returnToLatest() = 0;
+    /// Gives `snapshot`, which only this computer has, the new `message` (docs/03, Case A): it and
+    /// every later snapshot of the version are made again with the same files, after a safety
+    /// pointer. `onDone` gets the version's tip before and after, for Undo.
+    virtual GitOperation *fixSnapshotWording(const Snapshot &snapshot, const QString &message,
+                                             std::function<void(const QString &before, const QString &after)> onDone = {}) = 0;
+    /// Saves a new snapshot that takes `snapshot`'s changes back out, never changing it (docs/05: the
+    /// Undo for what is already online). Unsaved work is put aside and comes back after.
+    virtual GitOperation *reverseSnapshot(const Snapshot &snapshot) = 0;
+    /// Renames `snapshot`, which is already online, for everyone (docs/03, Case B; Advanced mode with
+    /// destructive actions): under the history lock, with a rewrite record other computers repair from.
+    virtual GitOperation *fixOnlineSnapshotWording(const Snapshot &snapshot, const QString &message, const QString &reason) = 0;
+    /// Puts `version` back on `originalTip` if it still points at `rewrittenTip`.
+    virtual GitOperation *undoFixWording(const QString &version, const QString &rewrittenTip, const QString &originalTip) = 0;
 
     // ---- Bringing another version in ----
 
@@ -179,6 +204,12 @@ public:
     /// when the entry or any of the touched files changed since, so nothing edited later is lost.
     virtual GitOperation *undoBringBack(const BringBackResult &result) = 0;
     virtual GitOperation *forgetPutAside(const PutAsideEntry &entry) = 0;
+    /// Forgets every safety copy of the project; work that was put aside stays.
+    virtual GitOperation *forgetAllBackups() = 0;
+    /// How many safety copies the project keeps and the space they hold.
+    virtual GitOperation *loadBackupUsage(std::function<void(const BackupUsage &)> onResult) = 0;
+    /// The limits safety copies are tidied to after each new one; a change tidies the open project at once.
+    virtual void setBackupLimits(const BackupLimits &limits) = 0;
     virtual GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
                                             std::function<void(const QList<FileChange> &)> onResult) = 0;
     // `requester` is the screen asking: a newer preview replaces only a waiting preview from the
@@ -199,6 +230,14 @@ public:
     // unpublished snapshots brought versions together) and uploads. Never overwrites anyone.
     // Files both sides changed wait for decisions; finishDecisions() then continues the sync.
     virtual GitOperation *sync() = 0;
+    /// The version being worked on was removed online: forgets that it was online and syncs, which
+    /// uploads it again (docs/03, orphaned copies).
+    virtual GitOperation *uploadVersionAgain() = 0;
+    /// The versions whose copy here is exactly their online version (nothing of the person's own in it),
+    /// which can be forgotten safely; the current one is never among them.
+    virtual GitOperation *loadTidyCandidates(std::function<void(const QStringList &)> onResult) = 0;
+    /// Forgets the copies of `versions` that are still exactly their online version; others stay.
+    virtual GitOperation *forgetCopies(const QStringList &versions) = 0;
 
     // ---- Big files (photos, videos, 3D scenes) ----
 
@@ -215,6 +254,34 @@ public:
     // from now on and converts every file matching `convert` that already sits inside snapshots
     // nobody has uploaded yet. Snapshots that are already online are never touched.
     virtual GitOperation *storeBigFilesSeparately(const QStringList &add, const QStringList &convert) = 0;
+
+    // ---- Leaving files out (.gitignore) ----
+
+    /// What leaving out `line` would touch: the saved files it matches and how many new files it hides.
+    virtual GitOperation *previewIgnore(const QString &line, std::function<void(const IgnorePreview &)> onResult) = 0;
+    /// Writes `line` into GitEase's section of .gitignore and saves that as its own snapshot. With
+    /// `stopKeeping`, saved files the line matches leave the snapshots from then on but stay on disk.
+    virtual GitOperation *ignorePath(const QString &line, bool stopKeeping) = 0;
+    /// Leaves out what the kind of project `templateId` makes by itself (IgnoreTemplates), the
+    /// lines .gitignore lacks only, saved as its own snapshot. Saved files stay kept.
+    virtual GitOperation *applyIgnoreTemplate(const QString &templateId) = 0;
+    /// Takes `lines` back out of GitEase's section of .gitignore, saved as a snapshot of its own.
+    /// Lines written by hand or by other tools are never touched.
+    virtual GitOperation *stopLeavingOut(const QStringList &lines) = 0;
+    /// Saves the project's conventions and tags in .gitease/config.json as a snapshot of its own, so
+    /// everyone gets them with Sync; a list left out stays as it is. Makes the conventions known at once.
+    virtual GitOperation *saveTagLists(const std::optional<QList<SnapshotTag>> &conventions,
+                                       const std::optional<QList<TagDefinition>> &tags) = 0;
+    /// Gives version `name` the version colour `index` for everyone (negative: chosen from its name
+    /// again), saved in .gitease/config.json as a snapshot of its own.
+    virtual GitOperation *saveVersionColor(const QString &name, int index) = 0;
+
+    // ---- Presence (docs/08) ----
+
+    /// Tells the team this person's status and profile picture (`picture`, PNG, empty for none)
+    /// through the online copy, a tiny record of their own; Invisible and Offline take it away.
+    /// Quiet: never fails, kept out of the action log.
+    virtual GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture) = 0;
 
     // ---- Files reserved so two people can't paint over each other ----
 
@@ -238,6 +305,15 @@ public:
                                   const QStringList &mentions = {}) = 0;
     /// Writes a note about `file` that waits on disk, unsaved, and goes with the next snapshot that
     /// saves `file`; it then belongs to that snapshot's version of the file (docs/06).
+    /// Shows `title` instead of `target`'s own title from now on, for everyone, without changing
+    /// any snapshot (docs/03, Case C): a correction note saved as a snapshot of its own.
+    virtual GitOperation *correctSnapshotTitle(const Snapshot &target, const QString &title) = 0;
+    /// Gives `target` exactly the tags `ids` (none clears them), saved as a hidden note snapshot so
+    /// the change reaches everyone with Sync and can be made again at any time.
+    virtual GitOperation *setSnapshotTags(const Snapshot &target, const QStringList &ids) = 0;
+    /// Saves `sourceFile` as this person's producer tag in .gitease/tags/ (docs/08), replacing the
+    /// one they had, as a snapshot of its own; an empty `sourceFile` removes their tag.
+    virtual GitOperation *saveProducerTag(const QString &sourceFile) = 0;
     virtual GitOperation *holdFileNote(const QString &file, const QString &text, const QStringList &mentions = {}) = 0;
     /// Gives a waiting note (holdFileNote) new words, or with none removes it; nothing is saved, as
     /// the note never was. Refused for a note that is no longer waiting.

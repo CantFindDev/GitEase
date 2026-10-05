@@ -76,10 +76,10 @@ namespace {
 
 // Writes the message to a temporary file (stdin may be needed for paths) and runs `commit`.
 void addCommitWithMessageFile(ScriptedGitOperation &operation, const QString &root, const QString &message,
-                              const QStringList &paths, bool usePaths)
+                              const QStringList &paths, bool usePaths, const QMap<QString, QString> &environment = {})
 {
     auto messageDir = std::make_shared<QTemporaryDir>();
-    operation.addAction([messageDir, message, root, paths, usePaths](ScriptedGitOperation &self) {
+    operation.addAction([messageDir, message, root, paths, usePaths, environment](ScriptedGitOperation &self) {
         const QString messagePath = messageDir->filePath(QStringLiteral("message.txt"));
         QFile messageFile(messagePath);
         if (!messageDir->isValid() || !messageFile.open(QIODevice::WriteOnly)
@@ -89,18 +89,34 @@ void addCommitWithMessageFile(ScriptedGitOperation &operation, const QString &ro
         }
         messageFile.close();
         const QStringList args{QStringLiteral("commit"), QStringLiteral("--quiet"), QStringLiteral("--file"), messagePath};
-        const GitCommand commit = usePaths ? pathspecCommand(root, args, paths) : writeCommand(root, args);
+        GitCommand commit = usePaths ? pathspecCommand(root, args, paths) : writeCommand(root, args);
+        commit.extraEnvironment.insert(environment);
         // Capturing messageDir keeps the message file alive until git has read it.
-        self.addCommand(commit, [commit, messageDir](ScriptedGitOperation &step, const GitResult &result) {
+        self.addCommand(commit, [root, commit, messageDir, paths, usePaths, environment](ScriptedGitOperation &step, const GitResult &result) {
             if (result.succeeded())
                 return;
-            const QString output = QString::fromUtf8(result.standardOutput) + result.standardError;
-            if (result.exitCode == 1 && (output.contains(QLatin1StringView("nothing to commit"))
-                                         || output.contains(QLatin1StringView("no changes added to commit")))) {
-                step.failWith(blocked(QStringLiteral("guard_nothingNewToSave")));
+            if (result.exitCode != 1) {
+                step.failWith(commit, result);
                 return;
             }
-            step.failWith(commit, result);
+            GitCommand staged{{QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("--name-only"), QStringLiteral("-z"),
+                               QStringLiteral("--no-renames")},
+                              root};
+            staged.extraEnvironment.insert(environment);
+            step.addCommand(staged, [commit, result, paths, usePaths](ScriptedGitOperation &probe, const GitResult &answer) {
+                QStringList changed;
+                for (const QByteArray &part : answer.standardOutput.split('\0')) {
+                    if (!part.isEmpty())
+                        changed.append(QString::fromUtf8(part));
+                }
+                const bool nothingNew = answer.succeeded()
+                    && (usePaths ? std::none_of(paths.cbegin(), paths.cend(), [&changed](const QString &path) { return changed.contains(path); })
+                                 : changed.isEmpty());
+                if (nothingNew)
+                    probe.failWith(blocked(QStringLiteral("guard_nothingNewToSave")));
+                else
+                    probe.failWith(commit, result);
+            });
         });
     });
 }
@@ -113,9 +129,10 @@ void addCommitSteps(ScriptedGitOperation &operation, const QString &root, const 
     addCommitWithMessageFile(operation, root, message, paths, true);
 }
 
-void addCommitAllSteps(ScriptedGitOperation &operation, const QString &root, const QString &message)
+void addCommitAllSteps(ScriptedGitOperation &operation, const QString &root, const QString &message,
+                       const QMap<QString, QString> &environment)
 {
-    addCommitWithMessageFile(operation, root, message, {}, false);
+    addCommitWithMessageFile(operation, root, message, {}, false, environment);
 }
 
 void addSetConfigSteps(ScriptedGitOperation &operation, const QString &root, const QString &key, const QString &value)

@@ -27,6 +27,9 @@ public:
 
     // Opens under `anchor`, as wide as it (or `width` when given), and moves focus inside.
     void popup(QWidget *anchor, int width = -1);
+    /// Opens under `globalAnchor`, a place painted inside `owner` (a row's (+), say), `width` wide;
+    /// focus goes back to `owner` when it closes.
+    void popupAt(QWidget *owner, const QRect &globalAnchor, int width);
 
 protected:
     void paintEvent(QPaintEvent *event) override;

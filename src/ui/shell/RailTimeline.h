@@ -52,6 +52,18 @@ public:
     /// True until the project's first status is read, so the card does not claim "No changes" early.
     bool waiting() const { return m_waiting; }
     void setWaiting(bool waiting) { m_waiting = waiting; }
+    /// The corrected titles to show instead of the snapshots' own (docs/03, Case C).
+    void setCorrections(QHash<QString, QString> corrections) { m_corrections = std::move(corrections); }
+    /// The corrected title of `snapshotId`, or empty.
+    QString correction(const QString &snapshotId) const { return m_corrections.value(snapshotId); }
+    /// Every snapshot's tag ids, and the project's tags to draw them with.
+    void setTags(QHash<QString, QStringList> sets, QList<core::TagDefinition> definitions)
+    {
+        m_tagSets = std::move(sets);
+        m_tagDefinitions = std::move(definitions);
+    }
+    /// The tags on `snapshotId` the project still has, in the order chosen.
+    QList<core::TagDefinition> tagsOn(const QString &snapshotId) const;
     /// Files the person using GitEase has reserved, anywhere in the project; the card lists them after the count.
     int reservedByYou() const { return m_reservedByYou; }
     void setReservedByYou(int count) { m_reservedByYou = count; }
@@ -65,6 +77,9 @@ public:
     QColor currentLaneColor() const;
 
 private:
+    QHash<QString, QString> m_corrections;
+    QHash<QString, QStringList> m_tagSets;
+    QList<core::TagDefinition> m_tagDefinitions;
     // The sentence a screen reader says for a row (docs/ui/09 §3).
     QString accessibleText(int row) const;
 
@@ -93,6 +108,12 @@ public:
     static QRect noteToggleRect(const QRect &rowRect, bool notUploaded);
     /// Where the "not uploaded yet" mark sits: always the rightmost mark on a card.
     static QRect uploadMarkRect(const QRect &rowRect);
+    /// The second line of a snapshot card: its tags, then the (+) that adds one.
+    static QRect tagLineRect(const QRect &rowRect);
+    /// Where the (+) sits in a card showing `tags`: after the last tag that fits.
+    static QRect addButtonRect(const QRect &rowRect, const QList<core::TagDefinition> &tags);
+    /// The tags and the (+) together: clicking anywhere on them opens the picker.
+    static QRect tagsAreaRect(const QRect &rowRect, const QList<core::TagDefinition> &tags);
 
 private:
     void paintChangedFiles(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model) const;
@@ -143,6 +164,11 @@ public:
     QString emailForUserId(const QString &userId) const { return m_model->emailForUserId(userId); }
 
 signals:
+    /// A note that tags this person appeared during this session (never on the first look).
+    void mentionedYou(const gitease::core::Note &note);
+    /// New online snapshots appeared during this session (never on the first look), by these
+    /// authors' emails: what producer tags play for (docs/08).
+    void teammateWorkArrived(const QStringList &emails);
     void changedFilesChosen();
     void snapshotChosen(const gitease::core::Snapshot &snapshot);
     void keptChosen(const gitease::core::PutAsideEntry &entry);
@@ -156,6 +182,10 @@ signals:
     void matchCountChanged(int count);
     // A row was right-clicked and chosen: the page shows the same actions its buttons offer.
     void rowMenuRequested(const QPoint &globalPosition);
+    /// The Changed files card was right-clicked and chosen.
+    void changedFilesMenuRequested(const QPoint &globalPosition);
+    /// A snapshot not got yet was right-clicked and chosen.
+    void incomingMenuRequested(const QPoint &globalPosition);
 
 protected:
     /// The arrow keys open and fold the chosen snapshot's notes.
@@ -165,6 +195,12 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
+    /// Emits mentionedYou for notes tagging this person that weren't there at the last look.
+    void noteMentions();
+    QSet<QString> m_mentionsSeen; ///< note entries already seen, as "<path>#<entry id>"
+    bool m_mentionsSeenOnce = false;
+    QSet<QString> m_incomingSeen; ///< the online snapshots already seen, so only new ones play a tag
+    bool m_incomingSeenOnce = false;
     void reload();
     /// Marks snapshots the rail has not shown before as just arrived, after the first load.
     void noteArrivals();

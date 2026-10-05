@@ -27,7 +27,12 @@ gitease_add_test(tst_filebadges      SOURCES tst_filebadges.cpp      LIBRARIES g
 gitease_add_test(tst_noterefs        SOURCES tst_noterefs.cpp        LIBRARIES gitease_core)
 gitease_add_test(tst_audiopreview    SOURCES tst_audiopreview.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_notes           SOURCES tst_notes.cpp           LIBRARIES gitease_core)
+gitease_add_test(tst_backupretention SOURCES tst_backupretention.cpp LIBRARIES gitease_core)
 gitease_add_test(tst_drafts          SOURCES tst_drafts.cpp          LIBRARIES gitease_core)
+gitease_add_test(tst_actionlog       SOURCES tst_actionlog.cpp       LIBRARIES gitease_core)
+gitease_add_test(tst_snapshottags    SOURCES tst_snapshottags.cpp    LIBRARIES gitease_core)
+gitease_add_test(tst_textediting     SOURCES tst_textediting.cpp     LIBRARIES gitease_core)
+gitease_add_test(tst_personalversions SOURCES tst_personalversions.cpp LIBRARIES gitease_core)
 gitease_add_test(tst_giteasefolder   SOURCES tst_giteasefolder.cpp   LIBRARIES gitease_core)
 gitease_add_test(tst_layout          SOURCES tst_layout.cpp          LIBRARIES gitease_core gitease_settings)
 gitease_add_test(tst_people          SOURCES tst_people.cpp          LIBRARIES gitease_core)
@@ -58,7 +63,9 @@ gitease_add_test(tst_snapshots       SOURCES tst_snapshots.cpp       LIBRARIES g
 gitease_add_test(tst_versions        SOURCES tst_versions.cpp        LIBRARIES gitease_core)
 set_tests_properties(tst_versions PROPERTIES TIMEOUT 300) # dozens of real repositories, each a few seconds on Windows
 gitease_add_test(tst_online          SOURCES tst_online.cpp          LIBRARIES gitease_core)
+set_tests_properties(tst_online PROPERTIES TIMEOUT 300) # a local "online" copy per test, about 150 s on Windows
 gitease_add_test(tst_merge           SOURCES tst_merge.cpp           LIBRARIES gitease_core)
 gitease_add_test(tst_console         SOURCES tst_console.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_largefiles      SOURCES tst_largefiles.cpp      LIBRARIES gitease_core)
+gitease_add_test(tst_ignore          SOURCES tst_ignore.cpp          LIBRARIES gitease_core)
 gitease_add_test(tst_bundled         SOURCES tst_bundled.cpp         LIBRARIES gitease_core)

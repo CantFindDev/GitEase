@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/SnapshotTags.h"
 #include "core/model/Timeline.h"
 
 #include <QElapsedTimer>
@@ -54,6 +55,8 @@ public:
     /// Replaces everything on the canvas. The view stays where it was when `timeline` has the same
     /// shape as before, so a refresh does not move the person somewhere else.
     void setTimeline(const core::Timeline &timeline);
+    /// The tags each snapshot carries and the project's tags to draw them with; cards show them under their title.
+    void setTags(QHash<QString, QStringList> sets, QList<core::TagDefinition> definitions);
 
     /// Marks the card for `snapshotId` as chosen and glides it into view. An unknown id clears it.
     void selectSnapshot(const QString &snapshotId);
@@ -177,6 +180,9 @@ private:
     /// stutter; a picture is redrawn only when its scale or its "when" changes.
     struct CardText {
         QString title;
+        QString word;      ///< the convention and its colon ("fix: "), drawn in its colour before the title
+        QColor wordColor;
+        QList<core::TagDefinition> tags;
         QString who;
         bool ready = false;
         QPixmap picture;
@@ -186,6 +192,8 @@ private:
     };
 
     core::Timeline m_timeline;
+    QHash<QString, QStringList> m_tagSets;
+    QList<core::TagDefinition> m_tagDefinitions;
     QHash<QString, int> m_rowOfSnapshot;
     QRectF m_content;
     QString m_selectedId;

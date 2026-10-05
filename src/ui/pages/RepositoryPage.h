@@ -1,9 +1,12 @@
 #pragma once
 
+#include "core/model/SnapshotTags.h"
+
 #include "core/errors/UserFacingError.h"
 #include "core/model/PutAsideEntry.h"
 
 #include <QPointer>
+#include <QDateTime>
 #include <QWidget>
 
 #include <functional>
@@ -60,6 +63,9 @@ class RepositoryPage final : public QWidget {
 public:
     RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
                    app::AppSettings &settings, QWidget *parent = nullptr);
+    /// Stops every signal reaching the page first: its widgets are deleted after this runs, and a
+    /// signal sent while they go would land on a page that is already half gone.
+    ~RepositoryPage() override;
 
     // Passes Advanced mode on to the screens that show more in it (docs/01).
     void setAdvancedMode(bool advanced);
@@ -98,6 +104,22 @@ protected:
     void updateSyncButton();
     void onSyncClicked();
     void startSync();
+    /// Shows or hides the "changed online" warning from the last online check.
+    void updateClashNotice();
+    /// Looks at the project's top folder and offers to leave out what its kind of project makes by
+    /// itself, unless .gitignore already does or the person said no before.
+    void suggestIgnoreTemplate();
+    /// Reads the project's conventions and tags from .gitease/config.json, falling back to the
+    /// central lists and then GitEase's own, and makes them known.
+    void loadTagLists();
+    /// Lets the person pick a short sound as their producer tag (docs/08) and saves it for the team.
+    void chooseSoundTag();
+    /// Tells the team this person's status through the online copy (docs/08).
+    void sharePresence();
+    /// Lists the copies equal to their online version and forgets them when the person agrees.
+    void tidyCopies();
+    static constexpr qint64 kSoundTagMaxBytes = 1024 * 1024;
+    static constexpr qint64 kSoundTagMaxMs = 4000;
     /// Shows a running sync's stage on the button, the progress line and the Stop button.
     void showSyncStage(const QString &stage, int count, int percent);
     /// Puts the Sync button and everything around it back to rest after a sync ended.
@@ -108,6 +130,14 @@ protected:
     void switchVersion(const QString &name);
     void startNewVersion();
     void renameCurrentVersion();
+    /// Asks for a new name for the version `name` and renames it.
+    void renameVersionNamed(const QString &name);
+    /// Adds "Colour of <name>" with the lane colours and "Chosen for it" to `menu`.
+    void addVersionColorMenu(QMenu &menu, const QString &name);
+    /// Asks before deleting the version `name`, which must already be part of the current one.
+    void confirmDeleteVersion(const QString &name);
+    /// Right-click on a version in the picker: switch to it, bring it in, rename, colour or delete it.
+    void showVersionMenu(const QString &name, const QPoint &globalPosition);
     void bringIn(const QString &name);
 
     app::AppSettings &m_settings;
@@ -130,9 +160,32 @@ protected:
     QMenu *m_moreMenu;
     QLabel *m_versionHint;
     NoticeBar *m_visitNotice;
+    NoticeBar *m_lockNotice = nullptr;     ///< someone else is fixing online snapshots; Sync waits (docs/13)
+    NoticeBar *m_adoptNotice = nullptr;    ///< said once: existing versions became this person's copies (docs/03)
+    NoticeBar *m_templateNotice = nullptr; ///< "This looks like a Unity project. Leave out…?" (docs/04)
+    QString m_suggestedTemplate;           ///< the kind of project the notice is about
+    QString m_myEmail;                     ///< whose work never plays a tag
+    QTimer *m_presenceTimer = nullptr;     ///< the heartbeat that keeps this person shown online
+    class ProducerTagPlayer *m_producerTags = nullptr;
+    NoticeBar *m_clashNotice = nullptr; ///< files changed online that the person is working on too (docs/08)
+    QStringList m_dismissedClashes;     ///< the paths "Not now" was chosen for; a different set shows again
     NoticeBar *m_ignoreNotice; ///< .gitignore was changed by hand: save it on its own, or undo
     NoticeBar *m_decisionNotice;
     NoticeBar *m_undoNotice;
+    /// One action that can still be undone, newest last (multi-level undo).
+    struct UndoStep {
+        quint64 id;
+        QString message;
+        std::function<void()> undo;
+        QDateTime when;
+    };
+    static constexpr qsizetype kUndoSteps = 10;
+    QList<UndoStep> m_undoSteps;
+    quint64 m_undoCounter = 0;
+    /// Runs and forgets the undo step `id`; each step checks for itself that undoing is still safe.
+    void runUndo(quint64 id);
+    /// Lists the undo steps in `menu`, newest first; without the newest when the bar already offers it.
+    void fillUndoMenu(QMenu &menu, bool skipNewest);
     bool m_undoRunning = false;
     RailNav *m_tabBar; // the rail's sections; the page drives it the way it drove the big tabs
     RailTimeline *m_timeline;       // the rail's list: Changed files, then this version's history

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GitEase
+Comment=Keep every version of your project safe and work together
+Exec=GitEase %f
+Icon=gitease
+Categories=Development;Graphics;Office;
+Terminal=false
