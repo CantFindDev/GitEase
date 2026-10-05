@@ -36,12 +36,16 @@ private:
     void sortBy(core::FileTreeModel::SortKey key);
     /// Puts each name over its column and shows only the columns the rows have.
     void relayout();
+    /// Lays the columns out once the current burst of model changes is over: a big list sends a
+    /// change for every folder, and measuring after each one froze the window.
+    void relayoutSoon();
 
     QTreeView *m_view;
     core::FileTreeModel &m_model;
     Column *m_name;
     Column *m_size;
     Column *m_reserved;
+    bool m_relayoutQueued = false; ///< relayoutSoon has a relayout waiting for the event loop
 };
 
 } // namespace gitease::ui

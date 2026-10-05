@@ -116,7 +116,7 @@ add_library(gitease_core STATIC
     core/console/AnsiText.h            core/console/AnsiText.cpp
     core/service/ServiceSteps.h        core/service/ServiceSteps.cpp
 )
-target_link_libraries(gitease_core PUBLIC Qt6::Core Qt6::Network gitease_platform)
+target_link_libraries(gitease_core PUBLIC Qt6::Core Qt6::Network Qt6::Concurrent gitease_platform)
 gitease_enable_warnings(gitease_core)
 gitease_use_source_resources(gitease_core)
 

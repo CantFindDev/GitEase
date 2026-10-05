@@ -69,3 +69,5 @@ gitease_add_test(tst_console         SOURCES tst_console.cpp         LIBRARIES g
 gitease_add_test(tst_largefiles      SOURCES tst_largefiles.cpp      LIBRARIES gitease_core)
 gitease_add_test(tst_ignore          SOURCES tst_ignore.cpp          LIBRARIES gitease_core)
 gitease_add_test(tst_bundled         SOURCES tst_bundled.cpp         LIBRARIES gitease_core)
+gitease_add_test(tst_bigproject      SOURCES tst_bigproject.cpp      LIBRARIES gitease_ui)
+set_tests_properties(tst_bigproject PROPERTIES RUN_SERIAL TRUE TIMEOUT 300) # times the interface thread: alone, so nothing else skews it

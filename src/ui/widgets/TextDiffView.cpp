@@ -3,6 +3,7 @@
 
 #include "core/i18n/Localization.h"
 
+#include <QLocale>
 #include <QHelpEvent>
 #include <QPaintEvent>
 #include <QToolTip>
@@ -67,6 +68,23 @@ TextDiffView::TextDiffView(QWidget *parent)
     updateGutterWidth();
 }
 
+namespace {
+
+/// The most characters of one line the viewer lays out. Unity and other tools write lines of millions
+/// of characters (a font atlas, baked data); laying one out froze the window for minutes.
+constexpr qsizetype kMaxShownLineLength = 2000;
+
+/// `text` as the viewer shows it: a very long line cut to its start, saying how much more there is.
+QString shownLine(const QString &text)
+{
+    if (text.size() <= kMaxShownLineLength)
+        return text;
+    return text.left(kMaxShownLineLength) + QStringLiteral(" … ")
+        + core::L(QStringLiteral("preview.lineCut"), {{QStringLiteral("count"), QLocale().toString(text.size() - kMaxShownLineLength)}});
+}
+
+} // namespace
+
 void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks, bool asFile)
 {
     // Translucent colors blend with whatever the theme's background is.
@@ -95,7 +113,7 @@ void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks, bool asFile)
             highest = std::max({highest, line.oldNumber, line.newNumber});
             if (asFile) {
                 m_numbers.emplaceBack(0, std::max(line.newNumber, line.oldNumber));
-                lines.append(line.text);
+                lines.append(shownLine(line.text));
                 continue;
             }
             QChar marker = QLatin1Char(' ');
@@ -107,7 +125,7 @@ void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks, bool asFile)
                 highlights.append({int(lines.size()), removedColor, false});
             }
             m_numbers.emplaceBack(line.oldNumber, line.newNumber);
-            lines.append(marker + QStringLiteral(" ") + line.text);
+            lines.append(marker + QStringLiteral(" ") + shownLine(line.text));
         }
     }
     m_digits = int(QString::number(std::max(highest, 1)).size());

@@ -300,6 +300,8 @@ private:
     QString m_onlineAccount;
     BackupLimits m_backupLimits;
     bool m_tidyQueued = false;
+    bool m_caseScanRunning = false; ///< a capital-letter check is running in the background; one at a time
+    bool m_caseScanAgain = false;   ///< a refresh came while it ran: check again before showing its answer
     RepositoryState *m_state;
     OperationQueue *m_queue;
     QPointer<GitOperation> m_pendingRefresh;

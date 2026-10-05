@@ -7,6 +7,7 @@
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/ImageCompareView.h"
 #include "ui/widgets/ModelCompareView.h"
+#include "ui/widgets/TextDiffView.h"
 #include "ui/components/Inputs.h"
 
 #if defined(_MSC_VER)
@@ -15,6 +16,7 @@
 #include <dbghelp.h>
 #include <cstdio>
 #endif
+#include <QElapsedTimer>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QBuffer>
@@ -91,6 +93,7 @@ Material:
     void photoshopPackedAndCmyk();
     void modelsOpenAgainAndAgainWithoutTrouble();
     void materialsShowOnABallInEveryMode();
+    void aHugeLineDoesNotFreezeTheViewer();
 
 private:
     // A minimal Photoshop document: header, empty sections, then one plane of `width` x `height`
@@ -471,6 +474,28 @@ void TestPreview::materialsShowOnABallInEveryMode()
     modes->setCurrentIndex(0);
     modes->setToggled(2, true);
     modes->setToggled(3, false);
+}
+
+void TestPreview::aHugeLineDoesNotFreezeTheViewer()
+{
+    // Found 2026-10-05 on a Unity font asset: one line of millions of characters (its atlas) froze the
+    // window for minutes while the viewer laid it out. Such a line is shown cut, at once.
+    core::DiffHunk hunk;
+    hunk.oldStart = 1;
+    hunk.newStart = 1;
+    hunk.lines.append({core::DiffLine::Type::Added, QString(3000000, QLatin1Char('a')), 0, 1});
+    hunk.lines.append({core::DiffLine::Type::Added, QStringLiteral("m_Name: Exo2"), 0, 2});
+    ui::TextDiffView view;
+    view.resize(600, 400);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QElapsedTimer took;
+    took.start();
+    view.showHunks({hunk}, false);
+    QTest::qWait(50);
+    QVERIFY2(took.elapsed() < 1500, qPrintable(QStringLiteral("took %1 ms").arg(took.elapsed())));
+    QVERIFY(view.toPlainText().size() < 10000);
+    QVERIFY(view.toPlainText().contains(QStringLiteral("m_Name: Exo2")));
 }
 
 QTEST_MAIN(TestPreview)

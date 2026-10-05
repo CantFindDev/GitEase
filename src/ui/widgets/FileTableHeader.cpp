@@ -6,6 +6,7 @@
 #include "ui/theme/Theme.h"
 #include "ui/widgets/FileTreeDelegate.h"
 
+#include <QTimer>
 #include <QAbstractButton>
 #include <QEvent>
 #include <QPainter>
@@ -103,7 +104,7 @@ FileTableHeader::FileTableHeader(QTreeView *view, core::FileTreeModel &model, QW
     view->viewport()->installEventFilter(this);
     connect(&model, &QAbstractItemModel::modelReset, this, &FileTableHeader::relayout);
     connect(&model, &QAbstractItemModel::layoutChanged, this, &FileTableHeader::relayout);
-    connect(&model, &QAbstractItemModel::dataChanged, this, &FileTableHeader::relayout);
+    connect(&model, &QAbstractItemModel::dataChanged, this, &FileTableHeader::relayoutSoon);
     relayout();
 }
 
@@ -189,6 +190,17 @@ void FileTableHeader::sortBy(core::FileTreeModel::SortKey key)
         order = m_model.sortOrder() == Qt::AscendingOrder ? Qt::DescendingOrder : Qt::AscendingOrder;
     m_model.setSort(key, order);
     relayout();
+}
+
+void FileTableHeader::relayoutSoon()
+{
+    if (m_relayoutQueued)
+        return;
+    m_relayoutQueued = true;
+    QTimer::singleShot(0, this, [this] {
+        m_relayoutQueued = false;
+        relayout();
+    });
 }
 
 void FileTableHeader::relayout()

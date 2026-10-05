@@ -12,6 +12,10 @@ private slots:
         QCOMPARE(TextEditing::check(-1, {}, false), EditBlock::Missing);
         QCOMPARE(TextEditing::check(10, "hello", true), EditBlock::ReservedByOther);
         QCOMPARE(TextEditing::check(TextEditing::kMaxBytes + 1, {}, false), EditBlock::TooBig);
+        // A Unity font asset keeps its atlas on one line of millions of characters.
+        const QByteArray atlas = "m_Name: Exo2\n" + QByteArray(TextEditing::kMaxLineBytes + 1, 'a') + "\n";
+        QCOMPARE(TextEditing::check(atlas.size(), atlas, false), EditBlock::LongLines);
+        QCOMPARE(TextEditing::check(12, "short\nlines\n", false), EditBlock::None);
         QCOMPARE(TextEditing::check(4, QByteArray("PK\0\3", 4), false), EditBlock::NotText);
         QCOMPARE(TextEditing::check(5, "hello", false), EditBlock::None);
         QCOMPARE(TextEditing::check(0, {}, false), EditBlock::None);

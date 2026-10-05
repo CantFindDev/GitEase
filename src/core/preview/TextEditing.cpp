@@ -21,6 +21,15 @@ EditBlock check(qint64 size, const QByteArray &head, bool reservedByOther)
         return EditBlock::TooBig;
     if (head.contains('\0'))
         return EditBlock::NotText;
+    qsizetype lineStart = 0;
+    for (qsizetype end = head.indexOf('\n'); ; end = head.indexOf('\n', lineStart)) {
+        const qsizetype lineEnd = end < 0 ? head.size() : end;
+        if (lineEnd - lineStart > kMaxLineBytes)
+            return EditBlock::LongLines;
+        if (end < 0)
+            break;
+        lineStart = end + 1;
+    }
     return EditBlock::None;
 }
 

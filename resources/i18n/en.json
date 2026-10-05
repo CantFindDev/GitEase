@@ -462,7 +462,8 @@
     "sourceHint": "Show the lines that changed.",
     "materialBall": "On a ball",
     "materialBallHint": "The material on a ball, before and now; drag to turn it",
-    "materialText": "Text"
+    "materialText": "Text",
+    "lineCut": "({count} more characters on this line not shown)"
   },
   "imageCompare": {
     "deletedPicture": "Deleted picture",
@@ -761,7 +762,8 @@
     "dontSave": "Don't save",
     "keepEditing": "Keep editing",
     "saveFailedTitle": "The file couldn't be saved",
-    "saveFailed": "GitEase couldn't write \"{file}\": {reason}"
+    "saveFailed": "GitEase couldn't write \"{file}\": {reason}",
+    "longLines": "This file has lines too long to edit here (often baked data, like a font atlas). Open it in another program if you need to change it."
   },
   "onboarding": {
     "back": "Back",
@@ -1471,7 +1473,8 @@
     "comparingWithOnline": "Comparing with the online copy…",
     "readingFileHistory": "Reading this file's history",
     "bringingBackCopy": "Bringing back an older version as a copy",
-    "checkingLeftOut": "Looking for files the project leaves out"
+    "checkingLeftOut": "Looking for files the project leaves out",
+    "checkingCaseRenames": "Checking for renamed capital letters"
   },
   "snapshotMessage": {
     "bigFileSetup": "Set up how big files are stored",

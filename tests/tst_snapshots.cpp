@@ -577,8 +577,9 @@ private slots:
 
         const RepoStatus status = open(repo.root());
         QVERIFY2(status.files.isEmpty(), "git itself doesn't see the rename on this disk");
+        // The check runs in the background after the refresh, so its answer comes a moment later.
+        QTRY_COMPARE_WITH_TIMEOUT(m_service->state()->caseMismatches().size(), 1, 10000);
         const QList<CaseMismatch> mismatches = m_service->state()->caseMismatches();
-        QCOMPARE(mismatches.size(), 1);
         QCOMPARE(mismatches.first(), (CaseMismatch{QStringLiteral("Art/logo.png"), QStringLiteral("Art/Logo.png")}));
 
         const auto included = track(m_service->includeCaseRenames(mismatches));
@@ -588,7 +589,7 @@ private slots:
         QCOMPARE(after.files.size(), 1);
         QCOMPARE(after.files.first().kind, ChangeKind::Renamed);
         QCOMPARE(after.files.first().path, QStringLiteral("Art/Logo.png"));
-        QVERIFY(m_service->state()->caseMismatches().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(m_service->state()->caseMismatches().isEmpty(), 10000);
     }
 
     // ---- A file's own versions (docs/ui/06 §4) ----

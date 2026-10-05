@@ -271,8 +271,8 @@ void ProjectFilesView::reload()
             return;
         m_loading = false;
         m_skeleton->stop();
-        m_files = *files;
-        m_differing = *differing;
+        m_files = std::move(*files);
+        m_differing = std::move(*differing);
         rebuildList();
         if (m_reloadAgain) {
             m_reloadAgain = false;

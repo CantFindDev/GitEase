@@ -8,7 +8,7 @@
 namespace gitease::core {
 
 /// Why the built-in editor opens a file read-only (docs/07, In-house editor), or None.
-enum class EditBlock { None, TooBig, NotText, ReservedByOther, Missing };
+enum class EditBlock { None, TooBig, NotText, LongLines, ReservedByOther, Missing };
 
 /// A text file's words and how they are written on disk, so saving changes only the words.
 struct TextFile {
@@ -28,6 +28,9 @@ namespace TextEditing {
 
 /// Files above this open read-only, with "Open in external editor".
 constexpr qint64 kMaxBytes = 2 * 1024 * 1024;
+/// A line longer than this (a Unity font atlas, baked data) can't be laid out without freezing the
+/// window, so such a file opens empty with "Open in external editor" instead.
+constexpr qsizetype kMaxLineBytes = 20000;
 
 /// Why a file of `size` bytes whose start is `head` can't be edited here, or EditBlock::None.
 /// `size` < 0 means the file is not there.

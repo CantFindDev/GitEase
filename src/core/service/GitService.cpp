@@ -20,12 +20,16 @@
 #include "core/service/ServiceSteps.h"
 #include "platform/IPlatform.h"
 
+#include <QtConcurrent>
+#include <QFutureWatcher>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
+
+#include <utility>
 
 #include <memory>
 
@@ -461,17 +465,43 @@ void GitService::repairGiteaseFolder(const GiteaseRepair &repair)
 
 void GitService::addCaseMismatchSteps(ScriptedGitOperation &operation, const QString &root)
 {
+    // One check at a time. A refresh while one runs asks for another afterwards: the running one
+    // may have read the folder before the change this refresh is about.
+    if (m_caseScanRunning) {
+        m_caseScanAgain = true;
+        return;
+    }
     GitCommand listFiles{{QStringLiteral("ls-files"), QStringLiteral("-z")}, root};
     operation.addCommand(listFiles, [this, root](ScriptedGitOperation &, const GitResult &result) {
         if (!result.succeeded() || m_state->root() != root)
             return; // this check is a nice-to-have; never fail a refresh because of it
-        QStringList tracked;
-        for (const QByteArray &path : result.standardOutput.split('\0')) {
-            if (!path.isEmpty())
-                tracked.append(QString::fromUtf8(path));
-        }
-        m_state->setCaseMismatches(tracked.size() > kMaxCaseScanFiles ? QList<CaseMismatch>()
-                                                                      : findCaseMismatches(root, tracked));
+        // Reading every folder of a big project takes seconds, so it happens off the interface thread:
+        // it only feeds a warning, which can come a moment later.
+        m_caseScanRunning = true;
+        const QByteArray output = result.standardOutput;
+        auto *watcher = new QFutureWatcher<QList<CaseMismatch>>(this);
+        connect(watcher, &QFutureWatcher<QList<CaseMismatch>>::finished, this, [this, watcher, root] {
+            m_caseScanRunning = false;
+            watcher->deleteLater();
+            if (m_state->root() != root)
+                return;
+            if (std::exchange(m_caseScanAgain, false)) {
+                // Possibly out of date: look again rather than show it.
+                auto *again = newOperation(L(QStringLiteral("operation.checkingCaseRenames")));
+                addCaseMismatchSteps(*again, root);
+                enqueue(again);
+                return;
+            }
+            m_state->setCaseMismatches(watcher->result());
+        });
+        watcher->setFuture(QtConcurrent::run([root, output] {
+            QStringList tracked;
+            for (const QByteArray &path : output.split('\0')) {
+                if (!path.isEmpty())
+                    tracked.append(QString::fromUtf8(path));
+            }
+            return tracked.size() > kMaxCaseScanFiles ? QList<CaseMismatch>() : findCaseMismatches(root, tracked);
+        }));
     });
 }
 

@@ -141,7 +141,7 @@ void TextEditorDialog::load()
     m_diskBytes = bytes;
     m_readOnly = block != core::EditBlock::None;
     m_file = text.value_or(core::TextFile{});
-    m_editor->setPlainText(m_file.text);
+    m_editor->setPlainText(block == core::EditBlock::LongLines ? QString() : m_file.text);
     m_editor->document()->setModified(false);
     m_editor->setReadOnly(m_readOnly);
 
@@ -158,6 +158,10 @@ void TextEditorDialog::load()
         break;
     case core::EditBlock::NotText:
         m_notice->setText(core::L(QStringLiteral("editor.notText")));
+        m_notice->show();
+        break;
+    case core::EditBlock::LongLines:
+        m_notice->setText(core::L(QStringLiteral("editor.longLines")));
         m_notice->show();
         break;
     case core::EditBlock::ReservedByOther:

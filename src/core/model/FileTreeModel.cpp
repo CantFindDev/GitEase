@@ -310,9 +310,10 @@ int FileTreeModel::visibleFileCount() const
 
 void FileTreeModel::setFiles(QList<FileChange> files)
 {
-    std::stable_sort(files.begin(), files.end(), [](const FileChange &a, const FileChange &b) {
-        return a.path < b.path;
-    });
+    // git lists paths sorted already; checking is far cheaper than sorting tens of thousands again.
+    const auto byPath = [](const FileChange &a, const FileChange &b) { return a.path < b.path; };
+    if (!std::is_sorted(files.cbegin(), files.cend(), byPath))
+        std::stable_sort(files.begin(), files.end(), byPath);
 
     // Forget choices for files that are no longer in the list.
     QSet<QString> present;
