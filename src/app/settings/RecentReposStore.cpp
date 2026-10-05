@@ -49,13 +49,13 @@ QList<RecentRepo> RecentReposStore::existingProjects() const
 
 QDateTime RecentReposStore::openedAt(const QString &folder) const
 {
-    const QVariantMap times = m_settings.value(kOpenedKey).toMap();
+    const QVariantMap times = m_settings.value(m_scope + kOpenedKey).toMap();
     return QDateTime::fromString(times.value(openedKeyFor(folder)).toString(), Qt::ISODate);
 }
 
 void RecentReposStore::rememberOpened(const QString &folder)
 {
-    QVariantMap times = m_settings.value(kOpenedKey).toMap();
+    QVariantMap times = m_settings.value(m_scope + kOpenedKey).toMap();
     times.insert(openedKeyFor(folder), QDateTime::currentDateTime().toString(Qt::ISODate));
     // Times for projects that fell off the end of the list would otherwise pile up forever.
     const QStringList kept = storedEntries();
@@ -63,14 +63,14 @@ void RecentReposStore::rememberOpened(const QString &folder)
         if (!kept.contains(stored))
             times.remove(stored);
     }
-    m_settings.setValue(kOpenedKey, times);
+    m_settings.setValue(m_scope + kOpenedKey, times);
 }
 
 void RecentReposStore::forgetOpened(const QString &folder)
 {
-    QVariantMap times = m_settings.value(kOpenedKey).toMap();
+    QVariantMap times = m_settings.value(m_scope + kOpenedKey).toMap();
     times.remove(openedKeyFor(folder));
-    m_settings.setValue(kOpenedKey, times);
+    m_settings.setValue(m_scope + kOpenedKey, times);
 }
 
 void RecentReposStore::add(const QString &folder)
@@ -95,12 +95,12 @@ void RecentReposStore::remove(const QString &folder)
 
 QStringList RecentReposStore::storedEntries() const
 {
-    return m_settings.value(kRecentKey).toStringList();
+    return m_settings.value(m_scope + kRecentKey).toStringList();
 }
 
 void RecentReposStore::store(const QStringList &entries)
 {
-    m_settings.setValue(kRecentKey, entries);
+    m_settings.setValue(m_scope + kRecentKey, entries);
 }
 
 } // namespace gitease::app

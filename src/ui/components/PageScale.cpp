@@ -8,7 +8,7 @@
 namespace gitease::ui {
 namespace {
 
-constexpr double kMaxPageScale = 1.3;
+constexpr double kMaxPageScale = 1.2;
 
 } // namespace
 

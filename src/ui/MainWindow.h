@@ -60,6 +60,10 @@ public:
     RepositoryTabs *projects() const { return m_projects; }
     /// The next close goes ahead without asking about old snapshots: the question was already answered.
     void allowLeaving() { m_leaveConfirmed = true; }
+    /// Shows "Who's working?"; `canGoBack` offers Back to what was there (not at start).
+    void showProfilePicker(bool canGoBack);
+    /// Leaves the picker for the projects, the Projects screen or the introduction.
+    void leaveProfilePicker();
 
 signals:
     void checkForGitRequested();
@@ -73,6 +77,8 @@ signals:
     void closing(gitease::ui::MainWindow *window);
     /// Quit was chosen: every window is asked about at once before GitEase quits.
     void quitRequested();
+    /// A profile was chosen in the picker.
+    void profileChosen(const QString &id);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -121,6 +127,8 @@ private:
     GitMissingPage *m_gitMissingPage;
     WelcomePage *m_welcomePage;
     OnboardingPage *m_onboarding; ///< the introduction, on the first start and from Help
+    class ProfilePickerPage *m_picker; ///< "Who's working?", at start and from Switch profile…
+    bool m_picking = false;           ///< the picker is up; git becoming ready doesn't replace it
     RepositoryTabs *m_projects = nullptr;
     // What the window listens to on behalf of whichever project is in front.
     QList<QMetaObject::Connection> m_currentProject;

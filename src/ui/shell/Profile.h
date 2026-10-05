@@ -1,20 +1,30 @@
 #pragma once
 
+#include "app/settings/ProfileStore.h"
+
 #include <QByteArray>
 #include <QObject>
 #include <QPixmap>
 
+#include <utility>
+
+namespace gitease::core {
+struct GitHubUser;
+}
 namespace gitease::app {
 class AppSettings;
+class RecentReposStore;
 }
 
 namespace gitease::ui {
 
 class GitHubSession;
 
-/// This person's profile across every window: their name, email and picture (docs/08). The
-/// picture is the one they chose, else their GitHub picture, else none (initials). It goes to the
-/// team inside their presence record, so a change here is shared on the next status update.
+/// The person using GitEase now, across every window (docs/08): their name, email and picture, and
+/// which of their profiles (work, school, ...) is active. The picture is the one they chose, else
+/// their GitHub picture, else none (initials). It goes to the team inside their presence record, so
+/// a change here is shared on the next status update. Without useProfiles (tests) there is one
+/// unnamed profile and nothing to switch.
 class Profile final : public QObject {
     Q_OBJECT
 public:
@@ -23,17 +33,74 @@ public:
     /// Creates the profile from `settings`, following `session` for the GitHub picture.
     static void install(app::AppSettings &settings, GitHubSession &session, QObject *parent);
 
+    /// Turns profiles on: makes the first one from what was saved before (once), and reads the
+    /// active profile's settings, projects and git name and email from then on.
+    void useProfiles(app::ProfileStore &store, app::RecentReposStore &recentRepos);
+    bool hasProfiles() const { return m_store != nullptr; }
+
     QString name() const { return m_name; }
     QString email() const { return m_email; }
-    /// Who this person is, as git knows them; read whenever a project opens or the profile is saved.
+    /// Who this person is, as git knows them in the project in front; shown, not saved.
     void setIdentity(const QString &name, const QString &email);
+    /// Saves the active profile's label and typed name and email, and uses them from now on (rather
+    /// than a connection's): its snapshots are saved with them in every project.
+    void saveIdentity(const QString &label, const QString &name, const QString &email);
+    /// Fills the active profile's name and email from git when it has none yet (the first profile).
+    void fillEmptyIdentity(const QString &name, const QString &email);
+
+    // ---- The profiles ----
+
+    /// Every profile with the name and email it saves with: typed, or from a connected account.
+    QList<app::ProfileRecord> profiles() const;
+    QString activeId() const;
+    /// The active profile, as profiles() gives it.
+    app::ProfileRecord active() const;
+    /// Profile `id` with the name and email typed for it, whatever its identity source.
+    app::ProfileRecord typedRecord(const QString &id) const;
+    /// Where profile `id` takes its name and email from: "custom" (typed) or a connection ("github").
+    QString identitySource(const QString &id) const;
+    void setIdentitySource(const QString &id, const QString &source);
+    /// The name and email the connection `source` gives profile `id`, as last seen; empty when unknown.
+    std::pair<QString, QString> connectionIdentity(const QString &id, const QString &source) const;
+    /// Makes a profile with its own git name and email and returns its id.
+    QString createProfile(const QString &label, const QString &name, const QString &email);
+    /// Saves another profile's label, name and email.
+    void saveProfile(const app::ProfileRecord &record);
+    /// Deletes a profile that isn't active, with its picture, projects list and connections.
+    void removeProfile(const QString &id);
+    /// Makes `id` the active profile. The windows must already be closed (WindowManager).
+    void activate(const QString &id);
+    /// Asks whichever window is in front to show the profile picker.
+    void requestPicker() { emit pickerRequested(); }
+    /// Whether the picker shows at start (Settings → Profiles).
+    bool askAtStart() const;
+    void setAskAtStart(bool ask);
+    /// The GitHub account a profile is connected to, signed in or not; empty for none.
+    QString gitHubLoginOf(const QString &id) const;
+    /// Whether a profile other than `id` uses the GitHub account `login`.
+    bool loginUsedByOther(const QString &id, const QString &login) const;
+    /// Whether profile `id` is signed in to its GitHub account (not just remembering it).
+    bool isGitHubSignedIn(const QString &id) const;
+    /// Connects profile `id` (not the active one; its token is already in the keychain) to `user`:
+    /// its account, name, email and picture.
+    void connectGitHub(const QString &id, const core::GitHubUser &user);
+    /// Signs profile `id` out of GitHub, remembering the account; the active one signs out its session.
+    void signOutGitHub(const QString &id);
+    /// Forgets profile `id`'s GitHub account; its name and email go back to the typed ones.
+    void removeGitHub(const QString &id);
+
+    // ---- Pictures ----
 
     /// "github", "custom" or "none", as AppSettings::pictureSource.
     QString pictureSource() const;
     /// The picture shown for this person now, or a null pixmap for initials.
     QPixmap picture() const { return m_picture; }
+    /// The picture of profile `id` for the picker, or a null pixmap for initials.
+    QPixmap pictureOf(const QString &id) const;
     /// The picture as the PNG the presence record carries; empty for none.
     QByteArray pictureBytes() const { return m_bytes; }
+    /// Profile `id`'s GitHub picture as last seen, or a null pixmap.
+    QPixmap gitHubPictureOf(const QString &id) const;
     /// Whether a GitHub picture is there to use.
     bool hasGitHubPicture() const;
     /// The GitHub picture cut to the shared square, or a null pixmap when signed out.
@@ -43,6 +110,9 @@ public:
     bool useImage(const QString &imagePath);
     void useGitHubPicture();
     void removePicture();
+    /// The same three for a profile that isn't active.
+    bool useImageFor(const QString &id, const QString &imagePath);
+    void setPictureSourceFor(const QString &id, const QString &source);
 
     /// The square picture `imagePath` would become, or a null pixmap when it isn't a picture.
     static QPixmap squared(const QString &imagePath);
@@ -50,16 +120,37 @@ public:
 signals:
     /// The name, email or picture changed; open projects share it with their team.
     void changed();
+    /// Another profile became active.
+    void activeChanged();
+    /// The profile list or a profile's details changed.
+    void profilesChanged();
+    /// "Switch profile…" was chosen somewhere.
+    void pickerRequested();
 
 private:
     Profile(app::AppSettings &settings, GitHubSession &session, QObject *parent);
-    /// Where a chosen picture is kept: <app data>/profile/picture.png.
-    static QString customPicturePath();
+    /// The folder kept for profile `id` in app data; with no profiles, the old <app data>/profile.
+    QString folderOf(const QString &id) const;
+    /// Where a chosen picture is kept.
+    QString customPicturePath() const;
+    /// Points the settings, the projects list and git's name and email at the active profile.
+    void applyActive();
+    /// Fetches the picture at `avatarUrl` and keeps it as profile `id`'s GitHub picture.
+    void fetchGitHubPicture(const QString &id, const QString &avatarUrl);
+    /// Keeps the GitHub picture for the picker, which shows it while that profile isn't active.
+    void keepGitHubPicture();
+    /// Keeps the signed-in GitHub account's name and email for the active profile, and uses them
+    /// when that profile takes its identity from GitHub.
+    void keepGitHubIdentity();
+    /// `record` with the connection's name and email when its identity comes from one.
+    app::ProfileRecord withSourceIdentity(app::ProfileRecord record) const;
     /// Reads the picture for the current source and tells AvatarPictures and the open projects.
     void reload();
 
     app::AppSettings &m_settings;
     GitHubSession &m_session;
+    app::ProfileStore *m_store = nullptr;
+    app::RecentReposStore *m_recentRepos = nullptr;
     QString m_name;
     QString m_email;
     QPixmap m_picture;

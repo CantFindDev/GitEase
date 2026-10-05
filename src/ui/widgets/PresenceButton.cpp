@@ -78,14 +78,34 @@ PresenceButton::PresenceButton(QWidget *parent)
 
     auto *menu = new QMenu(this);
     QAction *editProfile = menu->addAction(themeIcon(QStringLiteral("account")), core::L(QStringLiteral("profile.editMore")));
+    editProfile->setIconVisibleInMenu(true);
     editProfile->setToolTip(core::L(QStringLiteral("profile.editHint")));
     connect(editProfile, &QAction::triggered, this, &PresenceButton::profileRequested);
+    QAction *switchProfile = menu->addAction(themeIcon(QStringLiteral("switch-profile")), core::L(QStringLiteral("profiles.switchMore")));
+    switchProfile->setIconVisibleInMenu(true);
+    switchProfile->setToolTip(core::L(QStringLiteral("profiles.switchHint")));
+    connect(switchProfile, &QAction::triggered, this, [] { Profile::instance().requestPicker(); });
     menu->addSeparator();
+    // Status ▸ with the coloured dots, Discord-style; its own dot is the status now. macOS hides menu
+    // icons unless each action asks to show it.
+    QMenu *statusMenu = menu->addMenu(core::L(QStringLiteral("profile.status")));
+    statusMenu->setToolTipsVisible(true);
+    statusMenu->menuAction()->setIconVisibleInMenu(true);
+    const auto showStatus = [statusMenu](core::PresenceStatus status) {
+        statusMenu->menuAction()->setIcon(statusDot(status));
+        for (QAction *choice : statusMenu->actions())
+            choice->setChecked(core::PresenceStatus(choice->data().toInt()) == PresenceTracker::instance().chosen());
+    };
     for (core::PresenceStatus status : {core::PresenceStatus::Online, core::PresenceStatus::DoNotDisturb, core::PresenceStatus::Invisible}) {
-        QAction *choice = menu->addAction(statusDot(status), presenceStatusName(status));
+        QAction *choice = statusMenu->addAction(statusDot(status), presenceStatusName(status));
+        choice->setIconVisibleInMenu(true);
+        choice->setCheckable(true);
+        choice->setData(int(status));
         choice->setToolTip(statusHint(status));
         connect(choice, &QAction::triggered, this, [status] { PresenceTracker::instance().choose(status); });
     }
+    connect(&PresenceTracker::instance(), &PresenceTracker::statusChanged, statusMenu, showStatus);
+    showStatus(PresenceTracker::instance().effective());
     menu->addSeparator();
     QMenu *mute = menu->addMenu(core::L(QStringLiteral("presence.muteMenu")));
     mute->setToolTipsVisible(true);
@@ -161,7 +181,8 @@ void PresenceButton::paintEvent(QPaintEvent *)
     const int side = pictureSide();
     const int iconLeft = m_iconLeft >= 0 ? m_iconLeft + m_iconSize / 2 - side / 2 : padding + 2;
     painter.drawPixmap(QPoint(iconLeft, (height() - side) / 2), m_badge);
-    const int textLeft = m_iconLeft >= 0 ? m_textLeft : iconLeft + side + padding;
+    // The name starts after the picture, which can be wider than the icons it lines up with.
+    const int textLeft = std::max(m_iconLeft >= 0 ? m_textLeft : 0, iconLeft + side + padding);
     const QRect textRect(textLeft, 0, std::max(0, width() - textLeft - padding), height());
     painter.setFont(font());
     painter.setPen(theme.color(QStringLiteral("color.text.primary")));

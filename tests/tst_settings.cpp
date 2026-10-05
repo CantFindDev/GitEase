@@ -1,4 +1,5 @@
 #include "app/settings/AppSettings.h"
+#include "app/settings/ProfileStore.h"
 #include "app/settings/RecentReposStore.h"
 
 #include <QDateTime>
@@ -131,6 +132,76 @@ private slots:
         QVERIFY(!settings.gitWording());
         QVERIFY(!settings.echoCommands());
         QCOMPARE(RecentReposStore(*m_settings).existingEntries(), QStringList{project});
+    }
+
+    void firstProfileTakesOverWhatWasSavedBefore()
+    {
+        const QString project = makeFolder(QStringLiteral("Eski proje"));
+        {
+            AppSettings before(*m_settings);
+            RecentReposStore recent(*m_settings);
+            recent.add(project);
+            before.setGitHubLogin(QStringLiteral("ayse"));
+            before.setPictureSource(QStringLiteral("none"));
+            before.setOpenWindows({{{project}, 0, QByteArray("geo")}});
+            before.setThemeMode(ThemeMode::Light);
+        }
+        ProfileStore profiles(*m_settings);
+        QVERIFY(profiles.askAtStart());
+        const QString id = profiles.ensureProfile();
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(profiles.profiles().size(), 1);
+        QCOMPARE(profiles.ensureProfile(), id); // once only
+
+        AppSettings settings(*m_settings);
+        RecentReposStore recent(*m_settings);
+        // Unscoped, the per-profile keys are gone; the app-wide ones stay.
+        QVERIFY(settings.gitHubLogin().isEmpty());
+        QVERIFY(recent.existingEntries().isEmpty());
+        QCOMPARE(settings.themeMode(), ThemeMode::Light);
+
+        settings.setProfileScope(ProfileStore::scope(id));
+        recent.setScope(ProfileStore::scope(id));
+        QCOMPARE(settings.gitHubLogin(), QStringLiteral("ayse"));
+        QCOMPARE(settings.pictureSource(), QStringLiteral("none"));
+        QCOMPARE(recent.existingEntries(), QStringList{project});
+        QCOMPARE(settings.openWindows().size(), 1);
+        QCOMPARE(settings.openWindows().first().roots, QStringList{project});
+    }
+
+    void eachProfileHasItsOwnProjectsAndAccount()
+    {
+        ProfileStore profiles(*m_settings);
+        const QString home = profiles.ensureProfile();
+        const QString work = profiles.create(QStringLiteral("İş"), QStringLiteral("Ayşe Yılmaz"), QStringLiteral("ayse@is.example"));
+        QCOMPARE(profiles.profiles().size(), 2);
+        QCOMPARE(profiles.profile(work).shownName(), QStringLiteral("İş"));
+        QCOMPARE(profiles.profile(work).email, QStringLiteral("ayse@is.example"));
+
+        const QString a = makeFolder(QStringLiteral("Ev"));
+        const QString b = makeFolder(QStringLiteral("İş projesi"));
+        AppSettings settings(*m_settings);
+        RecentReposStore recent(*m_settings);
+        settings.setProfileScope(ProfileStore::scope(home));
+        recent.setScope(ProfileStore::scope(home));
+        recent.add(a);
+        settings.setGitHubLogin(QStringLiteral("ev"));
+        settings.setProfileScope(ProfileStore::scope(work));
+        recent.setScope(ProfileStore::scope(work));
+        QVERIFY(recent.existingEntries().isEmpty());
+        QVERIFY(settings.gitHubLogin().isEmpty());
+        recent.add(b);
+        QCOMPARE(recent.existingEntries(), QStringList{b});
+        QCOMPARE(profiles.value(home, QStringLiteral("github/login")).toString(), QStringLiteral("ev"));
+
+        profiles.setActiveId(work);
+        profiles.remove(home);
+        QCOMPARE(profiles.profiles().size(), 1);
+        QVERIFY(!profiles.value(home, QStringLiteral("github/login")).isValid());
+        QCOMPARE(profiles.activeId(), work);
+
+        profiles.setAskAtStart(false);
+        QVERIFY(!ProfileStore(*m_settings).askAtStart());
     }
 
     void recentProjectsRememberWhenTheyWereOpened()

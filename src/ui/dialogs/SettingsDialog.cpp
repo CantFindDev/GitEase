@@ -22,6 +22,8 @@
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSlider>
+#include "ui/shell/Profile.h"
+
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -90,6 +92,20 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     });
     addRow(look, core::L(QStringLiteral("settings.language")), core::L(QStringLiteral("settings.languageHint")), language);
     m_rows.last().words += QStringLiteral(" English Türkçe");
+
+    const int profiles = addSection(core::L(QStringLiteral("profiles.settingsGroup")), core::L(QStringLiteral("profiles.settingsHint")),
+                                    QStringLiteral("account"));
+    auto *askAtStart = new Switch(this);
+    askAtStart->setChecked(Profile::instance().askAtStart());
+    connect(askAtStart, &Switch::toggled, this, [](bool on) { Profile::instance().setAskAtStart(on); });
+    addRow(profiles, core::L(QStringLiteral("profiles.askAtStart")), core::L(QStringLiteral("profiles.askAtStartHint")), askAtStart);
+    auto *switchProfile = new PillButton(core::L(QStringLiteral("profiles.switchMore")), PillButton::Variant::Secondary, this);
+    switchProfile->setIconName(QStringLiteral("switch-profile"));
+    connect(switchProfile, &QPushButton::clicked, this, [this] {
+        accept();
+        Profile::instance().requestPicker();
+    });
+    addRow(profiles, core::L(QStringLiteral("profiles.switchLabel")), core::L(QStringLiteral("profiles.switchHint")), switchProfile);
 
     const int backups = addSection(core::L(QStringLiteral("settings.safetyBackups")), core::L(QStringLiteral("settings.safetyBackupsHint")),
                                    QStringLiteral("put-aside"));

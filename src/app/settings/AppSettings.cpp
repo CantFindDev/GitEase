@@ -46,15 +46,38 @@ void AppSettings::setThemeMode(ThemeMode mode)
 
 QString AppSettings::gitHubLogin() const
 {
-    return m_settings.value(kGitHubLoginKey).toString();
+    return m_settings.value(scoped(kGitHubLoginKey)).toString();
 }
 
 void AppSettings::setGitHubLogin(const QString &login)
 {
     if (login.isEmpty())
-        m_settings.remove(kGitHubLoginKey);
+        m_settings.remove(scoped(kGitHubLoginKey));
     else
-        m_settings.setValue(kGitHubLoginKey, login);
+        m_settings.setValue(scoped(kGitHubLoginKey), login);
+}
+
+QString AppSettings::gitHubLastLogin() const
+{
+    return m_settings.value(scoped(QStringLiteral("github/lastLogin"))).toString();
+}
+
+void AppSettings::setGitHubLastLogin(const QString &login)
+{
+    if (login.isEmpty())
+        m_settings.remove(scoped(QStringLiteral("github/lastLogin")));
+    else
+        m_settings.setValue(scoped(QStringLiteral("github/lastLogin")), login);
+}
+
+void AppSettings::setProfileScope(const QString &scope)
+{
+    m_scope = scope;
+}
+
+QString AppSettings::scoped(const QString &key) const
+{
+    return m_scope + key;
 }
 
 QString AppSettings::projectsFolder() const
@@ -165,13 +188,13 @@ void AppSettings::setViewerFloatShare(double share)
 
 QString AppSettings::pictureSource() const
 {
-    const QString source = m_settings.value(QStringLiteral("profile/picture"), QStringLiteral("github")).toString();
+    const QString source = m_settings.value(scoped(QStringLiteral("profile/picture")), QStringLiteral("github")).toString();
     return source == QLatin1String("custom") || source == QLatin1String("none") ? source : QStringLiteral("github");
 }
 
 void AppSettings::setPictureSource(const QString &source)
 {
-    m_settings.setValue(QStringLiteral("profile/picture"), source);
+    m_settings.setValue(scoped(QStringLiteral("profile/picture")), source);
 }
 
 int AppSettings::backupKeepCount() const
@@ -232,7 +255,7 @@ void AppSettings::setStudioSplitter(const QByteArray &state)
 QList<WindowState> AppSettings::openWindows() const
 {
     QList<WindowState> windows;
-    const int count = m_settings.beginReadArray(QStringLiteral("windows"));
+    const int count = m_settings.beginReadArray(scoped(QStringLiteral("windows")));
     for (int i = 0; i < count; ++i) {
         m_settings.setArrayIndex(i);
         WindowState window;
@@ -244,18 +267,18 @@ QList<WindowState> AppSettings::openWindows() const
     }
     m_settings.endArray();
     if (count == 0) {
-        const QStringList roots = m_settings.value(QStringLiteral("tabs/open")).toStringList();
+        const QStringList roots = m_settings.value(scoped(QStringLiteral("tabs/open"))).toStringList();
         if (!roots.isEmpty())
-            windows.append({roots, m_settings.value(QStringLiteral("tabs/active"), 0).toInt(), {}});
+            windows.append({roots, m_settings.value(scoped(QStringLiteral("tabs/active")), 0).toInt(), {}});
     }
     return windows;
 }
 
 void AppSettings::setOpenWindows(const QList<WindowState> &windows)
 {
-    m_settings.remove(QStringLiteral("windows"));
-    m_settings.remove(QStringLiteral("tabs"));
-    m_settings.beginWriteArray(QStringLiteral("windows"), int(windows.size()));
+    m_settings.remove(scoped(QStringLiteral("windows")));
+    m_settings.remove(scoped(QStringLiteral("tabs")));
+    m_settings.beginWriteArray(scoped(QStringLiteral("windows")), int(windows.size()));
     for (int i = 0; i < windows.size(); ++i) {
         m_settings.setArrayIndex(i);
         m_settings.setValue(QStringLiteral("roots"), windows.at(i).roots);

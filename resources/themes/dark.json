@@ -136,7 +136,8 @@
     "onAvatar": "#FFFFFF",
     "action": {
       "putAside": "#F2B544",
-      "discard": "#F25F5C"
+      "discard": "#F25F5C",
+      "danger": "#C93A36"
     },
     "window": {
       "close": "#F25F5C",

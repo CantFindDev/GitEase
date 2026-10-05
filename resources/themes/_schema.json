@@ -161,6 +161,7 @@
     "color.window.close": "color",
     "color.action.putAside": "color",
     "color.action.discard": "color",
+    "color.action.danger": "color",
     "color.window.minimise": "color",
     "color.window.zoom": "color",
     "color.window.glyph": "color",

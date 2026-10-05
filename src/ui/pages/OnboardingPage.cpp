@@ -4,6 +4,7 @@
 #include "core/model/Identity.h"
 #include "core/service/IGitBackend.h"
 #include "ui/OperationFeedback.h"
+#include "ui/shell/Profile.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Labels.h"
 #include "ui/components/PageScale.h"
@@ -27,7 +28,7 @@ namespace gitease::ui {
 namespace {
 
 /// The size the page was drawn for; it grows from here with the window (PageScale).
-constexpr QSize kDesignSize(1120, 700);
+constexpr QSize kDesignSize(1440, 900);
 /// The share of the window kept free at the sides and the top, as on the Projects screen.
 constexpr double kSideShare = 0.025;
 constexpr double kTopShare = 0.035;
@@ -318,7 +319,7 @@ void OnboardingPage::saveName()
     identity.email = email;
     m_savedName = name;
     m_savedEmail = email;
-    whenSucceeded(this, m_backend->saveIdentity(identity, true), [] {});
+    Profile::instance().saveIdentity(Profile::instance().active().label, identity.name, identity.email);
 }
 
 void OnboardingPage::updateButtons()

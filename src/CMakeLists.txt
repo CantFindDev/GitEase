@@ -89,6 +89,7 @@ add_library(gitease_core STATIC
     core/process/GitCommand.h
     core/process/GitCredentials.h      core/process/GitCredentials.cpp
     core/process/CredentialChannel.h   core/process/CredentialChannel.cpp
+    core/process/GitIdentity.h         core/process/GitIdentity.cpp
     core/github/HttpClient.h           core/github/HttpClient.cpp
     core/github/GitHub.h               core/github/GitHubApi.cpp
     core/github/DeviceFlow.h           core/github/DeviceFlow.cpp
@@ -124,6 +125,7 @@ gitease_use_source_resources(gitease_core)
 add_library(gitease_settings STATIC
     app/settings/AppSettings.h       app/settings/AppSettings.cpp
     app/settings/RecentReposStore.h  app/settings/RecentReposStore.cpp
+    app/settings/ProfileStore.h      app/settings/ProfileStore.cpp
 )
 target_include_directories(gitease_settings PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gitease_settings PUBLIC Qt6::Core)
@@ -163,6 +165,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/ComponentGalleryDialog.h ui/dialogs/ComponentGalleryDialog.cpp
     ui/online/GitHubSession.h        ui/online/GitHubSession.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
+    ui/pages/ProfilePickerPage.h     ui/pages/ProfilePickerPage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
     ui/pages/RepositoryTabs.h        ui/pages/RepositoryTabs.cpp
     ui/pages/GitMissingPage.h        ui/pages/GitMissingPage.cpp

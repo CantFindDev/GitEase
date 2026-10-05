@@ -3,12 +3,15 @@
 #include <QDialog>
 #include <QUrl>
 
+#include <functional>
+
 class QLabel;
 class QPushButton;
 class QStackedWidget;
 
 namespace gitease::core {
 class DeviceFlow;
+struct GitHubUser;
 }
 
 namespace gitease::ui {
@@ -26,6 +29,9 @@ public:
     static bool ensureSignedIn(GitHubSession &session, QWidget *parent, const QString &reason = {});
 
     void setReason(const QString &reason);
+    /// Signs in for a profile that isn't the active one (or one being made): the account goes to
+    /// `connected` instead of becoming this session's.
+    void connectForOtherProfile(std::function<void(const core::GitHubUser &user)> connected) { m_otherProfile = std::move(connected); }
 
 private:
     void start();
@@ -42,6 +48,7 @@ private:
     QLabel *m_done;
     QPushButton *m_openGitHub;
     QUrl m_verificationUrl;
+    std::function<void(const core::GitHubUser &)> m_otherProfile;
 };
 
 } // namespace gitease::ui

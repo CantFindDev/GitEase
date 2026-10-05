@@ -1,3 +1,4 @@
+#include "core/process/GitIdentity.h"
 #include "core/fs/FileSystemProbe.h"
 #include "core/model/FileTreeModel.h"
 #include "core/safety/SafetyPoints.h"
@@ -180,6 +181,31 @@ private slots:
         QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
         QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%an <%ae>")})).trimmed(),
                  QStringLiteral("Ayşe Yılmaz <ayse@example.com>"));
+    }
+
+    void theActiveProfilesNameWinsEverywhere()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.git({QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.name"), QStringLiteral("Proje Adı")});
+        repo.git({QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.email"), QStringLiteral("proje@example.com")});
+        repo.writeFile(QStringLiteral("a.txt"), "1");
+        const RepoStatus status = open(repo.root());
+
+        GitIdentity::set(QStringLiteral("İş Profili"), QStringLiteral("is@example.com"));
+        Identity readBack;
+        const auto read = track(m_service->readIdentity([&](const Identity &identity) { readBack = identity; }));
+        QTRY_VERIFY_WITH_TIMEOUT(read->finished, 30000);
+        const auto saved = track(m_service->saveSnapshot(QStringLiteral("profile"), status.files));
+        QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
+        GitIdentity::set({}, {});
+        QCOMPARE(readBack.name, QStringLiteral("İş Profili"));
+        QVERIFY2(saved->succeeded(), qPrintable(saved->error.details));
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%an <%ae>|%cn")})).trimmed(),
+                 QStringLiteral("İş Profili <is@example.com>|İş Profili"));
+        // The project's own settings were never touched.
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.name")})).trimmed(),
+                 QStringLiteral("Proje Adı"));
     }
 
     void savingIdentityForAllProjectsAlsoChangesThisProjectsOwn()

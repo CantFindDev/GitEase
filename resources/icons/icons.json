@@ -138,6 +138,14 @@
       "file": "bring-back.svg",
       "what": "bringing put-aside work back"
     },
+    "add": {
+      "file": "add.svg",
+      "what": "adding something new, like a profile"
+    },
+    "switch-profile": {
+      "file": "switch-profile.svg",
+      "what": "changing to another profile"
+    },
     "close": {
       "file": "close.svg",
       "what": "closing a window or a tab"

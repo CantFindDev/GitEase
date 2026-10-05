@@ -1,5 +1,6 @@
 #include "ui/dialogs/ProfileDialog.h"
 #include "ui/widgets/PresenceButton.h"
+#include "ui/shell/Profile.h"
 #include "ui/pages/WelcomePage.h"
 #include "ui/components/PageScale.h"
 
@@ -40,7 +41,7 @@ namespace {
 
 /// The size both columns were drawn for, in logical pixels; a bigger window grows the whole page
 /// by pageScale, words, buttons, cards and gaps alike, rather than only the space around it.
-constexpr QSize kDesignSize(1120, 700);
+constexpr QSize kDesignSize(1440, 900);
 /// The narrowest a recent card gets before the grid drops a column, at the design size.
 constexpr int kCardMinWidth = 320;
 /// At most this many cards side by side, however wide the window.
@@ -259,7 +260,9 @@ WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
     start->addWidget(m_accountHint);
     start->addStretch(1);
     m_you = new PresenceButton(this);
-    connect(m_you, &PresenceButton::profileRequested, this, [this] { ProfileDialog(nullptr, window()).exec(); });
+    connect(m_you, &PresenceButton::profileRequested, this, [this, &session] {
+        ProfileDialog(session, Profile::instance().activeId(), window()).exec();
+    });
     auto *foot = new QVBoxLayout;
     foot->setSpacing(0);
     foot->addWidget(m_you);

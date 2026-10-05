@@ -57,6 +57,14 @@ private:
     void release(MainWindow *window);
     /// Writes every window and its tabs down for the next launch.
     void save();
+    /// Brings back every window remembered for the active profile, with its tabs.
+    void restoreWindows();
+    /// The picker in `window` chose `id`: at start that profile opens; later another one replaces
+    /// every window's projects with its own.
+    void onProfileChosen(MainWindow *window, const QString &id);
+    /// Closes every window (after asking about old snapshots), makes `id` the active profile and
+    /// opens its windows and projects. One profile at a time for the whole app.
+    void switchProfile(const QString &id);
     /// Quits after one question covering every window's projects that still show an old snapshot.
     void quit();
 
@@ -69,6 +77,7 @@ private:
     BackendFactory m_makeBackend;
     QList<MainWindow *> m_windows;
     bool m_restoring = false; ///< windows are coming back; saving now would forget the ones not back yet
+    bool m_pickingAtStart = false; ///< the start's "Who's working?" is up; nothing is restored until it's answered
 };
 
 } // namespace gitease::ui

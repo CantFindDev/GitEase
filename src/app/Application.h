@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/settings/AppSettings.h"
+#include "app/settings/ProfileStore.h"
 #include "app/settings/RecentReposStore.h"
 
 #include <QObject>
@@ -43,6 +44,7 @@ private:
     QSettings m_qsettings;
     AppSettings m_settings;
     RecentReposStore m_recentRepos;
+    ProfileStore m_profiles; ///< work, school, ...: whose projects, name and accounts are in use
     std::unique_ptr<core::IHttpClient> m_http;
     ui::GitHubSession *m_session;
     ui::ThemeController *m_theme;

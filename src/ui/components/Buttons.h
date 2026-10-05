@@ -15,7 +15,9 @@ namespace gitease::ui {
 class PillButton : public QPushButton {
     Q_OBJECT
 public:
-    enum class Variant { Primary, Secondary, Ghost, Danger };
+    /// Danger: red words on a quiet button (Discard…). Destructive: a solid red button for the one
+    /// action that can't be taken back (Delete this profile), like GitHub's danger zone.
+    enum class Variant { Primary, Secondary, Ghost, Danger, Destructive };
 
     PillButton(const QString &text, Variant variant, QWidget *parent = nullptr);
 

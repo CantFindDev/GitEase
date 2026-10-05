@@ -35,7 +35,7 @@ PillButton::PillButton(const QString &text, Variant variant, QWidget *parent)
     setAttribute(Qt::WA_Hover);
     setCursor(Qt::PointingHandCursor);
     QFont labelFont = themeFont(QStringLiteral("md"));
-    labelFont.setBold(variant == Variant::Primary);
+    labelFont.setBold(variant == Variant::Primary || variant == Variant::Destructive);
     setFont(labelFont);
     connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
 }
@@ -46,7 +46,7 @@ void PillButton::setVariant(Variant variant)
         return;
     m_variant = variant;
     QFont labelFont = font();
-    labelFont.setBold(variant == Variant::Primary);
+    labelFont.setBold(variant == Variant::Primary || variant == Variant::Destructive);
     setFont(labelFont);
     updateGeometry();
     update();
@@ -107,6 +107,8 @@ QString PillButton::inkToken() const
         return QStringLiteral("color.text.onAccent");
     case Variant::Danger:
         return QStringLiteral("color.state.deleted");
+    case Variant::Destructive:
+        return QStringLiteral("color.text.onAccent");
     case Variant::Ghost:
         return underMouse() ? QStringLiteral("color.text.primary") : QStringLiteral("color.text.muted");
     case Variant::Secondary:
@@ -136,7 +138,8 @@ void PillButton::paintEvent(QPaintEvent *)
     const QRectF area = rect();
     const qreal hover = isEnabled() ? m_hover->value() : 0.0;
     const bool pressed = isDown();
-    const QString radiusToken = m_variant == Variant::Primary ? QStringLiteral("md") : QStringLiteral("sm");
+    const bool solid = m_variant == Variant::Primary || m_variant == Variant::Destructive;
+    const QString radiusToken = solid ? QStringLiteral("md") : QStringLiteral("sm");
     const qreal radius = theme.radius(radiusToken);
 
     // The surface.
@@ -144,6 +147,12 @@ void PillButton::paintEvent(QPaintEvent *)
         const QColor fill = pressed ? theme.color(QStringLiteral("color.accent.pressed"))
                                     : Motion::mix(theme.color(QStringLiteral("color.accent.base")),
                                                   theme.color(QStringLiteral("color.accent.hover")), hover);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(fill);
+        painter.drawRoundedRect(area, radius, radius);
+    } else if (m_variant == Variant::Destructive && isEnabled()) {
+        const QColor red = theme.color(QStringLiteral("color.action.danger"));
+        const QColor fill = pressed ? red.darker(115) : Motion::mix(red, red.lighter(112), hover);
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
         painter.drawRoundedRect(area, radius, radius);

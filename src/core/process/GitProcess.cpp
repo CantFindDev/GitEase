@@ -3,6 +3,7 @@
 #include "core/log/Log.h"
 #include "core/parsing/ProgressParser.h"
 #include "core/process/GitCredentials.h"
+#include "core/process/GitIdentity.h"
 #include "platform/IPlatform.h"
 
 #include <QElapsedTimer>
@@ -36,6 +37,9 @@ void GitProcess::start()
         env.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
     const QMap<QString, QString> credentials = GitCredentials::environment();
     for (auto it = credentials.cbegin(); it != credentials.cend(); ++it)
+        env.insert(it.key(), it.value());
+    const QMap<QString, QString> identity = GitIdentity::environment();
+    for (auto it = identity.cbegin(); it != identity.cend(); ++it)
         env.insert(it.key(), it.value());
     for (auto it = m_command.extraEnvironment.cbegin(); it != m_command.extraEnvironment.cend(); ++it)
         env.insert(it.key(), it.value());

@@ -52,6 +52,9 @@
 #include <QStackedWidget>
 #include <QFile>
 #include <QVBoxLayout>
+#include "ui/dialogs/ProfileDialog.h"
+#include "ui/pages/ProfilePickerPage.h"
+
 #include <QDialogButtonBox>
 #include <QTextBrowser>
 #include <QTabWidget>
@@ -74,6 +77,7 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     , m_gitMissingPage(new GitMissingPage(m_pages))
     , m_welcomePage(new WelcomePage(session, m_pages))
     , m_onboarding(new OnboardingPage(session, m_pages))
+    , m_picker(new ProfilePickerPage(m_pages))
     , m_statusBar(new AppStatusBar(this))
 {
     setWindowTitle(QStringLiteral("GitEase"));
@@ -89,8 +93,29 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     m_pages->addWidget(m_gitMissingPage);
     m_pages->addWidget(m_welcomePage);
     m_pages->addWidget(m_onboarding);
+    m_pages->addWidget(m_picker);
+    connect(m_picker, &ProfilePickerPage::chosen, this, &MainWindow::profileChosen);
+    connect(m_picker, &ProfilePickerPage::backRequested, this, &MainWindow::leaveProfilePicker);
+    connect(m_picker, &ProfilePickerPage::addRequested, this, [this] { ProfileDialog(m_session, QString(), this).exec(); });
+    connect(m_picker, &ProfilePickerPage::editRequested, this, [this](const QString &id) { ProfileDialog(m_session, id, this).exec(); });
+    connect(m_picker, &ProfilePickerPage::deleteRequested, this, [this](const QString &id) {
+        QString shown;
+        for (const app::ProfileRecord &record : Profile::instance().profiles()) {
+            if (record.id == id)
+                shown = record.shownName();
+        }
+        QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("profiles.deleteQuestion"), {{QStringLiteral("profile"), shown}}),
+                        core::L(QStringLiteral("profiles.deleteBody")), QMessageBox::Cancel, this);
+        QPushButton *remove = box.addButton(core::L(QStringLiteral("profiles.deleteConfirm")), QMessageBox::DestructiveRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.exec();
+        if (box.clickedButton() == remove)
+            Profile::instance().removeProfile(id);
+    });
     connect(m_onboarding, &OnboardingPage::finished, this, &MainWindow::finishOnboarding);
-    connect(m_pages, &QStackedWidget::currentChanged, this, [this] { m_statusBar->setVisible(m_pages->currentWidget() != m_onboarding); });
+    connect(m_pages, &QStackedWidget::currentChanged, this, [this] {
+        m_statusBar->setVisible(m_pages->currentWidget() != m_onboarding && m_pages->currentWidget() != m_picker);
+    });
     connect(m_onboarding, &OnboardingPage::openFolderRequested, this, &MainWindow::chooseFolder);
     connect(m_onboarding, &OnboardingPage::downloadRequested, this, &MainWindow::downloadProject);
     setCentralWidget(m_pages);
@@ -190,6 +215,9 @@ void MainWindow::createMenus()
             page->openProjectSettings();
     });
     m_projectSettingsAction->setMenuRole(QAction::ApplicationSpecificRole);
+    fileMenu->addSeparator();
+    QAction *switchProfile = fileMenu->addAction(core::L(QStringLiteral("profiles.switchMore")), this, [] { Profile::instance().requestPicker(); });
+    switchProfile->setToolTip(core::L(QStringLiteral("profiles.switchHint")));
     fileMenu->addSeparator();
     QAction *quitAction = fileMenu->addAction(core::L(QStringLiteral("menu.quitMenu")), QKeySequence::Quit, this, &MainWindow::quitRequested);
     quitAction->setMenuRole(QAction::QuitRole);
@@ -320,7 +348,8 @@ void MainWindow::updateRecentMenu()
 void MainWindow::showSearchingForGit()
 {
     m_gitMissingPage->showSearching();
-    m_pages->setCurrentWidget(m_gitMissingPage);
+    if (!m_picking)
+        m_pages->setCurrentWidget(m_gitMissingPage);
 }
 
 void MainWindow::showGitMissing(const core::GitInstallation &installation)
@@ -405,7 +434,28 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
 
     m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
     m_onboarding->setBackend(m_backend);
-    m_pages->setCurrentWidget(m_settings.onboardingDone() ? static_cast<QWidget *>(m_welcomePage) : m_onboarding);
+    if (!m_picking)
+        m_pages->setCurrentWidget(m_settings.onboardingDone() ? static_cast<QWidget *>(m_welcomePage) : m_onboarding);
+    updateActions();
+}
+
+void MainWindow::showProfilePicker(bool canGoBack)
+{
+    m_picking = true;
+    m_picker->refresh(canGoBack);
+    m_pages->setCurrentWidget(m_picker);
+}
+
+void MainWindow::leaveProfilePicker()
+{
+    m_picking = false;
+    if (!m_backend) {
+        showSearchingForGit();
+        return;
+    }
+    const bool projectsOpen = m_projects && m_projects->currentBackend();
+    m_pages->setCurrentWidget(projectsOpen ? static_cast<QWidget *>(m_projects)
+                              : m_settings.onboardingDone() ? static_cast<QWidget *>(m_welcomePage) : m_onboarding);
     updateActions();
 }
 

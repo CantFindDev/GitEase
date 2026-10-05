@@ -18,6 +18,12 @@ void SettingsCard::paintEvent(QPaintEvent *)
     style.fillToken = QStringLiteral("color.bg.raised");
     style.outlined = true;
     paintCard(painter, rect(), style);
+    if (!m_outline.isEmpty()) {
+        const qreal radius = Theme::instance().radius(style.radiusToken);
+        painter.setPen(QPen(themeColor(m_outline), 1.0));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+    }
     painter.setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), 1.0));
     bool first = true;
     const int inset = themeSpace(QStringLiteral("lg"));

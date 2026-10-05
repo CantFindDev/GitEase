@@ -2,6 +2,7 @@
 
 #include "core/github/GitHub.h"
 
+#include <QHash>
 #include <QObject>
 #include <QPixmap>
 
@@ -36,7 +37,28 @@ public:
     // After the device flow: checks the token, stores it and signs in. `done` gets an empty string on
     // success, otherwise a plain explanation.
     void completeSignIn(const QString &token, std::function<void(const QString &problem)> done);
+    /// Signs out: the token leaves the keychain (unless another profile uses the same account) and
+    /// the account is remembered as signed out, offered again by "Sign in again".
     void signOut();
+    /// Checks `token` and keeps it in the keychain for an account of a profile that isn't the active
+    /// one; nothing about this session changes. `done` gets the account, or a plain explanation.
+    void connectForOtherProfile(const QString &token, std::function<void(const core::GitHubUser &user, const QString &problem)> done);
+    /// Takes `login`'s token out of the keychain (a profile that isn't active signed out of it).
+    void forgetToken(const QString &login);
+    /// Signs out and forgets the account altogether (the profile's "Remove" on the connection).
+    void removeAccount();
+    /// The account this profile signed out of, or empty.
+    QString signedOutLogin() const;
+
+    /// Reads the account's name, email and picture again when only the login is known (the read at
+    /// start failed); asks the keychain once more if it has to.
+    void ensureDetails();
+    /// Another profile became active: drops this account (without signing it out) and picks up
+    /// that profile's, reusing a token already read this launch.
+    void reload();
+    /// Answers whether a profile other than the active one is signed in as `login`, so signing out
+    /// here leaves that profile's keychain entry alone.
+    void setLoginInUseElsewhere(std::function<bool(const QString &login)> inUse) { m_inUseElsewhere = std::move(inUse); }
 
 signals:
     void changed();
@@ -45,6 +67,8 @@ private:
     /// Keeps `token` in memory and gives it to git's password helper (CredentialChannel); empty forgets it.
     void holdToken(const QString &token);
     void setUser(const core::GitHubUser &user);
+    /// Fetches the account's details with the held token; a revoked token signs out.
+    void refreshUser(const QString &login);
     void loadAvatar();
 
     const platform::IPlatform &m_platform;
@@ -54,6 +78,8 @@ private:
     QPixmap m_avatar;
     bool m_readingToken = false; ///< the background keychain read at start hasn't answered yet
     mutable QString m_token; ///< read from the keychain once a launch (or kept at sign-in), so macOS asks once
+    mutable QHash<QString, QString> m_tokens; ///< every account's token read this launch, so switching back asks no one
+    std::function<bool(const QString &)> m_inUseElsewhere;
 };
 
 } // namespace gitease::ui

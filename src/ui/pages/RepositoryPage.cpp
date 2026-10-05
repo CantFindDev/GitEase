@@ -481,7 +481,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *presence = new PresenceButton(rail);
     presence->setTeam(m_state.presence());
     connect(&m_state, &core::RepositoryState::presenceChanged, presence, [this, presence] { presence->setTeam(m_state.presence()); });
-    connect(presence, &PresenceButton::profileRequested, this, [this] { ProfileDialog(&m_backend, window()).exec(); });
+    connect(presence, &PresenceButton::profileRequested, this, [this] { ProfileDialog(m_session, Profile::instance().activeId(), window()).exec(); });
     auto *footer = new QHBoxLayout;
     footer->setSpacing(themeSpace(QStringLiteral("xs")));
     footer->addWidget(presence, 1);

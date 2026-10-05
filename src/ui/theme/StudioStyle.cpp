@@ -5,6 +5,10 @@
 #include "ui/theme/Theme.h"
 
 #include <QPainter>
+#include <QLinearGradient>
+#include <QComboBox>
+#include <QAbstractSpinBox>
+#include <QLineEdit>
 #include <QPainterPath>
 #include <QStyleFactory>
 #include <QStyleOption>
@@ -147,8 +151,21 @@ void StudioStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *op
         if (frame && frame->lineWidth <= 0)
             return;
         const bool focused = option->state.testFlag(State_HasFocus);
-        roundedBox(painter, rect, radius, enabled ? option->palette.color(QPalette::Base) : token("color.bg.panel"),
-                   focused ? token("color.focus") : token("color.line.subtle"));
+        // A field is a rounded square set into its surface: the input fill, a faint shadow along the
+        // inside of its top edge, and the outline (the focus colour while typing).
+        const qreal fieldRadius = Theme::instance().radius(QStringLiteral("md"));
+        roundedBox(painter, rect, fieldRadius, enabled ? option->palette.color(QPalette::Base) : token("color.bg.panel"), QColor());
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        QPainterPath inside;
+        inside.addRoundedRect(rect.adjusted(1, 1, -1, -1), fieldRadius - 1, fieldRadius - 1);
+        painter->setClipPath(inside);
+        QLinearGradient shade(rect.topLeft(), rect.topLeft() + QPointF(0, 4));
+        shade.setColorAt(0, QColor(0, 0, 0, 70));
+        shade.setColorAt(1, QColor(0, 0, 0, 0));
+        painter->fillRect(rect, shade);
+        painter->restore();
+        roundedBox(painter, rect, fieldRadius, QColor(), focused ? token("color.focus") : token("color.line.subtle"));
         return;
     }
     case PE_Frame:
@@ -352,6 +369,44 @@ void StudioStyle::drawComplexControl(ComplexControl control, const QStyleOptionC
         }
     }
     QProxyStyle::drawComplexControl(control, option, painter, widget);
+}
+
+namespace {
+
+/// The room between a text field's edge and its words, on each side.
+int fieldPadding()
+{
+    return Theme::instance().space(QStringLiteral("sm"));
+}
+
+/// Whether `widget` is a field of its own with a frame, not the text part of a combo box or spin box.
+bool isFramedField(const QWidget *widget)
+{
+    const auto *field = qobject_cast<const QLineEdit *>(widget);
+    return field && field->hasFrame() && !qobject_cast<const QAbstractSpinBox *>(field->parentWidget())
+        && !qobject_cast<const QComboBox *>(field->parentWidget());
+}
+
+} // namespace
+
+QRect StudioStyle::subElementRect(SubElement element, const QStyleOption *option, const QWidget *widget) const
+{
+    QRect rect = QProxyStyle::subElementRect(element, option, widget);
+    if (element == SE_LineEditContents && isFramedField(widget)) {
+        const int extra = std::max(0, fieldPadding() - 3); // Fusion already keeps about 3 px
+        rect.adjust(extra, 0, -extra, 0);
+    }
+    return rect;
+}
+
+QSize StudioStyle::sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const
+{
+    QSize result = QProxyStyle::sizeFromContents(type, option, size, widget);
+    if (type == CT_LineEdit && isFramedField(widget)) {
+        result.rwidth() += 2 * std::max(0, fieldPadding() - 3);
+        result.setHeight(std::max(result.height(), Theme::instance().size(QStringLiteral("control"), 28)));
+    }
+    return result;
 }
 
 int StudioStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const

@@ -1,7 +1,6 @@
 #include "ui/dialogs/IdentityDialog.h"
 #include "core/i18n/Localization.h"
 
-#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -15,7 +14,6 @@ IdentityDialog::IdentityDialog(const core::Identity &current, QWidget *parent)
     : QDialog(parent)
     , m_name(new QLineEdit(current.name, this))
     , m_email(new QLineEdit(current.email, this))
-    , m_allProjects(new QCheckBox(core::L(QStringLiteral("identity.useAllMyProjects")), this))
     , m_buttons(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this))
 {
     setWindowTitle(core::L(QStringLiteral("identity.whoSavingSnapshotsQuestion")));
@@ -26,7 +24,6 @@ IdentityDialog::IdentityDialog(const core::Identity &current, QWidget *parent)
 
     m_name->setPlaceholderText(core::L(QStringLiteral("identity.eGAdaLovelace")));
     m_email->setPlaceholderText(core::L(QStringLiteral("identity.eGAdaExampleCom")));
-    m_allProjects->setChecked(true);
     m_buttons->button(QDialogButtonBox::Ok)->setText(core::L(QStringLiteral("identity.save")));
 
     auto *form = new QFormLayout;
@@ -36,7 +33,6 @@ IdentityDialog::IdentityDialog(const core::Identity &current, QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(intro);
     layout->addLayout(form);
-    layout->addWidget(m_allProjects);
     layout->addWidget(m_buttons);
     setMinimumWidth(420);
 
@@ -50,11 +46,6 @@ IdentityDialog::IdentityDialog(const core::Identity &current, QWidget *parent)
 core::Identity IdentityDialog::identity() const
 {
     return {m_name->text().trimmed(), m_email->text().trimmed()};
-}
-
-bool IdentityDialog::forAllProjects() const
-{
-    return m_allProjects->isChecked();
 }
 
 void IdentityDialog::validate()

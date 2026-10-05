@@ -7,7 +7,7 @@
 namespace gitease::ui {
 
 /// How much a page that fills the whole window (Projects, Getting ready) grows with it: 1 at the
-/// size it was drawn for (`designSize`, logical pixels), up to 1.3 on a big screen, never below 1.
+/// size it was drawn for (`designSize`, logical pixels), up to 1.2 on a big screen, never below 1.
 /// The smaller of the two directions decides, so nothing grows out of the window.
 double pageScale(const QSize &available, const QSize &designSize);
 

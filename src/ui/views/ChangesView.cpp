@@ -32,6 +32,7 @@
 #include "ui/components/RegionSplit.h"
 #include "ui/components/Skeleton.h"
 #include "ui/widgets/DiffView.h"
+#include "ui/shell/Profile.h"
 #include "ui/shell/StudioSelection.h"
 #include "ui/widgets/FileTableHeader.h"
 #include "ui/widgets/FileTreeDelegate.h"
@@ -933,8 +934,9 @@ void ChangesView::askForIdentityThenSave(const QString &message)
         IdentityDialog dialog(*current, this);
         if (dialog.exec() != QDialog::Accepted)
             return;
-        whenSucceeded(this, m_backend.saveIdentity(dialog.identity(), dialog.forAllProjects()),
-                      [this, message] { save(message, m_syncAfterSave); });
+        // Saved for the active profile, which every git command then uses (GitIdentity).
+        Profile::instance().saveIdentity(Profile::instance().active().label, dialog.identity().name, dialog.identity().email);
+        save(message, m_syncAfterSave);
     });
 }
 

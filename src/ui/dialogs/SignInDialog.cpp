@@ -162,6 +162,18 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     });
     connect(m_flow, &core::DeviceFlow::succeeded, this, [this](const QString &token) {
         m_waiting->setText(core::L(QStringLiteral("signIn.approvedFinishingMore")));
+        if (m_otherProfile) {
+            m_session.connectForOtherProfile(token, [this](const core::GitHubUser &user, const QString &problem) {
+                if (!problem.isEmpty()) {
+                    showProblem(problem);
+                    return;
+                }
+                m_otherProfile(user);
+                m_done->setText(core::L(QStringLiteral("profiles.connectedForProfile"), {{QStringLiteral("account"), user.login}}));
+                m_pages->setCurrentIndex(3);
+            });
+            return;
+        }
         m_session.completeSignIn(token, [this](const QString &problem) {
             if (!problem.isEmpty()) {
                 showProblem(problem);

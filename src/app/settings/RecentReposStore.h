@@ -27,6 +27,9 @@ public:
     // The same list, with the time each one was last opened.
     QList<RecentRepo> existingProjects() const;
 
+    /// Keeps the list under `scope` ("profiles/<id>/"): each profile has its own projects.
+    void setScope(const QString &scope) { m_scope = scope; }
+
     void add(const QString &folder);
     void remove(const QString &folder);
 
@@ -40,6 +43,7 @@ private:
 
     QSettings &m_settings;
     int m_maxEntries;
+    QString m_scope;
 };
 
 } // namespace gitease::app

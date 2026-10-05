@@ -16,7 +16,7 @@ namespace gitease::ui {
 namespace {
 
 /// The window size the page was drawn for; a bigger one grows it by pageScale.
-constexpr QSize kDesignSize(960, 600);
+constexpr QSize kDesignSize(1240, 775);
 /// How wide the words and buttons run at the design size.
 constexpr int kColumnWidth = 560;
 

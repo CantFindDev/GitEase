@@ -11,9 +11,14 @@ namespace gitease::ui {
 class SettingsCard final : public QWidget {
 public:
     using QWidget::QWidget;
+    /// Outlines the card in `token` instead of the quiet line (the red danger zone).
+    void setOutlineToken(const QString &token) { m_outline = token; update(); }
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+
+private:
+    QString m_outline;
 };
 
 /// A muted, wrapped line of explanation in the type size `fontToken`.

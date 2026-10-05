@@ -1,17 +1,22 @@
 #include "ui/shell/Profile.h"
 
 #include "app/settings/AppSettings.h"
+#include "app/settings/RecentReposStore.h"
+#include "core/process/GitIdentity.h"
 #include "core/model/Presence.h"
 #include "core/notes/Notes.h"
 #include "ui/components/AvatarPictures.h"
 #include "ui/online/GitHubSession.h"
+#include "core/github/HttpClient.h"
 
 #include <QBuffer>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
 #include <QStandardPaths>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -64,15 +69,358 @@ Profile::Profile(app::AppSettings &settings, GitHubSession &session, QObject *pa
     , m_session(session)
 {
     connect(&m_session, &GitHubSession::changed, this, [this] {
+        keepGitHubPicture();
+        keepGitHubIdentity();
         if (pictureSource() == QLatin1String("github"))
             reload();
     });
     reload();
 }
 
-QString Profile::customPicturePath()
+void Profile::useProfiles(app::ProfileStore &store, app::RecentReposStore &recentRepos)
 {
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("profile/picture.png"));
+    m_store = &store;
+    m_recentRepos = &recentRepos;
+    const QString id = store.ensureProfile();
+    // A picture chosen before profiles existed belongs to the first profile.
+    const QString legacy = folderOf(QString()) + QStringLiteral("/picture.png");
+    if (QFile::exists(legacy) && QDir().mkpath(folderOf(id)) && !QFile::exists(customPicturePath()))
+        QFile::rename(legacy, customPicturePath());
+    m_session.setLoginInUseElsewhere([this](const QString &login) { return loginUsedByOther(activeId(), login); });
+    applyActive();
+    reload();
+}
+
+QString Profile::folderOf(const QString &id) const
+{
+    const QDir data(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    return id.isEmpty() ? data.filePath(QStringLiteral("profile")) : data.filePath(QStringLiteral("profiles/") + id);
+}
+
+QString Profile::customPicturePath() const
+{
+    return folderOf(m_store ? activeId() : QString()) + QStringLiteral("/picture.png");
+}
+
+void Profile::applyActive()
+{
+    const app::ProfileRecord record = active();
+    const QString scope = app::ProfileStore::scope(record.id);
+    m_settings.setProfileScope(scope);
+    m_recentRepos->setScope(scope);
+    core::GitIdentity::set(record.name, record.email);
+    m_name = record.name;
+    m_email = record.email;
+}
+
+QList<app::ProfileRecord> Profile::profiles() const
+{
+    QList<app::ProfileRecord> list;
+    if (m_store) {
+        for (const app::ProfileRecord &record : m_store->profiles())
+            list.append(withSourceIdentity(record));
+    }
+    return list;
+}
+
+app::ProfileRecord Profile::typedRecord(const QString &id) const
+{
+    return m_store ? m_store->profile(id) : app::ProfileRecord{{}, {}, m_name, m_email};
+}
+
+QString Profile::identitySource(const QString &id) const
+{
+    return m_store ? m_store->value(id, QStringLiteral("identity/source"), QStringLiteral("custom")).toString() : QStringLiteral("custom");
+}
+
+void Profile::setIdentitySource(const QString &id, const QString &source)
+{
+    if (!m_store || !m_store->contains(id) || identitySource(id) == source)
+        return;
+    m_store->setValue(id, QStringLiteral("identity/source"), source);
+    if (id == activeId()) {
+        const app::ProfileRecord record = active();
+        core::GitIdentity::set(record.name, record.email);
+        setIdentity(record.name, record.email);
+    }
+    emit profilesChanged();
+}
+
+std::pair<QString, QString> Profile::connectionIdentity(const QString &id, const QString &source) const
+{
+    if (!m_store || source != QLatin1String("github"))
+        return {};
+    return {m_store->value(id, QStringLiteral("github/name")).toString(), m_store->value(id, QStringLiteral("github/email")).toString()};
+}
+
+app::ProfileRecord Profile::withSourceIdentity(app::ProfileRecord record) const
+{
+    const QString source = identitySource(record.id);
+    if (source == QLatin1String("custom"))
+        return record;
+    const auto [name, email] = connectionIdentity(record.id, source);
+    if (!name.isEmpty() && !email.isEmpty()) {
+        record.name = name;
+        record.email = email;
+    }
+    return record;
+}
+
+void Profile::keepGitHubIdentity()
+{
+    if (!m_store)
+        return;
+    if (!m_session.isSignedIn() && m_session.signedOutLogin().isEmpty()) {
+        // The connection was removed: its name and email go with it, and what was typed is used again.
+        const QString id = activeId();
+        if (connectionIdentity(id, QStringLiteral("github")).first.isEmpty())
+            return;
+        m_store->setValue(id, QStringLiteral("github/name"), QVariant());
+        m_store->setValue(id, QStringLiteral("github/email"), QVariant());
+        if (identitySource(id) == QLatin1String("github")) {
+            m_store->setValue(id, QStringLiteral("identity/source"), QStringLiteral("custom"));
+            const app::ProfileRecord record = active();
+            core::GitIdentity::set(record.name, record.email);
+            setIdentity(record.name, record.email);
+        }
+        emit profilesChanged();
+        return;
+    }
+    if (!m_session.isSignedIn())
+        return;
+    const core::GitHubUser &user = m_session.user();
+    if (user.id == 0)
+        return; // only the login is known until GitHub answers
+    const QString id = activeId();
+    const QString name = user.name.isEmpty() ? user.login : user.name;
+    const QString email = user.email.isEmpty() ? user.noReplyEmail() : user.email;
+    if (connectionIdentity(id, QStringLiteral("github")) == std::pair(name, email))
+        return;
+    m_store->setValue(id, QStringLiteral("github/name"), name);
+    m_store->setValue(id, QStringLiteral("github/email"), email);
+    if (identitySource(id) == QLatin1String("github")) {
+        core::GitIdentity::set(name, email);
+        setIdentity(name, email);
+    }
+    emit profilesChanged();
+}
+
+QString Profile::activeId() const
+{
+    return m_store ? m_store->activeId() : QString();
+}
+
+app::ProfileRecord Profile::active() const
+{
+    return m_store ? withSourceIdentity(m_store->profile(m_store->activeId())) : app::ProfileRecord{{}, {}, m_name, m_email};
+}
+
+QString Profile::gitHubLoginOf(const QString &id) const
+{
+    if (!m_store)
+        return m_settings.gitHubLogin();
+    const QString login = m_store->value(id, QStringLiteral("github/login")).toString();
+    return login.isEmpty() ? m_store->value(id, QStringLiteral("github/lastLogin")).toString() : login;
+}
+
+bool Profile::loginUsedByOther(const QString &id, const QString &login) const
+{
+    for (const app::ProfileRecord &other : m_store ? m_store->profiles() : QList<app::ProfileRecord>()) {
+        if (other.id != id && gitHubLoginOf(other.id).compare(login, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
+
+bool Profile::isGitHubSignedIn(const QString &id) const
+{
+    if (!m_store || id == activeId())
+        return m_session.isSignedIn();
+    return !m_store->value(id, QStringLiteral("github/login")).toString().isEmpty();
+}
+
+void Profile::connectGitHub(const QString &id, const core::GitHubUser &user)
+{
+    if (!m_store || !m_store->contains(id) || id == activeId())
+        return;
+    m_store->setValue(id, QStringLiteral("github/login"), user.login);
+    m_store->setValue(id, QStringLiteral("github/lastLogin"), QVariant());
+    m_store->setValue(id, QStringLiteral("github/name"), user.name.isEmpty() ? user.login : user.name);
+    m_store->setValue(id, QStringLiteral("github/email"), user.email.isEmpty() ? user.noReplyEmail() : user.email);
+    fetchGitHubPicture(id, user.avatarUrl);
+    emit profilesChanged();
+}
+
+void Profile::signOutGitHub(const QString &id)
+{
+    if (!m_store || id == activeId()) {
+        m_session.signOut();
+        return;
+    }
+    const QString login = m_store->value(id, QStringLiteral("github/login")).toString();
+    if (login.isEmpty())
+        return;
+    if (!loginUsedByOther(id, login))
+        m_session.forgetToken(login);
+    m_store->setValue(id, QStringLiteral("github/lastLogin"), login);
+    m_store->setValue(id, QStringLiteral("github/login"), QVariant());
+    emit profilesChanged();
+}
+
+void Profile::removeGitHub(const QString &id)
+{
+    if (!m_store || id == activeId()) {
+        m_session.removeAccount();
+        return;
+    }
+    signOutGitHub(id);
+    for (const char *key : {"github/lastLogin", "github/name", "github/email"})
+        m_store->setValue(id, QString::fromLatin1(key), QVariant());
+    m_store->setValue(id, QStringLiteral("identity/source"), QStringLiteral("custom"));
+    QFile::remove(folderOf(id) + QStringLiteral("/github.png"));
+    emit profilesChanged();
+}
+
+void Profile::fetchGitHubPicture(const QString &id, const QString &avatarUrl)
+{
+    if (avatarUrl.isEmpty())
+        return;
+    core::HttpRequest request;
+    request.url = QUrl(avatarUrl + QStringLiteral("&s=128"));
+    m_session.http().send(request, this, [this, id](const core::HttpResponse &response) {
+        QImage image;
+        if (!response.ok() || !image.loadFromData(response.body) || !QDir().mkpath(folderOf(id)))
+            return;
+        QPixmap::fromImage(centreSquare(image)).save(folderOf(id) + QStringLiteral("/github.png"), "PNG");
+        emit profilesChanged();
+    });
+}
+
+bool Profile::askAtStart() const
+{
+    return m_store && m_store->askAtStart();
+}
+
+void Profile::setAskAtStart(bool ask)
+{
+    if (m_store)
+        m_store->setAskAtStart(ask);
+}
+
+QString Profile::createProfile(const QString &label, const QString &name, const QString &email)
+{
+    if (!m_store)
+        return {};
+    const QString id = m_store->create(label, name, email);
+    emit profilesChanged();
+    return id;
+}
+
+void Profile::saveProfile(const app::ProfileRecord &record)
+{
+    if (!m_store || !m_store->contains(record.id))
+        return;
+    m_store->update(record);
+    if (record.id == activeId()) {
+        const app::ProfileRecord used = active();
+        core::GitIdentity::set(used.name, used.email);
+        setIdentity(used.name, used.email);
+    }
+    emit profilesChanged();
+}
+
+void Profile::saveIdentity(const QString &label, const QString &name, const QString &email)
+{
+    if (!m_store) {
+        setIdentity(name, email);
+        return;
+    }
+    saveProfile({activeId(), label, name, email});
+    setIdentitySource(activeId(), QStringLiteral("custom")); // what was typed is what's used
+}
+
+void Profile::fillEmptyIdentity(const QString &name, const QString &email)
+{
+    const app::ProfileRecord record = typedRecord(activeId());
+    if (!m_store || (!record.name.isEmpty() && !record.email.isEmpty()))
+        return;
+    saveProfile({record.id, record.label, record.name.isEmpty() ? name : record.name, record.email.isEmpty() ? email : record.email});
+}
+
+void Profile::removeProfile(const QString &id)
+{
+    if (!m_store || id == activeId() || !m_store->contains(id))
+        return;
+    QDir(folderOf(id)).removeRecursively();
+    m_store->remove(id);
+    emit profilesChanged();
+}
+
+void Profile::activate(const QString &id)
+{
+    if (!m_store || !m_store->contains(id) || id == activeId())
+        return;
+    m_store->setActiveId(id);
+    applyActive();
+    m_session.reload();
+    reload();
+    emit activeChanged();
+}
+
+QPixmap Profile::pictureOf(const QString &id) const
+{
+    if (m_store && id == activeId())
+        return m_picture;
+    const QString source = m_store ? m_store->value(id, QStringLiteral("profile/picture"), QStringLiteral("github")).toString() : QString();
+    QPixmap picture;
+    if (source == QLatin1String("custom"))
+        picture.load(folderOf(id) + QStringLiteral("/picture.png"));
+    else if (source != QLatin1String("none"))
+        picture.load(folderOf(id) + QStringLiteral("/github.png"));
+    return picture;
+}
+
+QPixmap Profile::gitHubPictureOf(const QString &id) const
+{
+    if (m_store && id == activeId() && hasGitHubPicture())
+        return gitHubPicture();
+    QPixmap picture;
+    if (m_store && !id.isEmpty())
+        picture.load(folderOf(id) + QStringLiteral("/github.png"));
+    return picture;
+}
+
+bool Profile::useImageFor(const QString &id, const QString &imagePath)
+{
+    if (m_store && id == activeId())
+        return useImage(imagePath);
+    const QPixmap picture = squared(imagePath);
+    if (!m_store || picture.isNull() || !QDir().mkpath(folderOf(id)) || !picture.save(folderOf(id) + QStringLiteral("/picture.png"), "PNG"))
+        return false;
+    m_store->setValue(id, QStringLiteral("profile/picture"), QStringLiteral("custom"));
+    emit profilesChanged();
+    return true;
+}
+
+void Profile::setPictureSourceFor(const QString &id, const QString &source)
+{
+    if (m_store && id == activeId()) {
+        source == QLatin1String("none") ? removePicture() : useGitHubPicture();
+        return;
+    }
+    if (m_store)
+        m_store->setValue(id, QStringLiteral("profile/picture"), source);
+    emit profilesChanged();
+}
+
+void Profile::keepGitHubPicture()
+{
+    if (!m_store)
+        return;
+    const QString path = folderOf(activeId()) + QStringLiteral("/github.png");
+    const QPixmap picture = gitHubPicture();
+    if (!picture.isNull() && QDir().mkpath(folderOf(activeId())))
+        picture.save(path, "PNG");
 }
 
 QString Profile::pictureSource() const
@@ -117,6 +465,7 @@ bool Profile::useImage(const QString &imagePath)
         return false;
     m_settings.setPictureSource(QStringLiteral("custom"));
     reload();
+    emit profilesChanged();
     return true;
 }
 
@@ -124,12 +473,14 @@ void Profile::useGitHubPicture()
 {
     m_settings.setPictureSource(QStringLiteral("github"));
     reload();
+    emit profilesChanged();
 }
 
 void Profile::removePicture()
 {
     m_settings.setPictureSource(QStringLiteral("none"));
     reload();
+    emit profilesChanged();
 }
 
 void Profile::reload()

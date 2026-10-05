@@ -37,6 +37,14 @@ public:
     // The signed-in GitHub account (the token itself is in the OS keychain, never here).
     QString gitHubLogin() const;
     void setGitHubLogin(const QString &login);
+    /// The GitHub account the profile signed out of, offered again as "Sign in again"; empty after
+    /// the connection was removed.
+    QString gitHubLastLogin() const;
+    void setGitHubLastLogin(const QString &login);
+
+    /// Reads and writes the per-profile settings (recent projects, windows, GitHub account,
+    /// picture) under `scope` ("profiles/<id>/", ProfileStore::scope); empty uses the old top-level keys.
+    void setProfileScope(const QString &scope);
 
     // Where downloaded projects go by default; empty = Documents/GitEase.
     QString projectsFolder() const;
@@ -171,7 +179,11 @@ public:
     void setShowsRendered(const QString &fileType, bool rendered);
 
 private:
+    /// `key` inside the active profile's scope.
+    QString scoped(const QString &key) const;
+
     QSettings &m_settings;
+    QString m_scope;
 };
 
 } // namespace gitease::app
