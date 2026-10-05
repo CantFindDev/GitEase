@@ -13,6 +13,19 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(GITEASE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(GITEASE_BUILD_TESTS "Build the unit tests" ON)
 
+# Newer macOS SDKs no longer ship AGL, but Qt 6.8's FindWrapOpenGL still links it when the running
+# system has it, which fails at link time. Qt's module skips itself if this target already exists.
+if(APPLE AND NOT TARGET WrapOpenGL::WrapOpenGL)
+    set(gitease_sdk "${CMAKE_OSX_SYSROOT}")
+    if(NOT IS_DIRECTORY "${gitease_sdk}") # CMake 4 leaves it empty: ask Xcode for the default SDK
+        execute_process(COMMAND xcrun --show-sdk-path OUTPUT_VARIABLE gitease_sdk OUTPUT_STRIP_TRAILING_WHITESPACE)
+    endif()
+    if(IS_DIRECTORY "${gitease_sdk}" AND NOT EXISTS "${gitease_sdk}/System/Library/Frameworks/AGL.framework")
+        add_library(WrapOpenGL::WrapOpenGL INTERFACE IMPORTED)
+        target_link_libraries(WrapOpenGL::WrapOpenGL INTERFACE "-framework OpenGL")
+    endif()
+endif()
+
 # Multimedia plays videos in the preview; Quick, QuickWidgets and Quick3D draw 3D models there.
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network Svg Test
              Multimedia MultimediaWidgets Quick QuickWidgets Quick3D Quick3DAssetImport

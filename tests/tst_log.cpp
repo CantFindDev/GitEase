@@ -174,7 +174,13 @@ void TestLog::readsALevelByName()
 void TestLog::survivesAFolderItCannotWrite()
 {
     // GitEase must still start when the log cannot: a missing log is not a reason to refuse to run.
-    QVERIFY(!Log::start(QStringLiteral("Z:/no/such/place/gitease")));
+    // A folder under an ordinary file can be made on no system ("Z:/..." is just relative on Unix).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile blocker(dir.filePath(QStringLiteral("a file")));
+    QVERIFY(blocker.open(QIODevice::WriteOnly));
+    blocker.close();
+    QVERIFY(!Log::start(blocker.fileName() + QStringLiteral("/gitease")));
     QVERIFY(Log::currentFile().isEmpty());
     qCWarning(logGit).noquote() << QStringLiteral("this should simply go nowhere");
 }

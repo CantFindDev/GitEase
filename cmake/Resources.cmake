@@ -10,8 +10,10 @@ function(gitease_copy_resources target)
         return()
     endif()
 
-    # In a macOS bundle the files belong inside Contents/Resources, everywhere else beside the program.
-    if(APPLE)
+    # In a macOS bundle the files belong inside Contents/Resources, everywhere else beside the program
+    # (test programs are plain executables on macOS too).
+    get_target_property(is_bundle ${target} MACOSX_BUNDLE)
+    if(APPLE AND is_bundle)
         set(destination "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources/resources")
     else()
         set(destination "$<TARGET_FILE_DIR:${target}>/resources")
