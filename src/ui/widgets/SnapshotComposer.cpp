@@ -32,8 +32,12 @@ namespace gitease::ui {
 namespace {
 
 // The description is two lines tall at rest and grows to six before it scrolls (docs/ui/05 §1a).
-constexpr int kDescriptionMinLines = 2;
-constexpr int kDescriptionMaxLines = 6;
+constexpr int kDescriptionMinLines = 7;
+// GitHub cuts a snapshot title longer than this off with "…" in its lists.
+constexpr int kTitleMaxLength = 72;
+// The description grows with its text until it is this share of the window's height, then
+// scrolls, so the buttons and the file list below always keep their room.
+constexpr double kDescriptionMostOfView = 0.5;
 
 // Lets a text field sit on the card's surface instead of drawing a box of its own.
 void makeFrameless(QWidget *field)
@@ -65,6 +69,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     titleFont.setBold(true);
     m_title->setFont(titleFont);
     m_title->setFrame(false);
+    m_title->setMaxLength(kTitleMaxLength);
     makeFrameless(m_title);
     m_title->setPlaceholderText(core::L(QStringLiteral("composer.titlePlaceholder")));
     m_title->setAccessibleName(core::L(QStringLiteral("composer.titlePlaceholder")));
@@ -275,8 +280,9 @@ void SnapshotComposer::paintEvent(QPaintEvent *)
 void SnapshotComposer::fitDescription()
 {
     const int line = m_description->fontMetrics().lineSpacing();
-    const int lines = std::clamp(int(m_description->document()->size().height()), kDescriptionMinLines, kDescriptionMaxLines);
-    const int wanted = lines * line + 4;
+    const int lines = std::max(int(m_description->document()->size().height()), kDescriptionMinLines);
+    int wanted = lines * line + 4;
+    wanted = std::min(wanted, std::max(kDescriptionMinLines * line + 4, int(window()->height() * kDescriptionMostOfView)));
     if (wanted == m_descriptionHeight)
         return;
     // The box grows (or shrinks) a line at a time with a short glide, so the files above it
@@ -498,6 +504,8 @@ QString SnapshotComposer::message() const
 
 bool SnapshotComposer::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == window() && event->type() == QEvent::Resize)
+        fitDescription();
     if (watched == m_note && event->type() == QEvent::KeyPress
         && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
         closeNote();
@@ -586,6 +594,14 @@ void SnapshotComposer::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     fitActions();
+}
+
+void SnapshotComposer::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    // The window can change when a tab is torn off; its height limits the description.
+    window()->installEventFilter(this);
+    fitDescription();
 }
 
 void SnapshotComposer::focusTitle()
