@@ -47,6 +47,12 @@ public:
 
     // Adds an option; returns its index.
     int addOption(const QString &iconName, const QString &text);
+    /// Adds a segment that turns on and off by itself, after a thin divider, independent of which
+    /// option is chosen (e.g. Wireframe beside Lit / Unlit / No material); returns its index.
+    int addToggle(const QString &iconName, const QString &text);
+    /// Turns the toggle segment `index` on or off; signals only on a change.
+    void setToggled(int index, bool on);
+    bool isToggled(int index) const { return index >= 0 && index < m_options.size() && m_options[index].on; }
 
     void setCurrentIndex(int index);
     int currentIndex() const { return m_current; }
@@ -56,6 +62,8 @@ public:
 
 signals:
     void currentIndexChanged(int index);
+    /// A toggle segment (addToggle) was turned on or off.
+    void toggled(int index, bool on);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -69,6 +77,8 @@ private:
     struct Option {
         QString icon;
         QString text;
+        bool toggle = false; ///< independent on/off segment rather than one of the choices
+        bool on = false;
     };
 
     // Whether the words fit next to the icons at the current width.

@@ -39,6 +39,7 @@
 #include "ui/components/RegionSplit.h"
 #include "ui/widgets/AppStatusBar.h"
 
+#include <QSignalBlocker>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QQuickWidget>
@@ -79,6 +80,8 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     resize(960, 640);
     RegionLayouts &layouts = RegionLayouts::instance();
     layouts.setRailHidden(settings.railHidden());
+    layouts.setRailOnRight(settings.railOnRight());
+    connect(&layouts, &RegionLayouts::railSideChanged, this, [this](bool onRight) { m_settings.setRailOnRight(onRight); });
     layouts.setViewerPinned(settings.viewerPinned());
     connect(&layouts, &RegionLayouts::railHiddenChanged, this, [this](bool hidden) { m_settings.setRailHidden(hidden); });
     connect(&layouts, &RegionLayouts::viewerPinnedChanged, this, [this](bool pinned) { m_settings.setViewerPinned(pinned); });
@@ -204,9 +207,24 @@ void MainWindow::createMenus()
     placeViewers(core::L(QStringLiteral("menu.viewerBottomMenu")), core::RegionSlot::Bottom);
     placeViewers(core::L(QStringLiteral("menu.viewerLeftMenu")), core::RegionSlot::Left);
     m_layoutMenu->addSeparator();
+    // Where the timeline rail sits, the same in every window and project.
+    QAction *railRight = m_layoutMenu->addAction(core::L(QStringLiteral("menu.railRightMenu")));
+    railRight->setCheckable(true);
+    railRight->setChecked(RegionLayouts::instance().railOnRight());
+    connect(railRight, &QAction::toggled, this, [](bool onRight) { RegionLayouts::instance().setRailOnRight(onRight); });
+    connect(&RegionLayouts::instance(), &RegionLayouts::railSideChanged, railRight, [railRight](bool onRight) {
+        const QSignalBlocker quiet(railRight);
+        railRight->setChecked(onRight);
+    });
+    m_layoutMenu->addAction(core::L(QStringLiteral("menu.viewerLeftRailRightMenu")), this, [] {
+        emit RegionLayouts::instance().placeAll(core::RegionSlot::Left);
+        RegionLayouts::instance().setRailOnRight(true);
+    });
+    m_layoutMenu->addSeparator();
     m_layoutMenu->addAction(core::L(QStringLiteral("menu.resetLayoutMenu")), this, [this] {
         m_settings.forgetRegionArrangements();
         emit RegionLayouts::instance().resetAll();
+        RegionLayouts::instance().setRailOnRight(false);
     });
 
     viewMenu->addSeparator();

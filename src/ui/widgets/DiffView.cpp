@@ -25,10 +25,14 @@
 #include "ui/widgets/MidiRollView.h"
 #include "ui/widgets/NoteCardView.h"
 #include "ui/widgets/ModelCompareView.h"
+#include "core/preview/UnityMaterial.h"
 #include "ui/widgets/TextDiffView.h"
 #include "ui/widgets/TimelineDelegate.h"
 #include "ui/widgets/VideoCompareView.h"
 
+#include <QPointer>
+#include <QtConcurrent>
+#include <QFutureWatcher>
 #include <QBuffer>
 #include <QClipboard>
 #include <QComboBox>
@@ -1072,7 +1076,9 @@ void DiffView::presentDiff(const core::FileDiff &diff)
             m_where->setText(folder + QStringLiteral(" · ") + word);
         }
     }
-    m_canRender = core::isMarkdownPath(diff.file.path) && !diff.afterData.isEmpty() && diff.kind == core::FileDiff::Kind::Text;
+    const bool material = core::UnityMaterials::isMaterialPath(diff.file.path) && diff.kind == core::FileDiff::Kind::Text
+        && (!diff.afterData.isEmpty() || !diff.beforeData.isEmpty());
+    m_canRender = material || (core::isMarkdownPath(diff.file.path) && !diff.afterData.isEmpty() && diff.kind == core::FileDiff::Kind::Text);
     m_rendered = m_canRender && (m_settings ? m_settings->showsRendered(core::fileEnding(diff.file.path), true) : true);
     updateRenderToggle();
     showChosenView();
@@ -1081,6 +1087,12 @@ void DiffView::presentDiff(const core::FileDiff &diff)
 
 void DiffView::updateRenderToggle()
 {
+    // A Markdown page reads rendered or as its source; a Unity material shows on a ball or as text.
+    const bool material = core::UnityMaterials::isMaterialPath(m_diff.file.path);
+    m_renderedButton->setText(core::L(material ? QStringLiteral("preview.materialBall") : QStringLiteral("preview.rendered")));
+    m_renderedButton->setToolTip(core::L(material ? QStringLiteral("preview.materialBallHint") : QStringLiteral("preview.renderedHint")));
+    m_renderedButton->setIcon(themeIcon(material ? QStringLiteral("file-3d") : QStringLiteral("markdown")));
+    m_sourceButton->setText(core::L(material ? QStringLiteral("preview.materialText") : QStringLiteral("preview.source")));
     m_renderedButton->setChecked(m_rendered);
     m_sourceButton->setChecked(!m_rendered);
     m_toolbar->setVisible(m_canRender);
@@ -1165,6 +1177,40 @@ void DiffView::showChosenView()
         m_stack->setCurrentWidget(model);
         m_caption->hide();
         updateZoomReadout();
+        return;
+    }
+    case ViewerKind::Material: {
+        ModelCompareView *model = modelView();
+        releaseMedia(model);
+        const auto read = [](const QByteArray &text) -> std::optional<core::UnityMaterial> {
+            if (text.isEmpty())
+                return std::nullopt;
+            const core::UnityMaterial material = core::UnityMaterials::parse(text);
+            return material.ok ? std::optional(material) : std::nullopt;
+        };
+        const std::optional<core::UnityMaterial> was = read(diff.beforeData);
+        const std::optional<core::UnityMaterial> now = read(diff.afterData);
+        m_stack->setCurrentWidget(model);
+        m_caption->hide();
+        updateZoomReadout();
+        // Textures are found by the ids in the project's .meta files, read once per project in the
+        // background; the balls show their colours at once and their pictures when that is done.
+        const QString root = m_backend && m_backend->state() ? m_backend->state()->root() : QString();
+        static QHash<QString, QHash<QString, QString>> known;
+        model->showMaterials(was, now, known.value(root), before, after);
+        if (root.isEmpty() || known.contains(root))
+            return;
+        QPointer<DiffView> self(this);
+        QPointer<ModelCompareView> shown(model);
+        const QString path = diff.file.path;
+        auto *watcher = new QFutureWatcher<QHash<QString, QString>>(this);
+        connect(watcher, &QFutureWatcher<QHash<QString, QString>>::finished, this, [=] {
+            known.insert(root, watcher->result());
+            watcher->deleteLater();
+            if (self && shown && self->m_diff.file.path == path && self->m_stack->currentWidget() == shown)
+                shown->showMaterials(was, now, known.value(root), before, after);
+        });
+        watcher->setFuture(QtConcurrent::run([root] { return core::UnityMaterials::assetsByGuid(root); }));
         return;
     }
     case ViewerKind::Binary:

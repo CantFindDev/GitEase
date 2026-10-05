@@ -3,6 +3,7 @@
 #include "core/errors/ErrorCatalog.h"
 #include "core/github/HttpClient.h"
 #include "core/i18n/Localization.h"
+#include "core/process/CredentialChannel.h"
 #include "core/process/GitCredentials.h"
 #include "core/process/GitLocator.h"
 #include "core/service/GitService.h"
@@ -72,6 +73,7 @@ void Application::start(const QString &folderToOpen)
 
     // git asks this executable for the GitHub sign-in (see GitCredentials and AskPass).
     core::GitCredentials::setAskPassProgram(QCoreApplication::applicationFilePath());
+    core::CredentialChannel::instance().listen();
     m_session->restore();
 
     // Panels could once be floated and stacked; what that saved means nothing now (docs/07).

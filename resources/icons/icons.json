@@ -335,6 +335,18 @@
       "file": "volume-off.svg",
       "what": "the sound is off: a speaker with a cross"
     },
+    "sun": {
+      "file": "sun.svg",
+      "what": "lighting a 3D model, or showing it flat without light"
+    },
+    "material": {
+      "file": "material.svg",
+      "what": "showing a 3D model with its own materials"
+    },
+    "clay": {
+      "file": "clay.svg",
+      "what": "showing a 3D model in plain grey, without its materials"
+    },
     "wireframe": {
       "file": "wireframe.svg",
       "what": "show a 3D model as its lines: a cube drawn in outline"

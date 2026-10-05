@@ -1,5 +1,6 @@
 #include "ui/components/PanelSurface.h"
 #include "ui/pages/RepositoryPage.h"
+#include "core/process/GitCredentials.h"
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
 #include "ui/theme/Icons.h"
@@ -230,6 +231,20 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_templateNotice->hide();
     });
     m_templateNotice->hide();
+    // The project is online on GitHub and nobody is signed in: say so, rather than asking for a
+    // password in the background (the online features wait until then).
+    m_signInNotice = new NoticeBar(NoticeBar::Tone::Info, this);
+    m_signInNotice->setIconName(QStringLiteral("github"));
+    connect(m_signInNotice->addButton(core::L(QStringLiteral("project.signInButton"))), &QPushButton::clicked, this, [this] {
+        SignInDialog::ensureSignedIn(m_session, this, core::L(QStringLiteral("project.signInReason")));
+    });
+    m_signInNotice->hide();
+    connect(&m_session, &GitHubSession::changed, this, [this] {
+        updateSignInNotice();
+        updateSyncButton();
+        if (!needsSignIn())
+            checkOnline();
+    });
     m_clashNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
     m_clashNotice->setIconName(QStringLiteral("warning"));
     connect(m_clashNotice->addButton(core::L(QStringLiteral("clash.syncNow"))), &QPushButton::clicked, this, [this] {
@@ -496,6 +511,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     workspaceLayout->addWidget(m_lockNotice);
     workspaceLayout->addWidget(m_adoptNotice);
     workspaceLayout->addWidget(m_templateNotice);
+    workspaceLayout->addWidget(m_signInNotice);
     workspaceLayout->addWidget(m_clashNotice);
     workspaceLayout->addWidget(m_ignoreNotice);
     workspaceLayout->addWidget(m_decisionNotice);
@@ -503,12 +519,16 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     workspaceLayout->addWidget(m_syncNotice);
     workspaceLayout->addWidget(m_screens, 1);
     workspace->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.workspaceMin"), 380));
-    const auto fitWorkspaceMargin = [workspaceLayout, gutter](bool railHidden) {
-        workspaceLayout->setContentsMargins(railHidden ? gutter : themeSpace(QStringLiteral("sm")), gutter, gutter,
+    // The side next to the rail gets the small gap; the window's edge gets the full gutter.
+    const auto fitWorkspaceMargin = [workspaceLayout, gutter] {
+        const RegionLayouts &layouts = RegionLayouts::instance();
+        const int nearRail = layouts.railHidden() ? gutter : themeSpace(QStringLiteral("sm"));
+        workspaceLayout->setContentsMargins(layouts.railOnRight() ? gutter : nearRail, gutter, layouts.railOnRight() ? nearRail : gutter,
                                             themeSpace(QStringLiteral("sm")));
     };
-    fitWorkspaceMargin(RegionLayouts::instance().railHidden());
+    fitWorkspaceMargin();
     connect(&RegionLayouts::instance(), &RegionLayouts::railHiddenChanged, workspace, fitWorkspaceMargin);
+    connect(&RegionLayouts::instance(), &RegionLayouts::railSideChanged, workspace, fitWorkspaceMargin);
 
     auto *studio = new QSplitter(Qt::Horizontal, this);
     studio->addWidget(rail);
@@ -521,6 +541,16 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     if (split.isEmpty() || !studio->restoreState(split))
         studio->setSizes({Theme::instance().size(QStringLiteral("pane.railDefault"), 300), 10000});
     connect(studio, &QSplitter::splitterMoved, this, [this, studio] { m_settings.setStudioSplitter(studio->saveState()); });
+    // The rail on the right is the same splitter laid out right to left, so its saved sizes keep
+    // their order; the two panes inside keep reading left to right.
+    rail->setLayoutDirection(Qt::LeftToRight);
+    workspace->setLayoutDirection(Qt::LeftToRight);
+    const auto placeRail = [studio, rail](bool onRight) {
+        studio->setLayoutDirection(onRight ? Qt::RightToLeft : Qt::LeftToRight);
+        rail->setEdge(onRight ? Qt::LeftEdge : Qt::RightEdge);
+    };
+    placeRail(RegionLayouts::instance().railOnRight());
+    connect(&RegionLayouts::instance(), &RegionLayouts::railSideChanged, studio, placeRail);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -583,7 +613,7 @@ void RepositoryPage::tidyCopies()
 
 void RepositoryPage::sharePresence()
 {
-    if (m_state.isOpen() && m_state.status().hasOnlineCopy())
+    if (m_state.isOpen() && m_state.status().hasOnlineCopy() && !needsSignIn())
         m_backend.publishPresence(PresenceTracker::instance().effective(), Profile::instance().pictureBytes());
 }
 
@@ -740,6 +770,7 @@ void RepositoryPage::showEvent(QShowEvent *event)
 void RepositoryPage::onStatusChanged()
 {
     m_fileThere.clear();
+    updateSignInNotice(); // the project may just have gone online
     if (const QStringList adopted = m_state.adoptedVersions(); !adopted.isEmpty()) {
         m_state.setAdoptedVersions({});
         m_adoptNotice->setText(core::L(QStringLiteral("project.adoptedCopies"),
@@ -1220,9 +1251,13 @@ void RepositoryPage::updateSyncButton()
         tip += QLatin1Char('\n') + core::L(QStringLiteral("project.unsavedChangesStayComputerUntilSave"));
     if (!m_lastCheckProblem.isEmpty() && advice.enabled())
         tip += QLatin1Char('\n') + core::L(QStringLiteral("project.lastCheckNewChangesDidntWork"), {{QStringLiteral("problem"), m_lastCheckProblem}});
+    // Online on GitHub but not signed in: nothing online works until then, and the bar above says so.
+    const bool signedOut = needsSignIn();
+    if (signedOut)
+        tip = core::L(QStringLiteral("project.signInFirstHint"));
     m_sync->setText(label);
     m_sync->setToolTip(Shortcuts::tip(tip, QStringLiteral("sync")));
-    m_sync->setEnabled(advice.enabled());
+    m_sync->setEnabled(advice.enabled() && !signedOut);
     m_history->setSync(label, icon, advice.enabled(), Shortcuts::tip(tip, QStringLiteral("sync")));
 }
 
@@ -1388,10 +1423,23 @@ void RepositoryPage::updateClashNotice()
     m_clashNotice->show();
 }
 
+bool RepositoryPage::needsSignIn() const
+{
+    return m_state.isOpen() && core::GitCredentials::needsSignIn(m_state.status().remoteUrl);
+}
+
+void RepositoryPage::updateSignInNotice()
+{
+    const bool show = needsSignIn();
+    if (show)
+        m_signInNotice->setText(core::L(QStringLiteral("project.signInNotice"), {{QStringLiteral("host"), QStringLiteral("GitHub")}}));
+    m_signInNotice->setVisible(show);
+}
+
 void RepositoryPage::checkOnline()
 {
     const core::RepoStatus &status = m_state.status();
-    if (!m_state.isOpen() || !status.hasOnlineCopy() || status.needsDecisions())
+    if (!m_state.isOpen() || !status.hasOnlineCopy() || status.needsDecisions() || needsSignIn())
         return;
     m_backend.refreshLocks(); // who is working on which big file; quiet, never shows an error
     // Quiet: problems only show up in the sync button's tooltip.

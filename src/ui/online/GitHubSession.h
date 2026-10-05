@@ -42,6 +42,8 @@ signals:
     void changed();
 
 private:
+    /// Keeps `token` in memory and gives it to git's password helper (CredentialChannel); empty forgets it.
+    void holdToken(const QString &token);
     void setUser(const core::GitHubUser &user);
     void loadAvatar();
 
@@ -50,6 +52,8 @@ private:
     core::IHttpClient &m_http;
     core::GitHubUser m_user;
     QPixmap m_avatar;
+    bool m_readingToken = false; ///< the background keychain read at start hasn't answered yet
+    mutable QString m_token; ///< read from the keychain once a launch (or kept at sign-in), so macOS asks once
 };
 
 } // namespace gitease::ui

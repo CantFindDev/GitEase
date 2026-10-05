@@ -14,6 +14,12 @@ PanelSurface::PanelSurface(const QString &fillToken, Qt::Edge edge, QWidget *par
     connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
 }
 
+void PanelSurface::setEdge(Qt::Edge edge)
+{
+    m_edge = edge;
+    update();
+}
+
 void PanelSurface::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);

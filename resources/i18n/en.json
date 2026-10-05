@@ -56,7 +56,9 @@
     "viewerLeftMenu": "Content Viewer on the left",
     "shortcutsMenu": "Keyboard shortcuts",
     "shortcutsHint": "Every key GitEase knows, and what it does",
-    "projectSettingsMoreMenu": "Project settings…"
+    "projectSettingsMoreMenu": "Project settings…",
+    "railRightMenu": "Timeline on the right",
+    "viewerLeftRailRightMenu": "Content Viewer on the left, timeline on the right"
   },
   "welcome": {
     "title": "Welcome to GitEase",
@@ -226,7 +228,11 @@
     "ignoreListUndo": "Undo the change",
     "ignoreListSnapshot": "Update the list of files the project leaves out",
     "settingsMore": "Project settings…",
-    "settingsHint": "This project's own settings: files it leaves out, big files, tags and conventions, your sound tag"
+    "settingsHint": "This project's own settings: files it leaves out, big files, tags and conventions, your sound tag",
+    "signInNotice": "This project is online on {host}. Sign in to {host} to sync, see others' changes, reserve files and show who's working; until then GitEase leaves it offline and asks for no passwords.",
+    "signInButton": "Sign in…",
+    "signInReason": "Sign in to use this project's online features.",
+    "signInFirstHint": "Sign in to GitHub first: this project is online there."
   },
   "changes": {
     "discardDots": "Discard…",
@@ -453,7 +459,10 @@
     "rendered": "Rendered",
     "source": "Changes",
     "renderedHint": "Show the file as it will look, instead of the lines that changed.",
-    "sourceHint": "Show the lines that changed."
+    "sourceHint": "Show the lines that changed.",
+    "materialBall": "On a ball",
+    "materialBallHint": "The material on a ball, before and now; drag to turn it",
+    "materialText": "Text"
   },
   "imageCompare": {
     "deletedPicture": "Deleted picture",
@@ -503,7 +512,13 @@
       "changed": "{label} {before} → {after}",
       "change": "({change})",
       "hint": "Triangles and vertices are what a 3D program has to draw; fewer usually means a lighter, faster model. Parts are the separate pieces the file is made of."
-    }
+    },
+    "noMaterial": "No material",
+    "materialHint": "Material shows the model's own materials, No material plain grey; Light turns the lighting on or off, Wireframe draws the edges over it",
+    "deletedMaterial": "Deleted material",
+    "newMaterial": "New material",
+    "material": "Material",
+    "light": "Light"
   },
   "history": {
     "loadingFiles": "Loading the snapshot's files…",

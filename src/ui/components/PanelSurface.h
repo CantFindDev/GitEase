@@ -10,6 +10,8 @@ class PanelSurface final : public QWidget {
 public:
     /// `fillToken` is the surface colour; `edge` is the side that gets the line.
     PanelSurface(const QString &fillToken, Qt::Edge edge, QWidget *parent = nullptr);
+    /// Moves the line to another side, e.g. the rail's when it moves to the right of the window.
+    void setEdge(Qt::Edge edge);
 
 protected:
     void paintEvent(QPaintEvent *event) override;

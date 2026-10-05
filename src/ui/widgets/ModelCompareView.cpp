@@ -1,9 +1,13 @@
 #include "ui/widgets/ModelCompareView.h"
 #include "core/i18n/Localization.h"
 #include "core/log/Log.h"
+#include "core/preview/UnityMaterial.h"
+#include "ui/components/Inputs.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
+#include <QColor>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
@@ -12,8 +16,9 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWidget>
-#include <QToolButton>
 #include <QUrl>
+#include <QVector2D>
+#include <QVector3D>
 #include <QVBoxLayout>
 #include <QTimer>
 
@@ -47,14 +52,22 @@ ModelCompareView::ModelCompareView(QWidget *parent)
     , m_scene(new QQuickWidget(this))
     , m_summary(new QLabel(this))
     , m_unavailable(new QLabel(this))
-    , m_wireframe(new QToolButton(this))
+    , m_materialMode(new SegmentedToggle(this))
 {
-    m_wireframe->setIcon(themeIcon(QStringLiteral("wireframe")));
-    m_wireframe->setText(core::L(QStringLiteral("modelCompare.wireframe")));
-    m_wireframe->setToolTip(core::L(QStringLiteral("modelCompare.wireframeHint")));
-    m_wireframe->setCheckable(true);
-    m_wireframe->setAutoRaise(true);
-    m_wireframe->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    // Material or No material slides; Light and Wireframe turn on and off beside it, in any mix. The
+    // choices hold for every model shown until GitEase closes.
+    static int chosenSurface = 0;
+    static bool chosenLight = true;
+    static bool chosenWireframe = false;
+    m_materialMode->addOption(QStringLiteral("material"), core::L(QStringLiteral("modelCompare.material")));
+    m_materialMode->addOption(QStringLiteral("clay"), core::L(QStringLiteral("modelCompare.noMaterial")));
+    const int light = m_materialMode->addToggle(QStringLiteral("sun"), core::L(QStringLiteral("modelCompare.light")));
+    const int wireframe = m_materialMode->addToggle(QStringLiteral("wireframe"), core::L(QStringLiteral("modelCompare.wireframe")));
+    m_materialMode->setToolTip(core::L(QStringLiteral("modelCompare.materialHint")));
+    m_materialMode->setAccessibleName(core::L(QStringLiteral("modelCompare.materialHint")));
+    m_materialMode->setCurrentIndex(chosenSurface);
+    m_materialMode->setToggled(light, chosenLight);
+    m_materialMode->setToggled(wireframe, chosenWireframe);
     m_summary->setForegroundRole(QPalette::PlaceholderText);
     m_summary->setWordWrap(true);
     m_summary->setTextFormat(Qt::RichText);
@@ -76,11 +89,26 @@ ModelCompareView::ModelCompareView(QWidget *parent)
             qCWarning(core::logUi).noquote() << "3D viewer:" << error.toString();
         m_scene->hide();
         m_unavailable->show();
-        m_wireframe->setEnabled(false);
+        m_materialMode->setEnabled(false);
     } else {
         QQuickItem *root = m_scene->rootObject();
         connect(root, SIGNAL(sideLoaded(bool, bool, QString)), this, SLOT(onSideLoaded(bool, bool, QString)));
-        connect(m_wireframe, &QToolButton::toggled, this, [root](bool on) { root->setProperty("wireframe", on); });
+        root->setProperty("useMaterials", chosenSurface == 0);
+        root->setProperty("lit", chosenLight);
+        root->setProperty("wireframe", chosenWireframe);
+        connect(m_materialMode, &SegmentedToggle::currentIndexChanged, this, [root](int surface) {
+            chosenSurface = surface;
+            root->setProperty("useMaterials", surface == 0);
+        });
+        connect(m_materialMode, &SegmentedToggle::toggled, this, [root, light](int index, bool on) {
+            if (index == light) {
+                chosenLight = on;
+                root->setProperty("lit", on);
+            } else {
+                chosenWireframe = on;
+                root->setProperty("wireframe", on);
+            }
+        });
         QQmlProperty(root, QStringLiteral("zoom")).connectNotifySignal(this, SIGNAL(zoomChanged()));
     }
 
@@ -89,13 +117,17 @@ ModelCompareView::ModelCompareView(QWidget *parent)
     const int margin = themeSpace(QStringLiteral("md"));
     buttons->setContentsMargins(margin, themeSpace(QStringLiteral("xs")), margin, 0);
     buttons->setSpacing(themeSpace(QStringLiteral("xs")));
-    buttons->addWidget(m_summary, 1);
-    buttons->addWidget(m_wireframe);
+    // How surfaces are drawn on the left, the Viewer's zoom on the right, and the triangle and size
+    // figures on a line of their own under them, so neither squeezes the other.
+    buttons->addWidget(m_materialMode);
+    buttons->addStretch(1);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(themeSpace(QStringLiteral("xs")));
     layout->addLayout(buttons);
+    m_summary->setContentsMargins(margin, 0, margin, 0);
+    layout->addWidget(m_summary);
     layout->addWidget(m_scene, 1);
     layout->addWidget(m_unavailable, 1);
 }
@@ -117,14 +149,66 @@ void ModelCompareView::showModels(const QString &beforeFile, const QString &afte
     root->setProperty("afterTitle", m_before.exists ? afterTitle : core::L(QStringLiteral("modelCompare.newModel")));
     root->setProperty("beforeMessage", m_before.exists ? loading : QString());
     root->setProperty("afterMessage", m_after.exists ? loading : QString());
+    root->setProperty("beforeSphere", QVariant());
+    root->setProperty("afterSphere", QVariant());
     root->setProperty("beforeSource", m_before.exists ? QUrl::fromLocalFile(beforeFile) : QUrl());
     root->setProperty("afterSource", m_after.exists ? QUrl::fromLocalFile(afterFile) : QUrl());
+    QMetaObject::invokeMethod(root, "fit");
+}
+
+void ModelCompareView::showMaterials(const std::optional<core::UnityMaterial> &before, const std::optional<core::UnityMaterial> &after,
+                                     const QHash<QString, QString> &assets, const QString &beforeTitle, const QString &afterTitle)
+{
+    prepare(m_before, {});
+    prepare(m_after, {});
+    m_summary->clear();
+    QQuickItem *root = m_scene->rootObject();
+    if (!root)
+        return;
+    applyTheme();
+    // What the ball needs, with each texture found through its id; a texture that isn't in the
+    // project (or isn't a picture Qt reads) is simply left off.
+    const auto look = [&assets](const core::UnityMaterial &material) {
+        const auto picture = [&assets](const core::UnityTexture &texture) -> QVariant {
+            const QString file = assets.value(texture.guid);
+            return !file.isEmpty() && QFileInfo::exists(file) ? QVariant(QUrl::fromLocalFile(file)) : QVariant();
+        };
+        const auto colour = [](const core::UnityColor &c) { return QColor::fromRgbF(float(c.r), float(c.g), float(c.b), float(c.a)); };
+        QVariantMap map;
+        map.insert(QStringLiteral("baseColor"), colour(material.baseColor));
+        map.insert(QStringLiteral("baseMap"), picture(material.baseMap));
+        map.insert(QStringLiteral("tiling"), QVector2D(float(material.baseMap.scale.x()), float(material.baseMap.scale.y())));
+        map.insert(QStringLiteral("offset"), QVector2D(float(material.baseMap.offset.x()), float(material.baseMap.offset.y())));
+        map.insert(QStringLiteral("normalMap"), picture(material.normalMap));
+        map.insert(QStringLiteral("normalStrength"), material.normalStrength);
+        map.insert(QStringLiteral("emission"), colour(material.emission));
+        map.insert(QStringLiteral("emissionMap"), picture(material.emissionMap));
+        map.insert(QStringLiteral("metalness"), material.metallic);
+        map.insert(QStringLiteral("roughness"), 1.0 - material.smoothness);
+        return map;
+    };
+    root->setProperty("beforeSource", QUrl());
+    root->setProperty("afterSource", QUrl());
+    root->setProperty("beforeTitle", after ? beforeTitle : core::L(QStringLiteral("modelCompare.deletedMaterial")));
+    root->setProperty("afterTitle", before ? afterTitle : core::L(QStringLiteral("modelCompare.newMaterial")));
+    root->setProperty("beforeMessage", QString());
+    root->setProperty("afterMessage", QString());
+    root->setProperty("beforeSphere", before ? QVariant(look(*before)) : QVariant());
+    root->setProperty("afterSphere", after ? QVariant(look(*after)) : QVariant());
+    // Qt's ball is 100 units across.
+    for (const bool side : {false, true}) {
+        if (side ? after.has_value() : before.has_value())
+            QMetaObject::invokeMethod(root, "setExtent", Q_ARG(QVariant, side), Q_ARG(QVariant, QVector3D(-50, -50, -50)),
+                                      Q_ARG(QVariant, QVector3D(50, 50, 50)));
+    }
     QMetaObject::invokeMethod(root, "fit");
 }
 
 void ModelCompareView::clear()
 {
     if (QQuickItem *root = m_scene->rootObject()) {
+        root->setProperty("beforeSphere", QVariant());
+        root->setProperty("afterSphere", QVariant());
         root->setProperty("beforeSource", QUrl());
         root->setProperty("afterSource", QUrl());
     }

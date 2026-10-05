@@ -38,6 +38,8 @@ class AppSettings;
 
 namespace gitease::ui {
 
+class FlowLayout;
+
 class MentionCompleter;
 class StudioSelection;
 
@@ -217,7 +219,7 @@ private:
     SearchField *m_fileSearch;
     SegmentedToggle *m_fileArrangement;
     QWidget *m_actions;
-    QHBoxLayout *m_actionsLayout;
+    FlowLayout *m_actionsLayout; ///< wraps onto more lines rather than widening the details pane
     QWidget *m_hereLine; ///< "Your project folder is this snapshot right now", above the buttons
     class TagStrip *m_tagStrip = nullptr; ///< the shown snapshot's tags and the (+) that changes them
     std::function<void()> m_showTags; ///< shows the shown snapshot's tags on m_tagStrip

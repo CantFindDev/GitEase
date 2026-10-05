@@ -103,9 +103,26 @@ int SegmentedToggle::addOption(const QString &iconName, const QString &text)
     return int(m_options.size()) - 1;
 }
 
+int SegmentedToggle::addToggle(const QString &iconName, const QString &text)
+{
+    m_options.append({iconName, text, true, false});
+    updateGeometry();
+    update();
+    return int(m_options.size()) - 1;
+}
+
+void SegmentedToggle::setToggled(int index, bool on)
+{
+    if (index < 0 || index >= m_options.size() || !m_options[index].toggle || m_options[index].on == on)
+        return;
+    m_options[index].on = on;
+    update();
+    emit toggled(index, on);
+}
+
 void SegmentedToggle::setCurrentIndex(int index)
 {
-    if (index < 0 || index >= m_options.size() || index == m_current)
+    if (index < 0 || index >= m_options.size() || index == m_current || m_options[index].toggle)
         return;
     // The highlight slides over from wherever it is, even mid-slide.
     m_slideFrom = highlightRect();
@@ -192,7 +209,23 @@ void SegmentedToggle::paintEvent(QPaintEvent *)
 
     const bool words = showsWords();
     const int iconSize = theme.size(QStringLiteral("icon.sm"), 16);
-    if (m_hovered >= 0 && m_hovered != m_current) {
+    // A toggle segment that is on has its own raised fill, and a thin line sets the toggles apart.
+    for (int i = 0; i < m_options.size(); ++i) {
+        if (!m_options[i].toggle)
+            continue;
+        if (i > 0 && !m_options[i - 1].toggle) {
+            const QRect segment = segmentRect(i);
+            painter.setPen(QPen(theme.color(QStringLiteral("color.line.subtle")), 1.0));
+            painter.drawLine(QPointF(segment.left() + 0.5, segment.top() + 4), QPointF(segment.left() + 0.5, segment.bottom() - 4));
+        }
+        if (m_options[i].on) {
+            CardStyle onStyle;
+            onStyle.radiusToken = QStringLiteral("sm");
+            onStyle.fillToken = QStringLiteral("color.bg.raised");
+            paintCard(painter, QRectF(segmentRect(i)).adjusted(2, 1, -1, -1), onStyle);
+        }
+    }
+    if (m_hovered >= 0 && m_hovered != m_current && !(m_options[m_hovered].toggle && m_options[m_hovered].on)) {
         CardStyle hover;
         hover.radiusToken = QStringLiteral("sm");
         hover.fillToken = QStringLiteral("color.bg.hover");
@@ -206,7 +239,7 @@ void SegmentedToggle::paintEvent(QPaintEvent *)
     }
     for (int i = 0; i < m_options.size(); ++i) {
         const QRect segment = segmentRect(i);
-        const bool chosen = i == m_current;
+        const bool chosen = i == m_current || m_options[i].on;
         const QColor ink = theme.color(chosen ? QStringLiteral("color.accent.text") : QStringLiteral("color.text.muted"));
         const int textWidth = words ? fontMetrics().horizontalAdvance(m_options[i].text) : 0;
         const int gap = words ? themeSpace(QStringLiteral("xs")) : 0;
@@ -226,7 +259,9 @@ void SegmentedToggle::paintEvent(QPaintEvent *)
 void SegmentedToggle::mousePressEvent(QMouseEvent *event)
 {
     const int index = segmentAt(event->position().toPoint());
-    if (index >= 0)
+    if (index >= 0 && m_options[index].toggle)
+        setToggled(index, !m_options[index].on);
+    else if (index >= 0)
         setCurrentIndex(index);
 }
 
@@ -253,8 +288,17 @@ void SegmentedToggle::keyPressEvent(QKeyEvent *event)
         return;
     }
     if (event->key() == Qt::Key_Right || event->key() == Qt::Key_Down) {
-        setCurrentIndex(std::min(int(m_options.size()) - 1, m_current + 1));
+        setCurrentIndex(std::min(int(m_options.size()) - 1, m_current + 1)); // a toggle segment is skipped
         return;
+    }
+    // Space turns the first toggle segment on or off, the way a check box does.
+    if (event->key() == Qt::Key_Space) {
+        for (int i = 0; i < m_options.size(); ++i) {
+            if (m_options[i].toggle) {
+                setToggled(i, !m_options[i].on);
+                return;
+            }
+        }
     }
     QWidget::keyPressEvent(event);
 }

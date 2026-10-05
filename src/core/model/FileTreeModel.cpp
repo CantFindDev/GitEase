@@ -213,6 +213,31 @@ bool FileTreeModel::before(const Node &a, const Node &b) const
     return byName < 0;
 }
 
+void FileTreeModel::nestMetaFiles(Node *node)
+{
+    static const QLatin1StringView meta(".meta");
+    QHash<QString, Node *> files;
+    for (auto &child : node->children) {
+        if (child->isFolder())
+            nestMetaFiles(child.get());
+        else if (!child->isLeftOut())
+            files.insert(child->name, child.get());
+    }
+    for (auto it = node->children.begin(); it != node->children.end();) {
+        Node *child = it->get();
+        Node *owner = !child->isFolder() && !child->isLeftOut() && child->name.endsWith(meta, Qt::CaseInsensitive)
+                          ? files.value(child->name.chopped(meta.size()))
+                          : nullptr;
+        if (!owner || owner == child) {
+            ++it;
+            continue;
+        }
+        child->parent = owner;
+        owner->children.push_back(std::move(*it));
+        it = node->children.erase(it);
+    }
+}
+
 void FileTreeModel::sortChildren(Node *node)
 {
     // The What happened headings stay in reading order; only what is under them is sorted.
@@ -409,6 +434,7 @@ void FileTreeModel::rebuild()
         }
     };
     tidy(m_root.get(), tidy);
+    nestMetaFiles(m_root.get());
     sortChildren(m_root.get());
     updateCounts(m_root.get());
 }
@@ -454,6 +480,7 @@ void FileTreeModel::rebuildWithoutFolders()
                 addLeaf(m_root.get(), i);
         }
         addLeftOut(m_root.get());
+        nestMetaFiles(m_root.get());
         sortChildren(m_root.get());
         updateCounts(m_root.get());
         return;
@@ -486,6 +513,7 @@ void FileTreeModel::rebuildWithoutFolders()
     addLeftOut(heading.get());
     if (!heading->children.empty())
         m_root->children.push_back(std::move(heading));
+    nestMetaFiles(m_root.get());
     sortChildren(m_root.get());
     updateCounts(m_root.get());
 }
@@ -497,6 +525,13 @@ void FileTreeModel::updateCounts(Node *node)
         node->tickableCount = !node->isLeftOut() && isTickable(node->path) ? 1 : 0;
         node->leftOutCount = node->isLeftOut() ? 1 : 0;
         node->checkedCount = node->tickableCount > 0 && !m_unchecked.contains(node->path) ? 1 : 0;
+        for (auto &child : node->children) { // a file's own .meta, nested under it
+            updateCounts(child.get());
+            node->fileCount += child->fileCount;
+            node->checkedCount += child->checkedCount;
+            node->tickableCount += child->tickableCount;
+            node->leftOutCount += child->leftOutCount;
+        }
         return;
     }
     node->fileCount = 0;
@@ -538,7 +573,7 @@ QModelIndex FileTreeModel::indexForPath(const QString &filePath) const
         for (const auto &child : node->children) {
             if (!child->isFolder() && child->path == filePath)
                 return child.get();
-            if (child->isFolder()) {
+            if (!child->children.empty()) {
                 if (const Node *found = self(child.get(), self))
                     return found;
             }
@@ -553,6 +588,8 @@ void FileTreeModel::collectFiles(const Node *node, QList<int> &fileIndexes) cons
     if (!node->isFolder()) {
         if (!node->isLeftOut()) // a left-out row is never ticked, saved or discarded with its folder
             fileIndexes.append(node->fileIndex);
+        for (const auto &child : node->children) // its .meta goes wherever the file goes
+            collectFiles(child.get(), fileIndexes);
         return;
     }
     for (const auto &child : node->children)

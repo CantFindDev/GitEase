@@ -2,6 +2,7 @@
 #include "core/model/SnapshotTags.h"
 #include "core/notes/Notes.h"
 #include "ui/views/TimelineView.h"
+#include "ui/components/FlowLayout.h"
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
 
@@ -125,7 +126,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_fileSearch(new SearchField(core::L(QStringLiteral("history.filterFiles")), this))
     , m_fileArrangement(new SegmentedToggle(this))
     , m_actions(new QWidget(this))
-    , m_actionsLayout(new QHBoxLayout(m_actions))
+    , m_actionsLayout(new FlowLayout(m_actions, themeSpace(QStringLiteral("sm"))))
     , m_hereLine(new QWidget(this))
     , m_filesLabel(new QLabel(this))
     , m_fileTree(new QTreeView(this))
@@ -606,7 +607,6 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
     m_incomingSync = sync;
     connect(sync, &QPushButton::clicked, this, &TimelineView::syncRequested);
     m_actionsLayout->addWidget(sync);
-    m_actionsLayout->addStretch();
     m_actions->show();
     updateRestoreButton();
     if (sameSnapshot && !m_files->files().isEmpty()) {
@@ -1518,7 +1518,6 @@ void TimelineView::rebuildActionButtons(int row)
         connect(button, &QPushButton::clicked, this, action.run);
         m_actionsLayout->addWidget(button);
     }
-    m_actionsLayout->addStretch();
     m_actions->show();
 }
 

@@ -1,11 +1,13 @@
 #include "app/settings/AppSettings.h"
 #include "core/i18n/Localization.h"
 #include "core/model/FileDiff.h"
+#include "core/preview/UnityMaterial.h"
 #include "core/resources/ResourcePaths.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/ImageCompareView.h"
 #include "ui/widgets/ModelCompareView.h"
+#include "ui/components/Inputs.h"
 
 #if defined(_MSC_VER)
 #include <crtdbg.h>
@@ -13,6 +15,8 @@
 #include <dbghelp.h>
 #include <cstdio>
 #endif
+#include <QQuickItem>
+#include <QQuickWidget>
 #include <QBuffer>
 #include <QFile>
 #include <QImage>
@@ -37,6 +41,48 @@ class TestPreview : public QObject
     Q_OBJECT
 
 private slots:
+    void readsAUnityMaterial()
+    {
+        const QByteArray mat = R"(%YAML 1.1
+--- !u!21 &2100000
+Material:
+  m_Name: T_Camel_Metal
+  m_Shader: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 3A1b2c3d4e5f60718293a4b5c6d7e8f9, type: 3}
+        m_Scale: {x: 2, y: 3}
+        m_Offset: {x: 0, y: 0.5}
+    - _BumpMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BumpScale: 1
+    - _Metallic: 0.8
+    - _Smoothness: 0.25
+    m_Colors:
+    - _BaseColor: {r: 1, g: 0.5, b: 0.25, a: 1}
+    - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+)";
+        const core::UnityMaterial material = core::UnityMaterials::parse(mat);
+        QVERIFY(material.ok);
+        QCOMPARE(material.name, QStringLiteral("T_Camel_Metal"));
+        QCOMPARE(material.baseMap.guid, QStringLiteral("3a1b2c3d4e5f60718293a4b5c6d7e8f9"));
+        QCOMPARE(material.baseMap.scale, QPointF(2, 3));
+        QCOMPARE(material.baseMap.offset, QPointF(0, 0.5));
+        QVERIFY(material.normalMap.guid.isEmpty());
+        QCOMPARE(material.metallic, 0.8);
+        QCOMPARE(material.smoothness, 0.25);
+        QCOMPARE(material.baseColor, (core::UnityColor{1, 0.5, 0.25, 1}));
+        QVERIFY(core::UnityMaterials::isMaterialPath(QStringLiteral("Assets/Camel.MAT")));
+        QVERIFY(!core::UnityMaterials::parse("just text").ok);
+        QCOMPARE(core::UnityMaterials::guidOfMeta("fileFormatVersion: 2\nguid: ABCdef0123\nTextureImporter:\n"), QStringLiteral("abcdef0123"));
+    }
+
     void initTestCase();
 
     void markdownIsOfferedRenderedAndRemembered();
@@ -44,6 +90,7 @@ private slots:
     void photoshopFlattenedCopyIsRead();
     void photoshopPackedAndCmyk();
     void modelsOpenAgainAndAgainWithoutTrouble();
+    void materialsShowOnABallInEveryMode();
 
 private:
     // A minimal Photoshop document: header, empty sections, then one plane of `width` x `height`
@@ -342,6 +389,20 @@ void TestPreview::modelsOpenAgainAndAgainWithoutTrouble()
     }
     view.showModels(chair, taller, QStringLiteral("before"), QStringLiteral("now"));
     QTest::qWait(1500); // every import and measurement has run
+    // No material and Light off swap or flatten the loaded parts' materials, and the edges come on
+    // over them; Material and Light put them back.
+    if (auto *modes = view.findChild<ui::SegmentedToggle *>()) {
+        modes->setCurrentIndex(1);
+        modes->setToggled(2, false);
+        modes->setToggled(3, true);
+        QTest::qWait(600);
+        if (const QString shots = qEnvironmentVariable("GITEASE_SHOTS"); !shots.isEmpty())
+            view.grab().save(QDir(shots).filePath(QStringLiteral("model-edges.png")));
+        modes->setCurrentIndex(0);
+        modes->setToggled(2, true);
+        modes->setToggled(3, false);
+        QTest::qWait(200);
+    }
 
     // The line above the scene says how many triangles, vertices and parts each side has, so a
     // lighter model is seen to be lighter.
@@ -354,6 +415,62 @@ void TestPreview::modelsOpenAgainAndAgainWithoutTrouble()
     QVERIFY(summary.contains(core::L(QStringLiteral("modelCompare.stat.vertices"))));
     QVERIFY(summary.contains(core::L(QStringLiteral("modelCompare.stat.parts"))));
     QVERIFY2(summary.contains(QStringLiteral("<b>6</b>")), qPrintable(summary)); // six triangles each side
+}
+
+void TestPreview::materialsShowOnABallInEveryMode()
+{
+    // A Unity material on a ball, before and now, with its texture found through its id; and the
+    // Lit / Unlit / No material switch for models and balls alike. Saves a picture of each mode when
+    // GITEASE_SHOTS names a folder, for looking at.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QImage checker(64, 64, QImage::Format_RGB32);
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x)
+            checker.setPixel(x, y, ((x / 8 + y / 8) % 2) ? qRgb(220, 140, 40) : qRgb(60, 40, 30));
+    const QString texture = dir.filePath(QStringLiteral("T_Checker.png"));
+    QVERIFY(checker.save(texture));
+    core::UnityMaterial before;
+    before.ok = true;
+    before.baseColor = {0.4, 0.6, 1.0, 1.0};
+    core::UnityMaterial after = before;
+    after.baseColor = {1, 1, 1, 1};
+    after.baseMap.guid = QStringLiteral("abc");
+    after.baseMap.scale = QPointF(2, 2);
+    after.metallic = 0.6;
+
+    ui::ModelCompareView view;
+    view.resize(720, 420);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.showMaterials(before, after, {{QStringLiteral("abc"), texture}}, QStringLiteral("before"), QStringLiteral("now"));
+    QTest::qWait(800);
+    auto *scene = view.findChild<QQuickWidget *>();
+    QVERIFY(scene && scene->rootObject());
+    QVERIFY(scene->rootObject()->property("afterSphere").isValid());
+    QCOMPARE(scene->rootObject()->property("afterSource").toUrl(), QUrl());
+    const QString shots = qEnvironmentVariable("GITEASE_SHOTS");
+    auto *modes = view.findChild<ui::SegmentedToggle *>();
+    QVERIFY(modes);
+    // Material or No material, each with the light on or off and the edges on or off.
+    for (int surface = 0; surface < 2; ++surface) {
+        modes->setCurrentIndex(surface);
+        for (const bool light : {true, false}) {
+            modes->setToggled(2, light);
+            for (const bool wire : {false, true}) {
+                modes->setToggled(3, wire);
+                QTest::qWait(300);
+                QCOMPARE(scene->rootObject()->property("useMaterials").toBool(), surface == 0);
+                QCOMPARE(scene->rootObject()->property("lit").toBool(), light);
+                QCOMPARE(scene->rootObject()->property("wireframe").toBool(), wire);
+                if (!shots.isEmpty())
+                    view.grab().save(QDir(shots).filePath(QStringLiteral("material-%1%2%3.png").arg(surface).arg(light ? "L" : "").arg(wire ? "W" : "")));
+            }
+        }
+    }
+    modes->setCurrentIndex(0);
+    modes->setToggled(2, true);
+    modes->setToggled(3, false);
 }
 
 QTEST_MAIN(TestPreview)

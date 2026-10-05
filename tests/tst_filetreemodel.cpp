@@ -78,6 +78,28 @@ private slots:
         QCOMPARE(model.rowCount(model.index(0, 0)), 1);
     }
 
+    void aMetaFileSitsUnderItsAsset()
+    {
+        FileTreeModel model(true);
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        model.setFiles({change(QStringLiteral("Assets/hero.png")), change(QStringLiteral("Assets/hero.png.meta")),
+                        change(QStringLiteral("Assets/lonely.mat.meta"))});
+        const QModelIndex assets = model.index(0, 0);
+        QCOMPARE(model.rowCount(assets), 2); // hero.png (with its .meta inside) and the .meta with no asset listed
+        const QModelIndex hero = model.indexForPath(QStringLiteral("Assets/hero.png"));
+        QCOMPARE(model.rowCount(hero), 1);
+        QCOMPARE(model.indexForPath(QStringLiteral("Assets/hero.png.meta")).parent(), hero);
+        QCOMPARE(model.filesUnder(hero).size(), 2);
+
+        QVERIFY(model.setData(hero, Qt::Unchecked, Qt::CheckStateRole)); // the asset and its .meta go together
+        QCOMPARE(model.checkedCount(), 1);
+        QCOMPARE(model.checkedFiles().constFirst().path, QStringLiteral("Assets/lonely.mat.meta"));
+
+        model.setGrouping(FileTreeModel::Grouping::Flat);
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.rowCount(model.indexForPath(QStringLiteral("Assets/hero.png"))), 1);
+    }
+
     void tickingAFolderTicksEverythingInside()
     {
         FileTreeModel model(true);

@@ -2,12 +2,15 @@
 #include "core/i18n/Localization.h"
 
 #include "app/settings/AppSettings.h"
+#include "core/process/CredentialChannel.h"
 #include "core/process/GitCredentials.h"
 #include "platform/IPlatform.h"
 
+#include <QFutureWatcher>
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
+#include <QtConcurrent>
 
 namespace gitease::ui {
 namespace {
@@ -47,8 +50,18 @@ std::optional<QString> GitHubSession::token() const
 {
     if (!isSignedIn())
         return std::nullopt;
-    const std::optional<QByteArray> secret = m_platform.readSecret(keychainService(), m_user.login);
-    return secret ? std::optional<QString>(QString::fromUtf8(*secret)) : std::nullopt;
+    if (m_token.isEmpty()) {
+        // Still being read at start: wait for that answer rather than asking the keychain twice.
+        if (m_readingToken)
+            return std::nullopt;
+        // The keychain said no at start: ask once more now that something the person did needs it.
+        const std::optional<QByteArray> secret = m_platform.readSecret(keychainService(), m_user.login);
+        if (!secret)
+            return std::nullopt;
+        m_token = QString::fromUtf8(*secret);
+        core::CredentialChannel::instance().setToken(m_token);
+    }
+    return m_token;
 }
 
 void GitHubSession::restore()
@@ -56,26 +69,44 @@ void GitHubSession::restore()
     const QString login = m_settings.gitHubLogin();
     if (login.isEmpty())
         return;
-    const std::optional<QByteArray> secret = m_platform.readSecret(keychainService(), login);
-    if (!secret) {
-        m_settings.setGitHubLogin({}); // the keychain entry was removed outside GitEase
-        return;
-    }
+    // Signed in from the first moment: the sign-in stays until the person signs out or GitHub takes
+    // the access back. The token comes from the keychain in the background, because macOS may stop to
+    // ask about the keychain first, and the window must not wait for that answer.
     core::GitHubUser user;
     user.login = login;
     setUser(user);
-
-    core::GitHubApi(m_http, QString::fromUtf8(*secret)).fetchUser(this, [this, login](const core::GitHubUser &fresh,
-                                                                                   const core::GitHubError &error) {
+    const platform::IPlatform *platform = &m_platform;
+    const QString service = keychainService();
+    m_readingToken = true;
+    core::CredentialChannel::instance().setWaiting(); // git's helpers wait for this one read
+    auto *reading = new QFutureWatcher<std::optional<QByteArray>>(this);
+    connect(reading, &QFutureWatcher<std::optional<QByteArray>>::finished, this, [this, reading, login] {
+        const std::optional<QByteArray> secret = reading->result();
+        reading->deleteLater();
+        m_readingToken = false;
         if (m_user.login != login)
             return; // signed out or switched meanwhile
-        if (error.kind == core::GitHubError::Kind::SignedOut) {
-            signOut(); // the access was revoked on github.com
+        if (!secret) {
+            // Denied or not reachable now: still signed in. Waiting helpers get no answer, so
+            // background work fails quietly; something the person starts asks the keychain again.
+            core::CredentialChannel::instance().setToken({});
             return;
         }
-        if (!error.isError() && fresh.login == login)
-            setUser(fresh);
+        holdToken(QString::fromUtf8(*secret));
+        core::GitHubApi(m_http, QString::fromUtf8(*secret)).fetchUser(this, [this, login](const core::GitHubUser &fresh,
+                                                                                       const core::GitHubError &error) {
+            if (m_user.login != login)
+                return;
+            if (error.kind == core::GitHubError::Kind::SignedOut) {
+                signOut(); // the access was revoked on github.com
+                return;
+            }
+            if (!error.isError() && fresh.login == login)
+                setUser(fresh);
+        });
+        emit changed();
     });
+    reading->setFuture(QtConcurrent::run([platform, service, login] { return platform->readSecret(service, login); }));
 }
 
 void GitHubSession::completeSignIn(const QString &token, std::function<void(const QString &problem)> done)
@@ -95,6 +126,7 @@ void GitHubSession::completeSignIn(const QString &token, std::function<void(cons
         if (isSignedIn() && m_user.login != user.login)
             m_platform.deleteSecret(keychainService(), m_user.login);
         m_settings.setGitHubLogin(user.login);
+        holdToken(token);
         setUser(user);
         done({});
     });
@@ -108,8 +140,15 @@ void GitHubSession::signOut()
     m_settings.setGitHubLogin({});
     m_user = {};
     m_avatar = {};
+    holdToken({});
     core::GitCredentials::setGitHubLogin({});
     emit changed();
+}
+
+void GitHubSession::holdToken(const QString &token)
+{
+    m_token = token;
+    core::CredentialChannel::instance().setToken(token);
 }
 
 void GitHubSession::setUser(const core::GitHubUser &user)

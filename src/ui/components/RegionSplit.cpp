@@ -1,6 +1,7 @@
 #include "ui/components/RegionSplit.h"
 
 #include "app/settings/AppSettings.h"
+#include "core/model/FileTreeModel.h"
 #include "core/i18n/Localization.h"
 #include "ui/components/RowDelegateBase.h"
 #include "ui/components/Buttons.h"
@@ -59,6 +60,14 @@ void RegionLayouts::setRailHidden(bool hidden)
         return;
     m_railHidden = hidden;
     emit railHiddenChanged(hidden);
+}
+
+void RegionLayouts::setRailOnRight(bool onRight)
+{
+    if (onRight == m_railOnRight)
+        return;
+    m_railOnRight = onRight;
+    emit railSideChanged(onRight);
 }
 
 void RegionLayouts::setViewerPinned(bool pinned)
@@ -382,7 +391,13 @@ void RegionSplit::watchList(QAbstractItemView *list)
 
 bool RegionSplit::isFile(const QModelIndex &index)
 {
-    return index.isValid() && !index.model()->hasChildren(index);
+    if (!index.isValid())
+        return false;
+    // A file list knows its folders: a file with its Unity .meta nested under it is still a file.
+    if (qobject_cast<const core::FileTreeModel *>(index.model()))
+        return !index.data(core::FileTreeModel::IsFolderRole).toBool() && index.data(core::FileTreeModel::PathRole).isValid()
+            && !index.data(core::FileTreeModel::PathRole).toString().isEmpty();
+    return !index.model()->hasChildren(index);
 }
 
 void RegionSplit::reveal()

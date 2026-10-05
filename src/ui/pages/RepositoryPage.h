@@ -73,6 +73,14 @@ public:
     void openProjectSettings();
 
 private:
+    /// Whether the project's online copy needs a sign-in that isn't there (GitCredentials::needsSignIn).
+    bool needsSignIn() const;
+    /// Shows the "sign in to use the online features" bar while needsSignIn().
+    void updateSignInNotice();
+
+public:
+
+private:
     enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, ReservedTab, ConsoleTab };
 
     /// Shows or hides the Git console section with Advanced mode; hidden, it is gone, not greyed.
@@ -169,6 +177,7 @@ protected:
     QString m_myEmail;                     ///< whose work never plays a tag
     QTimer *m_presenceTimer = nullptr;     ///< the heartbeat that keeps this person shown online
     class ProducerTagPlayer *m_producerTags = nullptr;
+    NoticeBar *m_signInNotice = nullptr; ///< online on GitHub but signed out: the online features wait
     NoticeBar *m_clashNotice = nullptr; ///< files changed online that the person is working on too (docs/08)
     QStringList m_dismissedClashes;     ///< the paths "Not now" was chosen for; a different set shows again
     NoticeBar *m_ignoreNotice; ///< .gitignore was changed by hand: save it on its own, or undo

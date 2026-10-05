@@ -139,6 +139,9 @@ private:
     // Whether the search box lets this file through.
     bool passesFilter(const FileChange &file) const;
     void updateCounts(Node *node);
+    /// Puts every "X.meta" under the row of "X" when both sit side by side (a Unity project gives
+    /// every asset one), in `node` and below, so an asset and its .meta read and tick as one.
+    void nestMetaFiles(Node *node);
     /// Orders `node`'s children (and theirs) by the current sort and renumbers their rows.
     void sortChildren(Node *node);
     /// Whether `a` goes before `b` under the current sort.

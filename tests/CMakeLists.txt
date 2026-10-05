@@ -42,7 +42,7 @@ gitease_add_test(tst_icons           SOURCES tst_icons.cpp           LIBRARIES g
 gitease_add_test(tst_regions         SOURCES tst_regions.cpp         LIBRARIES gitease_ui)
 gitease_add_test(tst_pianoplayer     SOURCES tst_pianoplayer.cpp     LIBRARIES gitease_ui)
 gitease_add_test(tst_graphview       SOURCES tst_graphview.cpp       LIBRARIES gitease_ui)
-gitease_add_test(tst_preview         SOURCES tst_preview.cpp         LIBRARIES gitease_ui)
+gitease_add_test(tst_preview         SOURCES tst_preview.cpp         LIBRARIES gitease_ui Qt6::Quick Qt6::QuickWidgets)
 gitease_add_test(tst_filerefs        SOURCES tst_filerefs.cpp        LIBRARIES gitease_ui)
 if(MSVC)
     # Prints the call stack of a debug-library assertion (see initTestCase).
@@ -62,7 +62,7 @@ gitease_add_test(tst_history         SOURCES tst_history.cpp         LIBRARIES g
 gitease_add_test(tst_snapshots       SOURCES tst_snapshots.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_versions        SOURCES tst_versions.cpp        LIBRARIES gitease_core)
 set_tests_properties(tst_versions PROPERTIES TIMEOUT 300) # dozens of real repositories, each a few seconds on Windows
-gitease_add_test(tst_online          SOURCES tst_online.cpp          LIBRARIES gitease_core)
+gitease_add_test(tst_online          SOURCES tst_online.cpp          LIBRARIES gitease_core Qt6::Concurrent)
 set_tests_properties(tst_online PROPERTIES TIMEOUT 300) # a local "online" copy per test, about 150 s on Windows
 gitease_add_test(tst_merge           SOURCES tst_merge.cpp           LIBRARIES gitease_core)
 gitease_add_test(tst_console         SOURCES tst_console.cpp         LIBRARIES gitease_core)

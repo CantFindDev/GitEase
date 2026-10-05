@@ -1,4 +1,5 @@
 #include "core/service/DiffLoader.h"
+#include "core/preview/UnityMaterial.h"
 #include "core/i18n/Localization.h"
 
 #include "core/errors/GitErrorTranslator.h"
@@ -198,7 +199,7 @@ void addNewFileSteps(ScriptedGitOperation &operation, const QString &root, const
         }
         // Pictures need their bytes to be shown at all, and a Markdown file needs its text so the
         // viewer can offer it rendered rather than as a diff (docs/07).
-        if (diff->kind != FileDiff::Kind::Image && !isMarkdownPath(diff->file.path))
+        if (diff->kind != FileDiff::Kind::Image && !isMarkdownPath(diff->file.path) && !UnityMaterials::isMaterialPath(diff->file.path))
             diff->afterData.clear();
         onResult(*diff);
     });
@@ -271,6 +272,16 @@ void addTextSteps(ScriptedGitOperation &operation, const QString &root, const Re
             diff->kind = lineCount(parsed->hunks) > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
             if (diff->kind == FileDiff::Kind::Text)
                 diff->hunks = std::move(parsed->hunks);
+            if (diff->kind == FileDiff::Kind::Text && UnityMaterials::isMaterialPath(diff->file.path)) {
+                // Both whole texts, so the viewer can show the material on a ball before and now.
+                const QString beforePath = diff->file.originalPath.isEmpty() ? diff->file.path : diff->file.originalPath;
+                if (diff->file.kind != ChangeKind::New)
+                    addSideSteps(op, root, revisions.before, beforePath, Side::Before, kMaxTextBytes, diff);
+                if (diff->file.kind != ChangeKind::Deleted)
+                    addSideSteps(op, root, revisions.after, diff->file.path, Side::After, kMaxTextBytes, diff);
+                op.addAction([diff, onResult](ScriptedGitOperation &) { onResult(*diff); });
+                return;
+            }
             if (diff->kind == FileDiff::Kind::Text && isMarkdownPath(diff->file.path)
                 && diff->file.kind != ChangeKind::Deleted) {
                 // The whole new text, so the viewer can render the page instead of the changes.

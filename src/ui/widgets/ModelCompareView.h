@@ -1,5 +1,9 @@
 #pragma once
 
+#include <QHash>
+
+#include <optional>
+
 #include "ui/widgets/ModelMeasure.h"
 
 #include <QWidget>
@@ -7,9 +11,14 @@
 class QLabel;
 class QQuickWidget;
 class QHBoxLayout;
-class QToolButton;
+
+namespace gitease::core {
+struct UnityMaterial;
+}
 
 namespace gitease::ui {
+
+class SegmentedToggle;
 
 // Two 3D models compared side by side (ui/qml/ModelCompare.qml), turned and zoomed together.
 // The scene is Qt Quick 3D; this widget owns the buttons above it, the summary of what changed,
@@ -24,6 +33,10 @@ public:
                     const QString &afterTitle);
     // Lets go of both models, for when the preview moves on to something else.
     void clear();
+    /// Shows Unity materials on balls: `before` and/or `after` (an empty one has no side). `assets`
+    /// finds each texture's file from its id (UnityMaterials::assetsByGuid).
+    void showMaterials(const std::optional<core::UnityMaterial> &before, const std::optional<core::UnityMaterial> &after,
+                       const QHash<QString, QString> &assets, const QString &beforeTitle, const QString &afterTitle);
 
     /// How close the camera is, as a share of the fitted view (1 = both models fit); 0 when the
     /// scene could not start.
@@ -65,7 +78,7 @@ private:
     QLabel *m_summary;
     QLabel *m_unavailable; // shown instead of the scene when Qt Quick 3D could not start
     QHBoxLayout *m_buttons; ///< the summary and Wireframe, then the zoom controls the Viewer lends it
-    QToolButton *m_wireframe;
+    SegmentedToggle *m_materialMode; ///< Material or No material, then Light and Wireframe on or off; models and balls alike
     Side m_before;
     Side m_after;
 };

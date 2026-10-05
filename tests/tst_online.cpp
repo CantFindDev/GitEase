@@ -1,6 +1,7 @@
 #include "core/model/Coordination.h"
 #include "core/github/DeviceFlow.h"
 #include "core/github/GitHub.h"
+#include "core/process/CredentialChannel.h"
 #include "core/process/GitCredentials.h"
 #include "core/service/GitService.h"
 #include "core/service/RepositoryState.h"
@@ -16,6 +17,8 @@
 #include <QFile>
 #include <QDateTime>
 #include <QTest>
+#include <QDeadlineTimer>
+#include <QtConcurrent>
 #include <QTimer>
 
 #include <algorithm>
@@ -195,6 +198,62 @@ private slots:
 
     // ---- Giving git the sign-in ----
 
+    void theRunningAppHandsOutTheTokenOnlyForItsKey()
+    {
+        CredentialChannel &channel = CredentialChannel::instance();
+        QVERIFY(channel.listen());
+        channel.setToken(QStringLiteral("gho_secret"));
+        // The helper asks from its own process; here from another thread, so this one can answer.
+        const auto ask = [&channel](const QByteArray &key) {
+            auto future = QtConcurrent::run([name = channel.serverName(), key] { return CredentialChannel::request(name, key, 2000); });
+            QDeadlineTimer deadline(5000);
+            while (!future.isFinished() && !deadline.hasExpired())
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            return future.result();
+        };
+        QCOMPARE(ask(channel.key()), std::optional<QString>(QStringLiteral("gho_secret")));
+        QVERIFY(!ask(QByteArray("not the key")));
+        channel.setToken({});
+        QVERIFY(!ask(channel.key()));
+        QVERIFY(!CredentialChannel::request(QStringLiteral("gitease-askpass-nobody"), channel.key(), 300));
+        // While the keychain is still being read, a helper waits for that answer instead of reading
+        // the keychain itself (a second macOS question).
+        channel.setWaiting();
+        auto waiting = QtConcurrent::run([name = channel.serverName(), key = channel.key()] { return CredentialChannel::request(name, key, 5000); });
+        QDeadlineTimer held(300);
+        while (!held.hasExpired())
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QVERIFY(!waiting.isFinished());
+        channel.setToken(QStringLiteral("gho_later"));
+        QDeadlineTimer done(5000);
+        while (!waiting.isFinished() && !done.hasExpired())
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QCOMPARE(waiting.result(), std::optional<QString>(QStringLiteral("gho_later")));
+        channel.setToken({});
+        // Git's children learn where to ask, never the token itself.
+        GitCredentials::setAskPassProgram(QStringLiteral("/bin/gitease"));
+        GitCredentials::setGitHubLogin(QStringLiteral("ada"));
+        const QMap<QString, QString> environment = GitCredentials::environment();
+        QCOMPARE(environment.value(QString::fromLatin1(CredentialChannel::kServerVariable)), channel.serverName());
+        QVERIFY(!QStringList(environment.values()).join(QLatin1Char(' ')).contains(QStringLiteral("gho_secret")));
+        GitCredentials::setGitHubLogin({});
+    }
+
+    void signedOutGitCannotAskForAGitHubPassword()
+    {
+        GitCredentials::setAskPassProgram(QStringLiteral("/bin/gitease"));
+        GitCredentials::setGitHubLogin({});
+        QCOMPARE(GitCredentials::configArguments(), (QStringList{QStringLiteral("-c"), QStringLiteral("credential.https://github.com.helper=")}));
+        QCOMPARE(GitCredentials::environment().value(QStringLiteral("GIT_TERMINAL_PROMPT")), QStringLiteral("0"));
+        QVERIFY(GitCredentials::needsSignIn(QStringLiteral("https://github.com/ada/art.git")));
+        QVERIFY(!GitCredentials::needsSignIn(QStringLiteral("git@github.com:ada/art.git")));
+        QVERIFY(!GitCredentials::needsSignIn(QStringLiteral("https://gitlab.com/ada/art.git")));
+        QVERIFY(!GitCredentials::needsSignIn(QString()));
+        GitCredentials::setGitHubLogin(QStringLiteral("ada"));
+        QVERIFY(!GitCredentials::needsSignIn(QStringLiteral("https://github.com/ada/art.git")));
+        GitCredentials::setGitHubLogin({});
+    }
+
     void credentialAnswers()
     {
         const auto token = []() -> std::optional<QString> { return QStringLiteral("gho_secret"); };
@@ -205,6 +264,10 @@ private slots:
         // Never for other servers, other accounts, or when signed out.
         QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://ada@gitlab.com': "), QStringLiteral("ada"), token));
         QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://bob@github.com': "), QStringLiteral("ada"), token));
+        // git-lfs asks with double quotes.
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Username for \"https://github.com\""), QStringLiteral("ada"), token),
+                 std::optional<QString>(QStringLiteral("ada")));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for \"https://bob@github.com\""), QStringLiteral("ada"), token));
         QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'http://github.com': "), QStringLiteral("ada"), token));
         QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://github.com': "), QString(), token));
         QVERIFY(!GitCredentials::answer(QStringLiteral("Are you sure you want to continue connecting (yes/no)?"), QStringLiteral("ada"), token));
@@ -214,8 +277,9 @@ private slots:
     {
         GitCredentials::setAskPassProgram(QStringLiteral("/Applications/Git Ease/GitEase"));
         GitCredentials::setGitHubLogin({});
-        QVERIFY(GitCredentials::configArguments().isEmpty());
-        QVERIFY(GitCredentials::environment().isEmpty());
+        // Signed out, git is given no way to ask for a GitHub password (no helper, no prompt).
+        QVERIFY(!GitCredentials::environment().contains(QStringLiteral("GIT_ASKPASS")));
+        QCOMPARE(GitCredentials::environment().value(QStringLiteral("GIT_TERMINAL_PROMPT")), QStringLiteral("0"));
 
         GitCredentials::setGitHubLogin(QStringLiteral("ada"));
         QVERIFY(GitCredentials::configArguments().contains(QStringLiteral("credential.https://github.com.helper=")));

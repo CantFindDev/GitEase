@@ -21,6 +21,7 @@ class TestRegions : public QObject
 private slots:
     void theViewerMovesToEverySideAndIsRemembered();
     void otherProjectsFollowAndResetPutsItBack();
+    void thePinnedViewerResizesAfterFloating();
 
 private:
     /// The splitter inside `split` and the widget it shows first.
@@ -76,6 +77,37 @@ void TestRegions::otherProjectsFollowAndResetPutsItBack()
     QCOMPARE(first.slot(), RegionSlot::Right);
     QCOMPARE(second.slot(), RegionSlot::Right);
     QVERIFY(settings.regionArrangement(QStringLiteral("history")).isEmpty());
+}
+
+void TestRegions::thePinnedViewerResizesAfterFloating()
+{
+    QTemporaryDir dir;
+    QSettings raw(dir.filePath(QStringLiteral("s.ini")), QSettings::IniFormat);
+    app::AppSettings settings(raw);
+    RegionSplit split(QStringLiteral("history"), new QLabel(QStringLiteral("files")), new QLabel(QStringLiteral("viewer")),
+                      QStringLiteral("Content Viewer"), settings);
+    split.resize(1000, 600);
+    split.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&split));
+    split.moveTo(RegionSlot::Left);
+    RegionLayouts::instance().setViewerPinned(false);
+    QTest::qWait(50);
+    RegionLayouts::instance().setViewerPinned(true);
+    QTest::qWait(50);
+
+    QSplitter *splitter = splitterOf(split);
+    QCOMPARE(splitter->count(), 2);
+    const QList<int> before = splitter->sizes();
+    QSplitterHandle *handle = splitter->handle(1);
+    const QPoint grip = handle->rect().center();
+    QTest::mousePress(handle, Qt::LeftButton, {}, grip);
+    QMouseEvent move(QEvent::MouseMove, QPointF(grip + QPoint(120, 0)), handle->mapToGlobal(QPointF(grip + QPoint(120, 0))),
+                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(handle, &move);
+    QTest::mouseRelease(handle, Qt::LeftButton, {}, grip + QPoint(120, 0));
+    qInfo() << "before" << before << "after" << splitter->sizes() << "min" << splitter->widget(0)->minimumSizeHint()
+            << splitter->widget(0)->minimumWidth() << splitter->widget(0)->maximumWidth() << splitter->widget(1)->maximumWidth();
+    QVERIFY(splitter->sizes() != before);
 }
 
 QTEST_MAIN(TestRegions)

@@ -20,6 +20,14 @@ Item {
     property color textColor
     property color mutedColor
     property bool wireframe: false
+    // How surfaces are drawn: with their own materials or in plain clay, and lit or flat.
+    property bool useMaterials: true
+    property bool lit: true
+    // A material shown on a sphere instead of a model (a Unity .mat): an object with baseColor,
+    // baseMap, tiling, offset, normalMap, normalStrength, emission, emissionMap, metalness and
+    // roughness; null for a model.
+    property var beforeSphere: null
+    property var afterSphere: null
     property int gap: 12     // the theme's spacing, so the two sides sit apart like everything else
     property int margin: 8
 
@@ -109,17 +117,60 @@ Item {
     component SideView: Item {
         id: side
         property url source
+        property var sphere: null
+        // C++ clears a ball with an empty value, which arrives here as undefined rather than null.
+        readonly property bool hasSphere: !!sphere
         property string title
         property string message
         property bool isAfter: false
         property var extent: null // {lo, hi}, set through root.setExtent
+        property var originals: [] // each loaded part's own materials: [{model, materials}]
         readonly property alias pivotRight: pivot.right
         readonly property alias pivotUp: pivot.up
 
-        visible: source.toString() !== ""
+        visible: source.toString() !== "" || hasSphere
+
+        // Every part of the loaded model drawn the way useMaterials and lit say, its own materials kept aside
+        // so they come back when switched back.
+        function applyMaterialMode() {
+            if (originals.length === 0) {
+                const found = []
+                const walk = (node) => {
+                    if (!node)
+                        return
+                    if (node.materials !== undefined && node.geometry !== undefined) {
+                        const own = []
+                        for (let i = 0; i < node.materials.length; ++i)
+                            own.push(node.materials[i])
+                        found.push({model: node, materials: own})
+                    }
+                    const kids = node.children || []
+                    for (let i = 0; i < kids.length; ++i)
+                        walk(kids[i])
+                }
+                walk(loader)
+                originals = found
+            }
+            for (const entry of originals) {
+                if (!root.useMaterials) {
+                    entry.model.materials = [clay]
+                    continue
+                }
+                entry.model.materials = entry.materials
+                for (const material of entry.materials) {
+                    if (material && material.lighting !== undefined)
+                        material.lighting = root.lit ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
+                }
+            }
+        }
+        Connections {
+            target: root
+            function onUseMaterialsChanged() { side.applyMaterialMode() }
+            function onLitChanged() { side.applyMaterialMode() }
+        }
         Layout.fillWidth: true
         Layout.fillHeight: true
-        onSourceChanged: extent = null
+        onSourceChanged: { extent = null; originals = [] }
 
         View3D {
             anchors.fill: parent
@@ -129,8 +180,10 @@ Item {
                 clearColor: root.backgroundColor
                 antialiasingMode: SceneEnvironment.MSAA
                 antialiasingQuality: SceneEnvironment.High
-                debugSettings: DebugSettings { wireframeEnabled: root.wireframe }
             }
+
+            Node {
+                id: sceneRoot
 
             Node {
                 id: pivot
@@ -163,13 +216,124 @@ Item {
 
             RuntimeLoader {
                 id: loader
-                source: side.source
+                source: side.hasSphere ? "" : side.source
                 onStatusChanged: {
-                    if (status === RuntimeLoader.Success)
+                    if (status === RuntimeLoader.Success) {
+                        side.originals = []
+                        side.applyMaterialMode()
                         root.sideLoaded(side.isAfter, true, "")
-                    else if (status === RuntimeLoader.Error)
+                    } else if (status === RuntimeLoader.Error) {
                         root.sideLoaded(side.isAfter, false, errorString)
+                    }
                 }
+            }
+
+            // Plain grey, for "No material".
+            PrincipledMaterial {
+                id: clay
+                baseColor: "#b9b9b9"
+                roughness: 0.75
+                lighting: root.lit ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
+            }
+
+            // A material file on a ball, lit like the models.
+            Model {
+                visible: side.hasSphere
+                source: "#Sphere"
+                materials: [root.useMaterials ? sphereMaterial : clay]
+                PrincipledMaterial {
+                    id: sphereMaterial
+                    readonly property var look: side.sphere || ({})
+                    lighting: root.lit ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
+                    baseColor: look.baseColor || "white"
+                    baseColorMap: look.baseMap ? baseTexture : null
+                    metalness: look.metalness !== undefined ? look.metalness : 0
+                    roughness: look.roughness !== undefined ? look.roughness : 0.5
+                    normalMap: look.normalMap ? normalTexture : null
+                    normalStrength: look.normalStrength !== undefined ? look.normalStrength : 1
+                    emissiveFactor: look.emission ? Qt.vector3d(look.emission.r, look.emission.g, look.emission.b) : Qt.vector3d(0, 0, 0)
+                    emissiveMap: look.emissionMap ? emissionTexture : null
+                }
+                Texture {
+                    id: baseTexture
+                    source: sphereMaterial.look.baseMap || ""
+                    scaleU: sphereMaterial.look.tiling ? sphereMaterial.look.tiling.x : 1
+                    scaleV: sphereMaterial.look.tiling ? sphereMaterial.look.tiling.y : 1
+                    positionU: sphereMaterial.look.offset ? sphereMaterial.look.offset.x : 0
+                    positionV: sphereMaterial.look.offset ? sphereMaterial.look.offset.y : 0
+                }
+                Texture {
+                    id: normalTexture
+                    source: sphereMaterial.look.normalMap || ""
+                    scaleU: baseTexture.scaleU
+                    scaleV: baseTexture.scaleV
+                }
+                Texture {
+                    id: emissionTexture
+                    source: sphereMaterial.look.emissionMap || ""
+                    scaleU: baseTexture.scaleU
+                    scaleV: baseTexture.scaleV
+                }
+            }
+            } // sceneRoot
+        }
+
+        // The edges, drawn over whichever surface is chosen: a copy of the model in plain black, seen
+        // through a camera that follows the same numbers, with only its wireframe and a see-through
+        // background. Its own copy, so the edges stay black however the surface is drawn; loaded
+        // only while Wireframe is on.
+        View3D {
+            anchors.fill: parent
+            visible: root.wireframe
+            camera: edgeCamera
+            environment: SceneEnvironment {
+                backgroundMode: SceneEnvironment.Transparent
+                antialiasingMode: SceneEnvironment.MSAA
+                antialiasingQuality: SceneEnvironment.High
+                debugSettings: DebugSettings { wireframeEnabled: true }
+            }
+
+            Node {
+                position: root.center.plus(root.panOffset)
+                eulerRotation: Qt.vector3d(root.pitch, root.yaw, 0)
+                PerspectiveCamera {
+                    id: edgeCamera
+                    position: Qt.vector3d(0, 0, root.distance)
+                    fieldOfView: root.fieldOfView
+                    clipNear: camera.clipNear
+                    clipFar: camera.clipFar
+                }
+            }
+
+            PrincipledMaterial {
+                id: ink
+                baseColor: "black"
+                lighting: PrincipledMaterial.NoLighting
+            }
+
+            RuntimeLoader {
+                id: edgeLoader
+                source: root.wireframe && !side.hasSphere ? side.source : ""
+                onStatusChanged: {
+                    if (status !== RuntimeLoader.Success)
+                        return
+                    const paint = (node) => {
+                        if (!node)
+                            return
+                        if (node.materials !== undefined && node.geometry !== undefined)
+                            node.materials = [ink]
+                        const kids = node.children || []
+                        for (let i = 0; i < kids.length; ++i)
+                            paint(kids[i])
+                    }
+                    paint(edgeLoader)
+                }
+            }
+
+            Model {
+                visible: side.hasSphere
+                source: "#Sphere"
+                materials: [ink]
             }
         }
 
@@ -198,12 +362,14 @@ Item {
         SideView {
             id: beforeView
             source: root.beforeSource
+            sphere: root.beforeSphere
             title: root.beforeTitle
             message: root.beforeMessage
         }
         SideView {
             id: afterView
             source: root.afterSource
+            sphere: root.afterSphere
             title: root.afterTitle
             message: root.afterMessage
             isAfter: true

@@ -1,5 +1,7 @@
 #include "core/preview/FileKinds.h"
 
+#include "core/preview/UnityMaterial.h"
+
 #include "core/i18n/Localization.h"
 #include "core/model/BringBack.h"
 #include "core/parsing/DiffParser.h"
@@ -108,6 +110,8 @@ ViewerKind viewerFor(const FileDiff &diff, bool renderMarkdown)
     case Kind::Text:
         if (renderMarkdown && isMarkdownPath(diff.file.path) && !diff.afterData.isEmpty())
             return ViewerKind::Markdown;
+        if (renderMarkdown && UnityMaterials::isMaterialPath(diff.file.path) && (!diff.afterData.isEmpty() || !diff.beforeData.isEmpty()))
+            return ViewerKind::Material;
         return diff.hunks.isEmpty() ? ViewerKind::Message : ViewerKind::TextDiff;
     case Kind::Image:
         return ViewerKind::ImageCompare;

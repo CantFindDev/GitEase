@@ -113,6 +113,16 @@ void AppSettings::setRailHidden(bool hidden)
     m_settings.setValue(QStringLiteral("studio/railHidden"), hidden);
 }
 
+bool AppSettings::railOnRight() const
+{
+    return m_settings.value(QStringLiteral("studio/railRight"), false).toBool();
+}
+
+void AppSettings::setRailOnRight(bool onRight)
+{
+    m_settings.setValue(QStringLiteral("studio/railRight"), onRight);
+}
+
 bool AppSettings::viewerPinned() const
 {
     return m_settings.value(QStringLiteral("studio/viewerPinned"), true).toBool();

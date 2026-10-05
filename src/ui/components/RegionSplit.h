@@ -25,14 +25,18 @@ public:
     static RegionLayouts &instance();
 
     bool railHidden() const { return m_railHidden; }
+    bool railOnRight() const { return m_railOnRight; }
     bool viewerPinned() const { return m_viewerPinned; }
     /// Hides or shows the rail in every project; signals only on a change.
     void setRailHidden(bool hidden);
+    /// Puts the rail on the right of every window, or back on the left; signals only on a change.
+    void setRailOnRight(bool onRight);
     /// Pins every screen's Content Viewer beside its region, or lets it float; signals only on a change.
     void setViewerPinned(bool pinned);
 
 signals:
     void railHiddenChanged(bool hidden);
+    void railSideChanged(bool onRight);
     void viewerPinnedChanged(bool pinned);
     /// `screen` was rearranged by `source`; the others read it again.
     void changed(const QString &screen, const QObject *source);
@@ -43,6 +47,7 @@ signals:
 
 private:
     bool m_railHidden = false;
+    bool m_railOnRight = false;
     bool m_viewerPinned = true;
 };
 

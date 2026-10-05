@@ -33,6 +33,7 @@ enum class ViewerKind {
     Markdown,     ///< the page rendered
     TextDiff,     ///< lines added and removed
     Model3D,
+    Material,     ///< a Unity material on a ball, before and now
     Video,
     Audio,        ///< waveforms before and now, played one side at a time
     Midi,         ///< piano rolls before and now

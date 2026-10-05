@@ -55,6 +55,7 @@ add_library(gitease_core STATIC
     core/preview/AudioPeaks.h          core/preview/AudioPeaks.cpp
     core/preview/MidiFile.h            core/preview/MidiFile.cpp
     core/preview/FileKinds.h           core/preview/FileKinds.cpp
+    core/preview/UnityMaterial.h       core/preview/UnityMaterial.cpp
     core/preview/TextEditing.h         core/preview/TextEditing.cpp
     core/preview/EmbeddedPreview.h     core/preview/EmbeddedPreview.cpp
     core/model/Snapshot.h
@@ -87,6 +88,7 @@ add_library(gitease_core STATIC
     core/safety/BackupRetention.h      core/safety/BackupRetention.cpp
     core/process/GitCommand.h
     core/process/GitCredentials.h      core/process/GitCredentials.cpp
+    core/process/CredentialChannel.h   core/process/CredentialChannel.cpp
     core/github/HttpClient.h           core/github/HttpClient.cpp
     core/github/GitHub.h               core/github/GitHubApi.cpp
     core/github/DeviceFlow.h           core/github/DeviceFlow.cpp
@@ -213,6 +215,7 @@ add_library(gitease_ui STATIC
     ui/components/FileMenu.h         ui/components/FileMenu.cpp
     ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp
     ui/components/Paint.h            ui/components/Paint.cpp
+    ui/components/FlowLayout.h       ui/components/FlowLayout.cpp
     ui/components/SettingsParts.h    ui/components/SettingsParts.cpp
     ui/components/AvatarPictures.h   ui/components/AvatarPictures.cpp
     ui/components/HoverFader.h            ui/components/HoverFader.cpp
