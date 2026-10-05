@@ -24,6 +24,8 @@ QString stateWord(ChangeKind kind)
         return L(QStringLiteral("files.a11y.state.renamed"));
     case ChangeKind::Conflicted:
         return L(QStringLiteral("files.a11y.state.conflicted"));
+    case ChangeKind::LeftOut:
+        return L(QStringLiteral("files.a11y.state.leftOut"));
     }
     return {};
 }
@@ -42,6 +44,8 @@ QString groupName(ChangeKind kind)
         return L(QStringLiteral("fileTree.groupRenamed"));
     case ChangeKind::Conflicted:
         return L(QStringLiteral("fileTree.groupBothChanged"));
+    case ChangeKind::LeftOut:
+        return L(QStringLiteral("fileTree.groupLeftOut"));
     }
     return {};
 }
@@ -80,15 +84,18 @@ struct FileTreeModel::Node {
     QString sortKey;      ///< name case-folded once, so sorting compares plain strings
     QString path;         // full repo-relative path
     int fileIndex = -1;   // index into m_files, or -1 for folders
+    int leftOutIndex = -1; ///< index into m_leftOut for a left-out row, otherwise -1
     Node *parent = nullptr;
     int row = 0;
     int fileCount = 0;    // files in this subtree
     int checkedCount = 0; // checked files in this subtree
     int tickableCount = 0; ///< files in this subtree that may be ticked at all
+    int leftOutCount = 0;  ///< left-out rows in this subtree
     int groupKind = -1;   // a heading row in the ByChange shape: the ChangeKind it gathers
     std::vector<std::unique_ptr<Node>> children;
 
-    bool isFolder() const { return fileIndex < 0; }
+    bool isFolder() const { return fileIndex < 0 && leftOutIndex < 0; }
+    bool isLeftOut() const { return leftOutIndex >= 0; }
 };
 
 FileTreeModel::FileTreeModel(bool checkable, QObject *parent)
@@ -322,6 +329,18 @@ void FileTreeModel::setFiles(QList<FileChange> files)
     emit checkedCountChanged();
 }
 
+void FileTreeModel::setLeftOut(QList<FileChange> entries, QSet<QString> folders)
+{
+    std::sort(entries.begin(), entries.end(), [](const FileChange &a, const FileChange &b) { return a.path < b.path; });
+    if (entries == m_leftOut && folders == m_leftOutFolders)
+        return;
+    m_leftOut = std::move(entries);
+    m_leftOutFolders = std::move(folders);
+    beginResetModel();
+    rebuild();
+    endResetModel();
+}
+
 void FileTreeModel::rebuild()
 {
     m_root = std::make_unique<Node>();
@@ -358,6 +377,19 @@ void FileTreeModel::rebuild()
         leaf->name = file.path.mid(slash + 1);
         leaf->path = file.path;
         leaf->fileIndex = i;
+        leaf->parent = folder;
+        folder->children.push_back(std::move(leaf));
+    }
+    for (int i = 0; i < m_leftOut.size(); ++i) {
+        const FileChange &entry = m_leftOut.at(i);
+        if (!passesFilter(entry))
+            continue;
+        const qsizetype slash = entry.path.lastIndexOf(QLatin1Char('/'));
+        Node *folder = folderFor(slash < 0 ? QString() : entry.path.left(slash), folderFor);
+        auto leaf = std::make_unique<Node>();
+        leaf->name = entry.path.mid(slash + 1);
+        leaf->path = entry.path;
+        leaf->leftOutIndex = i;
         leaf->parent = folder;
         folder->children.push_back(std::move(leaf));
     }
@@ -402,12 +434,26 @@ void FileTreeModel::rebuildWithoutFolders()
         leaf->row = int(parent->children.size());
         parent->children.push_back(std::move(leaf));
     };
+    const auto addLeftOut = [this](Node *parent) {
+        for (int i = 0; i < m_leftOut.size(); ++i) {
+            if (!passesFilter(m_leftOut.at(i)))
+                continue;
+            auto leaf = std::make_unique<Node>();
+            leaf->name = m_leftOut.at(i).path;
+            leaf->path = m_leftOut.at(i).path;
+            leaf->leftOutIndex = i;
+            leaf->parent = parent;
+            leaf->row = int(parent->children.size());
+            parent->children.push_back(std::move(leaf));
+        }
+    };
 
     if (m_grouping == Grouping::Flat) {
         for (int i = 0; i < m_files.size(); ++i) {
             if (passesFilter(m_files.at(i)))
                 addLeaf(m_root.get(), i);
         }
+        addLeftOut(m_root.get());
         sortChildren(m_root.get());
         updateCounts(m_root.get());
         return;
@@ -432,6 +478,14 @@ void FileTreeModel::rebuildWithoutFolders()
             addLeaf(group, i);
         }
     }
+    // What is left out comes last, under a heading of its own.
+    auto heading = std::make_unique<Node>();
+    heading->groupKind = int(ChangeKind::LeftOut);
+    heading->parent = m_root.get();
+    heading->row = int(m_root->children.size());
+    addLeftOut(heading.get());
+    if (!heading->children.empty())
+        m_root->children.push_back(std::move(heading));
     sortChildren(m_root.get());
     updateCounts(m_root.get());
 }
@@ -440,18 +494,21 @@ void FileTreeModel::updateCounts(Node *node)
 {
     if (!node->isFolder()) {
         node->fileCount = 1;
-        node->tickableCount = isTickable(node->path) ? 1 : 0;
+        node->tickableCount = !node->isLeftOut() && isTickable(node->path) ? 1 : 0;
+        node->leftOutCount = node->isLeftOut() ? 1 : 0;
         node->checkedCount = node->tickableCount > 0 && !m_unchecked.contains(node->path) ? 1 : 0;
         return;
     }
     node->fileCount = 0;
     node->checkedCount = 0;
     node->tickableCount = 0;
+    node->leftOutCount = 0;
     for (auto &child : node->children) {
         updateCounts(child.get());
         node->fileCount += child->fileCount;
         node->checkedCount += child->checkedCount;
         node->tickableCount += child->tickableCount;
+        node->leftOutCount += child->leftOutCount;
     }
 }
 
@@ -468,7 +525,9 @@ QModelIndex FileTreeModel::indexFor(const Node *node) const
 const FileChange *FileTreeModel::fileAt(const QModelIndex &index) const
 {
     const Node *node = index.isValid() ? nodeFor(index) : nullptr;
-    return node && !node->isFolder() ? &m_files.at(node->fileIndex) : nullptr;
+    if (!node || node->isFolder())
+        return nullptr;
+    return node->isLeftOut() ? &m_leftOut.at(node->leftOutIndex) : &m_files.at(node->fileIndex);
 }
 
 QModelIndex FileTreeModel::indexForPath(const QString &filePath) const
@@ -492,7 +551,8 @@ QModelIndex FileTreeModel::indexForPath(const QString &filePath) const
 void FileTreeModel::collectFiles(const Node *node, QList<int> &fileIndexes) const
 {
     if (!node->isFolder()) {
-        fileIndexes.append(node->fileIndex);
+        if (!node->isLeftOut()) // a left-out row is never ticked, saved or discarded with its folder
+            fileIndexes.append(node->fileIndex);
         return;
     }
     for (const auto &child : node->children)
@@ -597,7 +657,7 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
     if (!index.isValid())
         return {};
     const Node *node = nodeFor(index);
-    const FileChange *file = node->isFolder() ? nullptr : &m_files.at(node->fileIndex);
+    const FileChange *file = fileAt(index);
 
     switch (role) {
     case Qt::AccessibleTextRole:
@@ -629,7 +689,8 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
             return L(QStringLiteral("changes.renamedFrom"), {{QStringLiteral("file"), PathUtils::displayPath(file->path)}, {QStringLiteral("original"), PathUtils::displayPath(file->originalPath)}});
         return PathUtils::displayPath(node->path);
     case Qt::CheckStateRole:
-        if (!m_checkable)
+        // Nothing to tick in a left-out row, or in a folder or heading holding only those.
+        if (!m_checkable || node->isLeftOut() || (node->leftOutCount > 0 && node->leftOutCount == node->fileCount))
             return {};
         if (node->checkedCount == 0)
             return Qt::Unchecked;
@@ -655,7 +716,9 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
     case NoteCountRole:
         return file ? m_noteCounts.value(file->path) : 0;
     case ReservableRole:
-        return file && isReservable(file->path);
+        return file && !node->isLeftOut() && isReservable(file->path);
+    case LeftOutFolderRole:
+        return node->isLeftOut() && m_leftOutFolders.contains(node->path);
     case SizeRole: {
         const auto size = file ? m_sizes.constFind(file->path) : m_sizes.constEnd();
         return size != m_sizes.constEnd() ? QVariant(*size) : QVariant();

@@ -29,6 +29,7 @@
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
 #include "ui/online/GitHubSession.h"
+#include "ui/pages/RepositoryPage.h"
 #include "ui/pages/RepositoryTabs.h"
 #include "core/resources/ResourcePaths.h"
 #include "ui/pages/OnboardingPage.h"
@@ -180,6 +181,12 @@ void MainWindow::createMenus()
     QAction *settingsAction = fileMenu->addAction(core::L(QStringLiteral("menu.settingsMoreMenu")), QKeySequence::Preferences, this,
                                                   &MainWindow::showSettings);
     settingsAction->setMenuRole(QAction::PreferencesRole);
+    // The project in front's own settings; on macOS it sits in the application menu beside Settings.
+    m_projectSettingsAction = fileMenu->addAction(core::L(QStringLiteral("menu.projectSettingsMoreMenu")), this, [this] {
+        if (RepositoryPage *page = m_projects ? m_projects->currentPage() : nullptr)
+            page->openProjectSettings();
+    });
+    m_projectSettingsAction->setMenuRole(QAction::ApplicationSpecificRole);
     fileMenu->addSeparator();
     QAction *quitAction = fileMenu->addAction(core::L(QStringLiteral("menu.quitMenu")), QKeySequence::Quit, this, &MainWindow::quitRequested);
     quitAction->setMenuRole(QAction::QuitRole);
@@ -269,6 +276,7 @@ void MainWindow::updateActions()
     m_downloadAction->setEnabled(haveGit);
     m_recentMenu->setEnabled(haveGit);
     m_closeAction->setEnabled(repoOpen);
+    m_projectSettingsAction->setEnabled(repoOpen);
     m_refreshAction->setEnabled(repoOpen);
     m_layoutMenu->setEnabled(repoOpen);
 

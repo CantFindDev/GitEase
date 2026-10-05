@@ -104,6 +104,53 @@ private slots:
         QCOMPARE(IgnoreList::updated(before, {}, {QStringLiteral("*.tmp")}), QByteArray("build/\n"));
     }
 
+    void keepsExceptionsAfterTheRulesTheyAnswer()
+    {
+        const QByteArray text = IgnoreList::updated({}, {QStringLiteral("*.psd"), QStringLiteral("!/Art/hero.psd"), QStringLiteral("/build/")});
+        QCOMPARE(text, QByteArray("# Added by GitEase\n*.psd\n/build/\n!/Art/hero.psd\n"));
+    }
+
+    void writesAnExceptionForOnePath()
+    {
+        QCOMPARE(IgnoreList::exceptionFor(QStringLiteral("Art/hero [final].psd"), false), QStringLiteral("!/Art/hero \\[final].psd"));
+        QCOMPARE(IgnoreList::exceptionFor(QStringLiteral("build/"), true), QStringLiteral("!/build/"));
+    }
+
+    void removesOnlyTheLineThatStillReadsTheSame()
+    {
+        const QByteArray text("# mine\nbuild/\n*.log\n");
+        QCOMPARE(IgnoreList::withoutLine(text, 3, QStringLiteral("*.log")), QByteArray("# mine\nbuild/\n"));
+        QCOMPARE(IgnoreList::withoutLine(text, 3, QStringLiteral("*.tmp")), text);
+        QCOMPARE(IgnoreList::withoutLine(text, 9, QStringLiteral("*.log")), text);
+        const QByteArray ours("build/\n\n# Added by GitEase\n*.tmp\n");
+        QCOMPARE(IgnoreList::withoutLine(ours, 4, QStringLiteral("*.tmp")), QByteArray("build/\n"));
+    }
+
+    void listsRulesWithTheirLines()
+    {
+        const QList<IgnoreRule> rules = IgnoreList::rulesOf("# hand\nbuild/\n\n# Added by GitEase\n*.tmp\n!/keep.tmp\n");
+        QCOMPARE(rules.size(), 3);
+        QCOMPARE(rules.at(0).line, 2);
+        QVERIFY(!rules.at(0).byGitEase);
+        QCOMPARE(rules.at(1).pattern, QStringLiteral("*.tmp"));
+        QVERIFY(rules.at(1).byGitEase);
+        QVERIFY(rules.at(2).exception);
+    }
+
+    void readsCheckIgnoreRecords()
+    {
+        const char raw[] = ".gitignore\0" "2\0" "*.log\0" "a b.log\0" "sub/.gitignore\0" "1\0" "out/\0" "sub/out/\0";
+        const QByteArray output(raw, sizeof(raw) - 1);
+        const QList<LeftOutMatch> matches = IgnoreList::parseCheckIgnore(output);
+        QCOMPARE(matches.size(), 2);
+        QCOMPARE(matches.at(0).path, QStringLiteral("a b.log"));
+        QCOMPARE(matches.at(0).line, 2);
+        QCOMPARE(matches.at(1).listPath, QStringLiteral("sub/.gitignore"));
+        QVERIFY(IgnoreList::isProjectList(QStringLiteral("sub/.gitignore")));
+        QVERIFY(!IgnoreList::isProjectList(QStringLiteral(".git/info/exclude")));
+        QVERIFY(!IgnoreList::isProjectList(QStringLiteral("/Users/me/.config/git/ignore")));
+    }
+
     void recognisesKindsOfProject()
     {
         QCOMPARE(IgnoreTemplates::detect({QStringLiteral("Assets"), QStringLiteral("ProjectSettings"), QStringLiteral("Packages")}, {}),
@@ -241,6 +288,95 @@ private slots:
         QCOMPARE(repo.git({QStringLiteral("ls-tree"), QStringLiteral("--name-only"), QStringLiteral("HEAD")}),
                  QByteArray(".gitignore\n"));
         QVERIFY(m_service->state()->status().files.isEmpty());
+    }
+
+    void listsWhatIsLeftOutWithItsRule()
+    {
+        TempRepo repo(QStringLiteral("görünmeyen"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral(".gitignore"), "build/\n*.log\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("build/out 1.bin"), "x");
+        repo.writeFile(QStringLiteral("build/out 2.bin"), "x");
+        repo.writeFile(QStringLiteral("Logs/run one.log"), "x");
+        open(repo.root());
+
+        auto found = std::make_shared<QList<LeftOutMatch>>();
+        run(m_service->loadLeftOut([found](const QList<LeftOutMatch> &matches) { *found = matches; }));
+        QCOMPARE(found->size(), 2);
+        QCOMPARE(found->at(0).path, QStringLiteral("Logs/run one.log"));
+        QCOMPARE(found->at(0).line, 2);
+        QCOMPARE(found->at(1).path, QStringLiteral("build/"));
+        QCOMPARE(found->at(1).pattern, QStringLiteral("build/"));
+    }
+
+    void bringsBackOneFileAndKeepsTheRule()
+    {
+        TempRepo repo(QStringLiteral("geri getir"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral(".gitignore"), "*.psd\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("Art/hero.psd"), "x");
+        repo.writeFile(QStringLiteral("Art/sketch.psd"), "x");
+        open(repo.root());
+        QVERIFY(m_service->state()->status().files.isEmpty());
+
+        run(m_service->stopLeavingOutPath(QStringLiteral("Art/hero.psd"), false));
+        QCOMPARE(repo.readFile(QStringLiteral(".gitignore")), QByteArray("*.psd\n\n# Added by GitEase\n!/Art/hero.psd\n"));
+        const QList<FileChange> files = m_service->state()->status().files;
+        QCOMPARE(files.size(), 1);
+        QCOMPARE(files.constFirst().path, QStringLiteral("Art/hero.psd"));
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")})).trimmed(),
+                 QStringLiteral("Stop leaving out Art/hero.psd"));
+    }
+
+    void refusesAnExceptionALaterRuleWouldUndo()
+    {
+        TempRepo repo(QStringLiteral("sonraki kural"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral(".gitignore"), "# Added by GitEase\n/x/\n\n*.psd\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("hero.psd"), "x");
+        open(repo.root());
+        const QByteArray before = repo.readFile(QStringLiteral(".gitignore"));
+        const QByteArray head = repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        const auto outcome = track(m_service->stopLeavingOutPath(QStringLiteral("hero.psd"), false));
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000);
+        QCOMPARE(outcome->state, GitOperation::State::Failed);
+        QCOMPARE(outcome->error.id, QStringLiteral("guard_stillLeftOut"));
+        QCOMPARE(repo.readFile(QStringLiteral(".gitignore")), before);
+        QCOMPARE(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
+    }
+
+    void removesAHandWrittenRuleAndSavesIt()
+    {
+        TempRepo repo(QStringLiteral("kuralı kaldır"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral(".gitignore"), "# mine\nbuild/\n*.log\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("run.log"), "x");
+        open(repo.root());
+
+        run(m_service->removeLeaveOutRule(QStringLiteral(".gitignore"), 3, QStringLiteral("*.log")));
+        QCOMPARE(repo.readFile(QStringLiteral(".gitignore")), QByteArray("# mine\nbuild/\n"));
+        QCOMPARE(m_service->state()->status().files.size(), 1);
+        QCOMPARE(repo.git({QStringLiteral("status"), QStringLiteral("--porcelain"), QStringLiteral(".gitignore")}), QByteArray());
+
+        const auto stale = track(m_service->removeLeaveOutRule(QStringLiteral(".gitignore"), 3, QStringLiteral("*.log")));
+        QTRY_VERIFY_WITH_TIMEOUT(stale->finished, 60000);
+        QCOMPARE(stale->error.id, QStringLiteral("guard_leftOutListChanged"));
+    }
+
+    void savesTheListWrittenAsText()
+    {
+        TempRepo repo(QStringLiteral("metin"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "x");
+        repo.commitAll(QStringLiteral("First"));
+        open(repo.root());
+        run(m_service->saveLeaveOutList("*.tmp\n"));
+        QCOMPARE(repo.git({QStringLiteral("show"), QStringLiteral("HEAD:.gitignore")}), QByteArray("*.tmp\n"));
     }
 
 private:

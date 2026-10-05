@@ -144,6 +144,8 @@ std::pair<QString, QString> stateOf(core::ChangeKind kind)
         return {QStringLiteral("file-renamed"), core::L(QStringLiteral("inspector.state.renamed"))};
     case core::ChangeKind::Conflicted:
         return {QStringLiteral("conflict"), core::L(QStringLiteral("inspector.state.conflicted"))};
+    case core::ChangeKind::LeftOut:
+        return {QStringLiteral("eye-off"), core::L(QStringLiteral("inspector.state.leftOut"))};
     }
     return {};
 }
@@ -920,6 +922,10 @@ void DiffView::resetVersions()
         case core::ChangeKind::Conflicted:
             iconName = QStringLiteral("conflict");
             status = core::L(QStringLiteral("inspector.versions.statusDeciding"));
+            break;
+        case core::ChangeKind::LeftOut:
+            iconName = QStringLiteral("eye-off");
+            status = core::L(QStringLiteral("inspector.versions.statusLeftOut"));
             break;
         }
     }

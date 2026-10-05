@@ -62,6 +62,12 @@ public:
     // Whether the composer's main button saves and then syncs; "Save" alone unless chosen (Q-UI-4).
     bool saveAndSync() const;
     void setSaveAndSync(bool on);
+    /// The description height the person dragged the composer to, in pixels; 0 follows the text.
+    int composerDescriptionHeight() const;
+    void setComposerDescriptionHeight(int height);
+    /// Whether Changed files also lists what the project leaves out (the eye beside "Folders").
+    bool showLeftOut() const;
+    void setShowLeftOut(bool shown);
     void setStudioSplitter(const QByteArray &state);
     /// Whether the rail (the timeline on the left) is hidden, in every window and project.
     bool railHidden() const;

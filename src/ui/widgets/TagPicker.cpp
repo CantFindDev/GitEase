@@ -56,9 +56,9 @@ constexpr int kPickerWidth = 260;
 } // namespace
 
 void applySnapshotTags(QWidget *parent, core::IGitBackend &backend, core::RepositoryState &state, const core::Snapshot &snapshot,
-                       const QStringList &ids)
+                       const QStringList &ids, const std::optional<QStringList> &was)
 {
-    const QStringList before = state.tagsOn(snapshot.id);
+    const QStringList before = was.value_or(state.tagsOn(snapshot.id));
     state.setTagsOn(snapshot.id, ids);
     QPointer<QWidget> owner(parent);
     QPointer<core::RepositoryState> shown(&state);
@@ -69,6 +69,28 @@ void applySnapshotTags(QWidget *parent, core::IGitBackend &backend, core::Reposi
         if (error.isError() && owner)
             ErrorDialog::showError(error, owner);
     });
+}
+
+void pickSnapshotTags(QWidget *owner, const QRect &globalAnchor, core::IGitBackend &backend, core::RepositoryState &state,
+                      const core::Snapshot &snapshot)
+{
+    const QStringList original = state.tagsOn(snapshot.id);
+    QPointer<QWidget> parent(owner);
+    QPointer<core::RepositoryState> shown(&state);
+    const QString id = snapshot.id;
+    TagPicker::open(owner, globalAnchor, state.tagDefinitions(), original,
+                    [parent, &backend, shown, snapshot, original](const QStringList &ids) {
+                        if (parent && shown)
+                            applySnapshotTags(parent, backend, *shown, snapshot, ids, original);
+                    },
+                    [parent, &backend](const QList<core::TagDefinition> &tags) {
+                        if (parent)
+                            whenSucceeded(parent, backend.saveTagLists(std::nullopt, tags), [] {});
+                    },
+                    [shown, id](const QStringList &ids) {
+                        if (shown)
+                            shown->setTagsOn(id, ids);
+                    });
 }
 
 void addColorChoices(QMenu *menu, const QString &current, QWidget *dialogParent, std::function<void(const QString &)> chosen)
@@ -425,17 +447,17 @@ void ChipComboBox::showPopup()
 }
 
 void TagPicker::open(QWidget *owner, const QRect &globalAnchor, const QList<core::TagDefinition> &definitions,
-                     const QStringList &selected, Chosen chosen, Edited edited)
+                     const QStringList &selected, Chosen chosen, Edited edited, Chosen previewed)
 {
     auto *panel = new PopupPanel(owner);
     panel->setAttribute(Qt::WA_DeleteOnClose);
-    auto *picker = new TagPicker(panel, definitions, selected, std::move(chosen), std::move(edited));
+    auto *picker = new TagPicker(panel, definitions, selected, std::move(chosen), std::move(edited), std::move(previewed));
     panel->popupAt(owner, globalAnchor, std::max(kPickerWidth, globalAnchor.width()));
     Q_UNUSED(picker);
 }
 
 TagPicker::TagPicker(PopupPanel *panel, const QList<core::TagDefinition> &definitions, const QStringList &selected, Chosen chosen,
-                     Edited edited)
+                     Edited edited, Chosen previewed)
     : QWidget(panel)
     , m_panel(panel)
     , m_rows(new QVBoxLayout)
@@ -444,6 +466,7 @@ TagPicker::TagPicker(PopupPanel *panel, const QList<core::TagDefinition> &defini
     , m_selectedAtStart(selected)
     , m_chosen(std::move(chosen))
     , m_editedCallback(std::move(edited))
+    , m_previewed(std::move(previewed))
 {
     SearchField *filter = m_panel->addSearch(core::L(QStringLiteral("tagPicker.filter")));
     connect(filter, &QLineEdit::textChanged, this, [this](const QString &text) {
@@ -487,6 +510,7 @@ TagPicker::TagPicker(PopupPanel *panel, const QList<core::TagDefinition> &defini
     clear->setCursor(Qt::PointingHandCursor);
     connect(clear, &QPushButton::clicked, this, [this] {
         m_selected.clear();
+        preview();
         m_panel->close();
     });
     m_panel->footerLayout()->addWidget(clear, 0, Qt::AlignLeft);
@@ -540,6 +564,13 @@ void TagPicker::toggle(const QString &id)
         if (row->id() == id)
             row->setTicked(m_selected.contains(id));
     }
+    preview();
+}
+
+void TagPicker::preview()
+{
+    if (m_previewed)
+        m_previewed(m_selected);
 }
 
 void TagPicker::create(const QString &name)
@@ -556,6 +587,7 @@ void TagPicker::create(const QString &name)
     m_definitions.append({id, name, keys.at(int(m_definitions.size() % keys.size()))});
     m_selected.append(id);
     m_edited = true;
+    preview();
     m_filter.clear();
     if (auto *search = m_panel->findChild<SearchField *>())
         search->clear();

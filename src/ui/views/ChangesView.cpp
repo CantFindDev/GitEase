@@ -126,6 +126,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_reserveButton(new QPushButton(m_reserveBar))
     , m_preview(new DiffView(&settings, this))
     , m_undo(std::move(undo))
+    , m_settings(settings)
 {
     m_preview->setNotesSource(&m_state);
     m_preview->setNotesScope([this](const QString &path) { return m_state.pendingNotesAbout(path); });
@@ -182,6 +183,18 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     });
     m_summary->setFont(themeFont(QStringLiteral("sm")));
     m_summary->setForegroundRole(QPalette::PlaceholderText);
+
+    // The eye, like a file manager's "show hidden files": lists what the project leaves out too.
+    m_showLeftOut = new IconButton(QStringLiteral("eye-off"), core::L(QStringLiteral("changes.showLeftOutHint")), this, false);
+    m_showLeftOut->setCheckable(true);
+    m_showLeftOut->setAccessibleName(core::L(QStringLiteral("changes.showLeftOut")));
+    connect(m_showLeftOut, &QToolButton::toggled, this, [this](bool shown) {
+        m_settings.setShowLeftOut(shown);
+        setLeftOutShown(shown);
+    });
+    m_leftOutBar = new NoticeBar(NoticeBar::Tone::Neutral, this);
+    m_leftOutBar->setIconName(QStringLiteral("eye-off"));
+    m_leftOutBar->hide();
 
     // Several files selected: what can be done to all of them, as buttons rather than only a
     // right-click menu (docs/ui/05 §1c).
@@ -268,6 +281,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
 
     connect(m_composer, &SnapshotComposer::saveRequested, this, &ChangesView::save);
     m_composer->setSaveAndSync(settings.saveAndSync());
+    m_composer->setChosenDescriptionHeight(settings.composerDescriptionHeight());
+    connect(m_composer, &SnapshotComposer::chosenDescriptionHeightChanged, this,
+            [&settings](int height) { settings.setComposerDescriptionHeight(height); });
     m_composer->setAdvanced(settings.advancedMode());
     m_preview->setEditHandler([this](const QString &absolutePath) {
         openInEditor(QDir(m_state.root()).relativeFilePath(absolutePath));
@@ -329,6 +345,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     searchRow->setSpacing(themeSpace(QStringLiteral("sm")));
     searchRow->addWidget(m_search, 2);
     searchRow->addStretch(1);
+    searchRow->addWidget(m_showLeftOut);
     searchRow->addWidget(m_arrangement);
     auto *countRow = new QHBoxLayout;
     countRow->setSpacing(themeSpace(QStringLiteral("sm")));
@@ -344,6 +361,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->addLayout(searchRow);
     leftLayout->addLayout(countRow);
     leftLayout->addWidget(m_bulkBar);
+    leftLayout->addWidget(m_leftOutBar);
     m_columns = new FileTableHeader(m_files, m_model, left);
     m_table = FileTableHeader::framed(m_columns, m_files, left);
     leftLayout->addWidget(m_table, 1);
@@ -410,6 +428,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(&m_model, &QAbstractItemModel::modelReset, this, &ChangesView::onListRebuilt);
     connect(&m_state, &core::RepositoryState::locksChanged, this, &ChangesView::updateReserveBar);
     onOpened();
+    m_showLeftOut->setChecked(m_settings.showLeftOut());
 }
 
 bool ChangesView::focusSearch()
@@ -443,6 +462,8 @@ void ChangesView::onOpened()
     m_collapsedFolders.clear();
     m_largeFiles = {};
     m_setupHead.clear(); // onStatusChanged() reads the new project's setup
+    m_leftOutRules.clear(); // another project leaves out other things; onStatusChanged() asks again
+    m_model.setLeftOut({}, {});
     ++m_previewRequest;
     m_preview->showEmpty();
     onStatusChanged();
@@ -472,6 +493,10 @@ void ChangesView::onStatusChanged()
     updateDecisionButtons();
     updateReserveBar(); // the project may have gone online, or the file may be gone
     updateCounts();
+
+    // A new or deleted file, or a changed list, can change what is left out.
+    if (m_showLeftOut->isChecked() && loaded)
+        loadLeftOut();
 
     // The file may have been edited in another program: refresh its preview quietly.
     if (!m_currentPath.isEmpty() && hasFiles)
@@ -545,13 +570,15 @@ void ChangesView::updateCounts()
     const bool waiting = m_skeleton->isLoading();
     m_selectAll->setVisible(total > 0);
     updateSelectionActions();
-    const bool listShown = (total > 0 && !nothingMatches) || waiting;
+    // Left-out rows are listed even when nothing has changed, so the eye always shows something.
+    const bool leftOutShown = !m_model.leftOut().isEmpty() && m_model.visibleFileCount() > 0;
+    const bool listShown = (total > 0 && !nothingMatches) || waiting || leftOutShown;
     m_files->setVisible(listShown);
     m_columns->setVisible(listShown);
     m_table->setVisible(listShown);
-    m_emptyState->setVisible(!waiting && (total == 0 || nothingMatches));
-    m_search->setEnabled(total > 0 || searching);
-    m_arrangement->setEnabled(total > 0 || searching);
+    m_emptyState->setVisible(!waiting && !leftOutShown && (total == 0 || nothingMatches));
+    m_search->setEnabled(total > 0 || searching || !m_model.leftOut().isEmpty());
+    m_arrangement->setEnabled(total > 0 || searching || !m_model.leftOut().isEmpty());
 }
 
 void ChangesView::updateSelectionActions()
@@ -610,6 +637,7 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
         return; // cleared by a list rebuild; onListRebuilt() decides what to show
     if (current.data(core::FileTreeModel::IsFolderRole).toBool()) {
         m_currentPath.clear();
+        updateLeftOutBar();
         ++m_previewRequest;
         QStringList inside;
         for (const core::FileChange &file : m_model.filesUnder(current))
@@ -627,6 +655,7 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
     m_preview->setPath(path);
     updateDecisionButtons();
     updateReserveBar();
+    updateLeftOutBar();
     loadPreview(changed);
 }
 
@@ -775,8 +804,32 @@ void ChangesView::loadPreview(bool pathChanged)
     const auto &files = m_model.files();
     const auto it = std::find_if(files.cbegin(), files.cend(),
                                  [this](const core::FileChange &file) { return file.path == m_currentPath; });
-    if (it == files.cend())
+    if (it == files.cend()) {
+        // A left-out file previews as the file it is on disk; a whole left-out folder as a folder.
+        if (!m_leftOutRules.contains(m_currentPath))
+            return;
+        const int request = ++m_previewRequest;
+        if (m_leftOutRules.value(m_currentPath).path.endsWith(QLatin1Char('/'))) {
+            m_preview->showFolder(m_currentPath, 0);
+            return;
+        }
+        if (pathChanged)
+            m_preview->showLoading();
+        QPointer<ChangesView> self(this);
+        const core::FileChange asNew{m_currentPath, QString(), core::ChangeKind::New};
+        core::GitOperation *operation = m_backend.loadDiff(asNew, [self, request](const core::FileDiff &diff) {
+            if (!self || request != self->m_previewRequest)
+                return;
+            core::FileDiff shown = diff;
+            shown.file.kind = core::ChangeKind::LeftOut;
+            self->m_preview->showDiff(shown);
+        }, this);
+        onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
+            if (error.isError() && request == m_previewRequest)
+                m_preview->showFailed(error.title(), error.message(), error.code);
+        });
         return;
+    }
 
     const int request = ++m_previewRequest;
     if (pathChanged)
@@ -1028,6 +1081,11 @@ void ChangesView::includeCaseRenames()
 
 void ChangesView::showContextMenu(const QPoint &position)
 {
+    const QModelIndex at = m_files->indexAt(position);
+    if (at.isValid() && at.data(core::FileTreeModel::KindRole).toInt() == int(core::ChangeKind::LeftOut)) {
+        showLeftOutMenu(at.data(core::FileTreeModel::PathRole).toString(), m_files->viewport()->mapToGlobal(position));
+        return;
+    }
     const QList<core::FileChange> files = selectedFiles();
     if (files.isEmpty())
         return;
@@ -1111,6 +1169,129 @@ void ChangesView::refreshTags()
 void ChangesView::setAdvancedMode(bool advanced)
 {
     m_composer->setAdvanced(advanced);
+}
+
+void ChangesView::setLeftOutShown(bool shown)
+{
+    m_showLeftOut->setIconName(shown ? QStringLiteral("eye") : QStringLiteral("eye-off"));
+    m_showLeftOut->setToolTip(core::L(shown ? QStringLiteral("changes.hideLeftOutHint") : QStringLiteral("changes.showLeftOutHint")));
+    if (!shown) {
+        m_leftOutRules.clear();
+        m_model.setLeftOut({}, {});
+        updateLeftOutBar();
+        updateCounts();
+        return;
+    }
+    loadLeftOut();
+}
+
+void ChangesView::loadLeftOut()
+{
+    if (!m_state.isOpen())
+        return;
+    if (m_leftOutLoading) {
+        m_leftOutStale = true;
+        return;
+    }
+    m_leftOutLoading = true;
+    QPointer<ChangesView> self(this);
+    core::GitOperation *operation = m_backend.loadLeftOut([self](const QList<core::LeftOutMatch> &matches) {
+        if (!self || !self->m_showLeftOut->isChecked())
+            return;
+        QList<core::FileChange> entries;
+        QSet<QString> folders;
+        self->m_leftOutRules.clear();
+        for (const core::LeftOutMatch &match : matches) {
+            QString path = match.path;
+            const bool folder = path.endsWith(QLatin1Char('/'));
+            while (path.endsWith(QLatin1Char('/')))
+                path.chop(1);
+            if (path.isEmpty())
+                continue;
+            entries.append({path, QString(), core::ChangeKind::LeftOut});
+            if (folder)
+                folders.insert(path);
+            self->m_leftOutRules.insert(path, match);
+        }
+        self->m_model.setLeftOut(std::move(entries), std::move(folders));
+        self->updateLeftOutBar();
+        self->updateCounts();
+    });
+    onFinished(this, operation, [this] {
+        m_leftOutLoading = false;
+        if (m_leftOutStale) {
+            m_leftOutStale = false;
+            loadLeftOut();
+        }
+    }, [this](const core::UserFacingError &) { m_leftOutLoading = false; });
+}
+
+void ChangesView::updateLeftOutBar()
+{
+    const auto rule = m_leftOutRules.constFind(m_currentPath);
+    if (rule == m_leftOutRules.constEnd() || !m_showLeftOut->isChecked()) {
+        m_leftOutBar->hide();
+        return;
+    }
+    const bool inProject = core::IgnoreList::isProjectList(rule->listPath);
+    m_leftOutBar->setText(core::L(inProject ? QStringLiteral("changes.leftOutBy") : QStringLiteral("changes.leftOutByComputer"),
+                                  {{QStringLiteral("rule"), rule->pattern}, {QStringLiteral("list"), rule->listPath}}));
+    m_leftOutBar->clearButtons();
+    const QString path = m_currentPath;
+    QPushButton *justThis = m_leftOutBar->addButton(core::L(QStringLiteral("changes.bringBackThis")));
+    justThis->setToolTip(core::L(QStringLiteral("changes.bringBackThisHint")));
+    connect(justThis, &QPushButton::clicked, this, [this, path] { bringBackLeftOut(path, false); });
+    QPushButton *whole = m_leftOutBar->addButton(core::L(QStringLiteral("changes.bringBackRule"), {{QStringLiteral("rule"), rule->pattern}}));
+    whole->setToolTip(core::L(QStringLiteral("changes.bringBackRuleHint")));
+    whole->setEnabled(inProject);
+    connect(whole, &QPushButton::clicked, this, [this, path] { bringBackLeftOut(path, true); });
+    m_leftOutBar->show();
+}
+
+void ChangesView::showLeftOutMenu(const QString &path, const QPoint &globalPosition)
+{
+    const auto rule = m_leftOutRules.constFind(path);
+    if (rule == m_leftOutRules.constEnd())
+        return;
+    const bool idle = m_runningActions == 0;
+    const QString absolute = core::PathUtils::absolutePath(m_state.root(), path);
+    QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    QAction *justThis = menu.addAction(themeIcon(QStringLiteral("eye")), core::L(QStringLiteral("changes.bringBackThis")));
+    justThis->setToolTip(core::L(QStringLiteral("changes.bringBackThisHint")));
+    justThis->setEnabled(idle);
+    QAction *whole = menu.addAction(themeIcon(QStringLiteral("eye")),
+                                    core::L(QStringLiteral("changes.bringBackRule"), {{QStringLiteral("rule"), rule->pattern}}));
+    whole->setToolTip(core::L(QStringLiteral("changes.bringBackRuleHint")));
+    whole->setEnabled(idle && core::IgnoreList::isProjectList(rule->listPath));
+    menu.addSeparator();
+    QAction *open = menu.addAction(themeIcon(QStringLiteral("edit-file")), core::L(QStringLiteral("changes.openSelectedFile")));
+    open->setEnabled(QFileInfo(absolute).isFile());
+    QAction *reveal = menu.addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("changes.showFolder")));
+    reveal->setEnabled(QFileInfo::exists(absolute));
+
+    QAction *chosen = menu.exec(globalPosition);
+    if (chosen == justThis || chosen == whole)
+        bringBackLeftOut(path, chosen == whole);
+    else if (chosen == open)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(absolute));
+    else if (chosen == reveal)
+        m_platform.revealInFileManager(absolute);
+}
+
+void ChangesView::bringBackLeftOut(const QString &path, bool wholeRule)
+{
+    const auto rule = m_leftOutRules.constFind(path);
+    if (rule == m_leftOutRules.constEnd())
+        return;
+    core::GitOperation *operation = wholeRule ? m_backend.removeLeaveOutRule(rule->listPath, rule->line, rule->pattern)
+                                              : m_backend.stopLeavingOutPath(path, rule->path.endsWith(QLatin1Char('/')));
+    setActionRunning(true);
+    onFinished(this, operation, [this] { setActionRunning(false); }, [this](const core::UserFacingError &error) {
+        setActionRunning(false);
+        if (error.isError())
+            ErrorDialog::showError(error, this);
+    });
 }
 
 void ChangesView::addLeaveOutMenu(QMenu &menu, const QString &path, bool isFolder, bool saved)

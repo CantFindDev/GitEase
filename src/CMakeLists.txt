@@ -191,7 +191,7 @@ add_library(gitease_ui STATIC
     ui/widgets/CodeEditor.h          ui/widgets/CodeEditor.cpp
     ui/dialogs/TextEditorDialog.h    ui/dialogs/TextEditorDialog.cpp
     ui/dialogs/FixWordingDialog.h    ui/dialogs/FixWordingDialog.cpp
-    ui/dialogs/LeftOutDialog.h       ui/dialogs/LeftOutDialog.cpp
+    ui/dialogs/ProjectSettingsDialog.h ui/dialogs/ProjectSettingsDialog.cpp
     ui/dialogs/TagListsDialog.h      ui/dialogs/TagListsDialog.cpp
     ui/widgets/TagPicker.h           ui/widgets/TagPicker.cpp
     ui/widgets/TagStrip.h            ui/widgets/TagStrip.cpp
@@ -213,6 +213,7 @@ add_library(gitease_ui STATIC
     ui/components/FileMenu.h         ui/components/FileMenu.cpp
     ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp
     ui/components/Paint.h            ui/components/Paint.cpp
+    ui/components/SettingsParts.h    ui/components/SettingsParts.cpp
     ui/components/AvatarPictures.h   ui/components/AvatarPictures.cpp
     ui/components/HoverFader.h            ui/components/HoverFader.cpp
     ui/components/Buttons.h          ui/components/Buttons.cpp

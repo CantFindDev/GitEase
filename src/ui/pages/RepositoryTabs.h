@@ -71,6 +71,8 @@ public:
     int count() const;
     QString currentRoot() const;
     core::IGitBackend *currentBackend() const;
+    /// The page of the project in front, or null when no project is open.
+    RepositoryPage *currentPage() const;
     // Every open project's folder, in the order the tabs are in.
     QStringList openRoots() const;
 

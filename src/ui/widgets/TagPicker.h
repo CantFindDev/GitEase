@@ -7,6 +7,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
 
 class QMenu;
 
@@ -21,10 +22,16 @@ namespace gitease::ui {
 
 class PopupPanel;
 
-/// Shows `ids` as `snapshot`'s tags at once and saves them behind; a failed save puts the old tags
-/// back and explains why in a window over `parent`.
+/// Shows `ids` as `snapshot`'s tags at once and saves them behind; a failed save puts back
+/// `before` (the tags it had, or what the state shows now when not given) and explains why in a
+/// window over `parent`.
 void applySnapshotTags(QWidget *parent, core::IGitBackend &backend, core::RepositoryState &state, const core::Snapshot &snapshot,
-                       const QStringList &ids);
+                       const QStringList &ids, const std::optional<QStringList> &before = std::nullopt);
+
+/// Opens the tag picker for `snapshot` under `globalAnchor`: every tick shows at once wherever the
+/// snapshot's tags are shown, and the tags are saved once, when the picker closes.
+void pickSnapshotTags(QWidget *owner, const QRect &globalAnchor, core::IGitBackend &backend, core::RepositoryState &state,
+                      const core::Snapshot &snapshot);
 
 /// Adds the palette's colours to `menu` as a choice, `current` ticked, then "Custom colour…".
 /// `chosen` gets a palette key or "#RRGGBB"; the custom colour is asked for after the menu closes.
@@ -60,16 +67,17 @@ public:
     /// Called with the whole list when a tag was created, renamed, recoloured or deleted.
     using Edited = std::function<void(const QList<core::TagDefinition> &)>;
 
-    /// Opens the picker under `globalAnchor` (a place inside `owner`).
+    /// Opens the picker under `globalAnchor` (a place inside `owner`). `previewed`, when given, gets
+    /// the ticked ids at every tick, untick or Clear, so they can show before they are saved.
     static void open(QWidget *owner, const QRect &globalAnchor, const QList<core::TagDefinition> &definitions,
-                     const QStringList &selected, Chosen chosen, Edited edited);
+                     const QStringList &selected, Chosen chosen, Edited edited, Chosen previewed = {});
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     TagPicker(PopupPanel *panel, const QList<core::TagDefinition> &definitions, const QStringList &selected, Chosen chosen,
-              Edited edited);
+              Edited edited, Chosen previewed);
 
     /// Shows the tags matching the filter, and the Create row when no tag has that exact name.
     void refill();
@@ -83,6 +91,8 @@ private:
     void addAndName();
     /// Reports what changed; runs once, when the panel closes.
     void finish();
+    /// Hands the ticked ids to the preview callback, if there is one.
+    void preview();
 
     class Row;
 
@@ -96,6 +106,7 @@ private:
     QString m_filter;
     Chosen m_chosen;
     Edited m_editedCallback;
+    Chosen m_previewed;
 };
 
 } // namespace gitease::ui

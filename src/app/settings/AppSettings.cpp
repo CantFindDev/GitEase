@@ -194,6 +194,26 @@ void AppSettings::setSaveAndSync(bool on)
     m_settings.setValue(QStringLiteral("composer/saveAndSync"), on);
 }
 
+int AppSettings::composerDescriptionHeight() const
+{
+    return std::max(0, m_settings.value(QStringLiteral("composer/descriptionHeight"), 0).toInt());
+}
+
+void AppSettings::setComposerDescriptionHeight(int height)
+{
+    m_settings.setValue(QStringLiteral("composer/descriptionHeight"), std::max(0, height));
+}
+
+bool AppSettings::showLeftOut() const
+{
+    return m_settings.value(QStringLiteral("changes/showLeftOut"), false).toBool();
+}
+
+void AppSettings::setShowLeftOut(bool shown)
+{
+    m_settings.setValue(QStringLiteral("changes/showLeftOut"), shown);
+}
+
 void AppSettings::setStudioSplitter(const QByteArray &state)
 {
     m_settings.setValue(QStringLiteral("studio/splitter"), state);

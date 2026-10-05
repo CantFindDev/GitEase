@@ -1,6 +1,6 @@
 #include "core/service/GitService.h"
-// GitService: leaving files out of the project (.gitignore), no longer keeping saved ones, and the
-// team's own snapshot tags in .gitease/config.json.
+// GitService: leaving files out of the project (.gitignore) and bringing them back, no longer keeping
+// saved ones, and the team's own snapshot tags in .gitease/config.json.
 
 #include "core/errors/UserFacingError.h"
 #include "core/fs/PathUtils.h"
@@ -226,6 +226,169 @@ GitOperation *GitService::leaveOut(const QStringList &lines, bool stopKeeping, c
             if (!forgotten->isEmpty())
                 self.addCommand(forgetFromIndex(root, *forgotten, {}));
             self.addCommand(literalPathCommand(root, {QStringLiteral("add")}, ignoreFile()));
+        }
+        self.addAction([indexPath](ScriptedGitOperation &) { QFile::remove(indexPath); });
+    });
+
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::loadLeftOut(std::function<void(const QList<LeftOutMatch> &)> onResult)
+{
+    const QString description = L(QStringLiteral("operation.checkingLeftOut"));
+    if (!m_state->isOpen())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectToLeaveOut"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    auto paths = std::make_shared<QStringList>();
+    // A folder left out whole is listed once, as "folder/", rather than file by file.
+    const GitCommand list{{QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--others"), QStringLiteral("--ignored"),
+                           QStringLiteral("--exclude-standard"), QStringLiteral("--directory")},
+                          root};
+    operation->addCommand(list, [paths, list](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded()) {
+            self.failWith(list, result);
+            return;
+        }
+        *paths = zeroSeparated(result.standardOutput);
+    });
+    operation->addAction([root, paths, onResult](ScriptedGitOperation &self) {
+        if (paths->isEmpty()) {
+            onResult({});
+            return;
+        }
+        GitCommand rules{{QStringLiteral("check-ignore"), QStringLiteral("-v"), QStringLiteral("-z"), QStringLiteral("--stdin")}, root};
+        for (const QString &path : std::as_const(*paths)) {
+            rules.standardInput += path.toUtf8();
+            rules.standardInput += '\0';
+        }
+        // Exit code 1 means nothing matched, which is an answer rather than a failure.
+        self.addCommand(rules, [rules, onResult](ScriptedGitOperation &step, const GitResult &result) {
+            if (!result.started || result.crashed || (result.exitCode != 0 && result.exitCode != 1)) {
+                step.failWith(rules, result);
+                return;
+            }
+            onResult(IgnoreList::parseCheckIgnore(result.standardOutput));
+        });
+    });
+    return enqueue(operation);
+}
+
+GitOperation *GitService::stopLeavingOutPath(const QString &path, bool isFolder)
+{
+    const QString line = IgnoreList::exceptionFor(path, isFolder);
+    QString shown = path;
+    while (shown.endsWith(QLatin1Char('/')))
+        shown.chop(1);
+    return changeIgnoreList(ignoreFile(), [line](const QByteArray &before) { return IgnoreList::updated(before, {line}); },
+                            L(QStringLiteral("snapshotMessage.broughtBackFromLeftOut"), {{QStringLiteral("file"), shown}}),
+                            {isFolder ? shown + QLatin1Char('/') : shown}, QStringLiteral("guard_stillLeftOut"));
+}
+
+GitOperation *GitService::removeLeaveOutRule(const QString &listPath, int line, const QString &pattern)
+{
+    return changeIgnoreList(listPath, [line, pattern](const QByteArray &before) { return IgnoreList::withoutLine(before, line, pattern); },
+                            L(QStringLiteral("snapshotMessage.noLongerLeftOut"), {{QStringLiteral("line"), pattern}}), {},
+                            QStringLiteral("guard_leftOutListChanged"));
+}
+
+GitOperation *GitService::saveLeaveOutList(const QByteArray &contents)
+{
+    return changeIgnoreList(ignoreFile(), [contents](const QByteArray &) { return contents; },
+                            L(QStringLiteral("snapshotMessage.leftOutListEdited")), {}, QStringLiteral("guard_leftOutListSame"));
+}
+
+GitOperation *GitService::changeIgnoreList(const QString &listPath, std::function<QByteArray(const QByteArray &)> change,
+                                           const QString &message, const QStringList &mustShow, const QString &unchangedError)
+{
+    const QString description = L(QStringLiteral("operation.leavingOut"));
+    if (!m_state->isOpen())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectToLeaveOut"))));
+    if (const std::optional<UserFacingError> stopped = blockedWhileDeciding())
+        return enqueue(blockedOperation(description, *stopped));
+    if (m_state->status().isVisiting())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforeLeavingOut"))));
+    if (!IgnoreList::isProjectList(listPath))
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_leftOutElsewhere"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    const bool hasSnapshot = m_state->status().hasFirstSnapshot();
+    const QString indexPath = QDir(m_state->localFolder()).filePath(QStringLiteral("leave-out-index"));
+    const QMap<QString, QString> separateIndex{{QStringLiteral("GIT_INDEX_FILE"), indexPath}};
+    const QString filePath = PathUtils::absolutePath(root, listPath);
+    auto before = std::make_shared<QByteArray>();
+
+    addIdentityCheckSteps(*operation, root);
+
+    operation->addAction([filePath, change, before, unchangedError](ScriptedGitOperation &self) {
+        QFile file(filePath);
+        if (file.exists()) {
+            if (!file.open(QIODevice::ReadOnly)) {
+                self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_leaveOutListNotSaved"), {}, file.errorString()));
+                return;
+            }
+            *before = file.readAll();
+            file.close();
+        }
+        const QByteArray after = change(*before);
+        if (after == *before) {
+            self.failWith(blocked(unchangedError));
+            return;
+        }
+        QDir().mkpath(QFileInfo(filePath).path());
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(after) < 0)
+            self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_leaveOutListNotSaved"), {}, file.errorString()));
+    });
+
+    if (!mustShow.isEmpty()) {
+        // Git decides what is left out, so ask it: a later rule, or a folder's own list, can still win.
+        GitCommand check{{QStringLiteral("check-ignore"), QStringLiteral("-q"), QStringLiteral("-z"), QStringLiteral("--stdin")}, root};
+        for (const QString &path : mustShow) {
+            check.standardInput += path.toUtf8();
+            check.standardInput += '\0';
+        }
+        operation->addCommand(check, [check, filePath, before](ScriptedGitOperation &self, const GitResult &result) {
+            if (!result.started || result.crashed || (result.exitCode != 0 && result.exitCode != 1)) {
+                self.failWith(check, result);
+                return;
+            }
+            if (result.exitCode == 0) {
+                QFile file(filePath);
+                if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                    file.write(*before);
+                self.failWith(blocked(QStringLiteral("guard_stillLeftOut")));
+            }
+        });
+    }
+
+    operation->addAction([indexPath](ScriptedGitOperation &) {
+        QDir().mkpath(QFileInfo(indexPath).path());
+        QFile::remove(indexPath);
+    });
+    GitCommand readTree = writeCommand(root, hasSnapshot ? QStringList{QStringLiteral("read-tree"), QStringLiteral("HEAD")}
+                                                         : QStringList{QStringLiteral("read-tree"), QStringLiteral("--empty")});
+    readTree.extraEnvironment.insert(separateIndex);
+    operation->addCommand(readTree);
+    GitCommand addList = literalPathCommand(root, {QStringLiteral("add")}, listPath);
+    addList.extraEnvironment.insert(separateIndex);
+    operation->addCommand(addList);
+
+    auto hasChange = std::make_shared<bool>(!hasSnapshot);
+    if (hasSnapshot) {
+        GitCommand compare = writeCommand(root, {QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("--quiet"),
+                                                 QStringLiteral("HEAD")});
+        compare.extraEnvironment.insert(separateIndex);
+        operation->addCommand(compare, [hasChange](ScriptedGitOperation &, const GitResult &result) {
+            *hasChange = result.started && !result.crashed && result.exitCode == 1;
+        });
+    }
+    operation->addAction([root, listPath, message, separateIndex, hasChange, indexPath](ScriptedGitOperation &self) {
+        if (*hasChange) {
+            addCommitAllSteps(self, root, message, separateIndex);
+            self.addCommand(literalPathCommand(root, {QStringLiteral("add")}, listPath));
         }
         self.addAction([indexPath](ScriptedGitOperation &) { QFile::remove(indexPath); });
     });

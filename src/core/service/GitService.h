@@ -101,6 +101,10 @@ public:
     GitOperation *ignorePath(const QString &line, bool stopKeeping) override;
     GitOperation *applyIgnoreTemplate(const QString &templateId) override;
     GitOperation *stopLeavingOut(const QStringList &lines) override;
+    GitOperation *loadLeftOut(std::function<void(const QList<LeftOutMatch> &)> onResult) override;
+    GitOperation *stopLeavingOutPath(const QString &path, bool isFolder) override;
+    GitOperation *removeLeaveOutRule(const QString &listPath, int line, const QString &pattern) override;
+    GitOperation *saveLeaveOutList(const QByteArray &contents) override;
     GitOperation *saveTagLists(const std::optional<QList<SnapshotTag>> &conventions,
                                const std::optional<QList<TagDefinition>> &tags) override;
     GitOperation *saveVersionColor(const QString &name, int index) override;
@@ -176,6 +180,12 @@ private:
     /// `message` (`messageWhenForgetting` when saved files stopped being kept, with `stopKeeping`).
     GitOperation *leaveOut(const QStringList &lines, bool stopKeeping, const QString &message,
                            const QString &messageWhenForgetting, const QStringList &remove = {});
+    /// Rewrites the project list `listPath` with `change` (given what it holds now) and saves it as its
+    /// own snapshot with `message`, built in a separate list of staged files like leaveOut. When any of
+    /// `mustShow` is still left out afterwards, the list is put back as it was and the operation fails.
+    /// A `change` that changes nothing fails with `unchangedError`.
+    GitOperation *changeIgnoreList(const QString &listPath, std::function<QByteArray(const QByteArray &)> change,
+                                   const QString &message, const QStringList &mustShow, const QString &unchangedError);
 
     /// The local branch that is this person's copy of `version` (docs/03).
     QString localBranch(const QString &version) const;

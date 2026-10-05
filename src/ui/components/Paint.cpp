@@ -73,6 +73,8 @@ QString stateIconName(core::ChangeKind kind)
         return QStringLiteral("file-renamed");
     case core::ChangeKind::Conflicted:
         return QStringLiteral("conflict");
+    case core::ChangeKind::LeftOut:
+        return QStringLiteral("eye-off");
     }
     return QStringLiteral("file");
 }
@@ -90,6 +92,8 @@ QString stateColorToken(core::ChangeKind kind)
         return QStringLiteral("color.state.renamed");
     case core::ChangeKind::Conflicted:
         return QStringLiteral("color.state.conflict");
+    case core::ChangeKind::LeftOut:
+        return QStringLiteral("color.state.other");
     }
     return QStringLiteral("color.state.other");
 }

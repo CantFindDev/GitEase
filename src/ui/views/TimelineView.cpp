@@ -406,9 +406,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         const core::Snapshot snapshot = shownSnapshot();
         if (snapshot.id.isEmpty())
             return;
-        TagPicker::open(m_tagStrip, where, m_state.tagDefinitions(), m_state.tagsOn(snapshot.id),
-                        [this, snapshot](const QStringList &ids) { applySnapshotTags(this, m_backend, m_state, snapshot, ids); },
-                        [this](const QList<core::TagDefinition> &tags) { whenSucceeded(this, m_backend.saveTagLists(std::nullopt, tags), [] {}); });
+        pickSnapshotTags(m_tagStrip, where, m_backend, m_state, snapshot);
     });
     const auto showTags = [this] {
         const core::Snapshot snapshot = shownSnapshot();

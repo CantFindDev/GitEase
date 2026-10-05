@@ -42,6 +42,8 @@ public:
     // Whether the main button saves and then syncs; the menu changes it and it is remembered.
     void setSaveAndSync(bool on);
     bool saveAndSync() const;
+    /// The description height the person dragged the composer's bottom edge to; 0 sizes it to its text.
+    void setChosenDescriptionHeight(int height);
 
     // Empties both fields, after a snapshot was saved.
     void clearMessage();
@@ -91,12 +93,19 @@ signals:
     void draftChanged();
     // The person chose between "Save" and "Save and sync" in the menu.
     void saveAndSyncChanged(bool on);
+    /// The person dragged the bottom edge (a height in pixels) or double-clicked it (0, automatic).
+    void chosenDescriptionHeightChanged(int height);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void leaveEvent(QEvent *event) override;
 
 private:
     void updateButton();
@@ -108,6 +117,10 @@ private:
     void closeNote();
     // Lets the description grow with what is written, from two lines to six, then scroll.
     void fitDescription();
+    /// Whether a point is on the grip at the composer's bottom edge, where dragging resizes the description.
+    bool onResizeEdge(const QPoint &point) const;
+    /// A dragged description height kept between 2 lines and three quarters of the window.
+    int clampChosenHeight(int height) const;
     /// Fills the tag picker with a coloured dot per tag; again when the theme changes.
     void fillTags();
     /// Shows the scope and breaking fields only in Advanced mode with a tag chosen.
@@ -151,6 +164,10 @@ private:
     bool m_restoringDraft = false; ///< setDraft is filling the fields: no draftChanged
     bool m_noteDraft = false;     ///< the closed note box holds words: the button reads "Edit note (draft)"
     int m_descriptionHeight = 0; // the height the description is growing or shrinking to
+    int m_chosenHeight = 0;      // dragged by the person; 0 follows the text
+    bool m_overEdge = false;     // the pointer is on the bottom edge that resizes the description
+    int m_dragFromY = -1;        // where a drag of the bottom edge started, -1 when not dragging
+    int m_dragFromHeight = 0;    // the description's height when that drag started
     bool m_focused = false; // a field inside has focus: the card shows its outline
 };
 

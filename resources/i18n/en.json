@@ -55,7 +55,8 @@
     "viewerBottomMenu": "Content Viewer at the bottom",
     "viewerLeftMenu": "Content Viewer on the left",
     "shortcutsMenu": "Keyboard shortcuts",
-    "shortcutsHint": "Every key GitEase knows, and what it does"
+    "shortcutsHint": "Every key GitEase knows, and what it does",
+    "projectSettingsMoreMenu": "Project settings…"
   },
   "welcome": {
     "title": "Welcome to GitEase",
@@ -223,7 +224,9 @@
     "ignoreListChangedHint": "It is kept out of Changed files because it is not part of your work. Save it on its own so everyone gets the same list, or undo the change.",
     "ignoreListSave": "Save this change",
     "ignoreListUndo": "Undo the change",
-    "ignoreListSnapshot": "Update the list of files the project leaves out"
+    "ignoreListSnapshot": "Update the list of files the project leaves out",
+    "settingsMore": "Project settings…",
+    "settingsHint": "This project's own settings: files it leaves out, big files, tags and conventions, your sound tag"
   },
   "changes": {
     "discardDots": "Discard…",
@@ -335,7 +338,16 @@
     "saveTheOthers": {
       "one": "Save the other file",
       "other": "Save the other {count}"
-    }
+    },
+    "showLeftOut": "Show files the project leaves out",
+    "showLeftOutHint": "Show files the project leaves out, like hidden files in a file manager",
+    "hideLeftOutHint": "Hide the files the project leaves out",
+    "leftOutBy": "Left out by “{rule}” in {list}",
+    "leftOutByComputer": "Left out by “{rule}”, a rule on this computer outside the project",
+    "bringBackThis": "Stop leaving out just this",
+    "bringBackThisHint": "Adds an exception for this one to the list; the rule keeps leaving out everything else. Saved as its own snapshot.",
+    "bringBackRule": "Stop leaving out everything “{rule}” covers",
+    "bringBackRuleHint": "Takes the rule out of the list, so every file it left out shows again. Saved as its own snapshot."
   },
   "composer": {
     "noTag": "No convention",
@@ -349,6 +361,7 @@
     "allCountFilesSaved": "All {count} files will be saved",
     "countCountFilesSaved": "{count} of {count2} files will be saved",
     "descriptionPlaceholder": "More about it, if it helps (optional)",
+    "resizeHint": "Drag to make the description taller or shorter. Double-click to fit it to the text again.",
     "fileSaved": "The file will be saved",
     "moveAllChangesOutWayNow": "Move all changes out of the way for now. You can bring them back any time from the Put aside tab.",
     "putAside": "Put aside",
@@ -407,7 +420,10 @@
     "notesHint": {
       "one": "1 note about this file; open it to read it",
       "other": "{count} notes about this file; open it to read them"
-    }
+    },
+    "leftOut": "Left out",
+    "leftOutLong": "Left out: the project never saves this",
+    "groupLeftOut": "Left out"
   },
   "preview": {
     "before": "Before",
@@ -792,16 +808,6 @@
     "description": "Description",
     "confirm": "Fix the wording",
     "cancel": "Cancel"
-  },
-  "leftOut": {
-    "windowTitle": "Files this project leaves out",
-    "intro": "Files matching these lines never show in Changed files and are never saved in snapshots. Everyone working on the project shares this list.",
-    "byGitease": "Added with GitEase",
-    "byOthers": "Written by hand or by other programs",
-    "byOthersHint": "GitEase leaves these as they are. Change them in .gitignore with any text editor.",
-    "remove": "Stop leaving these out",
-    "removeHint": "Take the chosen lines out of the list, saved as a snapshot of its own. The files then show in Changed files again.",
-    "noneYet": "Nothing yet. Right-click a file in Changed files → Leave out."
   },
   "diffView": {
     "gutterHint": "Left: the line number before the change. Right: the line number now.",
@@ -1449,7 +1455,8 @@
     "loadingProjectFiles": "Listing the project's files…",
     "comparingWithOnline": "Comparing with the online copy…",
     "readingFileHistory": "Reading this file's history",
-    "bringingBackCopy": "Bringing back an older version as a copy"
+    "bringingBackCopy": "Bringing back an older version as a copy",
+    "checkingLeftOut": "Looking for files the project leaves out"
   },
   "snapshotMessage": {
     "bigFileSetup": "Set up how big files are stored",
@@ -1467,7 +1474,9 @@
     "reversedBody": "Takes back the changes of snapshot {id}.",
     "broughtInOnline": "Brought in online changes",
     "broughtInVersion": "Brought in {version}",
-    "restoredFile": "Restored \"{file}\" to how it was in \"{snapshot}\""
+    "restoredFile": "Restored \"{file}\" to how it was in \"{snapshot}\"",
+    "broughtBackFromLeftOut": "Stop leaving out {file}",
+    "leftOutListEdited": "Change what the project leaves out"
   },
   "app": {
     "debugOption": "Write more to the log, and reload wording and colours as they are edited.",
@@ -2176,6 +2185,26 @@
       "title": "This note is no longer there",
       "message": "It was changed or deleted since this list was read.",
       "suggestion": "Look at the notes again; they are up to date now."
+    },
+    "guard_stillLeftOut": {
+      "title": "It would still be left out",
+      "message": "Another line in the list, or a folder's own list, leaves it out after GitEase's exception, so nothing would change. The list is as it was.",
+      "suggestion": "Stop leaving out the whole rule instead, or change the list in Project settings."
+    },
+    "guard_leftOutListChanged": {
+      "title": "The list changed meanwhile",
+      "message": "That line isn't where it was any more, so GitEase left the list alone.",
+      "suggestion": "Close and open Project settings again to see the list as it is now."
+    },
+    "guard_leftOutListSame": {
+      "title": "Nothing to save",
+      "message": "The list reads the same as before.",
+      "suggestion": "Change a line first, or close without saving."
+    },
+    "guard_leftOutElsewhere": {
+      "title": "This rule isn't in the project",
+      "message": "It comes from a list on this computer, outside the project, which GitEase doesn't change.",
+      "suggestion": "Ask whoever set up this computer, or change it with a text editor."
     }
   },
   "iconGallery": {
@@ -2431,7 +2460,8 @@
         "modified": "changed",
         "deleted": "deleted",
         "renamed": "renamed",
-        "conflicted": "waiting for your decision"
+        "conflicted": "waiting for your decision",
+        "leftOut": "left out"
       },
       "notes": {
         "one": "1 note",
@@ -2501,7 +2531,8 @@
       "modified": "Modified",
       "deleted": "Deleted",
       "renamed": "Renamed",
-      "conflicted": "Waiting for your decision"
+      "conflicted": "Waiting for your decision",
+      "leftOut": "Left out"
     },
     "details": "Details",
     "detail": {
@@ -2536,7 +2567,8 @@
       "bringBackKeepingUnsaved": "Bring back this version (your unsaved changes are kept in a backup)",
       "bringBackTip": "Makes the file look exactly as it did in that snapshot, saved as a new snapshot. Nothing in History changes.",
       "copy": "Bring back as a copy",
-      "copyTip": "Saves that version next to the file under a new name. The file itself is not touched."
+      "copyTip": "Saves that version next to the file under a new name. The file itself is not touched.",
+      "statusLeftOut": "Left out of the project"
     },
     "folderFilesBody": {
       "one": "1 file inside",
@@ -2715,5 +2747,58 @@
       "other": "{count} notes"
     },
     "facts": "{kind}, {rate} Hz, {channels}, {time}"
+  },
+  "projectSettings": {
+    "windowTitle": "Project settings",
+    "pages": "Project settings pages",
+    "close": "Close",
+    "leftOutTitle": "Files left out",
+    "leftOutIntro": "Files these rules match never show in Changed files and are never saved in snapshots. Everyone working on the project shares this list, and every change to it is saved as a snapshot of its own.",
+    "addLabel": "Leave out",
+    "addHint": "A file name, an ending like *.tmp, or a folder like /Renders/",
+    "addPlaceholder": "*.tmp or /Renders/",
+    "addButton": "Leave out",
+    "rulesHeading": "Rules",
+    "ruleCount": "Leaves out {what} right now",
+    "ruleNone": "Leaves nothing out right now",
+    "ruleException": "Brings back what a line above leaves out",
+    "ruleByGitEase": "Added with GitEase",
+    "ruleByHand": "Written by hand or by another program",
+    "ruleInList": "In {list}",
+    "removeRule": "Remove",
+    "removeRuleNamed": "Remove the rule {rule}",
+    "removeRuleHint": "Stop leaving these out: the files show in Changed files again. Saved as its own snapshot.",
+    "noRules": "This project doesn't leave anything out yet.",
+    "editAsText": "Edit as text…",
+    "editAsTextHint": "The whole .gitignore file as text, for rules the list can't write",
+    "textTitle": "Edit .gitignore",
+    "textIntro": "One rule per line. Lines starting with # are notes; a line starting with ! brings back what a line above leaves out. Saving makes a snapshot of its own.",
+    "textSave": "Save",
+    "textCancel": "Cancel",
+    "bigFilesTitle": "Big files",
+    "bigFilesIntro": "Photos, video and 3D files can be stored alongside the project instead of inside its history, so it stays quick to download.",
+    "bigFilesLabel": "Kinds of file stored alongside",
+    "bigFilesHint": "Choose which kinds of file this project keeps out of its history",
+    "bigFilesButton": "Choose…",
+    "tagsTitle": "Tags and conventions",
+    "tagsIntro": "The words this project's snapshots can be marked with. Changes reach everyone with Sync.",
+    "tagsLabel": "This project's lists",
+    "tagsHint": "Add, rename, recolour or remove conventions and tags",
+    "tagsButton": "Edit…",
+    "soundTitle": "Your sound tag",
+    "soundIntro": "A short sound that plays for the others when your snapshots arrive.",
+    "soundLabel": "Your sound",
+    "soundHint": "Up to 4 seconds; wav, mp3, ogg, m4a or flac",
+    "soundChoose": "Choose a sound…",
+    "soundRemove": "Remove",
+    "ruleFiles": {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    "ruleFolders": {
+      "one": "{count} folder",
+      "other": "{count} folders"
+    },
+    "ruleBoth": "{files} and {folders}"
   }
 }

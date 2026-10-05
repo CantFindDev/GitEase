@@ -268,6 +268,19 @@ public:
     /// Takes `lines` back out of GitEase's section of .gitignore, saved as a snapshot of its own.
     /// Lines written by hand or by other tools are never touched.
     virtual GitOperation *stopLeavingOut(const QStringList &lines) = 0;
+    /// Everything the project's lists leave out right now that isn't saved in a snapshot, with the
+    /// rule that does it. A folder left out whole is one entry ending in '/', not every file inside.
+    virtual GitOperation *loadLeftOut(std::function<void(const QList<LeftOutMatch> &)> onResult) = 0;
+    /// Brings back just `path` by writing an exception for it into GitEase's section of .gitignore,
+    /// saved as its own snapshot; the rule that left it out stays. Refused, with the list as it was,
+    /// when the path would still be left out afterwards (a later rule, or a folder's own list).
+    virtual GitOperation *stopLeavingOutPath(const QString &path, bool isFolder) = 0;
+    /// Takes line `line` (reading `pattern`) out of the project list `listPath`, wherever in the file
+    /// it is, saved as its own snapshot. Refused when the line no longer reads `pattern`.
+    virtual GitOperation *removeLeaveOutRule(const QString &listPath, int line, const QString &pattern) = 0;
+    /// Replaces the project's top .gitignore with `contents`, saved as its own snapshot (Advanced
+    /// mode's "Edit as text").
+    virtual GitOperation *saveLeaveOutList(const QByteArray &contents) = 0;
     /// Saves the project's conventions and tags in .gitease/config.json as a snapshot of its own, so
     /// everyone gets them with Sync; a list left out stays as it is. Makes the conventions known at once.
     virtual GitOperation *saveTagLists(const std::optional<QList<SnapshotTag>> &conventions,

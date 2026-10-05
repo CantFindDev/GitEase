@@ -69,6 +69,8 @@ public:
 
     // Passes Advanced mode on to the screens that show more in it (docs/01).
     void setAdvancedMode(bool advanced);
+    /// The project's own settings: what it leaves out, big files, tags and conventions, sound tag.
+    void openProjectSettings();
 
 private:
     enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, ReservedTab, ConsoleTab };

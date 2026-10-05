@@ -1172,12 +1172,7 @@ void RailTimeline::mouseReleaseEvent(QMouseEvent *event)
             && RailDelegate::tagsAreaRect(visualRect(index), m_model->tagsOn(shown->snapshot.id)).contains(event->pos())) {
             const core::Snapshot snapshot = shown->snapshot;
             const QRect line = RailDelegate::addButtonRect(visualRect(index), m_model->tagsOn(snapshot.id));
-            TagPicker::open(this, QRect(viewport()->mapToGlobal(line.topLeft()), line.size()), m_state.tagDefinitions(),
-                            m_state.tagsOn(snapshot.id),
-                            [this, snapshot](const QStringList &ids) { applySnapshotTags(this, m_backend, m_state, snapshot, ids); },
-                            [this](const QList<core::TagDefinition> &tags) {
-                                whenSucceeded(this, m_backend.saveTagLists(std::nullopt, tags), [] {});
-                            });
+            pickSnapshotTags(this, QRect(viewport()->mapToGlobal(line.topLeft()), line.size()), m_backend, m_state, snapshot);
             event->accept();
             return;
         }

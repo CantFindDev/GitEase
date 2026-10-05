@@ -30,6 +30,7 @@ public:
         SizeRole,                    ///< files: bytes on disk as qint64, invalid when not known
         NoteCountRole,               ///< files: how many notes are about the file, 0 for none
         ReservableRole,              ///< files: the lock column offers to reserve it or give it back
+        LeftOutFolderRole,           ///< a left-out row standing for a whole folder .gitignore leaves out
     };
 
     // How the rows are arranged. Folders is the default; the other two are what the toggle above
@@ -54,6 +55,11 @@ public:
     // Who has reserved which file (path -> owner name), and which of those are the user's own.
     void setLocks(QHash<QString, QString> ownerByPath, QSet<QString> mine);
     const QList<FileChange> &files() const { return m_files; }
+    /// Files and folders .gitignore leaves out, listed after the changes as rows that can't be
+    /// ticked, saved or discarded (kind LeftOut); `folders` are the paths that stand for a whole folder.
+    /// Empty hides them again.
+    void setLeftOut(QList<FileChange> entries, QSet<QString> folders);
+    const QList<FileChange> &leftOut() const { return m_leftOut; }
     bool isCheckable() const { return m_checkable; }
     /// Turns the ticks on or off; either way every file starts ticked again.
     void setCheckable(bool checkable);
@@ -149,6 +155,8 @@ private:
     SortKey m_sortKey = SortKey::Name;
     Qt::SortOrder m_sortOrder = Qt::AscendingOrder;
     QString m_filter;
+    QList<FileChange> m_leftOut;     ///< setLeftOut: rows for what .gitignore leaves out
+    QSet<QString> m_leftOutFolders;  ///< which of those stand for a whole folder
     QList<FileChange> m_files;
     QSet<QString> m_unchecked; // by path, so choices survive refreshes
     QSet<QString> m_untickOnArrival; ///< paths to leave unticked when they first appear

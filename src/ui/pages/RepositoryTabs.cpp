@@ -534,6 +534,12 @@ core::IGitBackend *RepositoryTabs::currentBackend() const
     return index >= 0 && index < m_open.size() ? m_open.at(index).backend : nullptr;
 }
 
+RepositoryPage *RepositoryTabs::currentPage() const
+{
+    const int index = m_tabs->currentIndex();
+    return index >= 0 && index < m_open.size() ? m_open.at(index).page : nullptr;
+}
+
 QStringList RepositoryTabs::openRoots() const
 {
     QStringList roots;

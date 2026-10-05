@@ -6,7 +6,7 @@
 #include "core/local/ProjectConfig.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Inputs.h"
-#include "ui/components/Paint.h"
+#include "ui/components/SettingsParts.h"
 #include "ui/dialogs/TagListsDialog.h"
 #include "ui/shell/RailNav.h"
 #include "ui/theme/Icons.h"
@@ -17,7 +17,6 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
-#include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -37,44 +36,6 @@ constexpr int kControlWidth = 220;
 /// The width of the list of sections on the left.
 constexpr int kSidebarWidth = 230;
 
-/// A section's rows on one raised, rounded surface, a thin line between each two.
-class SettingsCard final : public QWidget {
-public:
-    using QWidget::QWidget;
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        CardStyle style;
-        style.fillToken = QStringLiteral("color.bg.raised");
-        style.outlined = true;
-        paintCard(painter, rect(), style);
-        painter.setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), 1.0));
-        bool first = true;
-        const int inset = themeSpace(QStringLiteral("lg"));
-        for (QObject *child : children()) {
-            auto *row = qobject_cast<QWidget *>(child);
-            if (!row || !row->isVisible())
-                continue;
-            if (!first)
-                painter.drawLine(QPointF(inset, row->y() + 0.5), QPointF(width() - inset, row->y() + 0.5));
-            first = false;
-        }
-    }
-};
-
-/// A muted, wrapped line of explanation.
-QLabel *muted(const QString &text, const QString &fontToken, QWidget *parent)
-{
-    auto *label = new QLabel(text, parent);
-    label->setWordWrap(true);
-    label->setFont(themeFont(fontToken));
-    label->setForegroundRole(QPalette::PlaceholderText);
-    return label;
-}
-
 /// A combo box at the shared control width.
 QComboBox *choice(QWidget *parent)
 {
@@ -92,7 +53,7 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     , m_nav(new RailNav(this))
     , m_scroll(new QScrollArea(this))
     , m_page(new QWidget(m_scroll))
-    , m_nothingFound(muted(core::L(QStringLiteral("settings.nothingFound")), QStringLiteral("md"), m_page))
+    , m_nothingFound(mutedLabel(core::L(QStringLiteral("settings.nothingFound")), QStringLiteral("md"), m_page))
 {
     setWindowTitle(core::L(QStringLiteral("settings.settings")));
     auto *pageLayout = new QVBoxLayout(m_page);
@@ -315,7 +276,7 @@ int SettingsDialog::addSection(const QString &title, const QString &intro, const
     heading->setFont(headingFont);
     layout->addWidget(heading);
     if (!intro.isEmpty())
-        layout->addWidget(muted(intro, QStringLiteral("md"), section));
+        layout->addWidget(mutedLabel(intro, QStringLiteral("md"), section));
     layout->addSpacing(themeSpace(QStringLiteral("xs")));
     auto *card = new SettingsCard(section);
     auto *rows = new QVBoxLayout(card);
@@ -331,28 +292,7 @@ int SettingsDialog::addSection(const QString &title, const QString &intro, const
 void SettingsDialog::addRow(int section, const QString &label, const QString &hint, QWidget *control, bool advancedOnly)
 {
     const Section &into = m_sections.at(section);
-    auto *row = new QWidget(into.card);
-    auto *layout = new QHBoxLayout(row);
-    const int padding = themeSpace(QStringLiteral("lg"));
-    layout->setContentsMargins(padding, themeSpace(QStringLiteral("md")), padding, themeSpace(QStringLiteral("md")));
-    layout->setSpacing(themeSpace(QStringLiteral("xl")));
-    auto *words = new QVBoxLayout;
-    words->setSpacing(2);
-    QString shown = label;
-    if (shown.endsWith(QLatin1Char(':')))
-        shown.chop(1);
-    auto *name = new QLabel(shown, row);
-    name->setFont(themeFont(QStringLiteral("md")));
-    name->setWordWrap(true);
-    words->addWidget(name);
-    if (!hint.isEmpty())
-        words->addWidget(muted(hint, QStringLiteral("sm"), row));
-    layout->addLayout(words, 1);
-    control->setParent(row);
-    control->setAccessibleName(label);
-    if (!hint.isEmpty())
-        control->setToolTip(hint);
-    layout->addWidget(control, 0, Qt::AlignVCenter);
+    QWidget *row = makeSettingsRow(into.card, label, hint, control);
     into.rows->addWidget(row);
     auto *heading = into.widget->findChild<QLabel *>();
     m_rows.append({section, row, (heading ? heading->text() : QString()) + QLatin1Char(' ') + label + QLatin1Char(' ') + hint, advancedOnly});

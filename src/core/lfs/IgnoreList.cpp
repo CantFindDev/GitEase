@@ -1,5 +1,6 @@
 #include "core/lfs/IgnoreList.h"
 
+#include <QDir>
 #include <QSet>
 
 #include <algorithm>
@@ -112,7 +113,13 @@ QByteArray IgnoreList::updated(const QByteArray &gitignore, const QStringList &a
             section.append(line);
     }
     section.removeIf([&remove](const QString &line) { return remove.contains(line); });
-    std::sort(section.begin(), section.end());
+    // Sorted, but every exception ("!...") after the rules: the last line that matches wins, so an
+    // exception sorted before the rule it answers would bring nothing back.
+    std::sort(section.begin(), section.end(), [](const QString &a, const QString &b) {
+        const bool aBack = a.startsWith(QLatin1Char('!'));
+        const bool bBack = b.startsWith(QLatin1Char('!'));
+        return aBack != bBack ? bBack : a < b;
+    });
     section.erase(std::unique(section.begin(), section.end()), section.end());
 
     if (header >= 0) {
@@ -142,6 +149,84 @@ QByteArray IgnoreList::updated(const QByteArray &gitignore, const QStringList &a
         return {};
     const QString newline = crlf ? QStringLiteral("\r\n") : QStringLiteral("\n");
     return (lines.join(newline) + newline).toUtf8();
+}
+
+QString IgnoreList::exceptionFor(const QString &path, bool isFolder)
+{
+    QString clean = path;
+    while (clean.endsWith(QLatin1Char('/')))
+        clean.chop(1);
+    QStringList parts = clean.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    for (QString &part : parts)
+        part = escaped(part);
+    return QStringLiteral("!/") + parts.join(QLatin1Char('/')) + (isFolder ? QStringLiteral("/") : QString());
+}
+
+QByteArray IgnoreList::withoutLine(const QByteArray &gitignore, int lineNumber, const QString &expected)
+{
+    QStringList lines = linesOf(gitignore);
+    if (lineNumber < 1 || lineNumber > lines.size() || lines.at(lineNumber - 1).trimmed() != expected.trimmed())
+        return gitignore;
+    lines.removeAt(lineNumber - 1);
+    while (!lines.isEmpty() && lines.constLast().trimmed().isEmpty())
+        lines.removeLast();
+    // A GitEase section left with only its heading goes too.
+    const auto [header, end] = sectionOf(lines);
+    if (header >= 0 && end == header + 1) {
+        lines.removeAt(header);
+        if (header > 0 && header < lines.size() && lines.at(header).trimmed().isEmpty() && lines.at(header - 1).trimmed().isEmpty())
+            lines.removeAt(header);
+        while (!lines.isEmpty() && lines.constLast().trimmed().isEmpty())
+            lines.removeLast();
+    }
+    if (lines.isEmpty())
+        return {};
+    const QString newline = gitignore.contains("\r\n") ? QStringLiteral("\r\n") : QStringLiteral("\n");
+    return (lines.join(newline) + newline).toUtf8();
+}
+
+QList<IgnoreRule> IgnoreList::rulesOf(const QByteArray &gitignore)
+{
+    const QStringList lines = linesOf(gitignore);
+    const auto [header, end] = sectionOf(lines);
+    QList<IgnoreRule> rules;
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const QString pattern = lines.at(i).trimmed();
+        if (pattern.isEmpty() || pattern.startsWith(QLatin1Char('#')))
+            continue;
+        IgnoreRule rule;
+        rule.line = int(i + 1);
+        rule.pattern = pattern;
+        rule.byGitEase = header >= 0 && i > header && i < end;
+        rule.exception = pattern.startsWith(QLatin1Char('!'));
+        rules.append(rule);
+    }
+    return rules;
+}
+
+QList<LeftOutMatch> IgnoreList::parseCheckIgnore(const QByteArray &output)
+{
+    const QList<QByteArray> fields = output.split('\0');
+    QList<LeftOutMatch> matches;
+    for (qsizetype i = 0; i + 3 < fields.size(); i += 4) {
+        bool numeric = false;
+        LeftOutMatch match;
+        match.listPath = QString::fromUtf8(fields.at(i));
+        match.line = fields.at(i + 1).toInt(&numeric);
+        match.pattern = QString::fromUtf8(fields.at(i + 2));
+        match.path = QString::fromUtf8(fields.at(i + 3));
+        // A path no rule matched comes back with empty fields (only with --non-matching).
+        if (numeric && !match.listPath.isEmpty() && !match.path.isEmpty())
+            matches.append(match);
+    }
+    return matches;
+}
+
+bool IgnoreList::isProjectList(const QString &listPath)
+{
+    const QString name = listPath.section(QLatin1Char('/'), -1);
+    return name == QLatin1String(".gitignore") && !QDir::isAbsolutePath(listPath) && !listPath.startsWith(QLatin1String(".git/"))
+        && !listPath.startsWith(QLatin1String("../"));
 }
 
 } // namespace gitease::core

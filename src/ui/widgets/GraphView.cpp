@@ -1012,11 +1012,11 @@ void GraphView::drawDots(QPainter *painter, int firstRow, int lastRow, qreal dot
 void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal opacity)
 {
     const Theme &theme = Theme::instance();
-    const qreal radius = theme.radius(QStringLiteral("sm"));
-    if (radius != m_cardRadius) {
-        m_cardRadius = radius;
+    // Square cards (the owner, 2026-10-05): sharp corners read as a board of notes, not buttons.
+    if (m_cardRadius != 0) {
+        m_cardRadius = 0;
         m_cardBody = QPainterPath();
-        m_cardBody.addRoundedRect(QRectF(0, 0, kCardWidth, kCardHeight), radius, radius);
+        m_cardBody.addRect(QRectF(0, 0, kCardWidth, kCardHeight));
         QPainterPath strip;
         strip.addRect(QRectF(0, 0, kCardWidth, 4));
         m_cardBar = m_cardBody.intersected(strip);

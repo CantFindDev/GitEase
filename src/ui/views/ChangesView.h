@@ -1,14 +1,15 @@
 #pragma once
 
 #include "core/errors/UserFacingError.h"
+#include "core/lfs/IgnoreList.h"
 #include "core/model/BringIn.h"
 #include "core/model/FileChange.h"
 #include "core/model/LargeFileSetup.h"
 #include "core/notes/Notes.h"
 #include "ui/KeptWorkText.h"
 
+#include <QHash>
 #include <QSet>
-
 #include <QWidget>
 
 class QCheckBox;
@@ -21,7 +22,6 @@ class QToolButton;
 class QTreeView;
 
 namespace gitease::core {
-struct IgnoreChoice;
 class FileTreeModel;
 class IGitBackend;
 class RepositoryState;
@@ -116,6 +116,16 @@ private:
     /// Adds the "Leave out" submenu for the row at `path` to `menu`, with "Stop keeping this file…"
     /// when `saved`; picking one asks first through confirmLeaveOut().
     void addLeaveOutMenu(QMenu &menu, const QString &path, bool isFolder, bool saved);
+    /// Lists what the project leaves out under the changes, or takes those rows away again.
+    void setLeftOutShown(bool shown);
+    /// Asks which files are left out and by which rule, while the eye is on; one question at a time.
+    void loadLeftOut();
+    /// The bar over the list saying which rule leaves out the selected row, with both ways back.
+    void updateLeftOutBar();
+    /// The right-click menu of a left-out row: both ways to bring it back, Open and Show in folder.
+    void showLeftOutMenu(const QString &path, const QPoint &globalPosition);
+    /// Brings back `path`: just it (an exception), or with `wholeRule` everything its rule leaves out.
+    void bringBackLeftOut(const QString &path, bool wholeRule);
     /// Shows what leaving out `choice` touches and, once confirmed, writes it and saves it.
     /// `stopKeeping` pre-ticks no longer keeping the saved files it matches.
     void confirmLeaveOut(const core::IgnoreChoice &choice, bool stopKeeping);
@@ -174,6 +184,11 @@ private:
     /// The decision bar's buttons in the order Decide… lists them; null marks a separator.
     QList<QPushButton *> m_decisionChoices;
     NoticeBar *m_saveNotice = nullptr;   ///< a save stopped by somebody else's reservation, with "Save the other N"
+    IconButton *m_showLeftOut = nullptr; ///< the eye: lists what the project leaves out as well
+    NoticeBar *m_leftOutBar = nullptr;   ///< a left-out row is selected: its rule and the ways back
+    QHash<QString, core::LeftOutMatch> m_leftOutRules; ///< left-out path (folders without '/') -> its rule
+    bool m_leftOutLoading = false;  ///< a loadLeftOut question is on its way
+    bool m_leftOutStale = false;    ///< the folder changed while it was: ask again when it answers
     QWidget *m_reserveBar;
     QLabel *m_reserveText;
     QPushButton *m_reserveButton;
@@ -186,6 +201,7 @@ private:
     QSet<QString> m_collapsedFolders; // folders the user closed; everything else starts open
     int m_previewRequest = 0;
     int m_runningActions = 0;        // save/discard/rename in flight
+    app::AppSettings &m_settings;
 };
 
 } // namespace gitease::ui

@@ -13,6 +13,7 @@ enum class ChangeKind {
     Deleted,
     Renamed,
     Conflicted, // "Two people changed the same file"
+    LeftOut,    ///< not a change: a file or folder .gitignore leaves out, listed only when asked for
 };
 
 struct FileChange {

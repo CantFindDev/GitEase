@@ -259,6 +259,8 @@ QString FileTreeDelegate::badgeText(core::ChangeKind kind)
         return core::L(QStringLiteral("fileTree.renamed"));
     case core::ChangeKind::Conflicted:
         return core::L(QStringLiteral("fileTree.bothChanged"));
+    case core::ChangeKind::LeftOut:
+        return core::L(QStringLiteral("fileTree.leftOut"));
     }
     return {};
 }
@@ -276,6 +278,8 @@ QString FileTreeDelegate::longDescription(core::ChangeKind kind)
         return core::L(QStringLiteral("fileTree.fileRenamedMoved"));
     case core::ChangeKind::Conflicted:
         return core::L(QStringLiteral("fileTree.twoPeopleChangedSameFile"));
+    case core::ChangeKind::LeftOut:
+        return core::L(QStringLiteral("fileTree.leftOutLong"));
     }
     return {};
 }
@@ -357,10 +361,14 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         const QRect iconRect(textRect.left(), content.top() + 1, iconSize, iconSize);
         const QPixmap picture = thumbnail(path, iconSize);
         const core::FileFacts facts = factsOf(index);
-        const bool decayed = core::looksDecayed(facts);
+        // A row the project leaves out reads quieter than the changes around it.
+        const bool leftOut = marked && kind == core::ChangeKind::LeftOut;
+        const bool decayed = core::looksDecayed(facts) || leftOut;
         if (decayed)
             painter->setOpacity(theme.alpha(QStringLiteral("alpha.notGotYet"), 0.55));
-        if (!picture.isNull()) {
+        if (index.data(core::FileTreeModel::LeftOutFolderRole).toBool()) {
+            painter->drawPixmap(iconRect, Icons::instance().pixmap(QStringLiteral("folder"), iconSize, muted));
+        } else if (!picture.isNull()) {
             // The picture itself beats any icon for telling one drawing from another.
             QRect fitted(QPoint(), picture.size().scaled(iconSize, iconSize, Qt::KeepAspectRatio));
             fitted.moveCenter(iconRect.center());

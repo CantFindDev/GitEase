@@ -12,6 +12,7 @@
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
+#include <QAbstractTextDocumentLayout>
 #include <QActionGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -23,10 +24,16 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
+#include <QResizeEvent>
 #include <QTextDocument>
+#include <QToolTip>
 #include <QVariantAnimation>
 #include <QVBoxLayout>
+
+#include <cstdlib>
+#include <limits>
 
 namespace gitease::ui {
 namespace {
@@ -38,6 +45,15 @@ constexpr int kTitleMaxLength = 72;
 // The description grows with its text until it is this share of the window's height, then
 // scrolls, so the buttons and the file list below always keep their room.
 constexpr double kDescriptionMostOfView = 0.5;
+// Dragged by hand the description may be as short as this, and take this much of the window.
+constexpr int kDescriptionDragMinLines = 2;
+constexpr double kDescriptionDragMostOfView = 0.75;
+
+/// The band along the composer's bottom edge that holds the resize grip.
+int gripBand()
+{
+    return themeSpace(QStringLiteral("lg")) + themeSpace(QStringLiteral("xs"));
+}
 
 // Lets a text field sit on the card's surface instead of drawing a box of its own.
 void makeFrameless(QWidget *field)
@@ -123,6 +139,9 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_description->setPlaceholderText(core::L(QStringLiteral("composer.descriptionPlaceholder")));
     m_description->setAccessibleName(core::L(QStringLiteral("composer.descriptionPlaceholder")));
     m_description->setTabChangesFocus(true);
+    // Text always wraps to the box, even a word longer than a line, so it never scrolls sideways.
+    m_description->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    m_description->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     // A line edit keeps its text 2 px in from its edge; the same margin here lines the two up.
     m_description->document()->setDocumentMargin(2);
     m_description->installEventFilter(this);
@@ -168,15 +187,17 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_tags->setToolTip(core::L(QStringLiteral("tagPicker.buttonHint")));
     connect(m_tags, &QPushButton::clicked, this, [this] {
         const QList<core::TagDefinition> definitions = m_tagDefinitions ? m_tagDefinitions() : QList<core::TagDefinition>();
-        TagPicker::open(m_tags, QRect(m_tags->mapToGlobal(QPoint(0, 0)), m_tags->size()), definitions, m_chosenTags,
-                        [this](const QStringList &ids) {
-                            m_chosenTags = ids;
-                            showChosenTags();
-                        },
+        // Nothing is saved here, so every tick shows on the button at once.
+        const auto choose = [this](const QStringList &ids) {
+            m_chosenTags = ids;
+            showChosenTags();
+        };
+        TagPicker::open(m_tags, QRect(m_tags->mapToGlobal(QPoint(0, 0)), m_tags->size()), definitions, m_chosenTags, choose,
                         [this](const QList<core::TagDefinition> &list) {
                             if (m_tagsEdited)
                                 m_tagsEdited(list);
-                        });
+                        },
+                        choose);
     });
     m_putAside = new PillButton(core::L(QStringLiteral("composer.putAside")), PillButton::Variant::Secondary, this);
     m_putAside->setIconName(QStringLiteral("put-aside"));
@@ -194,6 +215,9 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
         if (!m_restoringDraft)
             emit draftChanged();
     });
+    // The wrapped text's height also changes with the box's width, not only with typing.
+    connect(m_description->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, this,
+            [this] { fitDescription(); });
     connect(m_description, &QPlainTextEdit::textChanged, this, [this] {
         fitDescription();
         updateButton();
@@ -227,7 +251,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     const int side = themeSpace(QStringLiteral("lg"));
     const int end = themeSpace(QStringLiteral("md"));
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(side, end, side, end);
+    layout->setContentsMargins(side, end, side, gripBand()); // the bottom holds the resize grip
     layout->setSpacing(0);
     auto *titleRow = new QHBoxLayout;
     titleRow->setSpacing(themeSpace(QStringLiteral("sm")));
@@ -248,6 +272,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     layout->addWidget(m_noteBox);
 
     fitDescription();
+    setMouseTracking(true); // the bottom edge shows a resize pointer
     setFileCounts(0, 0);
 }
 
@@ -275,19 +300,42 @@ void SnapshotComposer::paintEvent(QPaintEvent *)
         const qreal radius = themeRadius(QStringLiteral("md"));
         painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
     }
+    {
+        // Three short bars of one length in the middle of the bottom band show it can be dragged;
+        // quiet at rest, in the selection colour while hovered or dragged.
+        const bool active = m_overEdge || m_dragFromY >= 0;
+        const qreal bar = std::max(2, themeSpace(QStringLiteral("xs")) / 2);
+        const qreal length = themeSpace(QStringLiteral("xl"));
+        const qreal top = height() - gripBand() / 2.0 - bar * 2.5;
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(themeColor(active ? QStringLiteral("color.line.selected") : QStringLiteral("color.line.subtle")));
+        for (int i = 0; i < 3; ++i)
+            painter.drawRoundedRect(QRectF(width() / 2.0 - length / 2, top + i * bar * 2, length, bar), bar / 2, bar / 2);
+    }
 }
 
 void SnapshotComposer::fitDescription()
 {
     const int line = m_description->fontMetrics().lineSpacing();
-    const int lines = std::max(int(m_description->document()->size().height()), kDescriptionMinLines);
-    int wanted = lines * line + 4;
-    wanted = std::min(wanted, std::max(kDescriptionMinLines * line + 4, int(window()->height() * kDescriptionMostOfView)));
+    // Measured here rather than read from the document, whose line count lags behind a new width.
+    const int margin = int(m_description->document()->documentMargin());
+    const int width = std::max(1, m_description->viewport()->width() - 2 * margin);
+    const QRect wrapped = m_description->fontMetrics().boundingRect(
+        QRect(0, 0, width, std::numeric_limits<int>::max() / 2), Qt::TextWordWrap | Qt::TextWrapAnywhere,
+        m_description->toPlainText());
+    const int text = std::max(1, (wrapped.height() + line - 1) / line) * line + 4;
+    // At rest the box is the height the person dragged it to, or 7 lines; longer text grows it up to
+    // half the window, so a box dragged taller than that stays as it is.
+    const int rest = m_chosenHeight > 0 ? clampChosenHeight(m_chosenHeight) : kDescriptionMinLines * line + 4;
+    const int wanted = std::max(rest, std::min(text, int(window()->height() * kDescriptionMostOfView)));
+    // Only text taller than the box scrolls; the box's own line count can lag behind and show a bar.
+    m_description->setVerticalScrollBarPolicy(wanted < text ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     if (wanted == m_descriptionHeight)
         return;
     // The box grows (or shrinks) a line at a time with a short glide, so the files above it
     // don't jump.
-    const int ms = isVisible() && m_descriptionHeight > 0 ? Motion::duration(QStringLiteral("fast")) : 0;
+    const int ms = isVisible() && m_descriptionHeight > 0 && m_dragFromY < 0 ? Motion::duration(QStringLiteral("fast")) : 0;
     const int from = m_descriptionHeight > 0 ? m_descriptionHeight : wanted;
     m_descriptionHeight = wanted;
     if (ms <= 0) {
@@ -506,6 +554,10 @@ bool SnapshotComposer::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == window() && event->type() == QEvent::Resize)
         fitDescription();
+    // A new width rewraps the text only after the box handled its resize, so measure after that.
+    if (watched == m_description && event->type() == QEvent::Resize
+        && static_cast<QResizeEvent *>(event)->size().width() != static_cast<QResizeEvent *>(event)->oldSize().width())
+        QMetaObject::invokeMethod(this, &SnapshotComposer::fitDescription, Qt::QueuedConnection);
     if (watched == m_note && event->type() == QEvent::KeyPress
         && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
         closeNote();
@@ -602,6 +654,91 @@ void SnapshotComposer::showEvent(QShowEvent *event)
     // The window can change when a tab is torn off; its height limits the description.
     window()->installEventFilter(this);
     fitDescription();
+}
+
+void SnapshotComposer::setChosenDescriptionHeight(int height)
+{
+    m_chosenHeight = std::max(0, height);
+    fitDescription();
+}
+
+int SnapshotComposer::clampChosenHeight(int height) const
+{
+    const int smallest = kDescriptionDragMinLines * m_description->fontMetrics().lineSpacing() + 4;
+    return std::clamp(height, smallest, std::max(smallest, int(window()->height() * kDescriptionDragMostOfView)));
+}
+
+bool SnapshotComposer::onResizeEdge(const QPoint &point) const
+{
+    // Only around the grip itself, so it lights up when the pointer is on it, not anywhere along the edge.
+    const int reach = themeSpace(QStringLiteral("xl")) / 2 + themeSpace(QStringLiteral("md"));
+    return point.y() >= height() - gripBand() && point.y() <= height() && std::abs(point.x() - width() / 2) <= reach;
+}
+
+void SnapshotComposer::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton && onResizeEdge(event->position().toPoint())) {
+        m_dragFromY = int(event->globalPosition().y());
+        m_dragFromHeight = m_chosenHeight > 0 ? clampChosenHeight(m_chosenHeight) : m_description->height();
+        event->accept();
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void SnapshotComposer::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_dragFromY >= 0) {
+        m_chosenHeight = clampChosenHeight(m_dragFromHeight + int(event->globalPosition().y()) - m_dragFromY);
+        fitDescription();
+        return;
+    }
+    const bool over = onResizeEdge(event->position().toPoint());
+    if (over != m_overEdge) {
+        m_overEdge = over;
+        if (over) {
+            setCursor(Qt::SizeVerCursor);
+            QToolTip::showText(event->globalPosition().toPoint(), core::L(QStringLiteral("composer.resizeHint")), this);
+        } else {
+            unsetCursor();
+            QToolTip::hideText();
+        }
+        update();
+    }
+    QWidget::mouseMoveEvent(event);
+}
+
+void SnapshotComposer::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_dragFromY >= 0 && event->button() == Qt::LeftButton) {
+        m_dragFromY = -1;
+        emit chosenDescriptionHeightChanged(m_chosenHeight);
+        update();
+        return;
+    }
+    QWidget::mouseReleaseEvent(event);
+}
+
+void SnapshotComposer::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton && onResizeEdge(event->position().toPoint())) {
+        m_dragFromY = -1;
+        m_chosenHeight = 0;
+        fitDescription();
+        emit chosenDescriptionHeightChanged(0);
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(event);
+}
+
+void SnapshotComposer::leaveEvent(QEvent *event)
+{
+    QWidget::leaveEvent(event);
+    if (m_overEdge && m_dragFromY < 0) {
+        m_overEdge = false;
+        unsetCursor();
+        update();
+    }
 }
 
 void SnapshotComposer::focusTitle()

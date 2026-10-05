@@ -20,7 +20,7 @@
 #include "ui/dialogs/BringInDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/LargeFilesDialog.h"
-#include "ui/dialogs/LeftOutDialog.h"
+#include "ui/dialogs/ProjectSettingsDialog.h"
 #include "ui/dialogs/TagListsDialog.h"
 #include "ui/media/ProducerTagPlayer.h"
 #include "ui/shell/PresenceTracker.h"
@@ -587,6 +587,27 @@ void RepositoryPage::sharePresence()
         m_backend.publishPresence(PresenceTracker::instance().effective(), Profile::instance().pictureBytes());
 }
 
+void RepositoryPage::openProjectSettings()
+{
+    ProjectSettingsDialog::Actions actions;
+    actions.bigFiles = [this] {
+        LargeFilesDialog dialog(m_backend, window());
+        if (dialog.exec() == QDialog::Accepted)
+            m_backend.refreshLocks();
+    };
+    actions.tagLists = [this] {
+        TagListsDialog dialog(TagListsDialog::Scope::Project, m_state.conventions(), m_state.tagDefinitions(), window());
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        whenSucceeded(this, m_backend.saveTagLists(dialog.conventions(), dialog.tags()), [this] { loadTagLists(); });
+    };
+    actions.chooseSoundTag = [this] { chooseSoundTag(); };
+    actions.removeSoundTag = [this] { whenSucceeded(this, m_backend.saveProducerTag(QString()), [] {}); };
+    actions.hasSoundTag = [this] { return !ProducerTagPlayer::tagFile(m_state.root(), core::noteUserId(m_myEmail)).isEmpty(); };
+    ProjectSettingsDialog dialog(m_backend, m_settings.advancedMode(), std::move(actions), this);
+    dialog.exec();
+}
+
 void RepositoryPage::chooseSoundTag()
 {
     const QString file = QFileDialog::getOpenFileName(this, core::L(QStringLiteral("soundTag.chooseTitle")), QString(),
@@ -964,13 +985,9 @@ void RepositoryPage::rebuildMoreMenu()
     if (!current.isEmpty())
         addVersionColorMenu(*m_moreMenu, current);
 
-    QAction *bigFiles = m_moreMenu->addAction(core::L(QStringLiteral("project.bigFilesPhotosVideoDMore")));
-    bigFiles->setToolTip(core::L(QStringLiteral("project.keepHugeFilesOutHistoryProject")));
-    connect(bigFiles, &QAction::triggered, this, [this] {
-        LargeFilesDialog dialog(m_backend, this);
-        if (dialog.exec() == QDialog::Accepted)
-            m_backend.refreshLocks();
-    });
+    QAction *projectSettings = m_moreMenu->addAction(themeIcon(QStringLiteral("settings")), core::L(QStringLiteral("project.settingsMore")));
+    projectSettings->setToolTip(core::L(QStringLiteral("project.settingsHint")));
+    connect(projectSettings, &QAction::triggered, this, &RepositoryPage::openProjectSettings);
 
     QMenu *undoMenu = m_moreMenu->addMenu(core::L(QStringLiteral("project.undoMenu")));
     undoMenu->setIcon(themeIcon(QStringLiteral("undo")));
@@ -979,30 +996,9 @@ void RepositoryPage::rebuildMoreMenu()
         fillUndoMenu(*undoMenu, false);
     });
 
-    QAction *soundTag = m_moreMenu->addAction(core::L(QStringLiteral("project.soundTagMore")));
-    soundTag->setToolTip(core::L(QStringLiteral("project.soundTagHint")));
-    connect(soundTag, &QAction::triggered, this, &RepositoryPage::chooseSoundTag);
-    if (!ProducerTagPlayer::tagFile(m_state.root(), core::noteUserId(m_myEmail)).isEmpty()) {
-        QAction *removeTag = m_moreMenu->addAction(core::L(QStringLiteral("project.soundTagRemove")));
-        connect(removeTag, &QAction::triggered, this, [this] { whenSucceeded(this, m_backend.saveProducerTag(QString()), [] {}); });
-    }
-
-    QAction *teamTags = m_moreMenu->addAction(core::L(QStringLiteral("project.teamTagsMore")));
-    teamTags->setToolTip(core::L(QStringLiteral("project.teamTagsHint")));
-    connect(teamTags, &QAction::triggered, this, [this] {
-        TagListsDialog dialog(TagListsDialog::Scope::Project, m_state.conventions(), m_state.tagDefinitions(), this);
-        if (dialog.exec() != QDialog::Accepted)
-            return;
-        whenSucceeded(this, m_backend.saveTagLists(dialog.conventions(), dialog.tags()), [this] { loadTagLists(); });
-    });
-
     QAction *tidy = m_moreMenu->addAction(core::L(QStringLiteral("project.tidyCopiesMore")));
     tidy->setToolTip(core::L(QStringLiteral("project.tidyCopiesHint")));
     connect(tidy, &QAction::triggered, this, &RepositoryPage::tidyCopies);
-
-    QAction *leftOut = m_moreMenu->addAction(core::L(QStringLiteral("project.leftOutMore")));
-    leftOut->setToolTip(core::L(QStringLiteral("project.leftOutHint")));
-    connect(leftOut, &QAction::triggered, this, [this] { LeftOutDialog(m_backend, this).exec(); });
 
     m_moreMenu->addSeparator();
     QMenu *remove = m_moreMenu->addMenu(core::L(QStringLiteral("project.deleteVersion")));

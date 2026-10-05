@@ -162,6 +162,10 @@
       "file": "eye.svg",
       "what": "looking inside something without changing it"
     },
+    "eye-off": {
+      "file": "eye-off.svg",
+      "what": "a file the project leaves out, and showing or hiding those files"
+    },
     "edit-file": {
       "file": "edit-file.svg",
       "what": "opening a file in an editor"
