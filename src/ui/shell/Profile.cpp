@@ -72,12 +72,14 @@ Profile::Profile(app::AppSettings &settings, Connections &connections, QObject *
     , m_session(connections.gitHub())
 {
     connect(&m_session, &HostSession::changed, this, [this] {
-        keepGitHubPicture();
+        keepConnectionPicture(m_session);
         keepGitHubIdentity();
         if (pictureSource() == QLatin1String("github"))
             reload();
     });
     connect(&m_connections, &Connections::changed, this, [this] {
+        for (const HostSession *gitLab : m_connections.gitLabs())
+            keepConnectionPicture(*gitLab);
         keepGitLabIdentities();
         if (pictureSource().startsWith(QLatin1StringView("gitlab/")))
             reload();
@@ -95,6 +97,7 @@ void Profile::useProfiles(app::ProfileStore &store, app::RecentReposStore &recen
     if (QFile::exists(legacy) && QDir().mkpath(folderOf(id)) && !QFile::exists(customPicturePath()))
         QFile::rename(legacy, customPicturePath());
     m_session.setLoginInUseElsewhere([this](const QString &login) { return loginUsedByOther(activeId(), login); });
+    giveKinds();
     applyActive();
     reload();
 }
@@ -110,9 +113,48 @@ QString Profile::customPicturePath() const
     return folderOf(m_store ? activeId() : QString()) + QStringLiteral("/picture.png");
 }
 
+void Profile::giveKinds()
+{
+    for (const app::ProfileRecord &record : m_store->profiles()) {
+        if (m_store->value(record.id, QStringLiteral("profile/kind")).isValid())
+            continue;
+        const QString source = identitySource(record.id);
+        if (source != QLatin1String("custom")) {
+            const app::ProfileRecord shown = withSourceIdentity(record);
+            m_store->update({record.id, record.label, shown.name, shown.email});
+            m_store->setValue(record.id, QStringLiteral("identity/source"), QStringLiteral("custom"));
+        }
+        const QString picture = m_store->value(record.id, QStringLiteral("profile/picture"), QStringLiteral("github")).toString();
+        if (picture != QLatin1String("custom") && picture != QLatin1String("none")) {
+            const QString from = connectionPicturePath(record.id, picture);
+            const QString to = folderOf(record.id) + QStringLiteral("/picture.png");
+            QFile::remove(to);
+            const bool kept = QFile::copy(from, to);
+            m_store->setValue(record.id, QStringLiteral("profile/picture"), kept ? QStringLiteral("custom") : QStringLiteral("none"));
+        }
+        m_store->setValue(record.id, QStringLiteral("profile/kind"), core::profileKindName(core::ProfileKind::Workspace));
+    }
+}
+
+core::ProfileKind Profile::kindOf(const QString &id) const
+{
+    return m_store ? core::profileKindFromName(m_store->value(id, QStringLiteral("profile/kind")).toString()) : core::ProfileKind::Workspace;
+}
+
+void Profile::setKind(const QString &id, core::ProfileKind kind)
+{
+    if (!m_store || !m_store->contains(id))
+        return;
+    m_store->setValue(id, QStringLiteral("profile/kind"), core::profileKindName(kind));
+    if (id == activeId())
+        m_connections.setKind(kind);
+    emit profilesChanged();
+}
+
 void Profile::applyActive()
 {
     const app::ProfileRecord record = active();
+    m_connections.setKind(kindOf(record.id));
     const QString scope = app::ProfileStore::scope(record.id);
     m_settings.setProfileScope(scope);
     m_recentRepos->setScope(scope);
@@ -294,7 +336,7 @@ void Profile::connectGitHub(const QString &id, const core::HostAccount &user)
     m_store->setValue(id, QStringLiteral("github/lastLogin"), QVariant());
     m_store->setValue(id, QStringLiteral("github/name"), user.name.isEmpty() ? user.login : user.name);
     m_store->setValue(id, QStringLiteral("github/email"), user.email.isEmpty() ? user.noReplyEmail() : user.email);
-    fetchGitHubPicture(id, user.avatarUrl);
+    fetchConnectionPicture(id, core::Host::gitHub(), user.avatarUrl);
     emit profilesChanged();
 }
 
@@ -349,6 +391,16 @@ QString Profile::gitLabLoginOf(const QString &id, const QString &hostId) const
     return login.isEmpty() ? m_store->value(id, prefix + QStringLiteral("/lastLogin")).toString() : login;
 }
 
+bool Profile::gitLabLoginUsedByOther(const QString &id, const QString &hostId, const QString &login) const
+{
+    if (!m_store || login.isEmpty())
+        return false;
+    const QList<app::ProfileRecord> others = m_store->profiles();
+    return std::any_of(others.cbegin(), others.cend(), [&](const app::ProfileRecord &other) {
+        return other.id != id && gitLabLoginOf(other.id, hostId).compare(login, Qt::CaseInsensitive) == 0;
+    });
+}
+
 void Profile::connectGitLab(const QString &id, const core::Host &host, const core::HostAccount &user)
 {
     if (!m_store || !m_store->contains(id) || id == activeId())
@@ -366,6 +418,7 @@ void Profile::connectGitLab(const QString &id, const core::Host &host, const cor
     m_store->setValue(id, prefix + QStringLiteral("/lastLogin"), QVariant());
     m_store->setValue(id, prefix + QStringLiteral("/name"), user.name.isEmpty() ? user.login : user.name);
     m_store->setValue(id, prefix + QStringLiteral("/email"), user.email.isEmpty() ? user.noReplyEmail() : user.email);
+    fetchConnectionPicture(id, host, user.avatarUrl);
     emit profilesChanged();
 }
 
@@ -386,12 +439,7 @@ void Profile::removeGitLabFor(const QString &id, const QString &hostId)
     const QString prefix = QStringLiteral("gitlab/") + hostId;
     const QString login = m_store->value(id, prefix + QStringLiteral("/login")).toString();
     // The token stays while another profile signs in to the same account there.
-    bool usedElsewhere = false;
-    for (const app::ProfileRecord &other : m_store->profiles()) {
-        if (other.id != id && gitLabLoginOf(other.id, hostId).compare(login, Qt::CaseInsensitive) == 0)
-            usedElsewhere = true;
-    }
-    if (!login.isEmpty() && !usedElsewhere && !address.isEmpty())
+    if (!login.isEmpty() && !gitLabLoginUsedByOther(id, hostId, login) && !address.isEmpty())
         m_connections.detachedSession(core::Host::gitLab(QUrl(address), {}))->forgetToken(login);
     for (const char *key : {"/login", "/lastLogin", "/name", "/email"})
         m_store->setValue(id, prefix + QString::fromLatin1(key), QVariant());
@@ -399,20 +447,41 @@ void Profile::removeGitLabFor(const QString &id, const QString &hostId)
         m_store->setValue(id, QStringLiteral("identity/source"), QStringLiteral("custom"));
     if (m_store->value(id, QStringLiteral("profile/picture")).toString() == prefix)
         m_store->setValue(id, QStringLiteral("profile/picture"), QStringLiteral("none"));
+    QFile::remove(connectionPicturePath(id, prefix));
     emit profilesChanged();
 }
 
-void Profile::fetchGitHubPicture(const QString &id, const QString &avatarUrl)
+QString Profile::connectionPicturePath(const QString &id, const QString &prefix) const
 {
-    if (avatarUrl.isEmpty())
+    // "github" → github.png (as before profiles had GitLabs), "gitlab/<host>" → gitlab-<host>.png.
+    QString name = prefix;
+    name.replace(QLatin1Char('/'), QLatin1Char('-')).replace(QLatin1Char(':'), QLatin1Char('_'));
+    return folderOf(id) + QLatin1Char('/') + name + QStringLiteral(".png");
+}
+
+void Profile::fetchAccountPicture(const core::Host &host, const QString &avatarUrl, QObject *context,
+                                  std::function<void(const QPixmap &picture)> done) const
+{
+    if (avatarUrl.isEmpty()) {
+        done({});
         return;
+    }
     core::HttpRequest request;
-    request.url = QUrl(avatarUrl + QStringLiteral("&s=128"));
-    m_session.http().send(request, this, [this, id](const core::HttpResponse &response) {
+    // GitHub sends a small one when asked; GitLab's address is already the picture.
+    request.url = QUrl(host.kind() == core::HostKind::GitHub ? avatarUrl + QStringLiteral("&s=128") : avatarUrl);
+    m_session.http().send(request, context, [done = std::move(done)](const core::HttpResponse &response) {
         QImage image;
-        if (!response.ok() || !image.loadFromData(response.body) || !QDir().mkpath(folderOf(id)))
+        done(response.ok() && image.loadFromData(response.body) ? QPixmap::fromImage(centreSquare(image)) : QPixmap());
+    });
+}
+
+void Profile::fetchConnectionPicture(const QString &id, const core::Host &host, const QString &avatarUrl)
+{
+    const QString prefix = host.kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab/") + host.id();
+    fetchAccountPicture(host, avatarUrl, this, [this, id, prefix](const QPixmap &picture) {
+        if (picture.isNull() || !QDir().mkpath(folderOf(id)))
             return;
-        QPixmap::fromImage(centreSquare(image)).save(folderOf(id) + QStringLiteral("/github.png"), "PNG");
+        picture.save(connectionPicturePath(id, prefix), "PNG");
         emit profilesChanged();
     });
 }
@@ -497,8 +566,28 @@ QPixmap Profile::pictureOf(const QString &id) const
     if (source == QLatin1String("custom"))
         picture.load(folderOf(id) + QStringLiteral("/picture.png"));
     else if (source != QLatin1String("none"))
-        picture.load(folderOf(id) + QStringLiteral("/github.png"));
+        picture.load(connectionPicturePath(id, source));
     return picture;
+}
+
+QPixmap Profile::connectionPictureOf(const QString &id, const QString &prefix) const
+{
+    if (m_store && id == activeId()) {
+        const QPixmap now = connectionPicture(prefix);
+        if (!now.isNull())
+            return now;
+    }
+    QPixmap picture;
+    if (m_store && !id.isEmpty())
+        picture.load(connectionPicturePath(id, prefix));
+    return picture;
+}
+
+QString Profile::pictureSourceOf(const QString &id) const
+{
+    if (!m_store || id == activeId())
+        return pictureSource();
+    return m_store->value(id, QStringLiteral("profile/picture"), QStringLiteral("github")).toString();
 }
 
 QPixmap Profile::gitHubPictureOf(const QString &id) const
@@ -515,10 +604,19 @@ bool Profile::useImageFor(const QString &id, const QString &imagePath)
 {
     if (m_store && id == activeId())
         return useImage(imagePath);
-    const QPixmap picture = squared(imagePath);
+    return usePictureFor(id, squared(imagePath));
+}
+
+bool Profile::usePictureFor(const QString &id, const QPixmap &picture)
+{
     if (!m_store || picture.isNull() || !QDir().mkpath(folderOf(id)) || !picture.save(folderOf(id) + QStringLiteral("/picture.png"), "PNG"))
         return false;
-    m_store->setValue(id, QStringLiteral("profile/picture"), QStringLiteral("custom"));
+    if (id == activeId()) {
+        m_settings.setPictureSource(QStringLiteral("custom"));
+        reload();
+    } else {
+        m_store->setValue(id, QStringLiteral("profile/picture"), QStringLiteral("custom"));
+    }
     emit profilesChanged();
     return true;
 }
@@ -540,14 +638,13 @@ void Profile::setPictureSourceFor(const QString &id, const QString &source)
     emit profilesChanged();
 }
 
-void Profile::keepGitHubPicture()
+void Profile::keepConnectionPicture(const HostSession &session)
 {
     if (!m_store)
         return;
-    const QString path = folderOf(activeId()) + QStringLiteral("/github.png");
-    const QPixmap picture = gitHubPicture();
+    const QPixmap picture = connectionPicture(session.settingsPrefix());
     if (!picture.isNull() && QDir().mkpath(folderOf(activeId())))
-        picture.save(path, "PNG");
+        picture.save(connectionPicturePath(activeId(), session.settingsPrefix()), "PNG");
 }
 
 QString Profile::pictureSource() const

@@ -29,7 +29,25 @@ HostSession *Connections::makeSession(const core::Host &host)
 
 QList<HostSession *> Connections::sessions() const
 {
-    return QList<HostSession *>{m_gitHub} + m_gitLabs;
+    QList<HostSession *> all = QList<HostSession *>{m_gitHub} + m_gitLabs;
+    all.removeIf([this](const HostSession *session) { return !allows(session->host()); });
+    return all;
+}
+
+void Connections::setKind(core::ProfileKind kind)
+{
+    if (kind == m_kind)
+        return;
+    m_kind = kind;
+    emit changed();
+}
+
+bool Connections::allows(const core::Host &host) const
+{
+    QStringList held;
+    for (const HostSession *gitLab : m_gitLabs)
+        held.append(gitLab->host().id());
+    return host.allowedFor(m_kind, held);
 }
 
 QList<HostSession *> Connections::gitLabs() const
@@ -39,7 +57,8 @@ QList<HostSession *> Connections::gitLabs() const
 
 HostSession *Connections::forHost(const QString &id) const
 {
-    for (HostSession *session : sessions()) {
+    // Every connection the profile has, also one its kind doesn't use (it is being changed).
+    for (HostSession *session : QList<HostSession *>{m_gitHub} + m_gitLabs) {
         if (session->host().id().compare(id, Qt::CaseInsensitive) == 0)
             return session;
     }

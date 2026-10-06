@@ -230,7 +230,8 @@ void AppSettings::setViewerFloatShare(double share)
 QString AppSettings::pictureSource() const
 {
     const QString source = m_settings.value(scoped(QStringLiteral("profile/picture")), QStringLiteral("github")).toString();
-    return source == QLatin1String("custom") || source == QLatin1String("none") ? source : QStringLiteral("github");
+    // "custom", "none" or a connection: "github", "gitlab/<host>".
+    return source.isEmpty() ? QStringLiteral("github") : source;
 }
 
 void AppSettings::setPictureSource(const QString &source)

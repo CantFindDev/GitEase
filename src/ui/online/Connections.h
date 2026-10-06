@@ -30,10 +30,16 @@ public:
 
     core::IHttpClient &http() const { return m_http; }
     HostSession &gitHub() const { return *m_gitHub; }
-    /// Every connection, GitHub first, then the GitLabs in the order they were added.
+    /// Every connection the active profile's kind allows, GitHub first, then the GitLabs in the order
+    /// they were added. A GitLab profile has no GitHub here, a GitHub profile no GitLab.
     QList<HostSession *> sessions() const;
+    /// The active profile's kind (Profile sets it), which decides the hosts it may sign in to.
+    core::ProfileKind kind() const { return m_kind; }
+    void setKind(core::ProfileKind kind);
+    /// Whether the active profile may sign in to `host` (core::Host::allowedFor).
+    bool allows(const core::Host &host) const;
     QList<HostSession *> gitLabs() const;
-    /// The connection for host `id` ("gitlab.com"), or none.
+    /// The connection for host `id` ("gitlab.com"), or none; also one the profile's kind doesn't allow.
     HostSession *forHost(const QString &id) const;
     /// The connection whose host an https `remoteUrl` is on, or none (SSH, or a host not connected).
     HostSession *forRemote(const QString &remoteUrl) const;
@@ -69,6 +75,7 @@ private:
     HostSession *m_gitHub;
     QList<HostSession *> m_gitLabs;
     bool m_loaded = false;
+    core::ProfileKind m_kind = core::ProfileKind::Workspace;
 };
 
 } // namespace gitease::ui

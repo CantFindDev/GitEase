@@ -17,6 +17,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QResizeEvent>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -39,9 +40,12 @@ constexpr int kTileWidth = 168;
 class ProfileTile final : public QAbstractButton {
 public:
     /// A profile's tile; `onEdit` / `onDelete` may be empty (the Add tile, the profile in use).
+    /// `kindIcon` is the badge on the picture saying what kind of profile it is; empty for none.
     ProfileTile(const QString &title, const QString &detail, const QString &name, const QString &email, const QPixmap &picture,
-                bool isAdd, std::function<void()> onEdit, std::function<void()> onDelete, QWidget *parent)
+                bool isAdd, std::function<void()> onEdit, std::function<void()> onDelete, QWidget *parent,
+                const QString &kindIcon = {})
         : QAbstractButton(parent)
+        , m_kindIcon(kindIcon)
         , m_title(title)
         , m_detail(detail)
         , m_name(name)
@@ -103,6 +107,17 @@ protected:
                 painter.setPen(QPen(themeColor(QStringLiteral("color.accent.text")), ring));
                 painter.setBrush(Qt::NoBrush);
                 painter.drawEllipse(circle.adjusted(-ring, -ring, ring, ring));
+            }
+            if (!m_kindIcon.isEmpty()) {
+                // The kind, as a small round badge on the picture's lower right, cut out of the page.
+                const qreal badge = side * 0.3;
+                const QRectF spot(circle.right() - badge * 0.95, circle.bottom() - badge * 0.95, badge, badge);
+                painter.setPen(QPen(themeColor(QStringLiteral("color.bg.base")), std::max(2.0, 3 * m_scale)));
+                painter.setBrush(themeColor(QStringLiteral("color.bg.raised")));
+                painter.drawEllipse(spot);
+                const int icon = qRound(badge * 0.6);
+                painter.drawPixmap(QPointF(spot.center().x() - icon / 2.0, spot.center().y() - icon / 2.0),
+                                   themeIconPixmap(m_kindIcon, icon, QStringLiteral("color.text.primary")));
             }
         }
         const QFont titleFont = scaledFont(QStringLiteral("lg"), m_scale, true);
@@ -208,6 +223,7 @@ private:
     QString m_name;
     QString m_email;
     QPixmap m_picture;
+    QString m_kindIcon;
     bool m_isAdd;
     std::function<void()> m_onEdit;
     std::function<void()> m_onDelete;
@@ -281,16 +297,27 @@ void ProfilePickerPage::buildTiles()
     for (const app::ProfileRecord &record : profile.profiles()) {
         const QString id = record.id;
         const QString title = record.shownName().isEmpty() ? core::L(QStringLiteral("profiles.unnamed")) : record.shownName();
-        const QString login = profile.gitHubLoginOf(id);
+        const core::ProfileKind kind = profile.kindOf(id);
+        QString login = profile.gitHubLoginOf(id);
+        if (kind == core::ProfileKind::GitLab) {
+            const QList<std::pair<QString, QString>> servers = profile.gitLabServersOf(id);
+            login = servers.isEmpty() ? QString() : profile.gitLabLoginOf(id, QUrl(servers.first().first).host().toLower());
+        }
         const QString detail = !record.label.isEmpty() && !record.name.isEmpty() ? record.name
                                : !login.isEmpty()                                ? QStringLiteral("@") + login
                                                                                  : record.email;
         std::function<void()> onDelete;
         if (id != active)
             onDelete = [this, id] { emit deleteRequested(id); };
+        const QString kindIcon = kind == core::ProfileKind::GitHub   ? QStringLiteral("github")
+                                 : kind == core::ProfileKind::GitLab ? QStringLiteral("gitlab")
+                                                                     : QStringLiteral("account");
+        const QString kindName = core::L(kind == core::ProfileKind::GitHub   ? QStringLiteral("profiles.kindGitHub")
+                                         : kind == core::ProfileKind::GitLab ? QStringLiteral("profiles.kindGitLab")
+                                                                             : QStringLiteral("profiles.kindWorkspace"));
         auto *tile = new ProfileTile(title, detail, record.name, record.email, profile.pictureOf(id), false,
-                                     [this, id] { emit editRequested(id); }, onDelete, m_tiles);
-        tile->setToolTip(id == active ? core::L(QStringLiteral("profiles.inUse")) : QString());
+                                     [this, id] { emit editRequested(id); }, onDelete, m_tiles, kindIcon);
+        tile->setToolTip(id == active ? kindName + QStringLiteral(" · ") + core::L(QStringLiteral("profiles.inUse")) : kindName);
         connect(tile, &QAbstractButton::clicked, this, [this, id] { emit chosen(id); });
         m_tileList.append(tile);
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/host/Host.h"
 #include "core/model/Servers.h"
 
 #include "core/model/SnapshotTags.h"
@@ -80,10 +81,20 @@ public:
     void rebuildServerSwitch();
 
 private:
-    /// Whether the project's online copy needs a sign-in that isn't there (GitCredentials::needsSignIn).
+    /// Whether the project's online copy needs a sign-in that isn't there: a connection signed out
+    /// (GitCredentials::needsSignIn), or a site GitEase knows (gitlab.com) the profile isn't connected to.
     bool needsSignIn() const;
-    /// Shows the "sign in to use the online features" bar while needsSignIn().
+    /// Whether the project is online on a site this profile's kind doesn't sign in to (a GitHub profile
+    /// on a GitLab project, or the other way round): it works offline and another profile is offered.
+    bool wrongProfile() const;
+    /// The host of an https project on a server of its own that the profile isn't connected to; may be
+    /// a GitLab, so connecting is offered without stopping anything. Invalid otherwise.
+    core::Host unconnectedServer() const;
+    /// Shows the "sign in to use the online features" bar while needsSignIn() or unconnectedServer().
     void updateSignInNotice();
+    /// Signs in to the host the project is online at, connecting it to the profile first when it
+    /// isn't (gitlab.com directly, a server of its own after "Where is your team's GitLab?").
+    void signInToProjectHost();
 
 public:
 
@@ -193,7 +204,9 @@ protected:
     QString m_myEmail;                     ///< whose work never plays a tag
     QTimer *m_presenceTimer = nullptr;     ///< the heartbeat that keeps this person shown online
     class ProducerTagPlayer *m_producerTags = nullptr;
-    NoticeBar *m_signInNotice = nullptr; ///< online on GitHub but signed out: the online features wait
+    NoticeBar *m_signInNotice = nullptr; ///< online on a host not signed in to: the online features wait
+    QPushButton *m_signInButton = nullptr; ///< the bar's Sign in… / Connect… / Switch profile…
+    QPushButton *m_notGitLabButton = nullptr; ///< "Not a GitLab", only beside Connect…
     NoticeBar *m_clashNotice = nullptr; ///< files changed online that the person is working on too (docs/08)
     QStringList m_dismissedClashes;     ///< the paths "Not now" was chosen for; a different set shows again
     NoticeBar *m_ignoreNotice; ///< .gitignore was changed by hand: save it on its own, or undo

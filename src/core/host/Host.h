@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 #include <functional>
@@ -16,6 +17,22 @@ namespace gitease::core {
 
 /// The kinds of hosting site GitEase can sign in to (docs/02 "Hosting platforms").
 enum class HostKind { GitHub, GitLab };
+
+/// What kind of profile a person made (docs/08): a GitEase Workspace has its own name, email and picture
+/// and any number of connections; a GitHub or GitLab profile is exactly one account there and takes its
+/// name, email and picture from it.
+enum class ProfileKind { Workspace, GitHub, GitLab };
+
+/// The servers a project's "Connect…" bar was told aren't a GitLab (by host, e.g. "git.example.com"),
+/// kept per computer in the project's GitEase folder (`localFolder`), so it isn't offered again.
+QStringList serversNotGitLab(const QString &localFolder);
+/// Remembers that `hostId` isn't a GitLab for this project. False when it can't be written.
+bool markNotGitLab(const QString &localFolder, const QString &hostId);
+
+/// "workspace", "github" or "gitlab", as the settings keep it.
+QString profileKindName(ProfileKind kind);
+/// The kind kept as `name`; a Workspace for anything else (profiles made before kinds existed).
+ProfileKind profileKindFromName(const QString &name);
 
 /// The person's account on a host.
 struct HostAccount {
@@ -107,6 +124,13 @@ public:
     static Host gitLab(const QUrl &address, const QString &clientId);
     /// GitEase's own application on gitlab.com.
     static QString gitLabComClientId();
+    /// The host an https `remoteUrl` is on, for a project whose host the profile isn't connected to:
+    /// GitHub or gitlab.com as they are, any other server taken to be a GitLab of its own (without an
+    /// application id, so the person confirms it). Invalid for SSH and other addresses.
+    static Host forRemote(const QString &remoteUrl);
+    /// Whether `remoteUrl` is on a site GitEase knows by name (github.com, gitlab.com), so forRemote
+    /// is certain rather than a guess.
+    static bool isKnownSite(const QString &remoteUrl);
 
     bool isValid() const { return m_address.isValid(); }
     HostKind kind() const { return m_kind; }
@@ -153,6 +177,10 @@ public:
     static HostToken tokenFromAnswer(const QByteArray &json, const QDateTime &now);
 
     bool operator==(const Host &other) const { return m_kind == other.m_kind && id() == other.id(); }
+
+    /// Whether a profile of `kind` may sign in to this host: a Workspace anywhere, a GitHub profile only
+    /// on GitHub, a GitLab profile only on its one GitLab (`gitLabsHeld`, the ones it has; any while none).
+    bool allowedFor(ProfileKind kind, const QStringList &gitLabsHeld) const;
 
 private:
     HostKind m_kind = HostKind::GitHub;

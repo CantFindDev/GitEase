@@ -1,33 +1,31 @@
 #include "ui/dialogs/ProfileDialog.h"
 
 #include "core/i18n/Localization.h"
-#include "ui/dialogs/SignInDialog.h"
-#include "ui/online/Connections.h"
-#include "ui/online/HostSession.h"
-#include "ui/dialogs/ConnectGitLabDialog.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Paint.h"
 #include "ui/components/SettingsParts.h"
+#include "ui/dialogs/ConnectGitLabDialog.h"
+#include "ui/dialogs/SignInDialog.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
 #include "ui/shell/Profile.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
-#include <QApplication>
 #include <QComboBox>
-#include <QDialogButtonBox>
 #include <QFileDialog>
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QPointer>
 #include <QPainter>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
 
-#include <tuple>
+#include <algorithm>
+#include <memory>
 #include <utility>
 
 namespace gitease::ui {
@@ -41,6 +39,48 @@ bool looksLikeEmail(const QString &email)
            && !email.contains(QLatin1Char(' '));
 }
 
+/// Where a profile keeps the connection to `host`: "github", or "gitlab/<host>".
+QString sourceOf(const core::Host &host)
+{
+    return host.kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab/") + host.id();
+}
+
+/// The name and email an account gives, as Profile::connectGitHub / connectGitLab keep them.
+std::pair<QString, QString> identityOf(const core::HostAccount &user)
+{
+    return {user.name.isEmpty() ? user.login : user.name, user.email.isEmpty() ? user.noReplyEmail() : user.email};
+}
+
+/// A small row of buttons for a connection row.
+QWidget *buttonRow(QWidget *parent)
+{
+    auto *buttons = new QWidget(parent);
+    auto *line = new QHBoxLayout(buttons);
+    line->setContentsMargins(0, 0, 0, 0);
+    line->setSpacing(themeSpace(QStringLiteral("xs")));
+    return buttons;
+}
+
+/// Adds a pill button with an icon and a tooltip to `buttons` (made by buttonRow).
+PillButton *addPill(QWidget *buttons, const QString &key, const QString &hintKey, const QString &icon, PillButton::Variant variant,
+                    const QVariantMap &values = {})
+{
+    auto *button = new PillButton(core::L(key, values), variant, buttons);
+    button->setIconName(icon);
+    button->setToolTip(core::L(hintKey, values));
+    buttons->layout()->addWidget(button);
+    return button;
+}
+
+/// What a connection row says about the account: signed in, signed out, or none.
+QString accountState(const QString &login, bool signedIn)
+{
+    if (login.isEmpty())
+        return core::L(QStringLiteral("profiles.gitHubNone"));
+    return core::L(signedIn ? QStringLiteral("profiles.gitHubSignedIn") : QStringLiteral("profiles.gitHubSignedOut"),
+                   {{QStringLiteral("account"), login}});
+}
+
 } // namespace
 
 ProfileDialog::ProfileDialog(HostSession &session, const QString &profileId, QWidget *parent)
@@ -48,101 +88,85 @@ ProfileDialog::ProfileDialog(HostSession &session, const QString &profileId, QWi
     , m_session(session)
     , m_id(profileId)
     , m_picture(new QLabel(this))
-    , m_useGitHub(new PillButton(core::L(QStringLiteral("profile.useGitHub")), PillButton::Variant::Ghost, this))
-    , m_useGitLab(new PillButton(core::L(QStringLiteral("profile.useGitLab")), PillButton::Variant::Ghost, this))
-    , m_remove(new PillButton(core::L(QStringLiteral("profile.removePicture")), PillButton::Variant::Ghost, this))
+    , m_kind(new QComboBox(this))
     , m_label(new QLineEdit(this))
     , m_name(new QLineEdit(this))
     , m_email(new QLineEdit(this))
-    , m_identityFrom(new QComboBox(this))
     , m_problem(new QLabel(this))
-    , m_save(nullptr)
 {
     const Profile &profile = Profile::instance();
     setWindowTitle(core::L(isNew() ? QStringLiteral("profiles.newTitle") : QStringLiteral("profile.windowTitle")));
     const app::ProfileRecord record = isNew() ? app::ProfileRecord{} : profile.typedRecord(m_id);
-    m_preview = isNew() ? QPixmap() : profile.pictureOf(m_id);
+    m_savedKind = isNew() ? core::ProfileKind::Workspace : profile.kindOf(m_id);
+    m_savedPictureSource = isNew() ? QStringLiteral("none") : profile.pictureSourceOf(m_id);
+    if (m_savedPictureSource == QLatin1String("custom"))
+        m_ownImage = profile.pictureOf(m_id);
     const int gutter = themeSpace(QStringLiteral("lg"));
     constexpr int kFieldWidth = 300;
 
-    // ---- The picture, with the name and email under it, like the top of a Settings page ----
-    auto *choose = new PillButton(core::L(QStringLiteral("profile.choosePictureMore")), PillButton::Variant::Secondary, this);
+    // ---- The picture, with the name and email beside it, like the top of a Settings page ----
+    m_pictureButtons = new QWidget(this);
+    auto *pictureLine = new QHBoxLayout(m_pictureButtons);
+    pictureLine->setContentsMargins(0, 0, 0, 0);
+    pictureLine->setSpacing(themeSpace(QStringLiteral("xs")));
+    auto *choose = new PillButton(core::L(QStringLiteral("profile.choosePictureMore")), PillButton::Variant::Secondary, m_pictureButtons);
     choose->setIconName(QStringLiteral("file-image"));
     connect(choose, &QPushButton::clicked, this, &ProfileDialog::choosePicture);
-    static_cast<PillButton *>(m_useGitHub)->setIconName(QStringLiteral("github"));
-    static_cast<PillButton *>(m_remove)->setIconName(QStringLiteral("close"));
-    m_useGitHub->setToolTip(core::L(QStringLiteral("profile.useGitHubHint")));
-    connect(m_useGitHub, &QPushButton::clicked, this, [this] {
-        m_choice = PictureChoice::Connection;
-        m_choiceSource = QStringLiteral("github");
-        updatePicture();
+    auto *remove = new PillButton(core::L(QStringLiteral("profile.removePicture")), PillButton::Variant::Ghost, m_pictureButtons);
+    remove->setIconName(QStringLiteral("close"));
+    remove->setToolTip(core::L(QStringLiteral("profile.removePictureHint")));
+    connect(remove, &QPushButton::clicked, this, [this] {
+        m_ownImage = {};
+        m_ownImageChanged = true;
+        refresh();
     });
-    static_cast<PillButton *>(m_useGitLab)->setIconName(QStringLiteral("gitlab"));
-    m_useGitLab->setToolTip(core::L(QStringLiteral("profile.useGitLabHint")));
-    connect(m_useGitLab, &QPushButton::clicked, this, [this] {
-        m_choice = PictureChoice::Connection;
-        m_choiceSource = m_gitLabSource;
-        updatePicture();
-    });
-    // GitLabs belong to the profile in use (docs/08): the first one signed in with a picture is offered.
-    if (isActive()) {
-        for (const HostSession *gitLab : Profile::instance().connections().gitLabs()) {
-            if (!Profile::instance().connectionPicture(gitLab->settingsPrefix()).isNull()) {
-                m_gitLabSource = gitLab->settingsPrefix();
-                break;
-            }
-        }
-    }
-    m_useGitLab->setVisible(!m_gitLabSource.isEmpty());
-    m_remove->setToolTip(core::L(QStringLiteral("profile.removePictureHint")));
-    connect(m_remove, &QPushButton::clicked, this, [this] {
-        m_choice = PictureChoice::None;
-        updatePicture();
-    });
+    m_removePicture = remove;
+    pictureLine->addWidget(choose);
+    pictureLine->addWidget(remove);
+    pictureLine->addStretch(1);
     m_heading = new QLabel(this);
     QFont headingFont = themeFont(QStringLiteral("hero"));
     headingFont.setBold(true);
     m_heading->setFont(headingFont);
     m_subheading = mutedLabel(QString(), QStringLiteral("md"), this);
-    auto *pictureButtons = new QHBoxLayout;
-    pictureButtons->setSpacing(themeSpace(QStringLiteral("xs")));
-    pictureButtons->addWidget(choose);
-    pictureButtons->addWidget(m_useGitHub);
-    pictureButtons->addWidget(m_useGitLab);
-    pictureButtons->addWidget(m_remove);
-    pictureButtons->addStretch(1);
     auto *who = new QVBoxLayout;
     who->setSpacing(themeSpace(QStringLiteral("xs")));
     who->addStretch(1);
     who->addWidget(m_heading);
     who->addWidget(m_subheading);
     who->addSpacing(themeSpace(QStringLiteral("xs")));
-    who->addLayout(pictureButtons);
+    who->addWidget(m_pictureButtons);
     who->addStretch(1);
     auto *header = new QHBoxLayout;
     header->setSpacing(themeSpace(QStringLiteral("lg")));
     header->addWidget(m_picture, 0, Qt::AlignVCenter);
     header->addLayout(who, 1);
 
-    // ---- Profile: what it's called and who its snapshots are from ----
+    // ---- Profile: its kind, what it's called and who its snapshots are from ----
+    m_kind->addItem(themeIcon(QStringLiteral("account")), core::L(QStringLiteral("profiles.kindWorkspace")),
+                    core::profileKindName(core::ProfileKind::Workspace));
+    m_kind->addItem(themeIcon(QStringLiteral("github")), core::L(QStringLiteral("profiles.kindGitHub")), core::profileKindName(core::ProfileKind::GitHub));
+    m_kind->addItem(themeIcon(QStringLiteral("gitlab")), core::L(QStringLiteral("profiles.kindGitLab")), core::profileKindName(core::ProfileKind::GitLab));
+    m_kind->setItemData(0, core::L(QStringLiteral("profiles.kindWorkspaceHint")), Qt::ToolTipRole);
+    m_kind->setItemData(1, core::L(QStringLiteral("profiles.kindGitHubHint")), Qt::ToolTipRole);
+    m_kind->setItemData(2, core::L(QStringLiteral("profiles.kindGitLabHint")), Qt::ToolTipRole);
+    m_kind->setCurrentIndex(std::max(0, m_kind->findData(core::profileKindName(m_savedKind))));
+    connect(m_kind, &QComboBox::currentIndexChanged, this, &ProfileDialog::kindChosen);
+
     m_label->setText(record.label);
-    m_typedName = isActive() && record.name.isEmpty() ? profile.name() : record.name;
-    m_typedEmail = isActive() && record.email.isEmpty() ? profile.email() : record.email;
-    m_name->setText(m_typedName);
-    m_email->setText(m_typedEmail);
-    // While the typed name and email are shown, editing them changes what "As typed here" keeps.
-    connect(m_name, &QLineEdit::textEdited, this, [this](const QString &text) { m_typedName = text; });
-    connect(m_email, &QLineEdit::textEdited, this, [this](const QString &text) { m_typedEmail = text; });
-    connect(m_identityFrom, &QComboBox::currentIndexChanged, this, &ProfileDialog::showIdentitySource);
+    m_name->setText(isActive() && record.name.isEmpty() ? profile.name() : record.name);
+    m_email->setText(isActive() && record.email.isEmpty() ? profile.email() : record.email);
     m_label->setPlaceholderText(core::L(QStringLiteral("profiles.labelPlaceholder")));
     m_name->setPlaceholderText(core::L(QStringLiteral("profile.namePlaceholder")));
     m_email->setPlaceholderText(core::L(QStringLiteral("profile.emailPlaceholder")));
-    connect(m_label, &QLineEdit::textChanged, this, &ProfileDialog::updatePicture);
-    connect(m_name, &QLineEdit::textChanged, this, &ProfileDialog::updatePicture);
-    connect(m_email, &QLineEdit::textChanged, this, &ProfileDialog::updatePicture);
-    for (QWidget *field : {static_cast<QWidget *>(m_label), static_cast<QWidget *>(m_identityFrom), static_cast<QWidget *>(m_name),
+    for (QLineEdit *field : {m_label, m_name, m_email})
+        connect(field, &QLineEdit::textChanged, this, &ProfileDialog::refresh);
+    for (QWidget *field : {static_cast<QWidget *>(m_kind), static_cast<QWidget *>(m_label), static_cast<QWidget *>(m_name),
                            static_cast<QWidget *>(m_email)})
         field->setFixedWidth(kFieldWidth);
+    m_fromAccount = new QLabel(this);
+    m_fromAccount->setWordWrap(true);
+    m_fromAccount->setFixedWidth(kFieldWidth);
 
     auto *page = new QWidget(this);
     auto *sections = new QVBoxLayout(page);
@@ -160,41 +184,43 @@ ProfileDialog::ProfileDialog(HostSession &session, const QString &profileId, QWi
         rows->setContentsMargins(0, 0, 0, 0);
         rows->setSpacing(0);
         sections->addWidget(card);
-        return std::pair{card, rows};
+        return std::tuple{heading, card, rows};
     };
     sections->addLayout(header);
     sections->addWidget(mutedLabel(core::L(isNew() ? QStringLiteral("profiles.newIntro") : QStringLiteral("profile.intro")),
                                    QStringLiteral("sm"), page));
 
-    auto [aboutCard, aboutRows] = addSection(core::L(QStringLiteral("profiles.aboutSection")));
+    auto [aboutTitle, aboutCard, aboutRows] = addSection(core::L(QStringLiteral("profiles.aboutSection")));
+    Q_UNUSED(aboutTitle)
+    aboutRows->addWidget(makeSettingsRow(aboutCard, core::L(QStringLiteral("profiles.kind")), core::L(QStringLiteral("profiles.kindHint")), m_kind));
     aboutRows->addWidget(makeSettingsRow(aboutCard, core::L(QStringLiteral("profiles.label")), core::L(QStringLiteral("profiles.labelHint")), m_label));
-    aboutRows->addWidget(makeSettingsRow(aboutCard, core::L(QStringLiteral("profiles.identityFrom")),
-                                         core::L(QStringLiteral("profiles.identityFromHint")), m_identityFrom));
-    aboutRows->addWidget(makeSettingsRow(aboutCard, core::L(QStringLiteral("profile.name")), QString(), m_name));
-    aboutRows->addWidget(makeSettingsRow(aboutCard, core::L(QStringLiteral("profile.email")), core::L(QStringLiteral("profile.emailHint")), m_email));
+    m_nameRow = makeSettingsRow(aboutCard, core::L(QStringLiteral("profile.name")), QString(), m_name);
+    m_emailRow = makeSettingsRow(aboutCard, core::L(QStringLiteral("profile.email")), core::L(QStringLiteral("profile.emailHint")), m_email);
+    m_fromAccountRow = makeSettingsRow(aboutCard, core::L(QStringLiteral("profiles.fromAccount")), QString(), m_fromAccount);
+    aboutRows->addWidget(m_nameRow);
+    aboutRows->addWidget(m_emailRow);
+    aboutRows->addWidget(m_fromAccountRow);
 
-    // ---- Connections: the accounts this profile signs in to; a new profile connects its own ----
-    auto [connectionsCard, connectionRows] = addSection(core::L(QStringLiteral("profiles.connections")));
+    // ---- Connections: the accounts this profile signs in to (only its one, for a GitHub or GitLab profile) ----
+    auto [connectionsTitle, connectionsCard, connectionRows] = addSection(core::L(QStringLiteral("profiles.connections")));
+    m_connectionsTitle = connectionsTitle;
     m_connectionsCard = connectionsCard;
     m_connections = connectionRows;
-    sections->addWidget(mutedLabel(core::L(QStringLiteral("profiles.moreHostsLater")), QStringLiteral("sm"), page));
     connect(&m_session, &HostSession::changed, this, &ProfileDialog::updateConnections);
     connect(&Profile::instance(), &Profile::profilesChanged, this, &ProfileDialog::updateConnections);
-    // A GitLab's name and email arrive once it has answered after signing in.
-    connect(&Profile::instance(), &Profile::profilesChanged, this, [this] {
-        if (m_identityFrom->count() > 0)
-            fillIdentitySources();
-    });
+    connect(&Profile::instance().connections(), &Connections::changed, this, &ProfileDialog::updateConnections);
+    connect(&Profile::instance(), &Profile::changed, this, &ProfileDialog::refresh);
 
     // ---- Delete: a profile not in use, after asking ----
     if (!isNew()) {
-        auto [dangerCard, dangerRows] = addSection(core::L(QStringLiteral("profiles.dangerSection")));
+        auto [dangerTitle, dangerCard, dangerRows] = addSection(core::L(QStringLiteral("profiles.dangerSection")));
+        Q_UNUSED(dangerTitle)
         dangerCard->setOutlineToken(QStringLiteral("color.action.danger"));
-        auto *remove = new PillButton(core::L(QStringLiteral("profiles.deleteButton")), PillButton::Variant::Destructive, dangerCard);
+        auto *deleteButton = new PillButton(core::L(QStringLiteral("profiles.deleteButton")), PillButton::Variant::Destructive, dangerCard);
         const QString hint = core::L(isActive() ? QStringLiteral("profiles.cantDeleteActive") : QStringLiteral("profiles.deleteHint"));
-        dangerRows->addWidget(makeSettingsRow(dangerCard, core::L(QStringLiteral("profiles.deleteLabel")), hint, remove));
-        remove->setEnabled(!isActive());
-        connect(remove, &QPushButton::clicked, this, &ProfileDialog::confirmDelete);
+        dangerRows->addWidget(makeSettingsRow(dangerCard, core::L(QStringLiteral("profiles.deleteLabel")), hint, deleteButton));
+        deleteButton->setEnabled(!isActive());
+        connect(deleteButton, &QPushButton::clicked, this, &ProfileDialog::confirmDelete);
     }
     sections->addStretch(1);
 
@@ -232,92 +258,9 @@ ProfileDialog::ProfileDialog(HostSession &session, const QString &profileId, QWi
     setMinimumSize(640, 520);
     resize(720, isNew() ? 640 : 700);
 
+    if (isActive())
+        m_session.ensureDetails(); // signed in but the account's details never came: ask again
     updateConnections();
-    fillIdentitySources();
-    if (isActive()) {
-        connect(&Profile::instance(), &Profile::profilesChanged, this, &ProfileDialog::fillIdentitySources);
-        // Signed in but the account's details never came: ask again, so its picture and name can be used.
-        connect(&m_session, &HostSession::changed, this, [this] {
-            fillIdentitySources();
-            updatePicture();
-        });
-        m_session.ensureDetails();
-    }
-    updatePicture();
-}
-
-void ProfileDialog::confirmDelete()
-{
-    const QString shown = m_label->text().trimmed().isEmpty() ? m_typedName : m_label->text().trimmed();
-    QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("profiles.deleteQuestion"), {{QStringLiteral("profile"), shown}}),
-                    core::L(QStringLiteral("profiles.deleteBody")), QMessageBox::Cancel, this);
-    QPushButton *remove = box.addButton(core::L(QStringLiteral("profiles.deleteConfirm")), QMessageBox::DestructiveRole);
-    box.setDefaultButton(QMessageBox::Cancel);
-    box.exec();
-    if (box.clickedButton() != remove)
-        return;
-    Profile::instance().removeProfile(m_id);
-    QDialog::reject();
-}
-
-void ProfileDialog::fillIdentitySources()
-{
-    const Profile &profile = Profile::instance();
-    const QSignalBlocker quiet(m_identityFrom);
-    const QString chosen = m_identityFrom->count() > 0 ? m_identityFrom->currentData().toString()
-                           : isNew()                   ? QStringLiteral("custom")
-                                                       : profile.identitySource(m_id);
-    m_identityFrom->clear();
-    m_identityFrom->addItem(core::L(QStringLiteral("profiles.identityTyped")), QStringLiteral("custom"));
-    // Each connection that knows a name and email can give them.
-    const QString login = isNew() ? m_pending.login : profile.gitHubLoginOf(m_id);
-    if (!login.isEmpty() && !sourceIdentity(QStringLiteral("github")).first.isEmpty())
-        m_identityFrom->addItem(themeIcon(QStringLiteral("github")),
-                                core::L(QStringLiteral("profiles.identityGitHub"), {{QStringLiteral("account"), login}}), QStringLiteral("github"));
-    if (!isActive() && !isNew()) {
-        for (const auto &[address, clientId] : profile.gitLabServersOf(m_id)) {
-            const core::Host host = core::Host::gitLab(QUrl(address), clientId);
-            const QString source = QStringLiteral("gitlab/") + host.id();
-            const QString account = profile.gitLabLoginOf(m_id, host.id());
-            if (host.isValid() && !account.isEmpty() && !sourceIdentity(source).first.isEmpty())
-                m_identityFrom->addItem(themeIcon(QStringLiteral("gitlab")),
-                                        core::L(QStringLiteral("profiles.identityHost"), {{QStringLiteral("host"), host.displayName()}, {QStringLiteral("account"), account}}),
-                                        source);
-        }
-    }
-    if (isActive()) {
-        for (const HostSession *gitLab : profile.connections().gitLabs()) {
-            const QString source = gitLab->settingsPrefix();
-            const QString account = gitLab->isSignedIn() ? gitLab->user().login : gitLab->signedOutLogin();
-            if (account.isEmpty() || sourceIdentity(source).first.isEmpty())
-                continue;
-            m_identityFrom->addItem(themeIcon(QStringLiteral("gitlab")),
-                                    core::L(QStringLiteral("profiles.identityHost"),
-                                            {{QStringLiteral("host"), gitLab->host().displayName()}, {QStringLiteral("account"), account}}),
-                                    source);
-        }
-    }
-    m_identityFrom->setCurrentIndex(std::max(0, m_identityFrom->findData(chosen)));
-    m_identityFrom->setToolTip(core::L(QStringLiteral("profiles.identityFromHint")));
-    m_identityFrom->setEnabled(m_identityFrom->count() > 1);
-    showIdentitySource();
-}
-
-void ProfileDialog::showIdentitySource()
-{
-    const QString source = m_identityFrom->currentData().toString();
-    const bool typed = source.isEmpty() || source == QLatin1String("custom");
-    if (typed) {
-        m_name->setText(m_typedName);
-        m_email->setText(m_typedEmail);
-    } else {
-        const auto [name, email] = sourceIdentity(source);
-        m_name->setText(name);
-        m_email->setText(email);
-    }
-    // A connection's name and email are its own: shown greyed, changed on that site.
-    m_name->setEnabled(typed);
-    m_email->setEnabled(typed);
 }
 
 bool ProfileDialog::isActive() const
@@ -326,251 +269,75 @@ bool ProfileDialog::isActive() const
     return !isNew() && (!profile.hasProfiles() || m_id == profile.activeId());
 }
 
-void ProfileDialog::updateConnections()
+core::ProfileKind ProfileDialog::kind() const
 {
-    if (!m_connections)
-        return;
-    while (QLayoutItem *item = m_connections->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    Profile &profile = Profile::instance();
-    // Where this profile's GitHub account stands: the session's for the profile in use, the one
-    // just connected for a profile being made, the remembered one for any other.
-    bool signedIn = false;
-    QString login;
-    if (isActive()) {
-        signedIn = m_session.isSignedIn();
-        login = signedIn ? m_session.user().login : m_session.signedOutLogin();
-    } else if (isNew()) {
-        signedIn = m_pending.isValid();
-        login = m_pending.login;
-    } else {
-        signedIn = profile.isGitHubSignedIn(m_id);
-        login = profile.gitHubLoginOf(m_id);
-    }
-    const QString what = signedIn            ? core::L(QStringLiteral("profiles.gitHubSignedIn"), {{QStringLiteral("account"), login}})
-                         : !login.isEmpty() ? core::L(QStringLiteral("profiles.gitHubSignedOut"), {{QStringLiteral("account"), login}})
-                                            : core::L(QStringLiteral("profiles.gitHubNone"));
-
-    auto *buttons = new QWidget(m_connectionsCard);
-    auto *line = new QHBoxLayout(buttons);
-    line->setContentsMargins(0, 0, 0, 0);
-    line->setSpacing(themeSpace(QStringLiteral("xs")));
-    const auto addButton = [this, buttons, line](const QString &key, const QString &hintKey, const QString &iconName, PillButton::Variant variant,
-                                                 auto onClick) {
-        auto *button = new PillButton(core::L(key), variant, buttons);
-        button->setIconName(iconName);
-        button->setToolTip(core::L(hintKey));
-        connect(button, &QPushButton::clicked, this, onClick);
-        line->addWidget(button);
-    };
-    if (!signedIn) {
-        addButton(login.isEmpty() ? QStringLiteral("profiles.connectGitHub") : QStringLiteral("profiles.signInAgain"),
-                  QStringLiteral("profiles.connectHint"), QStringLiteral("github"), PillButton::Variant::Secondary, [this] {
-                      SignInDialog dialog(m_session, this);
-                      if (!isActive()) {
-                          dialog.connectForOtherProfile([this](const core::HostAccount &user) {
-                              if (isNew())
-                                  m_pending = user; // goes to the profile when it is made
-                              else
-                                  Profile::instance().connectGitHub(m_id, user);
-                              updateConnections();
-                              fillIdentitySources();
-                          });
-                      }
-                      dialog.exec();
-                  });
-    } else {
-        addButton(QStringLiteral("account.signOut"), QStringLiteral("profiles.signOutHint"), QStringLiteral("sign-out"), PillButton::Variant::Ghost,
-                  [this] {
-                      if (QMessageBox::question(this, core::L(QStringLiteral("account.signOutQuestion")),
-                                                core::L(QStringLiteral("account.giteaseWontAbleSyncProjectsUntil")),
-                                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-                          return;
-                      if (isNew())
-                          dropPending();
-                      else
-                          Profile::instance().signOutGitHub(m_id);
-                      updateConnections();
-                      fillIdentitySources();
-                  });
-    }
-    if (signedIn || !login.isEmpty()) {
-        addButton(QStringLiteral("profiles.removeConnection"), QStringLiteral("profiles.removeConnectionHint"), QStringLiteral("close"),
-                  PillButton::Variant::Ghost, [this] {
-                      if (QMessageBox::question(this, core::L(QStringLiteral("profiles.removeConnectionQuestion")),
-                                                core::L(QStringLiteral("profiles.removeConnectionBody")),
-                                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-                          return;
-                      if (isNew())
-                          dropPending();
-                      else
-                          Profile::instance().removeGitHub(m_id);
-                      updateConnections();
-                      fillIdentitySources();
-                  });
-    }
-    QWidget *row = makeSettingsRow(m_connectionsCard, QStringLiteral("GitHub"), what, buttons);
-    buttons->setToolTip(QString());
-    m_connections->addWidget(row);
-    addGitLabRows();
+    return core::profileKindFromName(m_kind->currentData().toString());
 }
 
-void ProfileDialog::addGitLabRows()
+void ProfileDialog::kindChosen()
 {
-    if (isNew()) {
-        // A profile being made gets its GitLabs once it exists (Edit it from the picker).
-        auto *hint = new QLabel(core::L(QStringLiteral("profiles.gitLabAfterMaking")), m_connectionsCard);
-        hint->setWordWrap(true);
-        hint->setForegroundRole(QPalette::PlaceholderText);
-        m_connections->addWidget(makeSettingsRow(m_connectionsCard, QStringLiteral("GitLab"), QString(), hint));
-        return;
-    }
-    if (!isActive()) {
-        addOtherProfileGitLabRows();
-        return;
-    }
-    Connections &connections = Profile::instance().connections();
-    for (HostSession *session : connections.gitLabs()) {
-        const QString login = session->isSignedIn() ? session->user().login : session->signedOutLogin();
-        const QString what = session->isSignedIn() ? core::L(QStringLiteral("profiles.gitHubSignedIn"), {{QStringLiteral("account"), login}})
-                             : !login.isEmpty()    ? core::L(QStringLiteral("profiles.gitHubSignedOut"), {{QStringLiteral("account"), login}})
-                                                   : core::L(QStringLiteral("profiles.gitHubNone"));
-        const QVariantMap host{{QStringLiteral("host"), session->host().displayName()}};
-        auto *buttons = new QWidget(m_connectionsCard);
-        auto *line = new QHBoxLayout(buttons);
-        line->setContentsMargins(0, 0, 0, 0);
-        line->setSpacing(themeSpace(QStringLiteral("xs")));
-        QPointer<HostSession> guarded(session);
-        if (!session->isSignedIn()) {
-            auto *signIn = new PillButton(core::L(QStringLiteral("profiles.signInAgain")), PillButton::Variant::Secondary, buttons);
-            signIn->setIconName(QStringLiteral("gitlab"));
-            signIn->setToolTip(core::L(QStringLiteral("profiles.signInToHostHint"), host));
-            connect(signIn, &QPushButton::clicked, this, [this, guarded] {
-                if (guarded)
-                    SignInDialog(*guarded, this).exec();
-                updateConnections();
-            });
-            line->addWidget(signIn);
-        } else {
-            auto *signOut = new PillButton(core::L(QStringLiteral("account.signOut")), PillButton::Variant::Ghost, buttons);
-            signOut->setIconName(QStringLiteral("sign-out"));
-            signOut->setToolTip(core::L(QStringLiteral("profiles.signOutHint")));
-            connect(signOut, &QPushButton::clicked, this, [this, guarded] {
-                if (QMessageBox::question(this, core::L(QStringLiteral("account.signOutQuestion")),
-                                          core::L(QStringLiteral("account.giteaseWontAbleSyncProjectsUntil")),
-                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-                    return;
-                if (guarded)
-                    guarded->signOut();
-                updateConnections();
-            });
-            line->addWidget(signOut);
+    m_problem->hide();
+    // A Workspace made from a single account starts as that account: its name, email and picture
+    // become the Workspace's own, to change from here on.
+    if (kind() == core::ProfileKind::Workspace) {
+        QStringList accounts{QStringLiteral("github")};
+        for (const core::Host &host : gitLabsHeld())
+            accounts.append(sourceOf(host));
+        for (const QString &from : accounts) {
+            const auto [name, email] = sourceIdentity(from);
+            if (name.isEmpty())
+                continue;
+            if (m_name->text().trimmed().isEmpty())
+                m_name->setText(name);
+            if (m_email->text().trimmed().isEmpty())
+                m_email->setText(email);
+            if (m_ownImage.isNull() && !sourcePicture(from).isNull()) {
+                m_ownImage = sourcePicture(from);
+                m_ownImageChanged = true;
+            }
+            break;
         }
-        auto *remove = new PillButton(core::L(QStringLiteral("profiles.removeConnection")), PillButton::Variant::Ghost, buttons);
-        remove->setIconName(QStringLiteral("close"));
-        remove->setToolTip(core::L(QStringLiteral("profiles.removeConnectionHint")));
-        const QString id = session->host().id();
-        connect(remove, &QPushButton::clicked, this, [this, id, host] {
-            if (QMessageBox::question(this, core::L(QStringLiteral("profiles.removeHostQuestion"), host),
-                                      core::L(QStringLiteral("profiles.removeHostBody"), host), QMessageBox::Yes | QMessageBox::No,
-                                      QMessageBox::No) != QMessageBox::Yes)
-                return;
-            Profile::instance().connections().removeGitLab(id);
-            updateConnections();
-        });
-        line->addWidget(remove);
-        m_connections->addWidget(makeSettingsRow(m_connectionsCard, session->host().displayName(), what, buttons));
+    }
+    updateConnections();
+}
+
+void ProfileDialog::refresh()
+{
+    const bool workspace = kind() == core::ProfileKind::Workspace;
+    m_nameRow->setVisible(workspace);
+    m_emailRow->setVisible(workspace);
+    m_fromAccountRow->setVisible(!workspace);
+    m_pictureButtons->setVisible(workspace);
+    m_removePicture->setEnabled(!m_ownImage.isNull());
+    m_connectionsTitle->setText(core::L(workspace ? QStringLiteral("profiles.connections") : QStringLiteral("profiles.account")));
+
+    const QString single = singleSource();
+    QString name = m_name->text().trimmed();
+    QString email = m_email->text().trimmed();
+    QPixmap preview = m_ownImage;
+    if (!workspace) {
+        std::tie(name, email) = sourceIdentity(single);
+        preview = sourcePicture(single);
+        const QString site = kind() == core::ProfileKind::GitHub ? QStringLiteral("GitHub") : QStringLiteral("GitLab");
+        m_fromAccount->setText(single.isEmpty() ? core::L(QStringLiteral("profiles.fromAccountNone"), {{QStringLiteral("host"), site}})
+                                                : core::L(QStringLiteral("profiles.fromAccountIs"),
+                                                          {{QStringLiteral("name"), name}, {QStringLiteral("email"), email}, {QStringLiteral("host"), site}}));
     }
 
-    auto *connect = new PillButton(core::L(QStringLiteral("profiles.connectGitLab")), PillButton::Variant::Secondary, m_connectionsCard);
-    connect->setIconName(QStringLiteral("gitlab"));
-    connect->setToolTip(core::L(QStringLiteral("profiles.connectGitLabHint")));
-    QObject::connect(connect, &QPushButton::clicked, this, [this] {
-        Connections &connections = Profile::instance().connections();
-        const std::optional<core::Host> chosen = ConnectGitLabDialog::ask(
-            [&connections](const QString &id) { return connections.forHost(id) != nullptr; }, this);
-        if (!chosen)
-            return;
-        HostSession &session = connections.addGitLab(*chosen);
-        SignInDialog(session, this).exec();
-        if (!session.isSignedIn() && session.signedOutLogin().isEmpty())
-            connections.removeGitLab(chosen->id()); // never signed in: nothing to keep
-        updateConnections();
-    });
-    m_connections->addWidget(makeSettingsRow(m_connectionsCard, QStringLiteral("GitLab"), core::L(QStringLiteral("profiles.gitLabRowHint")), connect));
-}
-
-void ProfileDialog::addOtherProfileGitLabRows()
-{
-    Profile &profile = Profile::instance();
-    for (const auto &[address, clientId] : profile.gitLabServersOf(m_id)) {
-        const core::Host host = core::Host::gitLab(QUrl(address), clientId);
-        if (!host.isValid())
-            continue;
-        const QString login = profile.gitLabLoginOf(m_id, host.id());
-        const QString what = login.isEmpty() ? core::L(QStringLiteral("profiles.gitHubNone"))
-                                             : core::L(QStringLiteral("profiles.gitHubSignedIn"), {{QStringLiteral("account"), login}});
-        auto *remove = new PillButton(core::L(QStringLiteral("profiles.removeConnection")), PillButton::Variant::Ghost, m_connectionsCard);
-        remove->setIconName(QStringLiteral("close"));
-        remove->setToolTip(core::L(QStringLiteral("profiles.removeConnectionHint")));
-        const QVariantMap named{{QStringLiteral("host"), host.displayName()}};
-        connect(remove, &QPushButton::clicked, this, [this, id = host.id(), named] {
-            if (QMessageBox::question(this, core::L(QStringLiteral("profiles.removeHostQuestion"), named),
-                                      core::L(QStringLiteral("profiles.removeHostBody"), named), QMessageBox::Yes | QMessageBox::No,
-                                      QMessageBox::No) != QMessageBox::Yes)
-                return;
-            Profile::instance().removeGitLabFor(m_id, id);
-            updateConnections();
-            fillIdentitySources();
-        });
-        m_connections->addWidget(makeSettingsRow(m_connectionsCard, host.displayName(), what, remove));
-    }
-    auto *connectButton = new PillButton(core::L(QStringLiteral("profiles.connectGitLab")), PillButton::Variant::Secondary, m_connectionsCard);
-    connectButton->setIconName(QStringLiteral("gitlab"));
-    connectButton->setToolTip(core::L(QStringLiteral("profiles.connectGitLabHint")));
-    connect(connectButton, &QPushButton::clicked, this, [this] {
-        Profile &profile = Profile::instance();
-        const std::optional<core::Host> chosen = ConnectGitLabDialog::ask(
-            [this, &profile](const QString &id) { return !profile.gitLabLoginOf(m_id, id).isEmpty(); }, this);
-        if (!chosen)
-            return;
-        // Signed in for that profile only: the profile in use and git are left as they are.
-        const std::unique_ptr<HostSession> session = profile.connections().detachedSession(*chosen);
-        SignInDialog dialog(*session, this);
-        dialog.connectForOtherProfile([this, host = *chosen](const core::HostAccount &user) {
-            Profile::instance().connectGitLab(m_id, host, user);
-            updateConnections();
-            fillIdentitySources();
-        });
-        dialog.exec();
-    });
-    m_connections->addWidget(makeSettingsRow(m_connectionsCard, QStringLiteral("GitLab"), core::L(QStringLiteral("profiles.gitLabRowHint")), connectButton));
-}
-
-void ProfileDialog::dropPending()
-{
-    if (m_pending.isValid() && !Profile::instance().loginUsedByOther(QString(), m_pending.login))
-        m_session.forgetToken(m_pending.login);
-    m_pending = {};
-}
-
-void ProfileDialog::reject()
-{
-    if (isNew())
-        dropPending(); // a profile that was never made keeps no account
-    QDialog::reject();
-}
-
-std::pair<QString, QString> ProfileDialog::sourceIdentity(const QString &source) const
-{
-    if (isNew()) {
-        if (source != QLatin1String("github") || !m_pending.isValid())
-            return {};
-        return {m_pending.name.isEmpty() ? m_pending.login : m_pending.name, m_pending.email.isEmpty() ? m_pending.noReplyEmail() : m_pending.email};
-    }
-    return Profile::instance().connectionIdentity(m_id, source);
+    const qreal ratio = devicePixelRatioF();
+    const int side = 2 * Theme::instance().size(QStringLiteral("avatar.lg"), 32);
+    QPixmap shown(QSize(side, side) * ratio);
+    shown.setDevicePixelRatio(ratio);
+    shown.fill(Qt::transparent);
+    QPainter painter(&shown);
+    paintAvatar(painter, QRectF(0, 0, side, side), name, email, preview);
+    painter.end();
+    m_picture->setPixmap(shown);
+    m_picture->setFixedSize(side, side);
+    m_picture->setAccessibleName(core::L(QStringLiteral("profile.windowTitle")));
+    const QString label = m_label->text().trimmed();
+    m_heading->setText(!label.isEmpty() ? label : !name.isEmpty() ? name : core::L(QStringLiteral("profiles.newTitle")));
+    m_subheading->setText(!label.isEmpty() && !name.isEmpty() ? name + QStringLiteral(" · ") + email : email);
 }
 
 void ProfileDialog::choosePicture()
@@ -586,46 +353,357 @@ void ProfileDialog::choosePicture()
         return;
     }
     m_problem->hide();
-    m_choice = PictureChoice::Image;
-    m_imagePath = path;
-    m_preview = picture;
-    updatePicture();
+    m_ownImage = picture;
+    m_ownImageChanged = true;
+    refresh();
 }
 
-void ProfileDialog::updatePicture()
+void ProfileDialog::confirmDelete()
+{
+    const QString shown = m_heading->text();
+    QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("profiles.deleteQuestion"), {{QStringLiteral("profile"), shown}}),
+                    core::L(QStringLiteral("profiles.deleteBody")), QMessageBox::Cancel, this);
+    QPushButton *remove = box.addButton(core::L(QStringLiteral("profiles.deleteConfirm")), QMessageBox::DestructiveRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton() != remove)
+        return;
+    Profile::instance().removeProfile(m_id);
+    QDialog::reject();
+}
+
+// ---- What this profile has ----
+
+QList<core::Host> ProfileDialog::gitLabsHeld() const
+{
+    QList<core::Host> hosts;
+    if (isNew()) {
+        for (const PendingGitLab &gitLab : m_pendingGitLabs)
+            hosts.append(gitLab.host);
+    } else if (isActive()) {
+        for (const HostSession *gitLab : Profile::instance().connections().gitLabs())
+            hosts.append(gitLab->host());
+    } else {
+        for (const auto &[address, clientId] : Profile::instance().gitLabServersOf(m_id)) {
+            const core::Host host = core::Host::gitLab(QUrl(address), clientId);
+            if (host.isValid())
+                hosts.append(host);
+        }
+    }
+    return hosts;
+}
+
+QString ProfileDialog::gitHubLogin(bool *signedIn) const
 {
     const Profile &profile = Profile::instance();
-    const QPixmap gitHub = isNew() ? QPixmap() : profile.gitHubPictureOf(m_id);
-    if (m_choice == PictureChoice::Connection)
-        m_preview = m_choiceSource == QLatin1String("github") ? gitHub : profile.connectionPicture(m_choiceSource);
-    else if (m_choice == PictureChoice::None)
-        m_preview = {};
-
-    const qreal ratio = devicePixelRatioF();
-    const int side = 2 * Theme::instance().size(QStringLiteral("avatar.lg"), 32);
-    QPixmap shown(QSize(side, side) * ratio);
-    shown.setDevicePixelRatio(ratio);
-    shown.fill(Qt::transparent);
-    QPainter painter(&shown);
-    paintAvatar(painter, QRectF(0, 0, side, side), m_name->text(), m_email->text(), m_preview);
-    painter.end();
-    m_picture->setPixmap(shown);
-    const QString label = m_label->text().trimmed();
-    const QString name = m_name->text().trimmed();
-    m_heading->setText(!label.isEmpty() ? label : !name.isEmpty() ? name : core::L(QStringLiteral("profiles.newTitle")));
-    m_subheading->setText(!label.isEmpty() && !name.isEmpty() ? name + QStringLiteral(" · ") + m_email->text().trimmed() : m_email->text().trimmed());
-    m_picture->setFixedSize(side, side);
-    m_picture->setAccessibleName(core::L(QStringLiteral("profile.windowTitle")));
-
-    const auto showsNow = [this, &profile](const QString &source) {
-        return (m_choice == PictureChoice::Connection && m_choiceSource == source)
-               || (m_choice == PictureChoice::Keep && isActive() && profile.pictureSource() == source);
-    };
-    const bool noneNow = m_choice == PictureChoice::None || m_preview.isNull();
-    m_useGitHub->setEnabled(!gitHub.isNull() && !showsNow(QStringLiteral("github")));
-    m_useGitLab->setEnabled(!m_gitLabSource.isEmpty() && !showsNow(m_gitLabSource));
-    m_remove->setEnabled(!noneNow);
+    bool in = false;
+    QString login;
+    if (isActive()) {
+        in = m_session.isSignedIn();
+        login = in ? m_session.user().login : m_session.signedOutLogin();
+    } else if (isNew()) {
+        in = m_pending.isValid();
+        login = m_pending.login;
+    } else {
+        in = profile.isGitHubSignedIn(m_id);
+        login = profile.gitHubLoginOf(m_id);
+    }
+    if (signedIn)
+        *signedIn = in;
+    return login;
 }
+
+QString ProfileDialog::gitLabLogin(const core::Host &host, bool *signedIn) const
+{
+    bool in = false;
+    QString login;
+    if (isNew()) {
+        for (const PendingGitLab &gitLab : m_pendingGitLabs) {
+            if (gitLab.host.id() == host.id())
+                login = gitLab.user.login;
+        }
+        in = !login.isEmpty();
+    } else if (isActive()) {
+        if (const HostSession *session = Profile::instance().connections().forHost(host.id())) {
+            in = session->isSignedIn();
+            login = in ? session->user().login : session->signedOutLogin();
+        }
+    } else {
+        login = Profile::instance().gitLabLoginOf(m_id, host.id());
+        in = !login.isEmpty();
+    }
+    if (signedIn)
+        *signedIn = in;
+    return login;
+}
+
+QString ProfileDialog::singleSource() const
+{
+    switch (kind()) {
+    case core::ProfileKind::GitHub:
+        return gitHubLogin().isEmpty() ? QString() : QStringLiteral("github");
+    case core::ProfileKind::GitLab: {
+        const QList<core::Host> held = gitLabsHeld();
+        return held.size() == 1 && !gitLabLogin(held.first()).isEmpty() ? sourceOf(held.first()) : QString();
+    }
+    case core::ProfileKind::Workspace:
+        break;
+    }
+    return {};
+}
+
+std::pair<QString, QString> ProfileDialog::sourceIdentity(const QString &source) const
+{
+    if (source.isEmpty())
+        return {};
+    if (isNew()) {
+        if (source == QLatin1String("github"))
+            return m_pending.isValid() ? identityOf(m_pending) : std::pair<QString, QString>{};
+        for (const PendingGitLab &gitLab : m_pendingGitLabs) {
+            if (source == sourceOf(gitLab.host))
+                return identityOf(gitLab.user);
+        }
+        return {};
+    }
+    return Profile::instance().connectionIdentity(m_id, source);
+}
+
+QPixmap ProfileDialog::sourcePicture(const QString &source) const
+{
+    if (source.isEmpty())
+        return {};
+    if (isNew())
+        return m_pendingPictures.value(source);
+    return Profile::instance().connectionPictureOf(m_id, source);
+}
+
+void ProfileDialog::fetchPendingPicture(const core::Host &host, const core::HostAccount &user, const QString &source)
+{
+    Profile::instance().fetchAccountPicture(host, user.avatarUrl, this, [this, source](const QPixmap &picture) {
+        if (picture.isNull())
+            return;
+        m_pendingPictures.insert(source, picture);
+        refresh();
+    });
+}
+
+// ---- Connections ----
+
+void ProfileDialog::updateConnections()
+{
+    if (!m_connections)
+        return;
+    while (QLayoutItem *item = m_connections->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    // A GitHub profile shows only GitHub, a GitLab profile only GitLab; a Workspace both. What the
+    // other kind had stays listed until Save, so it can be seen going.
+    const core::ProfileKind chosen = kind();
+    if (chosen != core::ProfileKind::GitLab || !gitHubLogin().isEmpty())
+        addGitHubRow();
+    if (chosen != core::ProfileKind::GitHub || !gitLabsHeld().isEmpty())
+        addGitLabRows();
+    refresh();
+}
+
+void ProfileDialog::addGitHubRow()
+{
+    bool signedIn = false;
+    const QString login = gitHubLogin(&signedIn);
+    const bool allowed = kind() != core::ProfileKind::GitLab;
+    QWidget *buttons = buttonRow(m_connectionsCard);
+    if (!signedIn && allowed) {
+        PillButton *connectButton = addPill(buttons, login.isEmpty() ? QStringLiteral("profiles.connectGitHub") : QStringLiteral("profiles.signInAgain"),
+                                            QStringLiteral("profiles.connectHint"), QStringLiteral("github"), PillButton::Variant::Secondary);
+        connect(connectButton, &QPushButton::clicked, this, &ProfileDialog::connectGitHub);
+    } else if (signedIn && allowed) {
+        PillButton *signOut = addPill(buttons, QStringLiteral("account.signOut"), QStringLiteral("profiles.signOutHint"), QStringLiteral("sign-out"),
+                                      PillButton::Variant::Ghost);
+        connect(signOut, &QPushButton::clicked, this, [this] {
+            if (QMessageBox::question(this, core::L(QStringLiteral("account.signOutQuestion")),
+                                      core::L(QStringLiteral("account.giteaseWontAbleSyncProjectsUntil")), QMessageBox::Yes | QMessageBox::No,
+                                      QMessageBox::No) != QMessageBox::Yes)
+                return;
+            if (isNew())
+                dropPending();
+            else
+                Profile::instance().signOutGitHub(m_id);
+            updateConnections();
+        });
+    }
+    if (!login.isEmpty()) {
+        PillButton *remove = addPill(buttons, QStringLiteral("profiles.removeConnection"), QStringLiteral("profiles.removeConnectionHint"),
+                                     QStringLiteral("close"), PillButton::Variant::Ghost);
+        connect(remove, &QPushButton::clicked, this, [this] {
+            if (QMessageBox::question(this, core::L(QStringLiteral("profiles.removeConnectionQuestion")), core::L(QStringLiteral("profiles.removeConnectionBody")),
+                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                return;
+            removeConnection(QStringLiteral("github"));
+            updateConnections();
+        });
+    }
+    const QString what = allowed ? accountState(login, signedIn) : core::L(QStringLiteral("profiles.goesOnSave"), {{QStringLiteral("account"), login}});
+    m_connections->addWidget(makeSettingsRow(m_connectionsCard, QStringLiteral("GitHub"), what, buttons));
+}
+
+void ProfileDialog::addGitLabRows()
+{
+    const QList<core::Host> held = gitLabsHeld();
+    const bool allowed = kind() != core::ProfileKind::GitHub;
+    for (const core::Host &host : held) {
+        bool signedIn = false;
+        const QString login = gitLabLogin(host, &signedIn);
+        const QVariantMap named{{QStringLiteral("host"), host.displayName()}};
+        QWidget *buttons = buttonRow(m_connectionsCard);
+        if (!signedIn && allowed && isActive()) {
+            PillButton *signIn = addPill(buttons, QStringLiteral("profiles.signInAgain"), QStringLiteral("profiles.signInToHostHint"),
+                                         QStringLiteral("gitlab"), PillButton::Variant::Secondary, named);
+            connect(signIn, &QPushButton::clicked, this, [this, id = host.id()] {
+                if (HostSession *session = Profile::instance().connections().forHost(id))
+                    SignInDialog(*session, this).exec();
+                updateConnections();
+            });
+        } else if (signedIn && allowed && isActive()) {
+            PillButton *signOut = addPill(buttons, QStringLiteral("account.signOut"), QStringLiteral("profiles.signOutHint"), QStringLiteral("sign-out"),
+                                          PillButton::Variant::Ghost);
+            connect(signOut, &QPushButton::clicked, this, [this, id = host.id()] {
+                if (QMessageBox::question(this, core::L(QStringLiteral("account.signOutQuestion")),
+                                          core::L(QStringLiteral("account.giteaseWontAbleSyncProjectsUntil")), QMessageBox::Yes | QMessageBox::No,
+                                          QMessageBox::No) != QMessageBox::Yes)
+                    return;
+                if (HostSession *session = Profile::instance().connections().forHost(id))
+                    session->signOut();
+                updateConnections();
+            });
+        }
+        PillButton *remove = addPill(buttons, QStringLiteral("profiles.removeConnection"), QStringLiteral("profiles.removeConnectionHint"),
+                                     QStringLiteral("close"), PillButton::Variant::Ghost);
+        connect(remove, &QPushButton::clicked, this, [this, source = sourceOf(host), named] {
+            if (QMessageBox::question(this, core::L(QStringLiteral("profiles.removeHostQuestion"), named), core::L(QStringLiteral("profiles.removeHostBody"), named),
+                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                return;
+            removeConnection(source);
+            updateConnections();
+        });
+        const QString what = !allowed ? core::L(QStringLiteral("profiles.goesOnSave"), {{QStringLiteral("account"), login}})
+                             : held.size() > 1 && kind() == core::ProfileKind::GitLab ? core::L(QStringLiteral("profiles.keepOneGitLab"))
+                                                                                      : accountState(login, signedIn);
+        m_connections->addWidget(makeSettingsRow(m_connectionsCard, host.displayName(), what, buttons));
+    }
+    // A GitLab profile has exactly one GitLab; a Workspace any number.
+    if (!allowed || (kind() == core::ProfileKind::GitLab && !held.isEmpty()))
+        return;
+    QWidget *buttons = buttonRow(m_connectionsCard);
+    PillButton *connectButton = addPill(buttons, QStringLiteral("profiles.connectGitLab"), QStringLiteral("profiles.connectGitLabHint"),
+                                        QStringLiteral("gitlab"), PillButton::Variant::Secondary);
+    connect(connectButton, &QPushButton::clicked, this, &ProfileDialog::connectGitLab);
+    m_connections->addWidget(makeSettingsRow(m_connectionsCard, QStringLiteral("GitLab"), core::L(QStringLiteral("profiles.gitLabRowHint")), buttons));
+}
+
+void ProfileDialog::connectGitHub()
+{
+    SignInDialog dialog(m_session, this);
+    if (!isActive()) {
+        // Signed in for this profile only: the profile in use and git are left as they are.
+        dialog.connectForOtherProfile([this](const core::HostAccount &user) {
+            if (isNew()) {
+                m_pending = user; // goes to the profile when it is made
+                fetchPendingPicture(core::Host::gitHub(), user, QStringLiteral("github"));
+            } else {
+                Profile::instance().connectGitHub(m_id, user);
+            }
+            updateConnections();
+        });
+    }
+    dialog.exec();
+    updateConnections();
+}
+
+void ProfileDialog::connectGitLab()
+{
+    const QList<core::Host> held = gitLabsHeld();
+    const std::optional<core::Host> chosen = ConnectGitLabDialog::ask(
+        [held](const QString &id) {
+            return std::any_of(held.cbegin(), held.cend(), [&id](const core::Host &host) { return host.id() == id; });
+        },
+        this);
+    if (!chosen)
+        return;
+    if (isActive()) {
+        Connections &connections = Profile::instance().connections();
+        HostSession &session = connections.addGitLab(*chosen);
+        SignInDialog(session, this).exec();
+        if (!session.isSignedIn() && session.signedOutLogin().isEmpty())
+            connections.removeGitLab(chosen->id()); // never signed in: nothing to keep
+        updateConnections();
+        return;
+    }
+    const std::unique_ptr<HostSession> session = Profile::instance().connections().detachedSession(*chosen);
+    SignInDialog dialog(*session, this);
+    dialog.connectForOtherProfile([this, host = *chosen](const core::HostAccount &user) {
+        if (isNew()) {
+            m_pendingGitLabs.append({host, user}); // goes to the profile when it is made
+            fetchPendingPicture(host, user, sourceOf(host));
+        } else {
+            Profile::instance().connectGitLab(m_id, host, user);
+        }
+        updateConnections();
+    });
+    dialog.exec();
+}
+
+void ProfileDialog::removeConnection(const QString &source)
+{
+    Profile &profile = Profile::instance();
+    if (source == QLatin1String("github")) {
+        if (isNew())
+            dropPending();
+        else
+            profile.removeGitHub(m_id);
+        return;
+    }
+    const QString hostId = source.mid(QStringLiteral("gitlab/").size());
+    if (isNew())
+        dropPendingGitLab(hostId);
+    else if (isActive())
+        profile.connections().removeGitLab(hostId);
+    else
+        profile.removeGitLabFor(m_id, hostId);
+}
+
+void ProfileDialog::dropPending()
+{
+    if (m_pending.isValid() && !Profile::instance().loginUsedByOther(QString(), m_pending.login))
+        m_session.forgetToken(m_pending.login);
+    m_pending = {};
+    m_pendingPictures.remove(QStringLiteral("github"));
+}
+
+void ProfileDialog::dropPendingGitLab(const QString &hostId)
+{
+    Profile &profile = Profile::instance();
+    for (qsizetype index = m_pendingGitLabs.size() - 1; index >= 0; --index) {
+        const PendingGitLab &gitLab = m_pendingGitLabs.at(index);
+        if (!hostId.isEmpty() && gitLab.host.id() != hostId)
+            continue;
+        if (!profile.gitLabLoginUsedByOther(QString(), gitLab.host.id(), gitLab.user.login))
+            profile.connections().detachedSession(gitLab.host)->forgetToken(gitLab.user.login);
+        m_pendingPictures.remove(sourceOf(gitLab.host));
+        m_pendingGitLabs.removeAt(index);
+    }
+}
+
+void ProfileDialog::reject()
+{
+    if (isNew()) {
+        dropPending(); // a profile that was never made keeps no account
+        dropPendingGitLab(QString());
+    }
+    QDialog::reject();
+}
+
+// ---- Save ----
 
 void ProfileDialog::showProblem(const QString &text)
 {
@@ -633,57 +711,93 @@ void ProfileDialog::showProblem(const QString &text)
     m_problem->show();
 }
 
-void ProfileDialog::applyPicture()
+void ProfileDialog::applyPicture(const QString &single)
 {
     Profile &profile = Profile::instance();
-    switch (m_choice) {
-    case PictureChoice::Image:
-        if (!profile.useImageFor(m_id, m_imagePath))
+    if (!single.isEmpty()) {
+        profile.setPictureSourceFor(m_id, single);
+        return;
+    }
+    // A Workspace's own picture: chosen (or taken from its account) now, removed, or kept as it was.
+    if (m_ownImageChanged && !m_ownImage.isNull()) {
+        if (!profile.usePictureFor(m_id, m_ownImage))
             showProblem(core::L(QStringLiteral("profile.notAPicture")));
-        break;
-    case PictureChoice::Connection:
-        profile.setPictureSourceFor(m_id, m_choiceSource);
-        break;
-    case PictureChoice::None:
+    } else if (m_ownImage.isNull() && (m_ownImageChanged || m_savedPictureSource != QLatin1String("none"))) {
         profile.setPictureSourceFor(m_id, QStringLiteral("none"));
-        break;
-    case PictureChoice::Keep:
-        break;
     }
 }
 
 void ProfileDialog::accept()
 {
+    const core::ProfileKind chosen = kind();
     const QString label = m_label->text().trimmed();
-    const QString source = m_identityFrom->currentData().toString().isEmpty() ? QStringLiteral("custom") : m_identityFrom->currentData().toString();
-    const bool typed = source == QLatin1String("custom");
-    QString name = m_typedName.trimmed();
-    QString email = m_typedEmail.trimmed();
-    if (!typed && (name.isEmpty() || email.isEmpty())) {
-        // Nothing typed yet: the connection's are kept as the typed ones too, for if it goes later.
-        std::tie(name, email) = sourceIdentity(source);
+    const QString single = singleSource();
+    QString name = m_name->text().trimmed();
+    QString email = m_email->text().trimmed();
+    if (chosen == core::ProfileKind::Workspace) {
+        if (name.isEmpty() || email.isEmpty()) {
+            showProblem(core::L(QStringLiteral("profile.needNameAndEmail")));
+            return;
+        }
+        if (!looksLikeEmail(email)) {
+            showProblem(core::L(QStringLiteral("profile.emailLooksWrong")));
+            return;
+        }
+    } else {
+        const QString site = chosen == core::ProfileKind::GitHub ? QStringLiteral("GitHub") : QStringLiteral("GitLab");
+        if (chosen == core::ProfileKind::GitLab && gitLabsHeld().size() > 1) {
+            showProblem(core::L(QStringLiteral("profiles.keepOneGitLab")));
+            return;
+        }
+        if (single.isEmpty()) {
+            showProblem(core::L(QStringLiteral("profiles.needAccount"), {{QStringLiteral("host"), site}}));
+            return;
+        }
+        // The account's name and email are kept as the typed ones too, for if it ever becomes a Workspace.
+        std::tie(name, email) = sourceIdentity(single);
     }
-    if (typed && (name.isEmpty() || email.isEmpty())) {
-        showProblem(core::L(QStringLiteral("profile.needNameAndEmail")));
-        return;
+
+    // Accounts the new kind doesn't have are taken off, after saying so.
+    QStringList going;
+    if (chosen == core::ProfileKind::GitLab && !gitHubLogin().isEmpty())
+        going.append(QStringLiteral("github"));
+    if (chosen == core::ProfileKind::GitHub) {
+        for (const core::Host &host : gitLabsHeld())
+            going.append(sourceOf(host));
     }
-    if (typed && !looksLikeEmail(email)) {
-        showProblem(core::L(QStringLiteral("profile.emailLooksWrong")));
-        return;
+    if (!going.isEmpty()) {
+        QStringList names;
+        for (const QString &source : going)
+            names.append(source == QLatin1String("github") ? QStringLiteral("GitHub") : source.mid(7));
+        if (QMessageBox::question(this, core::L(QStringLiteral("profiles.kindDropsQuestion")),
+                                  core::L(QStringLiteral("profiles.kindDropsBody"), {{QStringLiteral("accounts"), names.join(QStringLiteral(", "))}}),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+        for (const QString &source : going)
+            removeConnection(source);
     }
+
     Profile &profile = Profile::instance();
+    const QString identity = single.isEmpty() ? QStringLiteral("custom") : single;
     if (isNew()) {
         m_id = profile.createProfile(label, name, email);
+        profile.setKind(m_id, chosen);
         if (m_pending.isValid())
             profile.connectGitHub(m_id, std::exchange(m_pending, {}));
-        profile.setIdentitySource(m_id, source);
-    } else if (isActive() && typed) {
-        profile.saveIdentity(label, name, email);
+        for (const PendingGitLab &gitLab : std::exchange(m_pendingGitLabs, {}))
+            profile.connectGitLab(m_id, gitLab.host, gitLab.user);
+        profile.setIdentitySource(m_id, identity);
     } else {
-        profile.saveProfile({m_id, label, name, email});
-        profile.setIdentitySource(m_id, source);
+        profile.setKind(m_id, chosen);
+        if (isActive() && single.isEmpty()) {
+            profile.saveIdentity(label, name, email);
+            profile.setIdentitySource(m_id, identity);
+        } else {
+            profile.saveProfile({m_id, label, name, email});
+            profile.setIdentitySource(m_id, identity);
+        }
     }
-    applyPicture();
+    applyPicture(single);
     QDialog::accept();
 }
 

@@ -3,9 +3,13 @@
 #include "core/github/GitHub.h"
 #include "core/host/GitLabApi.h"
 
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QUrlQuery>
 
 namespace gitease::core {
@@ -90,6 +94,98 @@ Host Host::gitLab(const QUrl &address, const QString &clientId)
 QString Host::gitLabComClientId()
 {
     return QString::fromLatin1(kGitLabComClientId);
+}
+
+namespace {
+
+/// Where serversNotGitLab keeps its list.
+QString notGitLabPath(const QString &localFolder)
+{
+    return QDir(localFolder).filePath(QStringLiteral("not-gitlab.json"));
+}
+
+} // namespace
+
+QStringList serversNotGitLab(const QString &localFolder)
+{
+    if (localFolder.isEmpty())
+        return {};
+    QFile file(notGitLabPath(localFolder));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QStringList hosts;
+    for (const QJsonValue &value : QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("servers")).toArray())
+        hosts.append(value.toString().toLower());
+    return hosts;
+}
+
+bool markNotGitLab(const QString &localFolder, const QString &hostId)
+{
+    if (localFolder.isEmpty() || hostId.isEmpty() || !QDir().mkpath(localFolder))
+        return false;
+    QStringList hosts = serversNotGitLab(localFolder);
+    if (!hosts.contains(hostId.toLower()))
+        hosts.append(hostId.toLower());
+    QSaveFile file(notGitLabPath(localFolder));
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.write(QJsonDocument(QJsonObject{{QStringLiteral("servers"), QJsonArray::fromStringList(hosts)}}).toJson(QJsonDocument::Indented));
+    return file.commit();
+}
+
+QString profileKindName(ProfileKind kind)
+{
+    switch (kind) {
+    case ProfileKind::GitHub:
+        return QStringLiteral("github");
+    case ProfileKind::GitLab:
+        return QStringLiteral("gitlab");
+    case ProfileKind::Workspace:
+        break;
+    }
+    return QStringLiteral("workspace");
+}
+
+ProfileKind profileKindFromName(const QString &name)
+{
+    if (name == QLatin1StringView("github"))
+        return ProfileKind::GitHub;
+    if (name == QLatin1StringView("gitlab"))
+        return ProfileKind::GitLab;
+    return ProfileKind::Workspace;
+}
+
+bool Host::allowedFor(ProfileKind kind, const QStringList &gitLabsHeld) const
+{
+    switch (kind) {
+    case ProfileKind::Workspace:
+        return isValid();
+    case ProfileKind::GitHub:
+        return isValid() && m_kind == HostKind::GitHub;
+    case ProfileKind::GitLab:
+        return isValid() && m_kind == HostKind::GitLab
+               && (gitLabsHeld.isEmpty() || gitLabsHeld.contains(id(), Qt::CaseInsensitive));
+    }
+    return false;
+}
+
+Host Host::forRemote(const QString &remoteUrl)
+{
+    const QUrl url(remoteUrl.trimmed());
+    if (url.scheme().compare(QLatin1StringView("https"), Qt::CaseInsensitive) != 0 || url.host().isEmpty())
+        return {};
+    const QString site = url.host().toLower();
+    if (site == QLatin1StringView("github.com"))
+        return gitHub();
+    if (site == QLatin1StringView("gitlab.com"))
+        return gitLab(QUrl(QStringLiteral("https://gitlab.com")), gitLabComClientId());
+    return gitLab(url, QString());
+}
+
+bool Host::isKnownSite(const QString &remoteUrl)
+{
+    const QString site = QUrl(remoteUrl.trimmed()).host().toLower();
+    return site == QLatin1StringView("github.com") || site == QLatin1StringView("gitlab.com");
 }
 
 QString Host::displayName() const

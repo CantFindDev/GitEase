@@ -20,11 +20,14 @@ namespace gitease::ui {
 class ConnectGitLabDialog final : public QDialog {
     Q_OBJECT
 public:
-    /// `isConnected` answers whether the profile already has a host, so it isn't added twice.
-    ConnectGitLabDialog(std::function<bool(const QString &hostId)> isConnected, QWidget *parent = nullptr);
+    /// `isConnected` answers whether the profile already has a host, so it isn't added twice;
+    /// `suggested` is a server of its own to offer filled in (a project's host), or empty.
+    ConnectGitLabDialog(std::function<bool(const QString &hostId)> isConnected, QWidget *parent = nullptr,
+                        const QUrl &suggested = {});
 
     /// Asks, and gives the host chosen, or nothing when the person cancelled.
-    static std::optional<core::Host> ask(std::function<bool(const QString &hostId)> isConnected, QWidget *parent);
+    static std::optional<core::Host> ask(std::function<bool(const QString &hostId)> isConnected, QWidget *parent,
+                                         const QUrl &suggested = {});
 
     core::Host host() const;
 

@@ -18,6 +18,7 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
+#include <QComboBox>
 #include <QDir>
 #include <QScrollArea>
 #include <QSettings>
@@ -134,6 +135,36 @@ private slots:
         QCOMPARE(core::GitIdentity::name(), typed.name);
     }
 
+    void profilesMadeBeforeKindsAreWorkspaces()
+    {
+        ui::Profile &profile = ui::Profile::instance();
+        QCOMPARE(profile.kindOf(profile.activeId()), core::ProfileKind::Workspace);
+        QCOMPARE(m_connections->kind(), core::ProfileKind::Workspace);
+    }
+
+    void aProfileKindLimitsItsConnections()
+    {
+        ui::Profile &profile = ui::Profile::instance();
+        const QString id = profile.activeId();
+        // A GitLab profile has no GitHub: projects there are another profile's to sync.
+        profile.setKind(id, core::ProfileKind::GitLab);
+        QCOMPARE(m_connections->kind(), core::ProfileKind::GitLab);
+        QVERIFY(!m_connections->allows(core::Host::gitHub()));
+        QVERIFY(m_connections->forRemote(QStringLiteral("https://github.com/ada/book.git")) == nullptr);
+        QVERIFY(!m_connections->sessions().contains(&m_connections->gitHub()));
+        QVERIFY(m_connections->forHost(QStringLiteral("github.com"))); // still there, for the profile window
+        // A GitHub profile has only GitHub.
+        profile.setKind(id, core::ProfileKind::GitHub);
+        QVERIFY(m_connections->forRemote(QStringLiteral("https://github.com/ada/book.git")));
+        QVERIFY(!m_connections->allows(core::Host::forRemote(QStringLiteral("https://gitlab.com/ada/book.git"))));
+        // The kind is the profile's own: another profile has its own.
+        const QString other = profile.createProfile(QStringLiteral("Okul"), QStringLiteral("Ayşe"), QStringLiteral("ayse@okul.example"));
+        QCOMPARE(profile.kindOf(other), core::ProfileKind::Workspace);
+        profile.removeProfile(other);
+        profile.setKind(id, core::ProfileKind::Workspace);
+        QVERIFY(m_connections->allows(core::Host::forRemote(QStringLiteral("https://gitlab.com/ada/book.git"))));
+    }
+
     void aProfileNotInUseKeepsItsOwnGitLabs()
     {
         ui::Profile &profile = ui::Profile::instance();
@@ -222,6 +253,18 @@ private slots:
             welcome.show();
             QTest::qWait(100);
             welcome.grab().save(QDir(shots).filePath(QStringLiteral("welcome.png")));
+            // A new profile in each kind: Workspace (typed), GitHub and GitLab (one account each).
+            for (int kind = 0; kind < 3; ++kind) {
+                ui::ProfileDialog made(m_connections->gitHub(), QString());
+                made.setAttribute(Qt::WA_DontShowOnScreen);
+                made.show();
+                if (auto *kinds = made.findChild<QComboBox *>())
+                    kinds->setCurrentIndex(kind);
+                QTest::qWait(100);
+                if (auto *scroll = made.findChild<QScrollArea *>())
+                    scroll->widget()->grab().save(QDir(shots).filePath(QStringLiteral("profile-new-%1.png").arg(kind)));
+                made.reject();
+            }
             for (const app::ProfileRecord &other : profile.profiles()) {
                 if (other.id == profile.activeId())
                     continue;

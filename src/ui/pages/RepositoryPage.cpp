@@ -19,6 +19,7 @@
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BigFileOfferDialog.h"
 #include "ui/dialogs/BringInDialog.h"
+#include "ui/dialogs/ConnectGitLabDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/LargeFilesDialog.h"
 #include "ui/dialogs/ProjectSettingsDialog.h"
@@ -238,13 +239,19 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_templateNotice->hide();
     });
     m_templateNotice->hide();
-    // The project is online on GitHub or a connected GitLab and nobody is signed in there: say so,
-    // rather than asking for a password in the background (the online features wait until then).
+    // The project is online on a host this profile isn't signed in to: say so, rather than asking
+    // for a password in the background (the online features wait until then). Which account signs
+    // in follows the project's address, whatever the profile's name and email come from.
     m_signInNotice = new NoticeBar(NoticeBar::Tone::Info, this);
     m_signInNotice->setIconName(QStringLiteral("github"));
-    connect(m_signInNotice->addButton(core::L(QStringLiteral("project.signInButton"))), &QPushButton::clicked, this, [this] {
-        if (HostSession *account = onlineSession())
-            SignInDialog::ensureSignedIn(*account, this, core::L(QStringLiteral("project.signInReason")));
+    m_signInButton = m_signInNotice->addButton(core::L(QStringLiteral("project.signInButton")));
+    connect(m_signInButton, &QPushButton::clicked, this, &RepositoryPage::signInToProjectHost);
+    // A server of its own that isn't a GitLab: the bar isn't offered for it again on this computer.
+    m_notGitLabButton = m_signInNotice->addButton(core::L(QStringLiteral("project.notGitLabButton")));
+    m_notGitLabButton->setToolTip(core::L(QStringLiteral("project.notGitLabHint")));
+    connect(m_notGitLabButton, &QPushButton::clicked, this, [this] {
+        core::markNotGitLab(m_state.localFolder(), unconnectedServer().id());
+        updateSignInNotice();
     });
     m_signInNotice->hide();
     connect(&Profile::instance().connections(), &Connections::changed, this, [this] {
@@ -631,7 +638,7 @@ void RepositoryPage::tidyCopies()
 
 void RepositoryPage::sharePresence()
 {
-    if (m_state.isOpen() && m_state.status().hasOnlineCopy() && !needsSignIn())
+    if (m_state.isOpen() && m_state.status().hasOnlineCopy() && !needsSignIn() && !wrongProfile())
         m_backend.publishPresence(PresenceTracker::instance().effective(), Profile::instance().pictureBytes(),
                                   Profile::instance().soundTag());
 }
@@ -1370,9 +1377,12 @@ void RepositoryPage::updateSyncButton()
     if (!m_lastCheckProblem.isEmpty() && advice.enabled())
         tip += QLatin1Char('\n') + core::L(QStringLiteral("project.lastCheckNewChangesDidntWork"), {{QStringLiteral("problem"), m_lastCheckProblem}});
     // Online on GitHub but not signed in: nothing online works until then, and the bar above says so.
-    const bool signedOut = needsSignIn();
-    if (signedOut)
-        tip = core::L(QStringLiteral("project.signInFirstHint"));
+    const bool signedOut = needsSignIn() || wrongProfile();
+    if (wrongProfile())
+        tip = core::L(QStringLiteral("project.otherProfileHint"));
+    else if (signedOut)
+        tip = core::L(QStringLiteral("project.signInFirstHint"),
+                      {{QStringLiteral("host"), core::Host::forRemote(m_state.status().remoteUrl).displayName()}});
     m_sync->setText(label);
     m_sync->setToolTip(Shortcuts::tip(tip, QStringLiteral("sync")));
     m_sync->setEnabled(advice.enabled() && !signedOut);
@@ -1541,25 +1551,95 @@ void RepositoryPage::updateClashNotice()
     m_clashNotice->show();
 }
 
+bool RepositoryPage::wrongProfile() const
+{
+    if (!m_state.isOpen())
+        return false;
+    const core::Host host = core::Host::forRemote(m_state.status().remoteUrl);
+    return host.isValid() && !Profile::instance().connections().allows(host);
+}
+
 bool RepositoryPage::needsSignIn() const
 {
-    return m_state.isOpen() && core::GitCredentials::needsSignIn(m_state.status().remoteUrl);
+    if (!m_state.isOpen() || wrongProfile())
+        return false;
+    const QString &remoteUrl = m_state.status().remoteUrl;
+    if (core::GitCredentials::needsSignIn(remoteUrl))
+        return true;
+    return !onlineSession() && core::Host::isKnownSite(remoteUrl) && core::Host::forRemote(remoteUrl).isValid();
+}
+
+core::Host RepositoryPage::unconnectedServer() const
+{
+    if (!m_state.isOpen() || onlineSession() || wrongProfile())
+        return {};
+    const QString &remoteUrl = m_state.status().remoteUrl;
+    const core::Host host = core::Host::isKnownSite(remoteUrl) ? core::Host() : core::Host::forRemote(remoteUrl);
+    return host.isValid() && !core::serversNotGitLab(m_state.localFolder()).contains(host.id()) ? host : core::Host();
 }
 
 void RepositoryPage::updateSignInNotice()
 {
-    const bool show = needsSignIn();
-    if (const HostSession *account = show ? onlineSession() : nullptr) {
-        m_signInNotice->setText(core::L(QStringLiteral("project.signInNotice"), {{QStringLiteral("host"), account->host().displayName()}}));
-        m_signInNotice->setIconName(account->host().kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab"));
+    const bool otherProfile = wrongProfile();
+    const bool signIn = needsSignIn();
+    const core::Host server = signIn ? core::Host() : unconnectedServer();
+    m_notGitLabButton->setVisible(!otherProfile && !signIn && server.isValid());
+    if (otherProfile) {
+        const core::Host host = core::Host::forRemote(m_state.status().remoteUrl);
+        const bool gitHubProfile = Profile::instance().connections().kind() == core::ProfileKind::GitHub;
+        m_signInNotice->setText(core::L(gitHubProfile ? QStringLiteral("project.otherProfileGitHub") : QStringLiteral("project.otherProfileGitLab"),
+                                        {{QStringLiteral("host"), host.displayName()}}));
+        m_signInNotice->setIconName(QStringLiteral("switch-profile"));
+        m_signInButton->setText(core::L(QStringLiteral("project.otherProfileButton")));
+        m_signInNotice->setVisible(true);
+        return;
     }
-    m_signInNotice->setVisible(show);
+    if (signIn) {
+        const HostSession *account = onlineSession();
+        const core::Host host = account ? account->host() : core::Host::forRemote(m_state.status().remoteUrl);
+        m_signInNotice->setText(core::L(QStringLiteral("project.signInNotice"), {{QStringLiteral("host"), host.displayName()}}));
+        m_signInNotice->setIconName(host.kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab"));
+        m_signInButton->setText(core::L(QStringLiteral("project.signInButton")));
+    } else if (server.isValid()) {
+        m_signInNotice->setText(core::L(QStringLiteral("project.connectServerNotice"), {{QStringLiteral("host"), server.displayName()}}));
+        m_signInNotice->setIconName(QStringLiteral("gitlab"));
+        m_signInButton->setText(core::L(QStringLiteral("project.connectServerButton")));
+    }
+    m_signInNotice->setVisible(signIn || server.isValid());
+}
+
+void RepositoryPage::signInToProjectHost()
+{
+    if (wrongProfile()) {
+        Profile::instance().requestPicker(); // another profile syncs this project
+        return;
+    }
+    const QString reason = core::L(QStringLiteral("project.signInReason"));
+    if (HostSession *account = onlineSession()) {
+        SignInDialog::ensureSignedIn(*account, this, reason);
+        return;
+    }
+    Connections &connections = Profile::instance().connections();
+    std::optional<core::Host> host = core::Host::forRemote(m_state.status().remoteUrl);
+    if (!host->isValid())
+        return;
+    if (!core::Host::isKnownSite(m_state.status().remoteUrl)) {
+        // Only a guess from the address: the person says it is a GitLab and how to sign in there.
+        host = ConnectGitLabDialog::ask([&connections](const QString &id) { return connections.forHost(id) != nullptr; }, this,
+                                        host->address());
+        if (!host)
+            return;
+    }
+    HostSession &session = connections.addGitLab(*host);
+    SignInDialog::ensureSignedIn(session, this, reason);
+    if (!session.isSignedIn() && session.signedOutLogin().isEmpty())
+        connections.removeGitLab(host->id()); // never signed in: nothing to keep
 }
 
 void RepositoryPage::checkOnline()
 {
     const core::RepoStatus &status = m_state.status();
-    if (!m_state.isOpen() || !status.hasOnlineCopy() || status.needsDecisions() || needsSignIn())
+    if (!m_state.isOpen() || !status.hasOnlineCopy() || status.needsDecisions() || needsSignIn() || wrongProfile())
         return;
     m_backend.refreshLocks(); // who is working on which big file; quiet, never shows an error
     // Quiet: problems only show up in the sync button's tooltip.

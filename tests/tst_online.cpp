@@ -187,6 +187,57 @@ private slots:
         QVERIFY(gitlab.owns(QStringLiteral("https://gitlab.com/studio/book.git")));
         QVERIFY(!gitlab.owns(QStringLiteral("git@gitlab.com:studio/book.git")));
         QCOMPARE(Host::gitHub().repositoryFromUrl(QStringLiteral("https://github.com/ada/book.git")), QStringLiteral("ada/book"));
+
+        // A project on a host the profile isn't connected to: which one to sign in to.
+        const Host onGitLab = Host::forRemote(QStringLiteral("https://GitLab.com/studio/book.git"));
+        QCOMPARE(onGitLab.kind(), HostKind::GitLab);
+        QCOMPARE(onGitLab.id(), QStringLiteral("gitlab.com"));
+        QVERIFY(onGitLab.hasDeviceSignIn());
+        QVERIFY(Host::isKnownSite(QStringLiteral("https://gitlab.com/studio/book.git")));
+        QCOMPARE(Host::forRemote(QStringLiteral("https://github.com/ada/book.git")).kind(), HostKind::GitHub);
+        const Host own = Host::forRemote(QStringLiteral("https://ada@git.studio.example:8443/art/book.git"));
+        QCOMPARE(own.kind(), HostKind::GitLab);
+        QCOMPARE(own.id(), QStringLiteral("git.studio.example"));
+        QCOMPARE(own.address().port(), 8443);
+        QVERIFY(!own.hasDeviceSignIn());
+        QVERIFY(own.owns(QStringLiteral("https://git.studio.example:8443/art/book.git")));
+        QVERIFY(!Host::isKnownSite(QStringLiteral("https://git.studio.example/art/book.git")));
+        QVERIFY(!Host::forRemote(QStringLiteral("git@gitlab.com:studio/book.git")).isValid());
+        QVERIFY(!Host::forRemote(QString()).isValid());
+    }
+
+    void aServerCanBeToldItIsNotAGitLab()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString local = folder.filePath(QStringLiteral("gitease"));
+        QVERIFY(serversNotGitLab(local).isEmpty());
+        QVERIFY(markNotGitLab(local, QStringLiteral("Git.Studio.Example")));
+        QVERIFY(markNotGitLab(local, QStringLiteral("git.studio.example"))); // once is enough
+        QCOMPARE(serversNotGitLab(local), QStringList{QStringLiteral("git.studio.example")});
+        QVERIFY(!markNotGitLab(QString(), QStringLiteral("git.studio.example")));
+    }
+
+    void aProfileKindDecidesWhereItSignsIn()
+    {
+        QCOMPARE(profileKindFromName(profileKindName(ProfileKind::GitHub)), ProfileKind::GitHub);
+        QCOMPARE(profileKindFromName(profileKindName(ProfileKind::GitLab)), ProfileKind::GitLab);
+        QCOMPARE(profileKindFromName(QString()), ProfileKind::Workspace); // made before kinds existed
+        const Host gitHub = Host::gitHub();
+        const Host gitLabCom = Host::forRemote(QStringLiteral("https://gitlab.com/studio/book.git"));
+        const Host own = Host::gitLab(QUrl(QStringLiteral("https://git.studio.example")), QString());
+        // A Workspace signs in anywhere.
+        QVERIFY(gitHub.allowedFor(ProfileKind::Workspace, {gitLabCom.id()}));
+        QVERIFY(own.allowedFor(ProfileKind::Workspace, {gitLabCom.id()}));
+        // A GitHub profile only on GitHub.
+        QVERIFY(gitHub.allowedFor(ProfileKind::GitHub, {}));
+        QVERIFY(!gitLabCom.allowedFor(ProfileKind::GitHub, {}));
+        // A GitLab profile on any GitLab while it has none, then only on its own one.
+        QVERIFY(!gitHub.allowedFor(ProfileKind::GitLab, {}));
+        QVERIFY(own.allowedFor(ProfileKind::GitLab, {}));
+        QVERIFY(gitLabCom.allowedFor(ProfileKind::GitLab, {QStringLiteral("GitLab.com")}));
+        QVERIFY(!own.allowedFor(ProfileKind::GitLab, {gitLabCom.id()}));
+        QVERIFY(!Host().allowedFor(ProfileKind::Workspace, {}));
     }
 
     void deviceFlowFailures_data()

@@ -1,17 +1,15 @@
 #pragma once
 
 #include "app/settings/ProfileStore.h"
+#include "core/host/Host.h"
 
 #include <QByteArray>
 #include <QObject>
 #include <QPixmap>
 
+#include <functional>
 #include <utility>
 
-namespace gitease::core {
-class Host;
-struct HostAccount;
-}
 namespace gitease::app {
 class AppSettings;
 class RecentReposStore;
@@ -66,6 +64,12 @@ public:
     void setIdentitySource(const QString &id, const QString &source);
     /// The name and email the connection `source` gives profile `id`, as last seen; empty when unknown.
     std::pair<QString, QString> connectionIdentity(const QString &id, const QString &source) const;
+    /// What kind profile `id` is (a Workspace when it was made before kinds existed).
+    core::ProfileKind kindOf(const QString &id) const;
+    /// Makes profile `id` of `kind`; its name, email and picture then come from its one connection
+    /// (GitHub or GitLab), or from what was typed and chosen (Workspace). Connections it no longer
+    /// allows are left for the caller to remove.
+    void setKind(const QString &id, core::ProfileKind kind);
     /// Makes a profile with its own git name and email and returns its id.
     QString createProfile(const QString &label, const QString &name, const QString &email);
     /// Saves another profile's label, name and email.
@@ -99,6 +103,8 @@ public:
     QList<std::pair<QString, QString>> gitLabServersOf(const QString &id) const;
     /// The account profile `id` uses on the GitLab `hostId`; empty for none.
     QString gitLabLoginOf(const QString &id, const QString &hostId) const;
+    /// Whether a profile other than `id` uses the account `login` on the GitLab `hostId`.
+    bool gitLabLoginUsedByOther(const QString &id, const QString &hostId, const QString &login) const;
     /// Connects profile `id` (not the active one; its token is already in the keychain) to `user` on `host`.
     void connectGitLab(const QString &id, const core::Host &host, const core::HostAccount &user);
     /// Disconnects profile `id` (not the active one) from the GitLab `hostId`: its token leaves the
@@ -117,6 +123,15 @@ public:
     QByteArray pictureBytes() const { return m_bytes; }
     /// Profile `id`'s GitHub picture as last seen, or a null pixmap.
     QPixmap gitHubPictureOf(const QString &id) const;
+    /// Profile `id`'s picture from the connection under `prefix` ("github", "gitlab/<host>"), as last
+    /// seen, or a null pixmap.
+    QPixmap connectionPictureOf(const QString &id, const QString &prefix) const;
+    /// Where profile `id`'s picture comes from: "custom", "none" or a connection ("github", "gitlab/<host>").
+    QString pictureSourceOf(const QString &id) const;
+    /// Fetches an account's picture at `avatarUrl` on `host`, cut to the shared square, and gives it to
+    /// `done` (a null pixmap when it couldn't be read), while `context` lives.
+    void fetchAccountPicture(const core::Host &host, const QString &avatarUrl, QObject *context,
+                             std::function<void(const QPixmap &picture)> done) const;
     /// Whether a GitHub picture is there to use.
     bool hasGitHubPicture() const;
     /// The GitHub picture cut to the shared square, or a null pixmap when signed out.
@@ -132,6 +147,8 @@ public:
     /// The same three for a profile that isn't active.
     bool useImageFor(const QString &id, const QString &imagePath);
     void setPictureSourceFor(const QString &id, const QString &source);
+    /// Makes `picture` (already square, e.g. an account's) profile `id`'s own picture. False when it can't be kept.
+    bool usePictureFor(const QString &id, const QPixmap &picture);
 
     /// The square picture `imagePath` would become, or a null pixmap when it isn't a picture.
     static QPixmap squared(const QString &imagePath);
@@ -163,10 +180,15 @@ private:
     QString customPicturePath() const;
     /// Points the settings, the projects list and git's name and email at the active profile.
     void applyActive();
-    /// Fetches the picture at `avatarUrl` and keeps it as profile `id`'s GitHub picture.
-    void fetchGitHubPicture(const QString &id, const QString &avatarUrl);
-    /// Keeps the GitHub picture for the picker, which shows it while that profile isn't active.
-    void keepGitHubPicture();
+    /// Profiles made before kinds existed become Workspaces: a name, email or picture they took from a
+    /// connection is kept as their own, so nothing changes for them.
+    void giveKinds();
+    /// Where profile `id` keeps the picture of the connection under `prefix`.
+    QString connectionPicturePath(const QString &id, const QString &prefix) const;
+    /// Fetches the picture at `avatarUrl` and keeps it as profile `id`'s picture from `host`.
+    void fetchConnectionPicture(const QString &id, const core::Host &host, const QString &avatarUrl);
+    /// Keeps `session`'s picture for the picker, which shows it while that profile isn't active.
+    void keepConnectionPicture(const HostSession &session);
     /// Keeps the signed-in GitHub account's name and email for the active profile, and uses them
     /// when that profile takes its identity from GitHub.
     void keepGitHubIdentity();

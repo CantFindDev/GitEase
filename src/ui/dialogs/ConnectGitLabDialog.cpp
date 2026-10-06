@@ -13,7 +13,7 @@
 
 namespace gitease::ui {
 
-ConnectGitLabDialog::ConnectGitLabDialog(std::function<bool(const QString &hostId)> isConnected, QWidget *parent)
+ConnectGitLabDialog::ConnectGitLabDialog(std::function<bool(const QString &hostId)> isConnected, QWidget *parent, const QUrl &suggested)
     : QDialog(parent)
     , m_isConnected(std::move(isConnected))
     , m_gitLabCom(new QRadioButton(core::L(QStringLiteral("connectGitLab.gitlabCom")), this))
@@ -62,6 +62,8 @@ ConnectGitLabDialog::ConnectGitLabDialog(std::function<bool(const QString &hostI
     });
     connect(m_buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    if (!suggested.isEmpty())
+        m_address->setText(suggested.toString()); // also chooses "own server"
     update();
 }
 
@@ -93,9 +95,10 @@ void ConnectGitLabDialog::update()
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(chosen.isValid() && problem.isEmpty());
 }
 
-std::optional<core::Host> ConnectGitLabDialog::ask(std::function<bool(const QString &hostId)> isConnected, QWidget *parent)
+std::optional<core::Host> ConnectGitLabDialog::ask(std::function<bool(const QString &hostId)> isConnected, QWidget *parent,
+                                                   const QUrl &suggested)
 {
-    ConnectGitLabDialog dialog(std::move(isConnected), parent);
+    ConnectGitLabDialog dialog(std::move(isConnected), parent, suggested);
     if (dialog.exec() != QDialog::Accepted || !dialog.host().isValid())
         return std::nullopt;
     return dialog.host();
