@@ -66,6 +66,8 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             powershell -NoProfile -ExecutionPolicy Bypass -File tools/fetch-runtime.ps1
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            bash tools/fetch-runtime.sh macos-universal
           else
             bash tools/fetch-runtime.sh
           fi

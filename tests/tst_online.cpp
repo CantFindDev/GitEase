@@ -688,7 +688,7 @@ private slots:
         runOk(m_service->publishProject(m_onlineUrl));
         Snapshot first;
         runOk(m_service->loadTimeline(false, [&first](const Timeline &timeline) { first = timeline.rows.constFirst().snapshot; }));
-        const auto refusedWith = [this](GitOperation *operation) -> QString {
+        const auto refusedWith = [](GitOperation *operation) -> QString {
             const auto outcome = track(operation);
             if (!QTest::qWaitFor([&outcome] { return outcome->finished; }, 60000))
                 return QStringLiteral("(never finished)");

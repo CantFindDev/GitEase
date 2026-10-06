@@ -293,3 +293,4 @@ gitease_enable_warnings(GitEase)
 gitease_deploy_qt_runtime(GitEase QMLDIR "${CMAKE_CURRENT_SOURCE_DIR}/ui/qml")
 gitease_bundle_runtime(GitEase)
 gitease_copy_resources(GitEase)
+gitease_sign_bundle(GitEase) # last: nothing may be copied into the app after it is signed

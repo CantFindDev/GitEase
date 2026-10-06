@@ -41,7 +41,9 @@
     { "name": "windows-msvc-debug",   "displayName": "Windows MSVC Debug",   "inherits": "windows-msvc-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "windows-msvc-release", "displayName": "Windows MSVC Release", "inherits": "windows-msvc-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
     { "name": "macos-debug",          "displayName": "macOS Debug",          "inherits": "macos-base",        "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
-    { "name": "macos-release",        "displayName": "macOS Release",        "inherits": "macos-base",        "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "macos-release",        "displayName": "macOS Release",        "inherits": "macos-base",
+      "description": "One universal app for every Mac, Apple Silicon and Intel (the owner, 2026-10-06).",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64" } },
     { "name": "linux-debug",          "displayName": "Linux Debug",          "inherits": "linux-base",        "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "linux-release",        "displayName": "Linux Release",        "inherits": "linux-base",        "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } }
   ],

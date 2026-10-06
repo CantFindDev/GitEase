@@ -6,6 +6,7 @@
 #
 #   tools/fetch-runtime.sh                 # guesses the platform
 #   tools/fetch-runtime.sh linux-x64
+#   tools/fetch-runtime.sh macos-universal # both chips in one, for the release app
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,8 +19,24 @@ if [ -z "$platform" ]; then
         Darwin-arm64)  platform="macos-arm64" ;;
         Darwin-x86_64) platform="macos-x64" ;;
         Linux-x86_64)  platform="linux-x64" ;;
-        *) echo "Unknown platform $(uname -s)-$(uname -m); pass one of: macos-arm64 macos-x64 linux-x64" >&2; exit 1 ;;
+        *) echo "Unknown platform $(uname -s)-$(uname -m); pass one of: macos-arm64 macos-x64 macos-universal linux-x64" >&2; exit 1 ;;
     esac
+fi
+
+# The universal app (docs/11) gets one Git LFS for both chips, made from the two pinned downloads.
+if [ "$platform" = "macos-universal" ]; then
+    "$0" macos-arm64
+    "$0" macos-x64
+    target="$root/third_party/runtime/macos-universal"
+    rm -rf "$target"; mkdir -p "$target/git-lfs"
+    lipo -create "$root/third_party/runtime/macos-arm64/git-lfs/git-lfs" "$root/third_party/runtime/macos-x64/git-lfs/git-lfs" \
+        -output "$target/git-lfs/git-lfs"
+    chmod +x "$target/git-lfs/git-lfs"
+    cp "$root/third_party/runtime/macos-arm64/git-lfs/.version" "$target/git-lfs/.version"
+    lipo -info "$target/git-lfs/git-lfs"
+    echo
+    echo "Ready: $target"
+    exit 0
 fi
 
 target="$root/third_party/runtime/$platform"

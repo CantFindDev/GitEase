@@ -1,20 +1,45 @@
 #!/usr/bin/env bash
 # Packs a macOS Release build of GitEase as a .dmg with macdeployqt and hdiutil (docs/11). Unsigned:
-# signing and notarization go between macdeployqt and hdiutil later. One build per architecture until the
-# owner chooses a universal binary.
+# signing and notarization go between macdeployqt and hdiutil later. One universal app for every Mac
+# (Apple Silicon and Intel; the owner, 2026-10-06): the macos-release preset builds both, and this checks it.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 version="$(sed -nE 's/^[[:space:]]+VERSION[[:space:]]+([0-9.]+).*/\1/p' "$repo/CMakeLists.txt" | head -n1)"
-arch="$(uname -m)"
 app="$repo/build/macos-release/bin/GitEase.app"
+program="$app/Contents/MacOS/GitEase"
+# Refuse a build that would not start on one of the two kinds of Mac.
+for want in arm64 x86_64; do
+    if ! lipo -archs "$program" | tr ' ' '\n' | grep -qx "$want"; then
+        echo "GitEase.app is not universal (has: $(lipo -archs "$program")). Build with the macos-release preset." >&2
+        exit 1
+    fi
+done
+arch="universal"
 stage="$repo/dist/macos"
 rm -rf "$stage"
 mkdir -p "$stage"
 cp -R "$app" "$stage/"
 cp "$repo/resources/licenses/LICENSES.md" "$stage/GitEase.app/Contents/Resources/"
-macdeployqt "$stage/GitEase.app" -qmldir="$repo/src/ui/qml" -always-overwrite
+macdeployqt "$stage/GitEase.app" -qmldir="$repo/src/ui/qml" -always-overwrite 2> >(grep -v 'no file at .*\(libpq\|libmimerapi\|libiodbc\)' >&2)
+# GitEase uses no database: Qt's database plugins (and the libraries they look for) stay out.
+rm -rf "$stage/GitEase.app/Contents/PlugIns/sqldrivers"
+# macdeployqt changed the programs inside: sign the whole app again, with the same certificate as the
+# builds when this Mac has one ("GitEase Developer", docs/11), else ad hoc so it still starts.
+identity="${GITEASE_SIGN_IDENTITY:-}"
+if [ -z "$identity" ] && security find-identity -p codesigning 2>/dev/null | grep -q '"GitEase Developer"'; then
+    identity="GitEase Developer"
+fi
+codesign --force --deep --timestamp=none --sign "${identity:--}" "$stage/GitEase.app"
+codesign --verify --deep --strict "$stage/GitEase.app"
+# Every program in the bundle must run on both chips, the bundled Git LFS included.
+while IFS= read -r -d '' binary; do
+    if file "$binary" | grep -q "Mach-O" && ! lipo -archs "$binary" 2>/dev/null | grep -q "arm64.*x86_64\|x86_64.*arm64"; then
+        echo "Not universal: $binary ($(lipo -archs "$binary" 2>/dev/null))" >&2
+        exit 1
+    fi
+done < <(find "$stage/GitEase.app/Contents" -type f \( -perm -u+x -o -name '*.dylib' \) -print0)
 ln -s /Applications "$stage/Applications"
 dmg="$repo/dist/GitEase-$version-macos-$arch.dmg"
 rm -f "$dmg"
-hdiutil create -volname "GitEase $version" -srcfolder "$stage" -ov -format UDZO "$dmg"
+hdiutil create -volname "GitEase $version" -srcfolder "$stage" -ov -format UDZO "$dmg" 2> >(grep -v 'is deprecated' >&2)
 echo "DMG $dmg"
