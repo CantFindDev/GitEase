@@ -35,6 +35,13 @@ public:
     /// Versions a teammate renamed that this computer's copies followed (docs/14); said once in a notice.
     QList<RenameRecord> followedRenames() const { return m_followedRenames; }
     void setFollowedRenames(const QList<RenameRecord> &renames) { m_followedRenames = renames; }
+    /// The git remote of the server this computer syncs with (docs/14): "origin" unless another was
+    /// chosen (`gitease.server`). Sync, reservations, presence and the team's records go through it alone.
+    QString server() const { return m_server.isEmpty() ? QStringLiteral("origin") : m_server; }
+    void setServer(const QString &remote) { m_server = remote; }
+    /// The copy-only servers the last Sync couldn't update (changed elsewhere, or out of reach); said in a notice.
+    QStringList skippedCopies() const { return m_skippedCopies; }
+    void setSkippedCopies(const QStringList &labels) { m_skippedCopies = labels; }
     /// Where GitEase keeps this computer's files for the project (`<git dir>/gitease`), never committed.
     QString localFolder() const { return m_localFolder; }
     const RepoStatus &status() const { return m_status; }
@@ -134,6 +141,8 @@ private:
     QString m_root;
     QString m_localFolder;
     QString m_personalId;
+    QString m_server;
+    QStringList m_skippedCopies;
     QStringList m_adoptedVersions;
     QList<RenameRecord> m_followedRenames;
     RepoStatus m_status;

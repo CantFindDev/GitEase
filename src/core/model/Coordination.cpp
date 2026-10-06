@@ -22,12 +22,39 @@ QDateTime readTime(const QJsonValue &value)
 
 } // namespace
 
-QStringList fetchRefspecs()
+QString copyRoot(const QString &remote)
 {
-    return {QStringLiteral("+refs/gitease/lock/*:refs/gitease/online/lock/*"),
-            QStringLiteral("+refs/gitease/rewrites/*:refs/gitease/online/rewrites/*"),
-            QStringLiteral("+refs/gitease/renames/*:refs/gitease/online/renames/*"),
-            QStringLiteral("+refs/gitease/presence/*:refs/gitease/online/presence/*")};
+    return remote.isEmpty() || remote == QLatin1StringView("origin") ? QStringLiteral("refs/gitease/online/")
+                                                                     : QStringLiteral("refs/gitease/servers/%1/").arg(remote);
+}
+
+QString lockCopy(const QString &remote)
+{
+    return copyRoot(remote) + QStringLiteral("lock/history");
+}
+
+QString rewritesCopy(const QString &remote)
+{
+    return copyRoot(remote) + QStringLiteral("rewrites/");
+}
+
+QString renamesCopy(const QString &remote)
+{
+    return copyRoot(remote) + QStringLiteral("renames/");
+}
+
+QString presenceCopy(const QString &remote)
+{
+    return copyRoot(remote) + QStringLiteral("presence/");
+}
+
+QStringList fetchRefspecs(const QString &remote)
+{
+    const QString root = copyRoot(remote);
+    return {QStringLiteral("+refs/gitease/lock/*:") + root + QStringLiteral("lock/*"),
+            QStringLiteral("+refs/gitease/rewrites/*:") + root + QStringLiteral("rewrites/*"),
+            QStringLiteral("+refs/gitease/renames/*:") + root + QStringLiteral("renames/*"),
+            QStringLiteral("+refs/gitease/presence/*:") + root + QStringLiteral("presence/*")};
 }
 
 QByteArray serializeLock(const HistoryLock &lock)

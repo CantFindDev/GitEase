@@ -26,13 +26,6 @@ namespace {
 
 using namespace ServiceSteps;
 
-const QString kRemote = QStringLiteral("origin");
-
-QString remoteRef(const QString &version)
-{
-    return QStringLiteral("refs/remotes/origin/") + version;
-}
-
 GitCommand progressCommand(const QString &root, QStringList arguments)
 {
     GitCommand command = writeCommand(root, std::move(arguments));
@@ -51,6 +44,16 @@ GitCommand unmergedFilesCommand(const QString &root)
 }
 
 } // namespace
+
+QString GitService::server() const
+{
+    return m_state->server();
+}
+
+QString GitService::onlineRef(const QString &version) const
+{
+    return QStringLiteral("refs/remotes/%1/").arg(server()) + version;
+}
 
 // ---- Downloading ----
 
@@ -101,7 +104,7 @@ GitOperation *GitService::publishProject(const QString &url)
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     const QString version = status.versionName;
-    operation->addCommand(writeCommand(root, {QStringLiteral("remote"), QStringLiteral("add"), kRemote, url}));
+    operation->addCommand(writeCommand(root, {QStringLiteral("remote"), QStringLiteral("add"), server(), url}));
     addSetConfigSteps(*operation, root, QStringLiteral("syncpending"), version);
     addPushSteps(*operation, root, version, false);
     addStatusSteps(*operation);
@@ -121,7 +124,7 @@ GitOperation *GitService::checkOnline()
         }
         const QString root = m_state->root();
         addFetchRefspecSteps(self, root);
-        self.addCommand(writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--quiet"), kRemote}));
+        self.addCommand(writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--quiet"), server()}));
         addReadLockSteps(self, root, std::make_shared<LockState>());
         addReadPresenceSteps(self, root);
         addFollowRenamesSteps(self, root);
@@ -227,9 +230,9 @@ GitOperation *GitService::sync()
     // A teammate may have renamed this version (docs/14): follow that first, so everything below works
     // under its new name. A failed look is fine; the sync's own download reports the problem.
     addFetchRefspecSteps(*operation, root);
-    operation->addCommand(writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--quiet"), kRemote,
+    operation->addCommand(writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--quiet"), server(),
                                               QStringLiteral("+") + QString(Coordination::kRenamesRef) + QStringLiteral("*:")
-                                                  + QString(Coordination::kRenamesCopy) + QStringLiteral("*")}),
+                                                  + Coordination::renamesCopy(server()) + QStringLiteral("*")}),
                           [](ScriptedGitOperation &, const GitResult &) {});
     addFollowRenamesSteps(*operation, root);
     addStatusSteps(*operation);
@@ -318,7 +321,7 @@ GitOperation *GitService::forgetCopies(const QStringList &versions)
 
 void GitService::addSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry)
 {
-    const GitCommand fetch = progressCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--progress"), kRemote});
+    const GitCommand fetch = progressCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--progress"), server()});
     operation.addStage(mayRetry ? QStringLiteral("checking") : QStringLiteral("retrying"));
     addFetchRefspecSteps(operation, root);
     operation.addCommand(fetch, [this, root, version, fetch](ScriptedGitOperation &self, const GitResult &result) {
@@ -336,17 +339,21 @@ void GitService::addSyncSteps(ScriptedGitOperation &operation, const QString &ro
     });
 
     auto onlineTip = std::make_shared<QString>();
-    operation.addCommand(GitCommand{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), remoteRef(version)}, root},
+    operation.addCommand(GitCommand{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"), onlineRef(version)}, root},
                          [onlineTip](ScriptedGitOperation &, const GitResult &result) {
                              if (result.succeeded())
                                  *onlineTip = firstLine(result.standardOutput);
                          });
 
+    // Paired with this server's copy before. A pairing with another server (docs/14) doesn't count:
+    // this one has simply never had the version.
     auto wasOnline = std::make_shared<bool>(false);
     operation.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"),
-                                     QStringLiteral("branch.") + localBranch(version) + QStringLiteral(".merge")},
+                                     QStringLiteral("branch.") + localBranch(version) + QStringLiteral(".remote")},
                                     root},
-                         [wasOnline](ScriptedGitOperation &, const GitResult &result) { *wasOnline = result.succeeded(); });
+                         [wasOnline, remote = server()](ScriptedGitOperation &, const GitResult &result) {
+                             *wasOnline = result.succeeded() && firstLine(result.standardOutput) == remote;
+                         });
 
     operation.addAction([this, root, version, mayRetry, onlineTip, wasOnline](ScriptedGitOperation &self) {
         if (onlineTip->isEmpty() && *wasOnline) {
@@ -359,12 +366,12 @@ void GitService::addSyncSteps(ScriptedGitOperation &operation, const QString &ro
             return;
         }
         // Remember which online version this one belongs to, so the status shows "N new / N to upload".
-        self.addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("--set-upstream-to=origin/") + version, localBranch(version)}),
+        self.addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("--set-upstream-to=") + server() + QLatin1Char('/') + version, localBranch(version)}),
                         [](ScriptedGitOperation &, const GitResult &) {});
 
         auto counts = std::make_shared<std::pair<int, int>>(0, 0); // mine only, online only
         const GitCommand count{{QStringLiteral("rev-list"), QStringLiteral("--left-right"), QStringLiteral("--count"),
-                                QStringLiteral("HEAD...") + remoteRef(version)}, root};
+                                QStringLiteral("HEAD...") + onlineRef(version)}, root};
         self.addCommand(count, [counts, count](ScriptedGitOperation &step, const GitResult &result) {
             const QStringList parts = QString::fromLatin1(result.standardOutput).simplified().split(QLatin1Char(' '));
             if (!result.succeeded() || parts.size() != 2) {
@@ -380,16 +387,16 @@ void GitService::addSyncSteps(ScriptedGitOperation &operation, const QString &ro
                 if (mine > 0)
                     addPushSteps(step, root, version, mayRetry);
                 else
-                    addFinishSyncSteps(step, root, version);
+                    addSyncedSteps(step, root, version);
                 return;
             }
             step.addStage(QStringLiteral("getting"), online);
             if (mine == 0) {
                 // Only others saved snapshots: move ahead to them.
-                const GitCommand forward = writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--ff-only"), remoteRef(version)});
+                const GitCommand forward = writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--ff-only"), onlineRef(version)});
                 step.addCommand(forward, [this, root, version, forward](ScriptedGitOperation &next, const GitResult &result) {
                     if (result.succeeded())
-                        addFinishSyncSteps(next, root, version);
+                        addSyncedSteps(next, root, version);
                     else
                         addStopSyncSteps(next, root, version, GitErrorTranslator::translate(forward, result));
                 });
@@ -410,7 +417,7 @@ void GitService::addIntegrateSteps(ScriptedGitOperation &operation, const QStrin
 
     auto merges = std::make_shared<int>(0);
     operation.addCommand(GitCommand{{QStringLiteral("rev-list"), QStringLiteral("--merges"), QStringLiteral("--count"),
-                                     remoteRef(version) + QStringLiteral("..HEAD")}, root},
+                                     onlineRef(version) + QStringLiteral("..HEAD")}, root},
                          [merges](ScriptedGitOperation &, const GitResult &result) {
                              *merges = result.succeeded() ? QString::fromLatin1(result.standardOutput).trimmed().toInt() : 1;
                          });
@@ -421,11 +428,11 @@ void GitService::addIntegrateSteps(ScriptedGitOperation &operation, const QStrin
             // Replay: your unpublished snapshots go after the new ones, one by one. No extra snapshot.
             integrate = writeCommand(root, {QStringLiteral("-c"), QStringLiteral("rebase.autoStash=false"),
                                             QStringLiteral("-c"), QStringLiteral("rebase.updateRefs=false"),
-                                            QStringLiteral("rebase"), remoteRef(version)});
+                                            QStringLiteral("rebase"), onlineRef(version)});
         } else {
             // Unpublished snapshots that themselves brought versions together can't be replayed safely.
             integrate = writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--no-edit"), QStringLiteral("-m"),
-                                            L(QStringLiteral("snapshotMessage.broughtInOnline")), remoteRef(version)});
+                                            L(QStringLiteral("snapshotMessage.broughtInOnline")), onlineRef(version)});
             integrate.extraEnvironment.insert(QStringLiteral("GIT_MERGE_AUTOEDIT"), QStringLiteral("no"));
         }
         const bool replay = *merges == 0;
@@ -449,11 +456,11 @@ void GitService::addIntegrateSteps(ScriptedGitOperation &operation, const QStrin
 void GitService::addPushSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry)
 {
     const QString refspec = QStringLiteral("refs/heads/%1:refs/heads/%2").arg(localBranch(version), version);
-    const GitCommand push = progressCommand(root, {QStringLiteral("push"), QStringLiteral("--progress"), QStringLiteral("-u"), kRemote, refspec});
+    const GitCommand push = progressCommand(root, {QStringLiteral("push"), QStringLiteral("--progress"), QStringLiteral("-u"), server(), refspec});
     operation.addStage(QStringLiteral("uploading"));
     operation.addCommand(push, [this, root, version, mayRetry, push](ScriptedGitOperation &self, const GitResult &result) {
         if (result.succeeded()) {
-            addFinishSyncSteps(self, root, version);
+            addSyncedSteps(self, root, version);
             return;
         }
         const UserFacingError error = GitErrorTranslator::translate(push, result);
@@ -463,6 +470,12 @@ void GitService::addPushSteps(ScriptedGitOperation &operation, const QString &ro
         }
         addStopSyncSteps(self, root, version, error);
     });
+}
+
+void GitService::addSyncedSteps(ScriptedGitOperation &operation, const QString &root, const QString &version)
+{
+    addCopyServersSteps(operation, root, version);
+    addFinishSyncSteps(operation, root, version);
 }
 
 void GitService::addFinishSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version)

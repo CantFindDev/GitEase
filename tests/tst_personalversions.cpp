@@ -59,6 +59,20 @@ private slots:
         QVERIFY(Presence::parse(strange)->sound.isEmpty());
     }
 
+    void eachServerKeepsItsOwnCopies()
+    {
+        const QString studio = QStringLiteral("studio");
+        QCOMPARE(PersonalVersions::localBranch(QStringLiteral("ada"), QStringLiteral("main")), QStringLiteral("gitease/ada/main"));
+        QCOMPARE(PersonalVersions::localBranch(QStringLiteral("ada"), QStringLiteral("main"), studio), QStringLiteral("gitease/ada@studio/main"));
+        QCOMPARE(PersonalVersions::versionOf(QStringLiteral("ada"), QStringLiteral("gitease/ada@studio/art/pass"), studio), QStringLiteral("art/pass"));
+        // Another server's copies, and plain branches, don't belong to the studio's list, nor its to origin's.
+        QVERIFY(PersonalVersions::versionOf(QStringLiteral("ada"), QStringLiteral("gitease/ada/main"), studio).isEmpty());
+        QVERIFY(PersonalVersions::versionOf(QStringLiteral("ada"), QStringLiteral("main"), studio).isEmpty());
+        QVERIFY(PersonalVersions::versionOf(QStringLiteral("ada"), QStringLiteral("gitease/ada@studio/main")).isEmpty());
+        QVERIFY(PersonalVersions::isPersonal(QStringLiteral("gitease/ada@studio/main")));
+        QVERIFY(PersonalVersions::toAdopt(QStringLiteral("ada"), {QStringLiteral("gitease/ada@studio/main")}).isEmpty());
+    }
+
     void adoptsOnlyPlainBranchesWithoutACopy()
     {
         const QStringList branches{QStringLiteral("main"), QStringLiteral("dev"), QStringLiteral("gitease/ada/dev"),

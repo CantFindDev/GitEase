@@ -223,6 +223,10 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_renameNotice->setIconName(QStringLiteral("versions"));
     connect(m_renameNotice->addButton(core::L(QStringLiteral("project.ok"))), &QPushButton::clicked, m_renameNotice, &QWidget::hide);
     m_renameNotice->hide();
+    m_copyNotice = new NoticeBar(NoticeBar::Tone::Info, this);
+    m_copyNotice->setIconName(QStringLiteral("server"));
+    connect(m_copyNotice->addButton(core::L(QStringLiteral("project.ok"))), &QPushButton::clicked, m_copyNotice, &QWidget::hide);
+    m_copyNotice->hide();
     m_templateNotice = new NoticeBar(NoticeBar::Tone::Info, this);
     m_templateNotice->setIconName(QStringLiteral("filter"));
     connect(m_templateNotice->addButton(core::L(QStringLiteral("ignoreSuggest.yes"))), &QPushButton::clicked, this, [this] {
@@ -470,6 +474,14 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *railLayout = new QVBoxLayout(rail);
     railLayout->setContentsMargins(gutter, gutter, themeSpace(QStringLiteral("sm")), gutter);
     railLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    m_serverSwitch = new PillButton(QString(), PillButton::Variant::Ghost, rail);
+    m_serverSwitch->setIconName(QStringLiteral("server"));
+    m_serverSwitch->setToolTip(core::L(QStringLiteral("servers.switchHint")));
+    m_serverMenu = new QMenu(m_serverSwitch);
+    m_serverMenu->setToolTipsVisible(true);
+    m_serverSwitch->setMenu(m_serverMenu);
+    m_serverSwitch->hide();
+    railLayout->addWidget(m_serverSwitch, 0, Qt::AlignLeft);
     railLayout->addWidget(m_versionPicker);
     railLayout->addLayout(syncRow);
     railLayout->addWidget(m_syncProgress);
@@ -515,6 +527,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     workspaceLayout->addWidget(m_lockNotice);
     workspaceLayout->addWidget(m_adoptNotice);
     workspaceLayout->addWidget(m_renameNotice);
+    workspaceLayout->addWidget(m_copyNotice);
     workspaceLayout->addWidget(m_templateNotice);
     workspaceLayout->addWidget(m_signInNotice);
     workspaceLayout->addWidget(m_clashNotice);
@@ -623,7 +636,7 @@ void RepositoryPage::sharePresence()
                                   Profile::instance().soundTag());
 }
 
-void RepositoryPage::openProjectSettings()
+void RepositoryPage::openProjectSettings(bool servers)
 {
     ProjectSettingsDialog::Actions actions;
     actions.bigFiles = [this] {
@@ -638,7 +651,58 @@ void RepositoryPage::openProjectSettings()
         whenSucceeded(this, m_backend.saveTagLists(dialog.conventions(), dialog.tags()), [this] { loadTagLists(); });
     };
     ProjectSettingsDialog dialog(m_backend, m_settings.advancedMode(), std::move(actions), this);
+    if (servers)
+        dialog.showServersPage();
     dialog.exec();
+    m_serversLoadedFor.clear(); // servers may have been added, renamed or removed
+    loadServers();
+}
+
+void RepositoryPage::loadServers()
+{
+    const core::RepoStatus &status = m_state.status();
+    const QString key = m_state.isOpen() ? status.remoteUrl + QLatin1Char('|') + m_state.server() : QString();
+    if (key == m_serversLoadedFor)
+        return;
+    m_serversLoadedFor = key;
+    if (!m_state.isOpen() || !status.hasOnlineCopy()) {
+        m_servers.clear();
+        rebuildServerSwitch();
+        return;
+    }
+    QPointer<RepositoryPage> self(this);
+    m_backend.loadServers([self](const QList<core::ServerInfo> &servers) {
+        if (!self)
+            return;
+        self->m_servers = servers;
+        self->rebuildServerSwitch();
+    });
+}
+
+void RepositoryPage::rebuildServerSwitch()
+{
+    m_serverMenu->clear();
+    // One team to sync with: nothing to choose, so nothing is shown (docs/14). Backups aren't teams.
+    const qsizetype teams = std::count_if(m_servers.cbegin(), m_servers.cend(), [](const core::ServerInfo &server) { return !server.copyOnly; });
+    m_serverSwitch->setVisible(teams > 1);
+    for (const core::ServerInfo &server : std::as_const(m_servers)) {
+        if (server.copyOnly)
+            continue;
+        if (server.chosen)
+            m_serverSwitch->setText(core::L(QStringLiteral("servers.switcher"), {{QStringLiteral("server"), server.label}}));
+        QAction *pick = m_serverMenu->addAction(server.label);
+        pick->setCheckable(true);
+        pick->setChecked(server.chosen);
+        pick->setToolTip(server.url);
+        const QString remote = server.remote;
+        connect(pick, &QAction::triggered, this, [this, remote, chosen = server.chosen] {
+            if (!chosen)
+                whenSucceeded(this, m_backend.switchServer(remote), [] {});
+        });
+    }
+    m_serverMenu->addSeparator();
+    connect(m_serverMenu->addAction(themeIcon(QStringLiteral("settings")), core::L(QStringLiteral("servers.manageMore"))), &QAction::triggered, this,
+            [this] { openProjectSettings(true); });
 }
 
 RepositoryPage::~RepositoryPage()
@@ -752,6 +816,12 @@ void RepositoryPage::onStatusChanged()
                                        {{QStringLiteral("versions"), adopted.join(core::L(QStringLiteral("common.listSeparator")))}}));
         m_adoptNotice->show();
     }
+    if (const QStringList skipped = m_state.skippedCopies(); !skipped.isEmpty()) {
+        m_state.setSkippedCopies({});
+        m_copyNotice->setText(core::L(QStringLiteral("servers.copiesSkipped"),
+                                      {{QStringLiteral("servers"), skipped.join(core::L(QStringLiteral("common.listSeparator")))}}));
+        m_copyNotice->show();
+    }
     if (const QList<core::RenameRecord> renames = m_state.followedRenames(); !renames.isEmpty()) {
         m_state.setFollowedRenames({});
         QStringList lines;
@@ -765,6 +835,7 @@ void RepositoryPage::onStatusChanged()
     updateClashNotice();
     const core::RepoStatus &status = m_state.status();
     const QString key = QStringLiteral("%1|%2|%3").arg(status.versionName, status.headCommit).arg(status.detached);
+    loadServers();
     if (m_state.isOpen() && m_state.hasStatus() && key != m_versionsLoadedFor) {
         m_versionsLoadedFor = key;
         loadTagLists();
@@ -985,6 +1056,21 @@ void RepositoryPage::rebuildBringInMenu()
     }
     if (m_bringInMenu->isEmpty())
         m_bringInMenu->addAction(core::L(QStringLiteral("project.noOtherVersionsYet")))->setEnabled(false);
+    // Another server's versions: the deliberate way two teams' work meets (docs/14).
+    for (const core::ServerInfo &server : std::as_const(m_servers)) {
+        if (server.chosen || server.versions.isEmpty())
+            continue;
+        if (!m_bringInMenu->actions().isEmpty() && !m_bringInMenu->actions().constLast()->isSeparator())
+            m_bringInMenu->addSeparator();
+        QMenu *from = m_bringInMenu->addMenu(themeIcon(QStringLiteral("server")), core::L(QStringLiteral("servers.bringInFrom"), {{QStringLiteral("server"), server.label}}));
+        from->setToolTipsVisible(true);
+        from->menuAction()->setToolTip(core::L(QStringLiteral("servers.bringInFromHint"), {{QStringLiteral("server"), server.label}}));
+        for (const QString &version : server.versions) {
+            const QString shown = core::L(QStringLiteral("servers.versionOnServer"), {{QStringLiteral("server"), server.label}, {QStringLiteral("version"), version}});
+            QAction *action = from->addAction(core::L(QStringLiteral("project.versionIntoVersionMore"), {{QStringLiteral("version"), shown}, {QStringLiteral("version2"), current}}));
+            connect(action, &QAction::triggered, this, [this, source = core::Servers::joinSource(server.remote, version), shown] { bringIn(source, shown); });
+        }
+    }
 }
 
 void RepositoryPage::rebuildMoreMenu()
@@ -1003,7 +1089,7 @@ void RepositoryPage::rebuildMoreMenu()
 
     QAction *projectSettings = m_moreMenu->addAction(themeIcon(QStringLiteral("settings")), core::L(QStringLiteral("project.settingsMore")));
     projectSettings->setToolTip(core::L(QStringLiteral("project.settingsHint")));
-    connect(projectSettings, &QAction::triggered, this, &RepositoryPage::openProjectSettings);
+    connect(projectSettings, &QAction::triggered, this, [this] { openProjectSettings(); });
 
     QMenu *undoMenu = m_moreMenu->addMenu(core::L(QStringLiteral("project.undoMenu")));
     undoMenu->setIcon(themeIcon(QStringLiteral("undo")));
@@ -1033,10 +1119,10 @@ void RepositoryPage::rebuildMoreMenu()
         remove->addAction(core::L(QStringLiteral("project.noOtherVersions")))->setEnabled(false);
 }
 
-void RepositoryPage::bringIn(const QString &name)
+void RepositoryPage::bringIn(const QString &name, const QString &shownName)
 {
     const QString current = m_state.status().versionName;
-    BringInDialog dialog(m_backend, name, current, this);
+    BringInDialog dialog(m_backend, name, current, this, shownName);
     if (dialog.exec() == QDialog::Accepted)
         whenSucceeded(this, m_backend.bringInVersion(name), [] {});
 }

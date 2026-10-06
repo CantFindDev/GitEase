@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/model/Servers.h"
+
 #include "core/model/SnapshotTags.h"
 
 #include "core/errors/UserFacingError.h"
@@ -70,7 +72,12 @@ public:
     // Passes Advanced mode on to the screens that show more in it (docs/01).
     void setAdvancedMode(bool advanced);
     /// The project's own settings: what it leaves out, big files, tags and conventions, sound tag.
-    void openProjectSettings();
+    void openProjectSettings(bool servers = false);
+    /// Reads the project's servers again when its address or the server in use changed, and shows the
+    /// switcher above Versions once there are two or more (docs/14).
+    void loadServers();
+    /// Fills the switcher's menu: each server, the one in use ticked, then "Servers…".
+    void rebuildServerSwitch();
 
 private:
     /// Whether the project's online copy needs a sign-in that isn't there (GitCredentials::needsSignIn).
@@ -150,7 +157,8 @@ protected:
     void confirmDeleteVersion(const QString &name);
     /// Right-click on a version in the picker: switch to it, bring it in, rename, colour or delete it.
     void showVersionMenu(const QString &name, const QPoint &globalPosition);
-    void bringIn(const QString &name);
+    /// Brings `name` (a version, or "<remote>:<version>" from another server, shown as `shownName`) in.
+    void bringIn(const QString &name, const QString &shownName = {});
 
     app::AppSettings &m_settings;
     core::IGitBackend &m_backend;
@@ -168,12 +176,17 @@ protected:
     QTimer *m_checkTimer;
     QString m_lastCheckProblem;
     VersionPicker *m_versionPicker;
+    PillButton *m_serverSwitch = nullptr;  ///< "On GitHub ▾": which server this computer syncs with
+    QMenu *m_serverMenu = nullptr;
+    QList<core::ServerInfo> m_servers;
+    QString m_serversLoadedFor;            ///< the address and server they were read for
     QMenu *m_bringInMenu;
     QMenu *m_moreMenu;
     QLabel *m_versionHint;
     NoticeBar *m_visitNotice;
     NoticeBar *m_lockNotice = nullptr;     ///< someone else is fixing online snapshots; Sync waits (docs/13)
     NoticeBar *m_adoptNotice = nullptr;    ///< said once: existing versions became this person's copies (docs/03)
+    NoticeBar *m_copyNotice = nullptr;     ///< a backup copy the last Sync couldn't update (docs/14)
     NoticeBar *m_renameNotice = nullptr;   ///< said once: a teammate renamed a version and this copy followed (docs/14)
     NoticeBar *m_templateNotice = nullptr; ///< "This looks like a Unity project. Leave out…?" (docs/04)
     QString m_suggestedTemplate;           ///< the kind of project the notice is about

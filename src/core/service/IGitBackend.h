@@ -13,6 +13,7 @@
 #include "core/model/LargeFileSetup.h"
 #include "core/model/ProjectFiles.h"
 #include "core/model/Presence.h"
+#include "core/model/Servers.h"
 #include "core/model/Snapshot.h"
 #include "core/model/SnapshotTags.h"
 #include "core/model/Timeline.h"
@@ -145,6 +146,25 @@ public:
     // snapshot (unsaved work is put aside). Also used for "Keep working from here" while visiting.
     virtual GitOperation *createVersion(const QString &name, const QString &fromSnapshotId = {}) = 0;
     virtual GitOperation *switchVersion(const QString &name) = 0;
+    // ---- Servers (docs/14): one project on several servers, each its own team ----
+
+    /// The project's servers, origin first, the one this computer syncs with marked.
+    virtual GitOperation *loadServers(std::function<void(const QList<ServerInfo> &)> onResult) = 0;
+    /// Adds the server at `url` called `label` (empty: from the address); `onAdded` gets its remote.
+    virtual GitOperation *addServer(const QString &url, const QString &label,
+                                    std::function<void(const QString &remote)> onAdded = {}) = 0;
+    /// Renames a server as people see it (this computer only); empty goes back to the address's name.
+    virtual GitOperation *setServerLabel(const QString &remote, const QString &label) = 0;
+    /// Marks `remote` as a copy only (a backup Sync sends to and never takes from), or a team again.
+    virtual GitOperation *setServerCopyOnly(const QString &remote, bool copyOnly) = 0;
+    /// Syncs with `remote` from now on: its versions show, the same version opens when it has one
+    /// (else its main one), and a server with nothing yet starts from the version in front. Refused
+    /// with unsaved work (guard_saveBeforeSwitchingServer) or while visiting or deciding.
+    virtual GitOperation *switchServer(const QString &remote) = 0;
+    /// Forgets `remote` on this computer (never deletes anything online). Refused for the server in
+    /// use, the first one, and while a copy has snapshots that server hasn't got.
+    virtual GitOperation *removeServer(const QString &remote) = 0;
+
     /// Renames `name` to `newName`; a version that is online is renamed there too, for everyone
     /// (docs/14): refused until this copy matches the online one, and for the online main version
     /// (guard_renameMainOnline), which only the host can rename. Teammates' copies follow on their

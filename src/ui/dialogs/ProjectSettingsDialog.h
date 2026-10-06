@@ -2,6 +2,8 @@
 
 #include "core/lfs/IgnoreList.h"
 
+#include "core/model/Servers.h"
+
 #include <QDialog>
 #include <QHash>
 #include <QList>
@@ -37,6 +39,9 @@ public:
 
     ProjectSettingsDialog(core::IGitBackend &backend, bool advanced, Actions actions, QWidget *parent = nullptr);
 
+    /// Opens on the Servers page (the switcher's "Servers…").
+    void showServersPage();
+
 private:
     /// A page with a heading, a line of explanation and a nav card; returns where its content goes.
     QVBoxLayout *addPage(const QString &title, const QString &intro, const QString &iconName);
@@ -48,6 +53,12 @@ private:
     void runListChange(core::GitOperation *operation);
     /// Advanced mode: the whole top .gitignore as text, saved as its own snapshot.
     void editAsText();
+    /// Reads the project's servers and lays out their rows.
+    void reloadServers();
+    /// One row per server: Use this one, Rename…, Remove.
+    void showServers(const QList<core::ServerInfo> &servers);
+    /// "Add a server…": a new project on a connected account, or an address; then offers to use it.
+    void addServer();
 
     core::IGitBackend &m_backend;
     Actions m_actions;
@@ -57,6 +68,9 @@ private:
     PillButton *m_addRule = nullptr;
     SettingsCard *m_rules = nullptr;
     QVBoxLayout *m_rulesLayout = nullptr;
+    SettingsCard *m_servers = nullptr;
+    QVBoxLayout *m_serversLayout = nullptr;
+    int m_serversPage = 0;
     int m_reload = 0; ///< the newest reloadRules question; older answers are dropped
 };
 

@@ -40,6 +40,8 @@ void RepositoryState::close()
     m_root.clear();
     m_localFolder.clear();
     m_personalId.clear();
+    m_server.clear();
+    m_skippedCopies.clear();
     m_adoptedVersions.clear();
     m_followedRenames.clear();
     m_status = {};

@@ -7,18 +7,25 @@ namespace gitease::core {
 
 /// Each person's own local copy of every version (docs/03, "Your own copy of each version"):
 /// `gitease/<id>/<version>`, never pushed. Sync is the only thing that writes to the shared version,
-/// by pushing the copy onto it. Pure: names only.
+/// by pushing the copy onto it. A project on several servers (docs/14) keeps each server's copies
+/// apart: the first server ("origin") keeps the names above, any other is `gitease/<id>@<server>/<version>`.
+/// Pure: names only.
 namespace PersonalVersions {
 
-/// "gitease/<id>/" for the person with `id`.
-QString prefix(const QString &id);
+/// The server whose copies keep the original names.
+inline constexpr QLatin1StringView kFirstServer{"origin"};
 
-/// The local branch that is `id`'s copy of `version`; `version` itself when `id` is empty.
-QString localBranch(const QString &id, const QString &version);
+/// "gitease/<id>/" for the person with `id` on the first server, "gitease/<id>@<server>/" on another.
+QString prefix(const QString &id, const QString &server = QString(kFirstServer));
 
-/// The version a local branch stands for: "main" for "gitease/<id>/main" and for a plain "main"
-/// (a branch not adopted yet); empty for someone else's copy ("gitease/<other>/main").
-QString versionOf(const QString &id, const QString &branch);
+/// The local branch that is `id`'s copy of `version` on `server`; `version` itself when `id` is
+/// empty (and the server is the first one).
+QString localBranch(const QString &id, const QString &version, const QString &server = QString(kFirstServer));
+
+/// The version a local branch stands for on `server`: "main" for "gitease/<id>/main" and for a plain
+/// "main" (a branch not adopted yet) on the first server, "main" for "gitease/<id>@<server>/main" on
+/// another; empty for someone else's copy or another server's.
+QString versionOf(const QString &id, const QString &branch, const QString &server = QString(kFirstServer));
 
 /// Whether `branch` is anybody's personal copy.
 bool isPersonal(const QString &branch);

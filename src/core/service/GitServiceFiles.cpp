@@ -87,7 +87,7 @@ QString GitService::onlineRefForCurrentVersion() const
     const RepoStatus &status = m_state->status();
     if (!status.hasOnlineCopy() || !status.hasFirstSnapshot() || status.versionName.isEmpty())
         return {};
-    return QStringLiteral("refs/remotes/origin/") + status.versionName;
+    return onlineRef(status.versionName);
 }
 
 GitOperation *GitService::loadProjectFiles(ProjectSide side, std::function<void(const ProjectFiles &)> onResult)

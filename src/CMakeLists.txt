@@ -46,6 +46,7 @@ add_library(gitease_core STATIC
     core/model/SyncAdvice.h
     core/model/OnlineClash.h
     core/model/PersonalVersions.h      core/model/PersonalVersions.cpp
+    core/model/Servers.h               core/model/Servers.cpp
     core/model/Coordination.h          core/model/Coordination.cpp
     core/model/Presence.h              core/model/Presence.cpp
     core/model/SnapshotTags.h          core/model/SnapshotTags.cpp
@@ -112,6 +113,7 @@ add_library(gitease_core STATIC
     core/service/GitServiceIgnore.cpp
     core/service/GitServiceWording.cpp
     core/service/GitServiceRenames.cpp
+    core/service/GitServiceServers.cpp
     core/service/GitServicePersonal.cpp
     core/service/GitServiceCoordination.cpp
     core/service/GitServiceNotes.cpp
@@ -178,6 +180,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
     ui/dialogs/CloneDialog.h         ui/dialogs/CloneDialog.cpp
     ui/dialogs/ConnectGitLabDialog.h ui/dialogs/ConnectGitLabDialog.cpp
+    ui/dialogs/AddServerDialog.h     ui/dialogs/AddServerDialog.cpp
     ui/dialogs/PublishDialog.h       ui/dialogs/PublishDialog.cpp
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
     ui/dialogs/GuideDialog.h         ui/dialogs/GuideDialog.cpp

@@ -15,13 +15,14 @@
 
 namespace gitease::ui {
 
-BringInDialog::BringInDialog(core::IGitBackend &backend, const QString &version, const QString &currentVersion,
-                             QWidget *parent)
+BringInDialog::BringInDialog(core::IGitBackend &backend, const QString &source, const QString &currentVersion,
+                             QWidget *parent, const QString &shownName)
     : QDialog(parent)
     , m_summary(new QLabel(core::L(QStringLiteral("bringIn.lookingWhatComeMore")), this))
     , m_snapshots(new QListWidget(this))
     , m_buttons(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this))
 {
+    const QString version = shownName.isEmpty() ? source : shownName;
     setWindowTitle(core::L(QStringLiteral("bringIn.bringVersion"), {{QStringLiteral("version"), version}}));
     auto *intro = new QLabel(core::L(QStringLiteral("bringIn.bringChangesVersionIntoVersionUnsaved"), {{QStringLiteral("version"), version}, {QStringLiteral("version2"), currentVersion}}),
                              this);
@@ -41,7 +42,7 @@ BringInDialog::BringInDialog(core::IGitBackend &backend, const QString &version,
     connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     QPointer<BringInDialog> self(this);
-    whenSucceeded(this, backend.previewBringIn(version, [self, version](const core::BringInPreview &preview) {
+    whenSucceeded(this, backend.previewBringIn(source, [self, version](const core::BringInPreview &preview) {
         if (!self)
             return;
         if (preview.alreadyIncluded) {

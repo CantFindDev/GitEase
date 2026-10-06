@@ -18,8 +18,6 @@ namespace {
 
 using namespace ServiceSteps;
 
-const QString kRemote = QStringLiteral("origin");
-
 /// What renaming needs to know after fetching: the tips of this person's copy, of the old and the
 /// new name online, and which version the online copy opens on (its main version).
 struct RenameTips {
@@ -50,16 +48,16 @@ void GitService::addRenameSteps(ScriptedGitOperation &operation, const QString &
         return;
     }
     addFetchRefspecSteps(operation, root);
-    const GitCommand fetch = writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--quiet"), kRemote});
+    const GitCommand fetch = writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--quiet"), server()});
     operation.addCommand(fetch, [fetch](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded())
             self.failWith(GitErrorTranslator::translate(fetch, result));
     });
     auto tips = std::make_shared<RenameTips>();
     addTipSteps(operation, root, QStringLiteral("refs/heads/") + localBranch(name), &tips->local);
-    addTipSteps(operation, root, QStringLiteral("refs/remotes/origin/") + name, &tips->oldOnline);
-    addTipSteps(operation, root, QStringLiteral("refs/remotes/origin/") + clean, &tips->newOnline);
-    operation.addCommand(GitCommand{{QStringLiteral("ls-remote"), QStringLiteral("--symref"), kRemote, QStringLiteral("HEAD")}, root},
+    addTipSteps(operation, root, onlineRef(name), &tips->oldOnline);
+    addTipSteps(operation, root, onlineRef(clean), &tips->newOnline);
+    operation.addCommand(GitCommand{{QStringLiteral("ls-remote"), QStringLiteral("--symref"), server(), QStringLiteral("HEAD")}, root},
                          [tips](ScriptedGitOperation &, const GitResult &result) {
                              // "ref: refs/heads/main\tHEAD" comes first when the online copy says.
                              const QString line = firstLine(result.standardOutput);
@@ -104,10 +102,11 @@ void GitService::addRenameSteps(ScriptedGitOperation &operation, const QString &
 void GitService::addRenameRecordSteps(ScriptedGitOperation &operation, const QString &root, const QString &name,
                                       const QString &clean, const QString &tip, bool moveName)
 {
+    const QString remote = server();
     auto byName = std::make_shared<QString>();
     operation.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("user.name")}, root},
                          [byName](ScriptedGitOperation &, const GitResult &result) { *byName = firstLine(result.standardOutput); });
-    operation.addAction([this, root, name, clean, tip, moveName, byName](ScriptedGitOperation &self) {
+    operation.addAction([this, root, remote, name, clean, tip, moveName, byName](ScriptedGitOperation &self) {
         RenameRecord record;
         record.at = QDateTime::currentDateTimeUtc();
         record.id = record.at.toString(QStringLiteral("yyyyMMdd-HHmmss-zzz-")) + m_state->personalId();
@@ -118,7 +117,7 @@ void GitService::addRenameRecordSteps(ScriptedGitOperation &operation, const QSt
         auto commit = std::make_shared<QString>();
         addRecordCommitSteps(self, root, QStringLiteral("rename.json"), Coordination::serializeRename(record),
                              QStringLiteral("GitEase rename"), commit);
-        self.addAction([root, name, clean, tip, moveName, record, commit](ScriptedGitOperation &step) {
+        self.addAction([root, remote, name, clean, tip, moveName, record, commit](ScriptedGitOperation &step) {
             const QString recordSpec = *commit + QLatin1Char(':') + QString(Coordination::kRenamesRef) + record.id;
             QStringList arguments{QStringLiteral("push"), QStringLiteral("--quiet")};
             if (moveName) {
@@ -126,10 +125,10 @@ void GitService::addRenameRecordSteps(ScriptedGitOperation &operation, const QSt
                 // moved it meanwhile, and the record comes with them.
                 arguments << QStringLiteral("--atomic")
                           << QStringLiteral("--force-with-lease=refs/heads/%1:%2").arg(name, tip)
-                          << QStringLiteral("--force-with-lease=refs/heads/%1:").arg(clean) << kRemote
+                          << QStringLiteral("--force-with-lease=refs/heads/%1:").arg(clean) << remote
                           << tip + QStringLiteral(":refs/heads/") + clean << QStringLiteral(":refs/heads/") + name << recordSpec;
             } else {
-                arguments << kRemote << recordSpec;
+                arguments << remote << recordSpec;
             }
             const GitCommand push = writeCommand(root, arguments);
             step.addCommand(push, [push](ScriptedGitOperation &last, const GitResult &result) {
@@ -148,11 +147,11 @@ void GitService::addLocalRenameSteps(ScriptedGitOperation &operation, const QStr
     operation.addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("-m"), localBranch(name), copy}));
     // The copy's online partner moved with the name (branch -m kept the old one in its settings).
     operation.addCommand(GitCommand{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
-                                     QStringLiteral("refs/remotes/origin/") + clean},
+                                     onlineRef(clean)},
                                     root},
-                         [root, clean, copy](ScriptedGitOperation &self, const GitResult &result) {
+                         [root, remote = server(), clean, copy](ScriptedGitOperation &self, const GitResult &result) {
                              if (result.succeeded())
-                                 self.addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("--set-upstream-to=origin/") + clean, copy}),
+                                 self.addCommand(writeCommand(root, {QStringLiteral("branch"), QStringLiteral("--set-upstream-to=") + remote + QLatin1Char('/') + clean, copy}),
                                                  [](ScriptedGitOperation &, const GitResult &) {});
                          });
     if (m_state->status().visitReturnVersion == name)
@@ -172,7 +171,7 @@ void GitService::addFollowRenamesSteps(ScriptedGitOperation &operation, const QS
                              if (result.succeeded())
                                  *applied = QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
                          });
-    const GitCommand list{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QString(Coordination::kRenamesCopy)}, root};
+    const GitCommand list{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), Coordination::renamesCopy(server())}, root};
     operation.addCommand(list, [root, records](ScriptedGitOperation &self, const GitResult &result) {
         if (!result.succeeded())
             return;

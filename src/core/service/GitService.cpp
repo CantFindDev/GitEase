@@ -346,7 +346,7 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
             }
         });
 
-        const GitCommand remote{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("remote.origin.url")}, root};
+        const GitCommand remote{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("remote.%1.url").arg(server())}, root};
         self.addCommand(remote, [status](ScriptedGitOperation &, const GitResult &result) {
             if (result.succeeded())
                 status->remoteUrl = firstLine(result.standardOutput);
@@ -771,9 +771,11 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
             collected->head = firstLine(result.standardOutput);
     });
 
+    const QString remote = server();
     GitCommand remotes{{QStringLiteral("remote")}, root};
-    operation->addCommand(remotes, [collected](ScriptedGitOperation &, const GitResult &result) {
-        collected->hasRemote = result.succeeded() && !result.standardOutput.trimmed().isEmpty();
+    operation->addCommand(remotes, [collected, remote](ScriptedGitOperation &, const GitResult &result) {
+        collected->hasRemote = result.succeeded()
+                               && QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts).contains(remote);
     });
 
     const GitCommand keptWork{SafetyPoints::listArguments(), root};
@@ -787,8 +789,8 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     const QStringList revisions{QStringLiteral("--branches"), QStringLiteral("HEAD")};
     QStringList logRevisions = revisions;
     if (allVersions) {
-        logRevisions << QStringLiteral("--remotes=origin");
-        const GitCommand listOnline{onlineTipArguments(), root};
+        logRevisions << QStringLiteral("--remotes=") + remote;
+        const GitCommand listOnline{onlineTipArguments(remote), root};
         operation->addCommand(listOnline, [collected](ScriptedGitOperation &, const GitResult &result) {
             if (!result.succeeded())
                 return;
@@ -845,10 +847,10 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     });
 
     if (allVersions) {
-        operation->addAction([collected, root, revisions](ScriptedGitOperation &self) {
+        operation->addAction([collected, root, remote, revisions](ScriptedGitOperation &self) {
             if (!collected->hasRemote)
                 return;
-            QStringList args{QStringLiteral("log"), QStringLiteral("--format=%H"), QStringLiteral("--remotes=origin"),
+            QStringList args{QStringLiteral("log"), QStringLiteral("--format=%H"), QStringLiteral("--remotes=") + remote,
                              QStringLiteral("--not")};
             args += revisions;
             self.addCommand(GitCommand{args, root}, [collected](ScriptedGitOperation &, const GitResult &result) {
@@ -863,13 +865,13 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     }
 
     if (!allVersions) {
-        operation->addAction([collected, root](ScriptedGitOperation &self) {
+        operation->addAction([collected, root, remote](ScriptedGitOperation &self) {
             if (!collected->hasRemote || collected->currentVersion.isEmpty())
                 return;
             QStringList args{QStringLiteral("log"), QStringLiteral("--no-merges"),
                              QStringLiteral("--max-count=%1").arg(kMaxIncomingSnapshots)};
             args += logFormatArguments();
-            args << QStringLiteral("HEAD..refs/remotes/origin/") + collected->currentVersion << QStringLiteral("--");
+            args << QStringLiteral("HEAD..refs/remotes/%1/").arg(remote) + collected->currentVersion << QStringLiteral("--");
             self.addCommand(GitCommand{args, root}, [collected](ScriptedGitOperation &, const GitResult &result) {
                 if (!result.succeeded())
                     return;

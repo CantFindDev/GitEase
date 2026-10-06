@@ -9,23 +9,31 @@ namespace {
 /// What every personal copy's name starts with.
 const QLatin1StringView kRoot{"gitease/"};
 
+/// Whether `server` is the one whose copies keep the original names.
+bool isFirst(const QString &server)
+{
+    return server.isEmpty() || server == kFirstServer;
+}
+
 } // namespace
 
-QString prefix(const QString &id)
+QString prefix(const QString &id, const QString &server)
 {
-    return QString(kRoot) + id + QLatin1Char('/');
+    return QString(kRoot) + id + (isFirst(server) ? QString() : QLatin1Char('@') + server) + QLatin1Char('/');
 }
 
-QString localBranch(const QString &id, const QString &version)
+QString localBranch(const QString &id, const QString &version, const QString &server)
 {
-    return id.isEmpty() ? version : prefix(id) + version;
+    if (id.isEmpty())
+        return isFirst(server) ? version : QString();
+    return prefix(id, server) + version;
 }
 
-QString versionOf(const QString &id, const QString &branch)
+QString versionOf(const QString &id, const QString &branch, const QString &server)
 {
     if (!isPersonal(branch))
-        return branch;
-    const QString mine = prefix(id);
+        return isFirst(server) ? branch : QString(); // a plain branch belongs to the first server
+    const QString mine = prefix(id, server);
     return !id.isEmpty() && branch.startsWith(mine) ? branch.mid(mine.size()) : QString();
 }
 

@@ -1,4 +1,5 @@
 #include "core/model/Coordination.h"
+#include "core/model/Servers.h"
 #include "core/github/DeviceFlow.h"
 #include "core/github/GitHub.h"
 #include "core/host/GitLabApi.h"
@@ -857,6 +858,148 @@ private slots:
         QVERIFY(!QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
                                                 QStringLiteral("refs/gitease/renames")})).trimmed().isEmpty());
         runOk(m_service->sync());
+    }
+
+    void syncGoesThroughTheChosenServer()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        const QString originTip = onlineHead();
+        const QString studioUrl = QDir(m_onlineDir->path()).filePath(QStringLiteral("stüdyo kopyası.git"));
+        m_repo->git({QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("--bare"), QStringLiteral("--initial-branch=main"), studioUrl});
+        QString studio;
+        runOk(m_service->addServer(studioUrl, QStringLiteral("Stüdyo"), [&studio](const QString &remote) { studio = remote; }));
+        QVERIFY(!studio.isEmpty() && studio != QLatin1StringView("origin"));
+        QList<ServerInfo> servers;
+        runOk(m_service->loadServers([&servers](const QList<ServerInfo> &found) { servers = found; }));
+        QCOMPARE(servers.size(), 2);
+        QCOMPARE(servers.at(0).remote, QStringLiteral("origin"));
+        QVERIFY(servers.at(0).chosen);
+        QCOMPARE(servers.at(1).label, QStringLiteral("Stüdyo"));
+
+        // Unsaved work belongs to this server's version: switching waits until it's saved.
+        m_repo->writeFile(QStringLiteral("unsaved.txt"), "not yet\n");
+        refresh();
+        const auto refused = track(m_service->switchServer(studio));
+        QTRY_VERIFY_WITH_TIMEOUT(refused->finished, 60000);
+        QCOMPARE(refused->error.id, QStringLiteral("guard_saveBeforeSwitchingServer"));
+        QFile::remove(QDir(m_repo->root()).filePath(QStringLiteral("unsaved.txt")));
+        refresh();
+
+        // An empty server starts with the version in front; Sync uploads it there alone.
+        runOk(m_service->switchServer(studio));
+        QCOMPARE(m_service->state()->server(), studio);
+        QCOMPARE(state().versionName, QStringLiteral("main"));
+        QCOMPARE(state().remoteUrl, studioUrl);
+        m_repo->writeFile(QStringLiteral("studio.txt"), "only for the studio\n");
+        m_repo->commitAll(QStringLiteral("Studio work"));
+        refresh();
+        runOk(m_service->sync());
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), studioUrl, QStringLiteral("log"), QStringLiteral("-1"),
+                                                QStringLiteral("--format=%s"), QStringLiteral("main")})).trimmed(),
+                 QStringLiteral("Studio work"));
+        QCOMPARE(onlineHead(), originTip); // the other team is left alone
+        QCOMPARE(state().upstream, studio + QStringLiteral("/main"));
+        // The team's records come from the chosen server alone, kept apart from origin's.
+        runOk(m_service->publishPresence(PresenceStatus::Online, {}));
+        QVERIFY(!QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), studioUrl, QStringLiteral("for-each-ref"),
+                                                QStringLiteral("refs/gitease/presence")})).trimmed().isEmpty());
+        QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
+                                               QStringLiteral("refs/gitease/presence")})).trimmed().isEmpty());
+
+        // Back on origin: its own copy, without the studio's snapshot; a Sync there doesn't carry it over.
+        runOk(m_service->switchServer(QStringLiteral("origin")));
+        QCOMPARE(state().versionName, QStringLiteral("main"));
+        QCOMPARE(head(), originTip);
+        QVERIFY(!QFileInfo::exists(QDir(m_repo->root()).filePath(QStringLiteral("studio.txt"))));
+        runOk(m_service->sync());
+        QCOMPARE(onlineHead(), originTip);
+
+        // The deliberate way the two teams' work meets: bring the studio's main into origin's.
+        BringInPreview preview;
+        runOk(m_service->previewBringIn(Servers::joinSource(studio, QStringLiteral("main")), [&preview](const BringInPreview &found) { preview = found; }));
+        QCOMPARE(preview.snapshots.size(), 1);
+        QCOMPARE(preview.snapshots.first().subject, QStringLiteral("Studio work"));
+        runOk(m_service->bringInVersion(Servers::joinSource(studio, QStringLiteral("main"))));
+        QVERIFY(QFileInfo::exists(QDir(m_repo->root()).filePath(QStringLiteral("studio.txt"))));
+        runOk(m_service->sync());
+        QVERIFY(onlineHead() != originTip);
+        QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("log"), QStringLiteral("--format=%s"),
+                                               QStringLiteral("main")}))
+                    .contains(QStringLiteral("Studio work")));
+        // The choice is remembered for the next opening.
+        runOk(m_service->switchServer(studio));
+        runOk(m_service->openRepository(m_repo->root()));
+        QCOMPARE(m_service->state()->server(), studio);
+        QCOMPARE(state().remoteUrl, studioUrl);
+        runOk(m_service->sync()); // the studio's copy is behind nothing it hasn't got
+
+        // Removing: never the one in use or the first; another one goes once nothing is only on this computer.
+        const auto inUse = track(m_service->removeServer(studio));
+        QTRY_VERIFY_WITH_TIMEOUT(inUse->finished, 60000);
+        QCOMPARE(inUse->error.id, QStringLiteral("guard_serverInUse"));
+        runOk(m_service->switchServer(QStringLiteral("origin")));
+        runOk(m_service->removeServer(studio));
+        runOk(m_service->loadServers([&servers](const QList<ServerInfo> &found) { servers = found; }));
+        QCOMPARE(servers.size(), 1);
+        QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("refs/heads")})).count(QLatin1Char('@')) == 0);
+        // Nothing was deleted online.
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), studioUrl, QStringLiteral("log"), QStringLiteral("-1"),
+                                                QStringLiteral("--format=%s"), QStringLiteral("main")})).trimmed(),
+                 QStringLiteral("Studio work"));
+    }
+
+    void syncKeepsABackupCopyUpToDate()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        const QString backupUrl = QDir(m_onlineDir->path()).filePath(QStringLiteral("yedek.git"));
+        m_repo->git({QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("--bare"), QStringLiteral("--initial-branch=main"), backupUrl});
+        QString backup;
+        runOk(m_service->addServer(backupUrl, QStringLiteral("Yedek"), [&backup](const QString &remote) { backup = remote; }));
+        runOk(m_service->setServerCopyOnly(backup, true));
+        QList<ServerInfo> servers;
+        runOk(m_service->loadServers([&servers](const QList<ServerInfo> &found) { servers = found; }));
+        QVERIFY(servers.at(1).copyOnly);
+        const auto refused = track(m_service->switchServer(backup));
+        QTRY_VERIFY_WITH_TIMEOUT(refused->finished, 60000);
+        QCOMPARE(refused->error.id, QStringLiteral("guard_serverIsCopy"));
+
+        m_repo->writeFile(QStringLiteral("backed.txt"), "kept twice\n");
+        m_repo->commitAll(QStringLiteral("Backed up"));
+        refresh();
+        runOk(m_service->sync());
+        const auto backupHead = [&] {
+            return QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), backupUrl, QStringLiteral("rev-parse"), QStringLiteral("main")})).trimmed();
+        };
+        QCOMPARE(backupHead(), head());
+        QVERIFY(m_service->state()->skippedCopies().isEmpty());
+
+        // Someone changed the copy elsewhere: it is never forced, only left alone and named.
+        TempRepo stranger(QStringLiteral("yabancı"));
+        stranger.git({QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("origin"), backupUrl});
+        stranger.git({QStringLiteral("fetch"), QStringLiteral("-q"), QStringLiteral("origin")});
+        stranger.git({QStringLiteral("reset"), QStringLiteral("-q"), QStringLiteral("--hard"), QStringLiteral("origin/main")});
+        stranger.writeFile(QStringLiteral("elsewhere.txt"), "x\n");
+        stranger.commitAll(QStringLiteral("Changed on the copy"));
+        stranger.git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("origin"), QStringLiteral("HEAD:main")});
+        const QString theirs = backupHead();
+        m_repo->writeFile(QStringLiteral("backed.txt"), "kept twice, again\n");
+        m_repo->commitAll(QStringLiteral("More"));
+        refresh();
+        runOk(m_service->sync());
+        QCOMPARE(onlineHead(), head());          // the server in use got it
+        QCOMPARE(backupHead(), theirs);          // the copy was left as it was
+        QCOMPARE(m_service->state()->skippedCopies(), QStringList{QStringLiteral("Yedek")});
+    }
+
+    void serverNamesAndLabels()
+    {
+        QCOMPARE(Servers::defaultLabel(QStringLiteral("https://github.com/a/b.git")), QStringLiteral("GitHub"));
+        QCOMPARE(Servers::defaultLabel(QStringLiteral("git@gitlab.com:a/b.git")), QStringLiteral("GitLab"));
+        QCOMPARE(Servers::defaultLabel(QStringLiteral("https://git.studio.example/a/b.git")), QStringLiteral("git.studio.example"));
+        QCOMPARE(Servers::remoteNameFor(QStringLiteral("https://gitlab.com/a/b.git"), {QStringLiteral("origin")}), QStringLiteral("gitlab"));
+        QCOMPARE(Servers::remoteNameFor(QStringLiteral("https://git.studio.example/a/b.git"), {}), QStringLiteral("studio"));
+        QCOMPARE(Servers::remoteNameFor(QStringLiteral("https://gitlab.com/c/d.git"), {QStringLiteral("gitlab")}), QStringLiteral("gitlab-2"));
+        QCOMPARE(Servers::remoteNameFor(QStringLiteral("https://origin.example/a.git"), {}), QStringLiteral("server"));
     }
 
     void syncAsksBeforeUploadingAVersionRemovedOnline()

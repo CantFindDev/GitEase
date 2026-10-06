@@ -22,7 +22,7 @@ class ScriptedGitOperation;
 // GitServiceConflicts.cpp (both sides of a file, saving a combined file),
 // GitServiceLargeFiles.cpp (big files and the reservations that go with them),
 // GitServiceIgnore.cpp (leaving files out), GitServiceWording.cpp (fixing unpublished snapshots' wording),
-// GitServiceRenames.cpp (renaming a version for everyone).
+// GitServiceRenames.cpp (renaming a version for everyone), GitServiceServers.cpp (several servers).
 class GitService final : public IGitBackend {
     Q_OBJECT
 public:
@@ -69,6 +69,12 @@ public:
     GitOperation *createVersion(const QString &name, const QString &fromSnapshotId = {}) override;
     GitOperation *switchVersion(const QString &name) override;
     GitOperation *renameVersion(const QString &name, const QString &newName) override;
+    GitOperation *loadServers(std::function<void(const QList<ServerInfo> &)> onResult) override;
+    GitOperation *addServer(const QString &url, const QString &label, std::function<void(const QString &remote)> onAdded = {}) override;
+    GitOperation *setServerLabel(const QString &remote, const QString &label) override;
+    GitOperation *setServerCopyOnly(const QString &remote, bool copyOnly) override;
+    GitOperation *switchServer(const QString &remote) override;
+    GitOperation *removeServer(const QString &remote) override;
     GitOperation *deleteVersion(const QString &name) override;
 
     GitOperation *visitSnapshot(const Snapshot &snapshot) override;
@@ -215,6 +221,14 @@ private:
                               const QString &clean, const QString &tip, bool moveName);
     /// Renames this computer's copy of `name` to `clean`, with its online partner and the visit return.
     void addLocalRenameSteps(ScriptedGitOperation &operation, const QString &root, const QString &name, const QString &clean);
+    /// The ref to bring in for `source` (a version, or "<remote>:<version>" from another server,
+    /// fetched first); fails the operation when that server hasn't got it.
+    QString addBringInSourceSteps(ScriptedGitOperation &operation, const QString &root, const QString &source);
+    /// Puts "<server's label>'s <version>" into `shown`, for the snapshot and the decisions screen.
+    void addServerLabelSteps(ScriptedGitOperation &operation, const QString &root, const Servers::BringInSource &source,
+                             std::shared_ptr<QString> shown);
+    /// Reads the project's servers into `servers`.
+    void addLoadServersSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QList<ServerInfo>> servers);
     /// Renames this computer's copies after the rename records fetched from the online copy, once each,
     /// and tells the state which it followed; never fails.
     void addFollowRenamesSteps(ScriptedGitOperation &operation, const QString &root);
@@ -295,6 +309,10 @@ private:
     void addIntegrateSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry);
     void addPushSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool mayRetry);
     void addFinishSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version);
+    /// After a sync that succeeded: sends the version to the copy-only servers, then finishes.
+    void addSyncedSteps(ScriptedGitOperation &operation, const QString &root, const QString &version);
+    /// Sends `version` to every copy-only server (docs/14); a refused copy is left alone and noted.
+    void addCopyServersSteps(ScriptedGitOperation &operation, const QString &root, const QString &version);
     void addStopSyncSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
                           const UserFacingError &error);
     void addContinueReplaySteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
@@ -311,7 +329,12 @@ private:
     // Reads locks from the online copy into the state. Never fails the operation it is part of.
     void addLockSteps(ScriptedGitOperation &operation, const QString &root);
 
-    /// The online copy of the version being worked on (refs/remotes/origin/<version>), or empty
+    /// The git remote of the server this computer syncs with ("origin" unless another was chosen).
+    QString server() const;
+    /// The chosen server's copy of `version`, refs/remotes/<server>/<version>.
+    QString onlineRef(const QString &version) const;
+
+    /// The online copy of the version being worked on (refs/remotes/<server>/<version>), or empty
     /// while visiting, before the first snapshot or when the project isn't online.
     QString onlineRefForCurrentVersion() const;
 

@@ -16,8 +16,10 @@ namespace gitease::ui {
 class BringInDialog final : public QDialog {
     Q_OBJECT
 public:
+    /// `version` is what to bring in (a version, or "<remote>:<version>" from another server);
+    /// `shownName` is how it is named here ("GitLab's main"), `version` itself when empty.
     BringInDialog(core::IGitBackend &backend, const QString &version, const QString &currentVersion,
-                  QWidget *parent = nullptr);
+                  QWidget *parent = nullptr, const QString &shownName = {});
 
 private:
     QLabel *m_summary;

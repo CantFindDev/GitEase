@@ -42,6 +42,10 @@
       "file": "github.svg",
       "what": "the GitHub sign-in button and the account menu"
     },
+    "server": {
+      "file": "server.svg",
+      "what": "a project's servers: the switcher above Versions and Project settings → Servers"
+    },
     "gitlab": {
       "file": "gitlab.svg",
       "what": "GitLab connections: connecting, signing in again"

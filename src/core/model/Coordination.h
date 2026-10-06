@@ -62,16 +62,22 @@ constexpr int kLockedPollSeconds = 10;
 /// How long rewrite records are kept online before the next rewrite prunes them.
 constexpr int kRecordDays = 30;
 
-/// Where the records live online, and where fetching keeps this computer's copy of them. The
-/// copies sit under refs/gitease/online/ so pruning them never reaches put-aside work and backups.
+/// Where the records live online.
 inline constexpr QLatin1StringView kLockRef{"refs/gitease/lock/history"};
-inline constexpr QLatin1StringView kLockCopy{"refs/gitease/online/lock/history"};
 inline constexpr QLatin1StringView kRewritesRef{"refs/gitease/rewrites/"};
-inline constexpr QLatin1StringView kRewritesCopy{"refs/gitease/online/rewrites/"};
 inline constexpr QLatin1StringView kRenamesRef{"refs/gitease/renames/"};
-inline constexpr QLatin1StringView kRenamesCopy{"refs/gitease/online/renames/"};
-/// The fetch lines GitEase adds to `remote.origin.fetch` once, so a normal fetch brings the records.
-QStringList fetchRefspecs();
+
+/// Where fetching keeps this computer's copy of server `remote`'s records: refs/gitease/online/ for
+/// "origin" (as it always was), refs/gitease/servers/<remote>/ for any other (docs/14), so two
+/// servers' records never mix. Under refs/gitease/ but apart from put-aside work and backups, so
+/// pruning them never reaches those.
+QString copyRoot(const QString &remote);
+QString lockCopy(const QString &remote);
+QString rewritesCopy(const QString &remote);
+QString renamesCopy(const QString &remote);
+QString presenceCopy(const QString &remote);
+/// The fetch lines GitEase adds to `remote.<remote>.fetch` once, so a normal fetch brings the records.
+QStringList fetchRefspecs(const QString &remote);
 
 QByteArray serializeLock(const HistoryLock &lock);
 std::optional<HistoryLock> parseLock(const QByteArray &json);

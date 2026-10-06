@@ -37,7 +37,6 @@ constexpr int kStaleMinutes = 12;
 constexpr int kIdleMinutes = 10;
 
 inline constexpr QLatin1StringView kRef{"refs/gitease/presence/"};
-inline constexpr QLatin1StringView kCopy{"refs/gitease/online/presence/"};
 /// The record's two files: the status, and the optional profile picture.
 inline constexpr QLatin1StringView kRecordFile{"presence.json"};
 inline constexpr QLatin1StringView kPictureFile{"picture.png"};

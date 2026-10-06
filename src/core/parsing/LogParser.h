@@ -32,9 +32,9 @@ std::optional<QHash<QString, QString>> parseFollowPaths(const QByteArray &output
 
 // Arguments for `git for-each-ref` that produce output parseVersionTips() understands.
 QStringList versionTipArguments();
-// Arguments for `git for-each-ref` listing the online copy's versions (`origin/<name>`) by their
+// Arguments for `git for-each-ref` listing server `remote`'s versions (`<remote>/<name>`) by their
 // own name, in the format parseVersionTips() understands. Its "HEAD" pointer is left to the caller.
-QStringList onlineTipArguments();
+QStringList onlineTipArguments(const QString &remote);
 
 // Parses version (branch) names and the snapshot each points at.
 QList<VersionTip> parseVersionTips(const QByteArray &output);

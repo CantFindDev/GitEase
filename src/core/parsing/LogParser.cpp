@@ -110,10 +110,10 @@ QStringList versionTipArguments()
             QStringLiteral("refs/heads")};
 }
 
-QStringList onlineTipArguments()
+QStringList onlineTipArguments(const QString &remote)
 {
     return {QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname:lstrip=3)%00%(objectname)"),
-            QStringLiteral("refs/remotes/origin")};
+            QStringLiteral("refs/remotes/") + remote};
 }
 
 QList<VersionTip> parseVersionTips(const QByteArray &output)

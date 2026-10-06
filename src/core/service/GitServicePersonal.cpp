@@ -18,15 +18,15 @@ using namespace ServiceSteps;
 
 QString GitService::localBranch(const QString &version) const
 {
-    return PersonalVersions::localBranch(m_state->personalId(), version);
+    return PersonalVersions::localBranch(m_state->personalId(), version, server());
 }
 
 QString GitService::versionOfBranch(const QString &branch) const
 {
-    return PersonalVersions::versionOf(m_state->personalId(), branch);
+    return PersonalVersions::versionOf(m_state->personalId(), branch, server());
 }
 
-// Adoption is skipped while git is in the middle of bringing in or replaying, because renaming the
+// Also reads which server this computer syncs with. Adoption is skipped while git is in the middle of bringing in or replaying, because renaming the
 // branch git is working on would confuse it; the next opening adopts it instead. On Windows the project
 // also gets core.longpaths, since Windows refuses paths over 260 characters otherwise (GE-201).
 void GitService::addPersonalVersionSteps(ScriptedGitOperation &operation, const QString &root)
@@ -42,6 +42,18 @@ void GitService::addPersonalVersionSteps(ScriptedGitOperation &operation, const 
                                                 [](ScriptedGitOperation &, const GitResult &) {});
                         });
 #endif
+        // Which server this computer syncs with (docs/14); one that is no longer there means origin.
+        auto chosen = std::make_shared<QString>();
+        self.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--get"), QStringLiteral("gitease.server")}, root},
+                        [chosen](ScriptedGitOperation &, const GitResult &result) {
+                            if (result.succeeded())
+                                *chosen = firstLine(result.standardOutput);
+                        });
+        self.addCommand(GitCommand{{QStringLiteral("remote")}, root}, [this, chosen](ScriptedGitOperation &, const GitResult &result) {
+            const QStringList remotes = QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            m_state->setServer(result.succeeded() && remotes.contains(*chosen) ? *chosen : QString());
+        });
+
         auto id = std::make_shared<QString>();
         self.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--get"),
                                          QStringLiteral("gitease.personalid")},
@@ -106,7 +118,8 @@ void GitService::addPersonalVersionSteps(ScriptedGitOperation &operation, const 
 
 void GitService::addAdoptPlainVersionSteps(ScriptedGitOperation &operation, const QString &root, const QString &version)
 {
-    if (PersonalVersions::isPersonal(version) || m_state->personalId().isEmpty())
+    // Plain branches belong to the first server; another server's copies are never adopted from them.
+    if (PersonalVersions::isPersonal(version) || m_state->personalId().isEmpty() || server() != PersonalVersions::kFirstServer)
         return;
     const QString copy = localBranch(version);
     operation.addCommand(GitCommand{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),

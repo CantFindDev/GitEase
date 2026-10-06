@@ -9,15 +9,20 @@
 #include "ui/components/Buttons.h"
 #include "ui/components/PanelSurface.h"
 #include "ui/components/SettingsParts.h"
+#include "ui/dialogs/AddServerDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
+#include "ui/shell/Profile.h"
 #include "ui/shell/RailNav.h"
 #include "ui/theme/Theme.h"
 
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QHBoxLayout>
+#include <QFileInfo>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -139,6 +144,20 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
                                        core::L(QStringLiteral("projectSettings.tagsHint")), editTags));
     tags->addWidget(tagCard);
 
+    // ---- Servers (docs/14) ----
+    QVBoxLayout *servers = addPage(core::L(QStringLiteral("servers.title")), core::L(QStringLiteral("servers.intro")), QStringLiteral("server"));
+    m_servers = new SettingsCard(this);
+    m_serversLayout = new QVBoxLayout(m_servers);
+    m_serversLayout->setContentsMargins(0, 0, 0, 0);
+    m_serversLayout->setSpacing(0);
+    servers->addWidget(m_servers);
+    auto *addServer = new PillButton(core::L(QStringLiteral("servers.addMore")), PillButton::Variant::Secondary, this);
+    addServer->setIconName(QStringLiteral("add"));
+    addServer->setToolTip(core::L(QStringLiteral("servers.addHint")));
+    connect(addServer, &QPushButton::clicked, this, &ProjectSettingsDialog::addServer);
+    servers->addWidget(addServer, 0, Qt::AlignLeft);
+    m_serversPage = m_pages->count() - 1;
+
     // ---- The frame: pages on the left, the chosen one on the right, Close at the bottom ----
     const int gutter = themeSpace(QStringLiteral("lg"));
     m_nav->setCompact(true);
@@ -172,6 +191,110 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     resize(900, 620);
 
     reloadRules();
+    reloadServers();
+}
+
+void ProjectSettingsDialog::showServersPage()
+{
+    m_nav->setCurrentIndex(m_serversPage);
+}
+
+void ProjectSettingsDialog::reloadServers()
+{
+    QPointer<ProjectSettingsDialog> self(this);
+    m_backend.loadServers([self](const QList<core::ServerInfo> &servers) {
+        if (self)
+            self->showServers(servers);
+    });
+}
+
+void ProjectSettingsDialog::showServers(const QList<core::ServerInfo> &servers)
+{
+    while (QLayoutItem *item = m_serversLayout->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    if (servers.isEmpty()) {
+        m_serversLayout->addWidget(makeSettingsRow(m_servers, core::L(QStringLiteral("servers.none")), core::L(QStringLiteral("servers.noneHint")), new QWidget(m_servers)));
+        return;
+    }
+    for (const core::ServerInfo &server : servers) {
+        auto *buttons = new QWidget(m_servers);
+        auto *line = new QHBoxLayout(buttons);
+        line->setContentsMargins(0, 0, 0, 0);
+        line->setSpacing(themeSpace(QStringLiteral("xs")));
+        const QString remote = server.remote;
+        const QString label = server.label;
+        if (!server.chosen && !server.copyOnly) {
+            auto *use = new PillButton(core::L(QStringLiteral("servers.use")), PillButton::Variant::Secondary, buttons);
+            use->setToolTip(core::L(QStringLiteral("servers.useHint"), {{QStringLiteral("server"), label}}));
+            connect(use, &QPushButton::clicked, this, [this, remote] {
+                whenSucceeded(this, m_backend.switchServer(remote), [this] { reloadServers(); });
+            });
+            line->addWidget(use);
+        }
+        if (!server.chosen) {
+            auto *copyOnly = new PillButton(core::L(server.copyOnly ? QStringLiteral("servers.makeTeam") : QStringLiteral("servers.copyOnly")),
+                                            PillButton::Variant::Ghost, buttons);
+            copyOnly->setToolTip(core::L(server.copyOnly ? QStringLiteral("servers.makeTeamHint") : QStringLiteral("servers.copyOnlyHint")));
+            connect(copyOnly, &QPushButton::clicked, this, [this, remote, makeCopy = !server.copyOnly] {
+                whenSucceeded(this, m_backend.setServerCopyOnly(remote, makeCopy), [this] { reloadServers(); });
+            });
+            line->addWidget(copyOnly);
+        }
+        auto *rename = new PillButton(core::L(QStringLiteral("servers.rename")), PillButton::Variant::Ghost, buttons);
+        rename->setToolTip(core::L(QStringLiteral("servers.renameHint")));
+        connect(rename, &QPushButton::clicked, this, [this, remote, label] {
+            bool ok = false;
+            const QString name = QInputDialog::getText(this, core::L(QStringLiteral("servers.renameTitle")), core::L(QStringLiteral("servers.renamePrompt")),
+                                                       QLineEdit::Normal, label, &ok);
+            if (ok)
+                whenSucceeded(this, m_backend.setServerLabel(remote, name), [this] { reloadServers(); });
+        });
+        line->addWidget(rename);
+        if (!server.chosen && remote != QLatin1StringView("origin")) {
+            auto *remove = new PillButton(core::L(QStringLiteral("servers.remove")), PillButton::Variant::Ghost, buttons);
+            remove->setIconName(QStringLiteral("close"));
+            remove->setInkToken(QStringLiteral("color.action.discard"));
+            remove->setToolTip(core::L(QStringLiteral("servers.removeHint")));
+            connect(remove, &QPushButton::clicked, this, [this, remote, label] {
+                if (QMessageBox::question(this, core::L(QStringLiteral("servers.removeQuestion"), {{QStringLiteral("server"), label}}),
+                                          core::L(QStringLiteral("servers.removeBody"), {{QStringLiteral("server"), label}}),
+                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                    return;
+                whenSucceeded(this, m_backend.removeServer(remote), [this] { reloadServers(); });
+            });
+            line->addWidget(remove);
+        }
+        const QString hint = server.chosen     ? core::L(QStringLiteral("servers.inUse"), {{QStringLiteral("address"), server.url}})
+                             : server.copyOnly ? core::L(QStringLiteral("servers.copyOnlyNote"), {{QStringLiteral("address"), server.url}})
+                                               : server.url;
+        m_serversLayout->addWidget(makeSettingsRow(m_servers, label, hint, buttons));
+    }
+}
+
+void ProjectSettingsDialog::addServer()
+{
+    AddServerDialog dialog(Profile::instance().connections(), QFileInfo(m_backend.state()->root()).fileName(), this);
+    if (dialog.exec() != QDialog::Accepted || dialog.url().isEmpty())
+        return;
+    QPointer<ProjectSettingsDialog> self(this);
+    auto added = std::make_shared<QString>();
+    whenSucceeded(this, m_backend.addServer(dialog.url(), dialog.label(), [added](const QString &remote) { *added = remote; }), [self, added] {
+        if (!self)
+            return;
+        self->reloadServers();
+        if (added->isEmpty())
+            return;
+        // A new server is only useful once someone works there: offer to start now.
+        const auto answer = QMessageBox::question(self, core::L(QStringLiteral("servers.useNowTitle")), core::L(QStringLiteral("servers.useNowBody")),
+                                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+        if (answer == QMessageBox::Yes)
+            whenSucceeded(self, self->m_backend.switchServer(*added), [self] {
+                if (self)
+                    self->reloadServers();
+            });
+    });
 }
 
 QVBoxLayout *ProjectSettingsDialog::addPage(const QString &title, const QString &intro, const QString &iconName)

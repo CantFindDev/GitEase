@@ -1483,7 +1483,13 @@
     "readingFileHistory": "Reading this file's history",
     "bringingBackCopy": "Bringing back an older version as a copy",
     "checkingLeftOut": "Looking for files the project leaves out",
-    "checkingCaseRenames": "Checking for renamed capital letters"
+    "checkingCaseRenames": "Checking for renamed capital letters",
+    "loadingServers": "Reading the servers…",
+    "addingServer": "Adding the server…",
+    "renamingServer": "Renaming the server…",
+    "switchingServer": "Switching server…",
+    "removingServer": "Removing the server…",
+    "changingServer": "Changing the server…"
   },
   "snapshotMessage": {
     "bigFileSetup": "Set up how big files are stored",
@@ -2247,6 +2253,51 @@
       "title": "This rule isn't in the project",
       "message": "It comes from a list on this computer, outside the project, which GitEase doesn't change.",
       "suggestion": "Ask whoever set up this computer, or change it with a text editor."
+    },
+    "guard_serverNeedsAddress": {
+      "title": "Type the server's address",
+      "message": "GitEase needs the project's address on the other server.",
+      "suggestion": "Copy it from the project's page there (the \"Code\" or \"Clone\" button → HTTPS)."
+    },
+    "guard_serverAlreadyAdded": {
+      "title": "Already added",
+      "message": "This project already has that address, as \"{server}\".",
+      "suggestion": "Choose it in the server list instead."
+    },
+    "guard_returnBeforeSwitchingServer": {
+      "title": "Return to the latest snapshot first",
+      "message": "You're looking at an old snapshot.",
+      "suggestion": "Choose \"Return to latest\", then switch server."
+    },
+    "guard_saveBeforeSwitchingServer": {
+      "title": "Save first",
+      "message": "You have changes that aren't saved. They belong to this server's version, so GitEase won't carry them to the other one.",
+      "suggestion": "Save them (or put them aside), then switch server."
+    },
+    "guard_serverGone": {
+      "title": "That server isn't here any more",
+      "message": "This project no longer has that server.",
+      "suggestion": "Open the server list again and choose another."
+    },
+    "guard_serverInUse": {
+      "title": "This is the server you're using",
+      "message": "GitEase can't remove the server this computer syncs with.",
+      "suggestion": "Switch to another server first, then remove this one."
+    },
+    "guard_firstServerStays": {
+      "title": "The first server stays",
+      "message": "The server this project was first put online at can't be removed yet.",
+      "suggestion": "You can switch to another server and keep using that one instead."
+    },
+    "guard_serverHasUnsyncedWork": {
+      "title": "Some work isn't on that server yet",
+      "message": "Your copy of one of its versions has snapshots that server hasn't got. Removing it would hide them.",
+      "suggestion": "Switch to that server and Sync first, then remove it."
+    },
+    "guard_serverIsCopy": {
+      "title": "That server is a backup copy",
+      "message": "Sync only sends to it; GitEase never takes anything from a copy, so it can't be the server you work with.",
+      "suggestion": "In Project settings → Servers, choose \"Make it a team\" first if you want to work with it."
     }
   },
   "iconGallery": {
@@ -2748,7 +2799,8 @@
       "uploading": "Uploading…",
       "retrying": "Someone uploaded first, trying once more…",
       "finishing": "Finishing…",
-      "withPercent": "{stage} {percent} %"
+      "withPercent": "{stage} {percent} %",
+      "copying": "Updating the backup copies…"
     },
     "stop": "Stop syncing",
     "stopped": "Sync stopped. Nothing was uploaded, and your work is as it was.",
@@ -2910,5 +2962,49 @@
     "badAddress": "That doesn't look like a web address. Type it as you see it in your browser, such as gitlab.example.com.",
     "alreadyConnected": "This profile is already connected to {host}.",
     "next": "Continue"
+  },
+  "servers": {
+    "title": "Servers",
+    "intro": "Where this project is online. Each server is its own team: this computer syncs with the one in use, and another server's work only comes over when you bring it in.",
+    "switcher": "On {server}",
+    "switchHint": "The server this project syncs with on this computer. Each server is its own team with its own versions.",
+    "manageMore": "Servers…",
+    "none": "Not online yet",
+    "noneHint": "Publish the project first (Sync), then you can add more servers here.",
+    "inUse": "In use on this computer · {address}",
+    "use": "Use this one",
+    "useHint": "Sync with {server} from now on; its versions show in the list",
+    "rename": "Rename…",
+    "renameHint": "The name shown for this server, on this computer only",
+    "renameTitle": "Rename the server",
+    "renamePrompt": "Name shown for this server (leave empty for its address's name):",
+    "remove": "Remove",
+    "removeHint": "Forget this server on this computer; nothing online is deleted",
+    "removeQuestion": "Remove {server} from this project?",
+    "removeBody": "GitEase forgets {server} on this computer. The project stays on {server} and nothing there is deleted; you can add it again any time.",
+    "addMore": "Add a server…",
+    "addHint": "Put this project on another server too, such as GitLab next to GitHub",
+    "addTitle": "Add a server",
+    "addIntro": "Put this project on another server too. That server becomes its own team: its versions are kept apart from this one's until you bring one into the other.",
+    "addNew": "Make a new project on one of my accounts",
+    "addExisting": "Use a project that's already online",
+    "account": "Account:",
+    "name": "Name:",
+    "private": "Private: only you and people you invite can see it",
+    "address": "Address:",
+    "addressPlaceholder": "https://gitlab.com/team/project.git",
+    "addButton": "Add",
+    "connectFirst": "To make a new project, connect GitHub or GitLab first (your picture → Edit profile… → Connections).",
+    "useNowTitle": "Use the new server now?",
+    "useNowBody": "GitEase switches this computer to the new server. If it's empty, it starts with the version you're on, and the next Sync uploads it there.",
+    "versionOnServer": "{server}'s {version}",
+    "bringInFrom": "From {server}",
+    "bringInFromHint": "Bring one of {server}'s versions into yours: the two teams' work meets here, with the usual choices when both changed the same file",
+    "copyOnly": "Copy only",
+    "copyOnlyHint": "A backup: every Sync also sends your version here, but nothing is ever taken from it and it isn't a team to switch to",
+    "copyOnlyNote": "Copy only (backup) · {address}",
+    "makeTeam": "Make it a team",
+    "makeTeamHint": "Turn this backup back into a server you can switch to and sync with",
+    "copiesSkipped": "The backup copy on {servers} wasn't updated: it has changes made elsewhere, or it couldn't be reached. GitEase left it as it was."
   }
 }
