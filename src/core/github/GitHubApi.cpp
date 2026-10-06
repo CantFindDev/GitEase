@@ -28,27 +28,27 @@ HttpRequest apiRequest(const QString &token, const QByteArray &method, const QSt
     return request;
 }
 
-void listPage(IHttpClient *http, const QString &token, int page, QList<GitHubRepository> collected, QObject *context,
-              std::function<void(const QList<GitHubRepository> &, const GitHubError &)> onResult)
+void listPage(IHttpClient *http, const QString &token, int page, QList<HostRepository> collected, QObject *context,
+              std::function<void(const QList<HostRepository> &, const HostError &)> onResult)
 {
     const QString path = QStringLiteral("/user/repos?per_page=%1&page=%2&sort=pushed&affiliation=owner,collaborator,organization_member")
                              .arg(kPageSize)
                              .arg(page);
     http->send(apiRequest(token, "GET", path, {}), context,
                [http, token, page, collected = std::move(collected), context, onResult](const HttpResponse &response) mutable {
-        const GitHubError error = GitHubApi::errorFrom(response);
+        const HostError error = GitHubApi::errorFrom(response);
         if (error.isError()) {
             onResult({}, error);
             return;
         }
-        const QList<GitHubRepository> repositories = GitHubApi::parseRepositories(response.body);
+        const QList<HostRepository> repositories = GitHubApi::parseRepositories(response.body);
         collected += repositories;
         if (repositories.size() == kPageSize && page < kMaxPages) {
             listPage(http, token, page + 1, std::move(collected), context, std::move(onResult));
             return;
         }
         std::stable_sort(collected.begin(), collected.end(),
-                         [](const GitHubRepository &a, const GitHubRepository &b) { return a.pushedAt > b.pushedAt; });
+                         [](const HostRepository &a, const HostRepository &b) { return a.pushedAt > b.pushedAt; });
         onResult(collected, {});
     });
 }
@@ -66,17 +66,17 @@ HttpRequest GitHubApi::request(const QByteArray &method, const QString &path, co
     return apiRequest(m_token, method, path, body);
 }
 
-void GitHubApi::fetchUser(QObject *context, std::function<void(const GitHubUser &, const GitHubError &)> onResult)
+void GitHubApi::fetchUser(QObject *context, std::function<void(const HostAccount &, const HostError &)> onResult)
 {
     IHttpClient *http = &m_http;
     const QString token = m_token;
     m_http.send(request("GET", QStringLiteral("/user")), context, [http, token, context, onResult](const HttpResponse &response) {
-        const GitHubError error = errorFrom(response);
+        const HostError error = errorFrom(response);
         if (error.isError()) {
             onResult({}, error);
             return;
         }
-        GitHubUser user = parseUser(response.body);
+        HostAccount user = parseUser(response.body);
         if (!user.email.isEmpty()) {
             onResult(user, {});
             return;
@@ -92,13 +92,13 @@ void GitHubApi::fetchUser(QObject *context, std::function<void(const GitHubUser 
 }
 
 void GitHubApi::listRepositories(QObject *context,
-                                 std::function<void(const QList<GitHubRepository> &, const GitHubError &)> onResult)
+                                 std::function<void(const QList<HostRepository> &, const HostError &)> onResult)
 {
     listPage(&m_http, m_token, 1, {}, context, std::move(onResult));
 }
 
 void GitHubApi::createRepository(const QString &name, const QString &description, bool isPrivate, QObject *context,
-                                 std::function<void(const GitHubRepository &, const GitHubError &)> onResult)
+                                 std::function<void(const HostRepository &, const HostError &)> onResult)
 {
     QJsonObject body{{QStringLiteral("name"), name},
                      {QStringLiteral("description"), description},
@@ -106,7 +106,7 @@ void GitHubApi::createRepository(const QString &name, const QString &description
                      {QStringLiteral("auto_init"), false}};
     m_http.send(request("POST", QStringLiteral("/user/repos"), QJsonDocument(body).toJson(QJsonDocument::Compact)), context,
                 [onResult](const HttpResponse &response) {
-        const GitHubError error = errorFrom(response);
+        const HostError error = errorFrom(response);
         if (error.isError())
             onResult({}, error);
         else
@@ -115,7 +115,7 @@ void GitHubApi::createRepository(const QString &name, const QString &description
 }
 
 void GitHubApi::renameBranch(const QString &fullName, const QString &from, const QString &to, QObject *context,
-                             std::function<void(const GitHubError &)> onResult)
+                             std::function<void(const HostError &)> onResult)
 {
     const QString path = QStringLiteral("/repos/%1/branches/%2/rename")
                              .arg(fullName, QString::fromLatin1(QUrl::toPercentEncoding(from)));
@@ -133,10 +133,10 @@ QString GitHubApi::repositoryFromUrl(const QString &url)
     return match.hasMatch() ? match.captured(1) + QLatin1Char('/') + match.captured(2) : QString();
 }
 
-GitHubError GitHubApi::errorFrom(const HttpResponse &response)
+HostError GitHubApi::errorFrom(const HttpResponse &response)
 {
     if (!response.reachedServer())
-        return {GitHubError::Kind::Offline, response.networkError};
+        return {HostError::Kind::Offline, response.networkError};
     if (response.ok())
         return {};
     const QJsonObject object = QJsonDocument::fromJson(response.body).object();
@@ -149,30 +149,32 @@ GitHubError GitHubApi::errorFrom(const HttpResponse &response)
     }
     switch (response.status) {
     case 401:
-        return {GitHubError::Kind::SignedOut, message};
+        return {HostError::Kind::SignedOut, message};
     case 403:
-        return {GitHubError::Kind::NoPermission, message};
+        return {HostError::Kind::NoPermission, message};
     case 404:
-        return {GitHubError::Kind::NotFound, message};
+        return {HostError::Kind::NotFound, message};
     case 422:
         if (message.contains(QLatin1StringView("already exists"), Qt::CaseInsensitive))
-            return {GitHubError::Kind::NameTaken, message};
+            return {HostError::Kind::NameTaken, message};
         break;
     default:
         break;
     }
-    return {GitHubError::Kind::Other, message.isEmpty() ? QStringLiteral("HTTP %1").arg(response.status) : message};
+    return {HostError::Kind::Other, message.isEmpty() ? QStringLiteral("HTTP %1").arg(response.status) : message};
 }
 
-GitHubUser GitHubApi::parseUser(const QByteArray &json)
+HostAccount GitHubApi::parseUser(const QByteArray &json)
 {
     const QJsonObject object = QJsonDocument::fromJson(json).object();
-    GitHubUser user;
+    HostAccount user;
     user.id = qint64(object.value(QStringLiteral("id")).toDouble());
     user.login = object.value(QStringLiteral("login")).toString();
     user.name = object.value(QStringLiteral("name")).toString();
     user.email = object.value(QStringLiteral("email")).toString();
     user.avatarUrl = object.value(QStringLiteral("avatar_url")).toString();
+    if (user.isValid())
+        user.noReplyAddress = QStringLiteral("%1+%2@users.noreply.github.com").arg(user.id).arg(user.login);
     return user;
 }
 
@@ -187,10 +189,10 @@ QString GitHubApi::parsePrimaryEmail(const QByteArray &json)
     return {};
 }
 
-GitHubRepository GitHubApi::parseRepository(const QByteArray &json)
+HostRepository GitHubApi::parseRepository(const QByteArray &json)
 {
     const QJsonObject object = QJsonDocument::fromJson(json).object();
-    GitHubRepository repository;
+    HostRepository repository;
     repository.name = object.value(QStringLiteral("name")).toString();
     repository.fullName = object.value(QStringLiteral("full_name")).toString();
     repository.description = object.value(QStringLiteral("description")).toString();
@@ -201,12 +203,12 @@ GitHubRepository GitHubApi::parseRepository(const QByteArray &json)
     return repository;
 }
 
-QList<GitHubRepository> GitHubApi::parseRepositories(const QByteArray &json)
+QList<HostRepository> GitHubApi::parseRepositories(const QByteArray &json)
 {
-    QList<GitHubRepository> repositories;
+    QList<HostRepository> repositories;
     const QJsonArray array = QJsonDocument::fromJson(json).array();
     for (const QJsonValue &value : array) {
-        GitHubRepository repository = parseRepository(QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact));
+        HostRepository repository = parseRepository(QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact));
         if (!repository.cloneUrl.isEmpty())
             repositories.append(repository);
     }

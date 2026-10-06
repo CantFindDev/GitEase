@@ -60,23 +60,31 @@ bool CredentialChannel::isListening() const
     return m_server && m_server->isListening();
 }
 
-void CredentialChannel::setToken(const QString &token)
+void CredentialChannel::setToken(const QString &host, const QString &token)
 {
-    m_token = token.toUtf8();
-    m_waiting = false;
-    const QList<QLocalSocket *> held = std::exchange(m_held, {});
-    for (QLocalSocket *socket : held)
-        reply(socket, true);
+    if (token.isEmpty())
+        m_tokens.remove(host);
+    else
+        m_tokens.insert(host, token.toUtf8());
+    m_waiting.remove(host);
+    QList<std::pair<QLocalSocket *, QString>> still;
+    for (const auto &[socket, asked] : std::exchange(m_held, {})) {
+        if (asked == host)
+            reply(socket, asked, true);
+        else
+            still.append({socket, asked});
+    }
+    m_held = still;
 }
 
-void CredentialChannel::setWaiting()
+void CredentialChannel::setWaiting(const QString &host)
 {
-    m_waiting = true;
+    m_waiting.insert(host);
 }
 
-void CredentialChannel::reply(QLocalSocket *socket, bool trusted)
+void CredentialChannel::reply(QLocalSocket *socket, const QString &host, bool trusted)
 {
-    socket->write((trusted ? m_token : QByteArray()) + '\n');
+    socket->write((trusted ? m_tokens.value(host) : QByteArray()) + '\n');
     socket->flush();
     socket->disconnectFromServer();
 }
@@ -88,32 +96,38 @@ void CredentialChannel::answerNext()
         connect(socket, &QLocalSocket::readyRead, socket, [this, socket] {
             if (!socket->canReadLine())
                 return;
-            const QByteArray asked = socket->readLine().trimmed();
-            const bool trusted = sameKey(asked, m_key);
-            if (trusted && m_waiting) {
-                // Held until the keychain has answered the app, never longer than a minute.
-                m_held.append(socket);
-                QTimer::singleShot(60000, socket, [this, socket] {
-                    if (m_held.removeAll(socket) > 0)
-                        reply(socket, false);
+            // "<key> <host>"
+            const QByteArray line = socket->readLine().trimmed();
+            const qsizetype space = line.indexOf(' ');
+            const QByteArray asked = space < 0 ? line : line.left(space);
+            const QString host = space < 0 ? QString() : QString::fromUtf8(line.mid(space + 1)).toLower();
+            const bool trusted = sameKey(asked, m_key) && !host.isEmpty();
+            if (trusted && m_waiting.contains(host)) {
+                // Held until the keychain (or the host) has answered the app, never longer than a minute.
+                m_held.append({socket, host});
+                QTimer::singleShot(60000, socket, [this, socket, host] {
+                    if (m_held.removeAll(std::pair<QLocalSocket *, QString>{socket, host}) > 0)
+                        reply(socket, host, false);
                 });
-                connect(socket, &QObject::destroyed, this, [this, socket] { m_held.removeAll(socket); });
+                connect(socket, &QObject::destroyed, this, [this, socket] {
+                    m_held.removeIf([socket](const std::pair<QLocalSocket *, QString> &held) { return held.first == socket; });
+                });
                 return;
             }
-            reply(socket, trusted);
+            reply(socket, host, trusted);
         });
     }
 }
 
-std::optional<QString> CredentialChannel::request(const QString &serverName, const QByteArray &key, int timeoutMs)
+std::optional<QString> CredentialChannel::request(const QString &serverName, const QByteArray &key, const QString &host, int timeoutMs)
 {
-    if (serverName.isEmpty() || key.isEmpty())
+    if (serverName.isEmpty() || key.isEmpty() || host.isEmpty() || host.contains(QLatin1Char(' ')))
         return std::nullopt;
     QLocalSocket socket;
     socket.connectToServer(serverName);
     if (!socket.waitForConnected(timeoutMs))
         return std::nullopt;
-    socket.write(key + '\n');
+    socket.write(key + ' ' + host.toLower().toUtf8() + '\n');
     if (!socket.waitForBytesWritten(timeoutMs))
         return std::nullopt;
     while (!socket.canReadLine()) {

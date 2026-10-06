@@ -13,7 +13,7 @@ class IGitBackend;
 
 namespace gitease::ui {
 
-class GitHubSession;
+class HostSession;
 class PillButton;
 
 /// The introduction (docs/07, Onboarding): a page filling the whole window that walks through
@@ -22,7 +22,7 @@ class PillButton;
 class OnboardingPage final : public QWidget {
     Q_OBJECT
 public:
-    explicit OnboardingPage(GitHubSession &session, QWidget *parent = nullptr);
+    explicit OnboardingPage(HostSession &session, QWidget *parent = nullptr);
 
     /// The backend used to read and save the name and email for every project; set once it exists.
     void setBackend(core::IGitBackend *backend) { m_backend = backend; }
@@ -57,7 +57,7 @@ private:
     /// Grows every marked font, the text column and the buttons by `scale` (pageScale); cheap when unchanged.
     void applyScale(double scale);
 
-    GitHubSession &m_session;
+    HostSession &m_session;
     core::IGitBackend *m_backend = nullptr;
     QStackedWidget *m_steps;
     QList<QLabel *> m_dots;

@@ -2,7 +2,8 @@
 #include "core/fs/CaseMismatchScanner.h"
 #include "core/github/HttpClient.h"
 #include "core/i18n/Localization.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
 #include "ui/pages/RepositoryPage.h"
 #include "ui/shell/PresenceTracker.h"
 #include "ui/shell/Profile.h"
@@ -51,9 +52,10 @@ private slots:
         app::AppSettings settings(raw);
         auto platform = platform::createPlatform();
         core::QtHttpClient http(QStringLiteral("GitEase-test"));
-        ui::GitHubSession session(*platform, settings, http);
+        ui::Connections connections(*platform, settings, http);
+        ui::HostSession &session = connections.gitHub();
         ui::PresenceTracker::install(settings, qApp);
-        ui::Profile::install(settings, session, qApp);
+        ui::Profile::install(settings, connections, qApp);
         GitService service(GitExecutable{test::TempRepo::gitPath(), platform.get()});
         ui::RepositoryPage page(service, *platform, session, settings);
         page.resize(1600, 1000);

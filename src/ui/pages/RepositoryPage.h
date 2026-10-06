@@ -43,7 +43,7 @@ class SearchField;
 class VersionPicker;
 class SegmentedToggle;
 class ChangesView;
-class GitHubSession;
+class HostSession;
 class GitConsoleView;
 class HelpView;
 class NoticeBar;
@@ -61,7 +61,7 @@ class TimelineView;
 class RepositoryPage final : public QWidget {
     Q_OBJECT
 public:
-    RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
+    RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, HostSession &session,
                    app::AppSettings &settings, QWidget *parent = nullptr);
     /// Stops every signal reaching the page first: its widgets are deleted after this runs, and a
     /// signal sent while they go would land on a page that is already half gone.
@@ -138,9 +138,12 @@ protected:
     void renameCurrentVersion();
     /// Asks for a new name for the version `name` and renames it.
     void renameVersionNamed(const QString &name);
-    /// After guard_renameMainOnline: on GitHub, offers to rename `version` to `name` there (GitHub's own
-    /// rename), then here. False when the project isn't on GitHub or nobody is signed in.
-    bool renameMainOnGitHub(const QString &version, const QString &name);
+    /// After guard_renameMainOnline: offers to rename `version` to `name` on the project's host itself
+    /// (GitHub's own rename, or GitLab's API), then here. False when the host isn't connected or nobody
+    /// is signed in there.
+    bool renameMainOnHost(const QString &version, const QString &name);
+    /// The connection whose host this project is online at, or none (SSH, not online, not connected).
+    HostSession *onlineSession() const;
     /// Adds "Colour of <name>" with the lane colours and "Chosen for it" to `menu`.
     void addVersionColorMenu(QMenu &menu, const QString &name);
     /// Asks before deleting the version `name`, which must already be part of the current one.
@@ -152,7 +155,7 @@ protected:
     app::AppSettings &m_settings;
     core::IGitBackend &m_backend;
     core::RepositoryState &m_state;
-    GitHubSession &m_session;
+    HostSession &m_session;
     PillButton *m_sync;
     IconButton *m_syncStop = nullptr;         ///< only while stopping is safe: checking and uploading
     ProgressLine *m_syncProgress = nullptr;

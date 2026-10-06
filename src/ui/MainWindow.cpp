@@ -28,7 +28,8 @@
 #include "ui/dialogs/LeaveVisitDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/pages/GitMissingPage.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
 #include "ui/pages/RepositoryPage.h"
 #include "ui/pages/RepositoryTabs.h"
 #include "core/resources/ResourcePaths.h"
@@ -65,18 +66,19 @@
 namespace gitease::ui {
 
 MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &settings,
-                       app::RecentReposStore &recentRepos, ThemeController &theme, GitHubSession &session,
+                       app::RecentReposStore &recentRepos, ThemeController &theme, Connections &connections,
                        QWidget *parent)
     : QMainWindow(parent)
     , m_platform(platform)
     , m_settings(settings)
     , m_recentRepos(recentRepos)
     , m_theme(theme)
-    , m_session(session)
-    , m_pages((PresenceTracker::install(settings, qApp), Profile::install(settings, session, qApp), new QStackedWidget(this)))
+    , m_connections(connections)
+    , m_session(connections.gitHub())
+    , m_pages((PresenceTracker::install(settings, qApp), Profile::install(settings, connections, qApp), new QStackedWidget(this)))
     , m_gitMissingPage(new GitMissingPage(m_pages))
-    , m_welcomePage(new WelcomePage(session, m_pages))
-    , m_onboarding(new OnboardingPage(session, m_pages))
+    , m_welcomePage(new WelcomePage(connections.gitHub(), m_pages))
+    , m_onboarding(new OnboardingPage(connections.gitHub(), m_pages))
     , m_picker(new ProfilePickerPage(m_pages))
     , m_statusBar(new AppStatusBar(this))
 {
@@ -419,13 +421,12 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
     });
 
     // So GitEase can tell the user's own reservations from other people's.
-    connect(&m_session, &GitHubSession::changed, this, [this] {
-        const QString login = m_session.isSignedIn() ? m_session.user().login : QString();
-        m_backend->setOnlineAccount(login);
+    connect(&m_connections, &Connections::changed, this, [this] {
+        m_backend->setOnlineAccount(onlineLoginFor(*m_backend));
         if (core::IGitBackend *current = m_projects->currentBackend())
-            current->setOnlineAccount(login);
+            current->setOnlineAccount(onlineLoginFor(*current));
     });
-    m_backend->setOnlineAccount(m_session.isSignedIn() ? m_session.user().login : QString());
+    m_backend->setOnlineAccount(onlineLoginFor(*m_backend));
 
     // Every sentence in the repository screens is read once, when they are built. Changing the
     // wording set therefore means building them again, which is cheap and happens almost never.
@@ -547,7 +548,7 @@ void MainWindow::followCurrentProject(core::IGitBackend *backend)
             m_statusBar->setBusy(false);
     }));
 
-    backend->setOnlineAccount(m_session.isSignedIn() ? m_session.user().login : QString());
+    backend->setOnlineAccount(onlineLoginFor(*backend));
     if (state->hasStatus())
         m_statusBar->showRepositoryStatus(state->status(), m_settings.advancedMode());
     m_statusBar->showLocks(state->locks());
@@ -594,7 +595,7 @@ void MainWindow::downloadProject()
 {
     if (!m_backend)
         return;
-    CloneDialog dialog(*m_backend, m_session, m_settings, this);
+    CloneDialog dialog(*m_backend, m_connections, m_settings, this);
     if (dialog.exec() == QDialog::Accepted && !dialog.downloadedFolder().isEmpty())
         openRepository(dialog.downloadedFolder());
 }
@@ -753,6 +754,14 @@ void MainWindow::showAbout()
     layout->addWidget(buttons);
     dialog.resize(760, 600);
     dialog.exec();
+}
+
+QString MainWindow::onlineLoginFor(core::IGitBackend &backend) const
+{
+    // The account on the host the project is online at; GitHub's for SSH addresses and new projects.
+    const HostSession *session = backend.state()->isOpen() ? m_connections.forRemote(backend.state()->status().remoteUrl) : nullptr;
+    const HostSession &account = session ? *session : m_connections.gitHub();
+    return account.isSignedIn() ? account.user().login : QString();
 }
 
 } // namespace gitease::ui

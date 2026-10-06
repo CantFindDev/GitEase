@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QMap>
 #include <QString>
 #include <QStringList>
@@ -9,25 +10,45 @@
 
 namespace gitease::core {
 
-// How git gets the GitHub sign-in without any setup: while signed in, every git command GitEase runs
-// ignores other credential helpers for https://github.com and asks GitEase itself (GIT_ASKPASS points
-// at the GitEase executable, which gets the token from the running GitEase over CredentialChannel, or
-// reads it from the OS keychain when that can't be reached). Git LFS inherits this.
-// The token is never put on a command line, in the environment or on disk.
+// How git gets a host's sign-in without any setup. For every host GitEase looks after (github.com
+// always, and each GitLab the profile is connected to), git ignores other credential helpers and, while
+// signed in, asks GitEase itself: GIT_ASKPASS points at the GitEase executable, which gets the token from
+// the running GitEase over CredentialChannel, or reads it from the OS keychain when that can't be
+// reached. Git LFS inherits this. The token is never put on a command line, in the environment or on disk.
 class GitCredentials {
 public:
+    /// One host GitEase looks after: its host name, the user name git sends with the token ("oauth2"
+    /// on GitLab), and the account's login (empty while signed out there).
+    struct Account {
+        QString host;
+        QString gitUser;
+        QString login;
+
+        bool signedIn() const { return !login.isEmpty(); }
+        bool operator==(const Account &) const = default;
+    };
+
     // The program git runs to ask for a user name / password (the GitEase executable).
     static void setAskPassProgram(const QString &program);
-    // The signed-in GitHub login, or empty when signed out (then git uses the user's own setup).
+
+    /// Looks after `host` ("gitlab.com"): signed in as `login` with git user name `gitUser`, or signed
+    /// out there when `login` is empty.
+    static void setAccount(const QString &host, const QString &login, const QString &gitUser);
+    /// Stops looking after `host` (its connection was removed); github.com is always looked after.
+    static void removeHost(const QString &host);
+    /// The login signed in at `host`, or empty.
+    static QString loginFor(const QString &host);
+    /// The GitHub account: shorthands for setAccount / loginFor on github.com.
     static void setGitHubLogin(const QString &login);
     static QString gitHubLogin();
+    static QList<Account> accounts();
 
-    // Added in front of every git command's own arguments. Signed out, git gets no way to ask for a
-    // GitHub password at all (no helper, no prompt), so nothing opens a password window in the
-    // background; GitHub requests then fail quietly until the person signs in.
+    // Added in front of every git command's own arguments. A host signed out gets no way to ask for a
+    // password at all (no helper, no prompt), so nothing opens a password window in the background;
+    // its requests then fail quietly until the person signs in.
     static QStringList configArguments();
-    /// Whether the online copy at `remoteUrl` needs a GitHub sign-in in GitEase that isn't there:
-    /// an https GitHub address while signed out. SSH addresses and other hosts don't.
+    /// Whether the online copy at `remoteUrl` needs a sign-in in GitEase that isn't there: an https
+    /// address on a host GitEase looks after while signed out there. SSH addresses and other hosts don't.
     static bool needsSignIn(const QString &remoteUrl);
     // Added to every git command's environment.
     static QMap<QString, QString> environment();
@@ -36,12 +57,16 @@ public:
 
     // Environment variable that marks "GitEase was started by git to answer a question".
     static constexpr const char *kAskPassMarker = "GITEASE_ASKPASS";
-    static constexpr const char *kLoginVariable = "GITEASE_GITHUB_LOGIN";
+    /// The signed-in accounts, "host,gitUser,login;host,gitUser,login".
+    static constexpr const char *kAccountsVariable = "GITEASE_ACCOUNTS";
+    static QString accountsValue(const QList<Account> &accounts);
+    static QList<Account> parseAccounts(const QString &value);
 
-    // The answer to git's prompt ("Username for 'https://github.com': " / "Password for
-    // 'https://login@github.com': "), or nothing for prompts about other servers.
-    static std::optional<QString> answer(const QString &prompt, const QString &login,
-                                         const std::function<std::optional<QString>()> &readToken);
+    // The answer to git's prompt ("Username for 'https://gitlab.com': " / "Password for
+    // 'https://oauth2@gitlab.com': "), or nothing for prompts about hosts no account here is for.
+    // `readToken` gets the account asked about.
+    static std::optional<QString> answer(const QString &prompt, const QList<Account> &accounts,
+                                         const std::function<std::optional<QString>(const Account &)> &readToken);
 };
 
 } // namespace gitease::core

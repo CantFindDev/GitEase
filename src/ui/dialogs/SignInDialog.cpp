@@ -2,8 +2,7 @@
 #include "core/i18n/Localization.h"
 
 #include "core/github/DeviceFlow.h"
-#include "core/github/GitHub.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/HostSession.h"
 #include "ui/theme/Theme.h"
 
 #include <QApplication>
@@ -12,6 +11,7 @@
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QUrl>
@@ -39,47 +39,51 @@ QLabel *paragraph(const QString &text, QWidget *parent)
 
 } // namespace
 
-SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
+SignInDialog::SignInDialog(HostSession &session, QWidget *parent)
     : QDialog(parent)
     , m_session(session)
-    , m_flow(new core::DeviceFlow(session.http(), QString::fromLatin1(core::GitHub::kClientId),
-                                  QString::fromLatin1(core::GitHub::kScopes), this))
+    , m_flow(new core::DeviceFlow(session.http(), session.host(), this))
     , m_pages(new QStackedWidget(this))
     , m_reason(new QLabel(this))
     , m_code(new QLabel(this))
     , m_waiting(new QLabel(this))
     , m_problem(new QLabel(this))
     , m_done(new QLabel(this))
-    , m_openGitHub(new QPushButton(core::L(QStringLiteral("signIn.openGithub")), this))
+    , m_openGitHub(new QPushButton(core::L(QStringLiteral("signIn.openHost"), {{QStringLiteral("host"), session.host().displayName()}}), this))
+    , m_tokenField(new QLineEdit(this))
 {
-    setWindowTitle(core::L(QStringLiteral("signIn.signGithub")));
+    const QVariantMap host{{QStringLiteral("host"), m_session.host().displayName()}};
+    setWindowTitle(core::L(QStringLiteral("signIn.signInWithHost"), host));
 
     // ---- 1. Why and how ----
     auto *intro = new QWidget(m_pages);
     auto *introLayout = new QVBoxLayout(intro);
-    introLayout->addWidget(heading(core::L(QStringLiteral("signIn.signGithub")), intro));
+    introLayout->addWidget(heading(core::L(QStringLiteral("signIn.signInWithHost"), host), intro));
     m_reason->setWordWrap(true);
     m_reason->hide();
     introLayout->addWidget(m_reason);
-    introLayout->addWidget(paragraph(
-        core::L(QStringLiteral("signIn.githubWhereProjectsKeptOnlineShare")), intro));
+    introLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.whyHost"), host), intro));
     introLayout->addSpacing(12);
-    auto *startButton = new QPushButton(core::L(QStringLiteral("signIn.signGithub")), intro);
+    auto *startButton = new QPushButton(core::L(QStringLiteral("signIn.signInWithHost"), host), intro);
     startButton->setDefault(true);
     startButton->setMinimumHeight(startButton->sizeHint().height() * 3 / 2);
     connect(startButton, &QPushButton::clicked, this, &SignInDialog::start);
     introLayout->addWidget(startButton);
     introLayout->addSpacing(12);
-    auto *signUp = new QLabel(core::L(QStringLiteral("signIn.noGithubAccountYetHrefAddress"), {{QStringLiteral("address"), QString::fromLatin1(core::GitHub::kSignUpUrl)}}), intro);
-    signUp->setOpenExternalLinks(true);
-    signUp->setWordWrap(true);
-    introLayout->addWidget(signUp);
+    if (const QUrl signUpUrl = m_session.host().signUpUrl(); signUpUrl.isValid()) {
+        auto *signUp = new QLabel(core::L(QStringLiteral("signIn.noAccountYet"),
+                                          {{QStringLiteral("host"), m_session.host().displayName()}, {QStringLiteral("address"), signUpUrl.toString()}}),
+                                  intro);
+        signUp->setOpenExternalLinks(true);
+        signUp->setWordWrap(true);
+        introLayout->addWidget(signUp);
+    }
     introLayout->addStretch();
 
     // ---- 2. The code ----
     auto *codePage = new QWidget(m_pages);
     auto *codeLayout = new QVBoxLayout(codePage);
-    codeLayout->addWidget(heading(core::L(QStringLiteral("signIn.enterCodeGithub")), codePage));
+    codeLayout->addWidget(heading(core::L(QStringLiteral("signIn.enterCodeOnHost"), host), codePage));
     codeLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.copyCodeGiteaseAlreadyCopied")), codePage));
     QFont codeFont = themeMonoFont(QStringLiteral("display"));
     codeFont.setBold(true);
@@ -96,7 +100,7 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     codeRow->addStretch();
     codeLayout->addLayout(codeRow);
     codeLayout->addSpacing(8);
-    codeLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.openGithubBrowserPasteCodeClick")), codePage));
+    codeLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.openHostPasteCode"), host), codePage));
     m_openGitHub->setDefault(true);
     m_openGitHub->setMinimumHeight(m_openGitHub->sizeHint().height() * 3 / 2);
     connect(m_openGitHub, &QPushButton::clicked, this, [this] { QDesktopServices::openUrl(m_verificationUrl); });
@@ -130,10 +134,36 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     doneLayout->addWidget(close, 0, Qt::AlignLeft);
     doneLayout->addStretch();
 
+    // ---- 2b. An access token, on a GitLab server with no GitEase application ----
+    auto *tokenPage = new QWidget(m_pages);
+    auto *tokenLayout = new QVBoxLayout(tokenPage);
+    tokenLayout->addWidget(heading(core::L(QStringLiteral("signIn.tokenTitle"), host), tokenPage));
+    tokenLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.tokenIntro"), host), tokenPage));
+    auto *openTokenPage = new QPushButton(core::L(QStringLiteral("signIn.openTokenPage")), tokenPage);
+    connect(openTokenPage, &QPushButton::clicked, this, [this] { QDesktopServices::openUrl(m_session.host().accessTokenPage()); });
+    tokenLayout->addWidget(openTokenPage, 0, Qt::AlignLeft);
+    m_tokenField->setParent(tokenPage);
+    m_tokenField->setEchoMode(QLineEdit::Password);
+    m_tokenField->setPlaceholderText(core::L(QStringLiteral("signIn.tokenPlaceholder")));
+    tokenLayout->addWidget(m_tokenField);
+    auto *useToken = new QPushButton(core::L(QStringLiteral("signIn.tokenSignIn")), tokenPage);
+    useToken->setDefault(true);
+    useToken->setEnabled(false);
+    connect(m_tokenField, &QLineEdit::textChanged, useToken, [useToken](const QString &text) { useToken->setEnabled(!text.trimmed().isEmpty()); });
+    connect(useToken, &QPushButton::clicked, this, [this] {
+        core::HostToken token;
+        token.access = m_tokenField->text().trimmed();
+        m_tokenField->clear();
+        finishSignIn(token);
+    });
+    tokenLayout->addWidget(useToken, 0, Qt::AlignLeft);
+    tokenLayout->addStretch();
+
     m_pages->addWidget(intro);
     m_pages->addWidget(codePage);
     m_pages->addWidget(problemPage);
     m_pages->addWidget(donePage);
+    m_pages->addWidget(tokenPage);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -147,46 +177,24 @@ SignInDialog::SignInDialog(GitHubSession &session, QWidget *parent)
     connect(m_flow, &core::DeviceFlow::failed, this, [this](core::DeviceFlow::Failure failure, const QString &) {
         switch (failure) {
         case core::DeviceFlow::Failure::Offline:
-            showProblem(core::L(QStringLiteral("signIn.giteaseCouldntReachGithubCheckInternet")));
+            showProblem(core::L(QStringLiteral("session.couldntReachHost"), {{QStringLiteral("host"), m_session.host().displayName()}}));
             break;
         case core::DeviceFlow::Failure::Denied:
-            showProblem(core::L(QStringLiteral("signIn.signCancelledGithubMistakeJustTry")));
+            showProblem(core::L(QStringLiteral("signIn.cancelledOnHost"), {{QStringLiteral("host"), m_session.host().displayName()}}));
             break;
         case core::DeviceFlow::Failure::Expired:
             showProblem(core::L(QStringLiteral("signIn.codeExpiredBeforeEnteredTryAgain")));
             break;
         case core::DeviceFlow::Failure::Other:
-            showProblem(core::L(QStringLiteral("signIn.githubDidntAllowSignRightNow")));
+            showProblem(core::L(QStringLiteral("signIn.hostDidntAllowRightNow"), {{QStringLiteral("host"), m_session.host().displayName()}}));
             break;
         }
     });
-    connect(m_flow, &core::DeviceFlow::succeeded, this, [this](const QString &token) {
-        m_waiting->setText(core::L(QStringLiteral("signIn.approvedFinishingMore")));
-        if (m_otherProfile) {
-            m_session.connectForOtherProfile(token, [this](const core::GitHubUser &user, const QString &problem) {
-                if (!problem.isEmpty()) {
-                    showProblem(problem);
-                    return;
-                }
-                m_otherProfile(user);
-                m_done->setText(core::L(QStringLiteral("profiles.connectedForProfile"), {{QStringLiteral("account"), user.login}}));
-                m_pages->setCurrentIndex(3);
-            });
-            return;
-        }
-        m_session.completeSignIn(token, [this](const QString &problem) {
-            if (!problem.isEmpty()) {
-                showProblem(problem);
-                return;
-            }
-            m_done->setText(core::L(QStringLiteral("signIn.signedGithubAccountGiteaseNowPut"), {{QStringLiteral("account"), m_session.user().login}}));
-            m_pages->setCurrentIndex(3);
-        });
-    });
+    connect(m_flow, &core::DeviceFlow::succeeded, this, &SignInDialog::finishSignIn);
     connect(this, &QDialog::finished, m_flow, &core::DeviceFlow::cancel);
 }
 
-bool SignInDialog::ensureSignedIn(GitHubSession &session, QWidget *parent, const QString &reason)
+bool SignInDialog::ensureSignedIn(HostSession &session, QWidget *parent, const QString &reason)
 {
     if (session.isSignedIn())
         return true;
@@ -204,8 +212,13 @@ void SignInDialog::setReason(const QString &reason)
 
 void SignInDialog::start()
 {
+    if (!m_session.host().hasDeviceSignIn()) {
+        m_pages->setCurrentIndex(4); // the access token page
+        m_tokenField->setFocus();
+        return;
+    }
     m_code->setText(QStringLiteral("…"));
-    m_waiting->setText(core::L(QStringLiteral("signIn.askingGithubCodeMore")));
+    m_waiting->setText(core::L(QStringLiteral("signIn.askingHostCode"), {{QStringLiteral("host"), m_session.host().displayName()}}));
     m_openGitHub->setEnabled(false);
     m_pages->setCurrentIndex(1);
     m_flow->start();
@@ -217,7 +230,33 @@ void SignInDialog::showCode(const QString &code, const QUrl &url)
     m_verificationUrl = url;
     m_openGitHub->setEnabled(true);
     QApplication::clipboard()->setText(code);
-    m_waiting->setText(core::L(QStringLiteral("signIn.waitingApproveGithubWindowContinuesBy")));
+    m_waiting->setText(core::L(QStringLiteral("signIn.waitingApproveOnHost"), {{QStringLiteral("host"), m_session.host().displayName()}}));
+}
+
+void SignInDialog::finishSignIn(const core::HostToken &token)
+{
+    m_waiting->setText(core::L(QStringLiteral("signIn.approvedFinishingMore")));
+    if (m_otherProfile) {
+        m_session.connectForOtherProfile(token, [this](const core::HostAccount &user, const QString &problem) {
+            if (!problem.isEmpty()) {
+                showProblem(problem);
+                return;
+            }
+            m_otherProfile(user);
+            m_done->setText(core::L(QStringLiteral("profiles.connectedForProfile"), {{QStringLiteral("account"), user.login}}));
+            m_pages->setCurrentIndex(3);
+        });
+        return;
+    }
+    m_session.completeSignIn(token, [this](const QString &problem) {
+        if (!problem.isEmpty()) {
+            showProblem(problem);
+            return;
+        }
+        m_done->setText(core::L(QStringLiteral("signIn.signedInToHost"),
+                                {{QStringLiteral("host"), m_session.host().displayName()}, {QStringLiteral("account"), m_session.user().login}}));
+        m_pages->setCurrentIndex(3);
+    });
 }
 
 void SignInDialog::showProblem(const QString &text)

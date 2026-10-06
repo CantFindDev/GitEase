@@ -24,7 +24,7 @@ class AppSettings;
 
 namespace gitease::ui {
 
-class GitHubSession;
+class HostSession;
 class IconButton;
 class RepositoryPage;
 
@@ -51,7 +51,7 @@ public:
         bool isValid() const { return backend && page && host; }
     };
 
-    RepositoryTabs(BackendFactory makeBackend, const platform::IPlatform &platform, GitHubSession &session,
+    RepositoryTabs(BackendFactory makeBackend, const platform::IPlatform &platform, HostSession &session,
                    app::AppSettings &settings, QWidget *parent = nullptr);
     ~RepositoryTabs() override;
 
@@ -171,7 +171,7 @@ private:
 
     BackendFactory m_makeBackend;
     const platform::IPlatform &m_platform;
-    GitHubSession &m_session;
+    HostSession &m_session;
     app::AppSettings &m_settings;
     QTabWidget *m_tabs;
     QList<Tab> m_open; // parallel to the tab widget's own order

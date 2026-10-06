@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QList>
+#include <utility>
+
 #include <QByteArray>
 #include <QList>
 #include <QStringList>
@@ -41,6 +44,15 @@ public:
     /// the connection was removed.
     QString gitHubLastLogin() const;
     void setGitHubLastLogin(const QString &login);
+    /// The same two for the connection kept under `prefix` ("github", "gitlab/<host>").
+    QString accountLogin(const QString &prefix) const;
+    void setAccountLogin(const QString &prefix, const QString &login);
+    QString accountLastLogin(const QString &prefix) const;
+    void setAccountLastLogin(const QString &prefix, const QString &login);
+    /// The GitLabs this profile is connected to, as (address, GitEase's application id there; empty
+    /// when the server has none), in the order they were added.
+    QList<std::pair<QString, QString>> gitLabServers() const;
+    void setGitLabServers(const QList<std::pair<QString, QString>> &servers);
 
     /// Reads and writes the per-profile settings (recent projects, windows, GitHub account,
     /// picture) under `scope` ("profiles/<id>/", ProfileStore::scope); empty uses the old top-level keys.

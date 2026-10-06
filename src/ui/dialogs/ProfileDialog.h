@@ -15,7 +15,7 @@ class QVBoxLayout;
 
 namespace gitease::ui {
 
-class GitHubSession;
+class HostSession;
 
 /// One profile (docs/08): what it is called (Work, School), the picture the team sees, the name and
 /// email its snapshots are saved with, and its connections (GitHub now, others later), each of
@@ -25,7 +25,7 @@ class GitHubSession;
 class ProfileDialog final : public QDialog {
     Q_OBJECT
 public:
-    ProfileDialog(GitHubSession &session, const QString &profileId, QWidget *parent = nullptr);
+    ProfileDialog(HostSession &session, const QString &profileId, QWidget *parent = nullptr);
 
     /// The profile that was made or saved.
     QString profileId() const { return m_id; }
@@ -50,6 +50,8 @@ private:
     void fillIdentitySources();
     /// Lists the connections with Sign in / Sign out / Remove, as they are now.
     void updateConnections();
+    /// The profile's GitLabs, each with Sign in / Sign out and Remove, then "Connect GitLab…".
+    void addGitLabRows();
     /// Asks, then deletes this profile (never the one in use).
     void confirmDelete();
     /// Forgets the account connected for a profile being made.
@@ -61,7 +63,7 @@ private:
     /// Shows `text` as the reason Save did not go through.
     void showProblem(const QString &text);
 
-    GitHubSession &m_session;
+    HostSession &m_session;
     QString m_id;
     PictureChoice m_choice = PictureChoice::Keep;
     QString m_imagePath;
@@ -75,7 +77,7 @@ private:
     QComboBox *m_identityFrom;  ///< "As typed here" or a connection the name and email come from
     QString m_typedName;        ///< the typed name and email, kept while a connection's are shown
     QString m_typedEmail;
-    core::GitHubUser m_pending; ///< the GitHub account connected for a profile being made
+    core::HostAccount m_pending; ///< the GitHub account connected for a profile being made
     QLabel *m_heading = nullptr;     ///< the profile's name, big, beside its picture
     QLabel *m_subheading = nullptr;  ///< its name and email under that
     class SettingsCard *m_connectionsCard = nullptr;

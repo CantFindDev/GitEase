@@ -14,7 +14,8 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
 #include "ui/shell/Profile.h"
 
 #include <QCoreApplication>
@@ -29,7 +30,7 @@ Application::Application()
     , m_recentRepos(m_qsettings)
     , m_profiles(m_qsettings)
     , m_http(std::make_unique<core::QtHttpClient>(QStringLiteral("GitEase/%1").arg(QCoreApplication::applicationVersion())))
-    , m_session(new ui::GitHubSession(*m_platform, m_settings, *m_http, this))
+    , m_connections(new ui::Connections(*m_platform, m_settings, *m_http, this))
     , m_theme(new ui::ThemeController(m_platform->preferredWidgetStyle(), this))
     , m_locator(new core::GitLocator(*m_platform, this))
 {
@@ -73,18 +74,18 @@ void Application::start(const QString &folderToOpen)
     ui::Icons::instance().setHotReload(true);
 #endif
 
-    // git asks this executable for the GitHub sign-in (see GitCredentials and AskPass).
+    // git asks this executable for the hosts' sign-ins (see GitCredentials and AskPass).
     core::GitCredentials::setAskPassProgram(QCoreApplication::applicationFilePath());
     core::CredentialChannel::instance().listen();
-    // The active profile decides which projects, git name and GitHub account are used (docs/08);
+    // The active profile decides which projects, git name and accounts are used (docs/08);
     // the first time, everything saved before profiles existed becomes the first profile.
-    ui::Profile::install(m_settings, *m_session, this);
+    ui::Profile::install(m_settings, *m_connections, this);
     ui::Profile::instance().useProfiles(m_profiles, m_recentRepos);
-    m_session->restore();
+    m_connections->restore();
 
     // Panels could once be floated and stacked; what that saved means nothing now (docs/07).
     m_settings.forgetOldPanelLayout();
-    m_windows = std::make_unique<ui::WindowManager>(*m_platform, m_settings, m_recentRepos, *m_theme, *m_session);
+    m_windows = std::make_unique<ui::WindowManager>(*m_platform, m_settings, m_recentRepos, *m_theme, *m_connections);
     connect(m_windows.get(), &ui::WindowManager::checkForGitRequested, this, [this] {
         m_windows->showSearchingForGit();
         m_locator->locate();

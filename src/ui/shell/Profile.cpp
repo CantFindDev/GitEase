@@ -6,7 +6,8 @@
 #include "core/model/Presence.h"
 #include "core/notes/Notes.h"
 #include "ui/components/AvatarPictures.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
 #include "core/github/HttpClient.h"
 
 #include <QBuffer>
@@ -57,18 +58,19 @@ Profile &Profile::instance()
     return *g_profile;
 }
 
-void Profile::install(app::AppSettings &settings, GitHubSession &session, QObject *parent)
+void Profile::install(app::AppSettings &settings, Connections &connections, QObject *parent)
 {
     if (!g_profile)
-        g_profile = new Profile(settings, session, parent);
+        g_profile = new Profile(settings, connections, parent);
 }
 
-Profile::Profile(app::AppSettings &settings, GitHubSession &session, QObject *parent)
+Profile::Profile(app::AppSettings &settings, Connections &connections, QObject *parent)
     : QObject(parent)
     , m_settings(settings)
-    , m_session(session)
+    , m_connections(connections)
+    , m_session(connections.gitHub())
 {
-    connect(&m_session, &GitHubSession::changed, this, [this] {
+    connect(&m_session, &HostSession::changed, this, [this] {
         keepGitHubPicture();
         keepGitHubIdentity();
         if (pictureSource() == QLatin1String("github"))
@@ -188,7 +190,7 @@ void Profile::keepGitHubIdentity()
     }
     if (!m_session.isSignedIn())
         return;
-    const core::GitHubUser &user = m_session.user();
+    const core::HostAccount &user = m_session.user();
     if (user.id == 0)
         return; // only the login is known until GitHub answers
     const QString id = activeId();
@@ -239,7 +241,7 @@ bool Profile::isGitHubSignedIn(const QString &id) const
     return !m_store->value(id, QStringLiteral("github/login")).toString().isEmpty();
 }
 
-void Profile::connectGitHub(const QString &id, const core::GitHubUser &user)
+void Profile::connectGitHub(const QString &id, const core::HostAccount &user)
 {
     if (!m_store || !m_store->contains(id) || id == activeId())
         return;
@@ -362,7 +364,7 @@ void Profile::activate(const QString &id)
         return;
     m_store->setActiveId(id);
     applyActive();
-    m_session.reload();
+    m_connections.reload();
     reload();
     emit activeChanged();
 }

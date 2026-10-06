@@ -17,14 +17,14 @@
 namespace gitease::ui {
 
 WindowManager::WindowManager(const platform::IPlatform &platform, app::AppSettings &settings,
-                             app::RecentReposStore &recentRepos, ThemeController &theme, GitHubSession &session,
+                             app::RecentReposStore &recentRepos, ThemeController &theme, Connections &connections,
                              QObject *parent)
     : QObject(parent)
     , m_platform(platform)
     , m_settings(settings)
     , m_recentRepos(recentRepos)
     , m_theme(theme)
-    , m_session(session)
+    , m_connections(connections)
 {
     connect(qApp, &QCoreApplication::aboutToQuit, this, &WindowManager::save);
     connect(&Profile::instance(), &Profile::pickerRequested, this, [this] {
@@ -58,7 +58,7 @@ void WindowManager::start()
 
 MainWindow *WindowManager::createWindow()
 {
-    auto *window = new MainWindow(m_platform, m_settings, m_recentRepos, m_theme, m_session);
+    auto *window = new MainWindow(m_platform, m_settings, m_recentRepos, m_theme, m_connections);
     m_windows.append(window);
     connect(window, &MainWindow::checkForGitRequested, this, &WindowManager::checkForGitRequested);
     connect(window, &MainWindow::openProjectsChanged, this, &WindowManager::save);

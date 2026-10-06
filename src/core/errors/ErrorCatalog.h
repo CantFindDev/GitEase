@@ -35,16 +35,20 @@ struct ErrorEntry {
 // no new wording; adding a language is one new file and no new phrases.
 class ErrorCatalog {
 public:
-    // Reads rules.json and `host`'s own file. Safe to call again to switch host or reload.
-    // Returns false when rules.json is missing or broken, which leaves the catalog empty.
-    static bool load(const QString &host = QStringLiteral("github"));
+    // Reads rules.json and each of `hosts`' own files (the first one's name is used when no host's
+    // own words matched). Safe to call again to reload. Returns false when rules.json is missing or
+    // broken, which leaves the catalog empty.
+    static bool load(const QStringList &hosts = {QStringLiteral("github"), QStringLiteral("gitlab")});
+    /// Only `host`'s own file besides rules.json (none when empty).
+    static bool load(const QString &host);
     static QString activeHost();
 
     static const QList<ErrorEntry> &entries();
 
     // The first rule whose phrase appears in `output` (case-insensitive), or nullptr.
     // Rules are tried in `order`, so a service's specific wording is tested before a general phrase.
-    static const ErrorEntry *match(const QString &output);
+    // `hostName` gets the service whose own words matched ("GitLab"), empty when they were git's.
+    static const ErrorEntry *match(const QString &output, QString *hostName = nullptr);
 
     static const ErrorEntry *find(const QString &code);
     static const ErrorEntry *findById(const QString &id);

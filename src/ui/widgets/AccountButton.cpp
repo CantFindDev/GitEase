@@ -2,7 +2,7 @@
 #include "core/i18n/Localization.h"
 
 #include "ui/dialogs/SignInDialog.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/HostSession.h"
 
 #include <QDesktopServices>
 #include <QMenu>
@@ -11,7 +11,7 @@
 
 namespace gitease::ui {
 
-AccountButton::AccountButton(GitHubSession &session, QWidget *parent)
+AccountButton::AccountButton(HostSession &session, QWidget *parent)
     : QToolButton(parent)
     , m_session(session)
 {
@@ -24,7 +24,7 @@ AccountButton::AccountButton(GitHubSession &session, QWidget *parent)
             dialog.exec();
         }
     });
-    connect(&m_session, &GitHubSession::changed, this, &AccountButton::refresh);
+    connect(&m_session, &HostSession::changed, this, &AccountButton::refresh);
     refresh();
 }
 
@@ -45,8 +45,8 @@ void AccountButton::refresh()
 
     auto *menu = new QMenu(this);
     menu->addAction(core::L(QStringLiteral("account.signedAccount"), {{QStringLiteral("account"), user.login}}))->setEnabled(false);
-    menu->addAction(core::L(QStringLiteral("account.openMyGithubPage")), this, [login = user.login] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/%1").arg(login)));
+    menu->addAction(core::L(QStringLiteral("account.openMyGithubPage")), this, [this, login = user.login] {
+        QDesktopServices::openUrl(m_session.host().profileUrl(login));
     });
     menu->addSeparator();
     menu->addAction(core::L(QStringLiteral("account.signOut")), this, [this] {

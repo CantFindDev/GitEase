@@ -25,6 +25,7 @@ struct MatchRule {
     QString id;
     int order = 0;
     QStringList phrases;
+    QString hostName; ///< the service whose own words these are ("GitLab"); empty for git's
 };
 
 // Everything loaded from the data files. Kept in one place so a reload swaps it all at once.
@@ -32,9 +33,9 @@ struct Catalog {
     QList<ErrorEntry> entries;
     QHash<QString, int> byId;     // id -> index into entries
     QList<MatchRule> rules;       // sorted by order
-    QHash<QString, QVariantMap> hostWording; // id -> field -> sentence
-    QString host;        // the id used for file names, e.g. "github"
-    QString hostName;    // what the person is shown, e.g. "GitHub"
+    QHash<QString, QHash<QString, QVariantMap>> hostWording; // host name -> id -> field -> sentence
+    QString host;        // the first host's id, used for file names, e.g. "github"
+    QString hostName;    // what the person is shown when no host's own words matched, e.g. "GitHub"
     bool loaded = false;
 };
 
@@ -112,9 +113,14 @@ QStringList stringsOf(const QJsonValue &value)
 
 bool ErrorCatalog::load(const QString &host)
 {
+    return load(host.isEmpty() ? QStringList() : QStringList{host});
+}
+
+bool ErrorCatalog::load(const QStringList &hosts)
+{
     Catalog fresh;
-    fresh.host = host;
-    fresh.hostName = host; // replaced below by the host file's own spelling
+    fresh.host = hosts.value(0);
+    fresh.hostName = fresh.host; // replaced below by the host file's own spelling
 
     const std::optional<QJsonObject> rules = readObject(QStringLiteral("hosts/rules.json"));
     if (!rules)
@@ -140,27 +146,30 @@ bool ErrorCatalog::load(const QString &host)
         fresh.entries.append(entry);
     }
 
-    // The host's own wording: extra phrases for errors it words differently, and sentence overrides.
-    if (!host.isEmpty()) {
-        if (const auto hostFile = readObject(QStringLiteral("hosts/%1.json").arg(host))) {
-            for (const QJsonValue &value : hostFile->value(QStringLiteral("rules")).toArray()) {
-                const QJsonObject object = value.toObject();
-                const QString id = object.value(QStringLiteral("id")).toString();
-                const QStringList phrases = stringsOf(object.value(QStringLiteral("phrases")));
-                if (id.isEmpty() || phrases.isEmpty())
-                    continue;
-                fresh.rules.append(MatchRule{id, object.value(QStringLiteral("order")).toInt(), phrases});
-                // Searching should find a host phrase too, so keep it on the entry as well.
-                if (const auto at = fresh.byId.constFind(id); at != fresh.byId.constEnd())
-                    fresh.entries[*at].phrases += phrases;
-            }
-            const QString shown = hostFile->value(QStringLiteral("displayName")).toString();
-            if (!shown.isEmpty())
-                fresh.hostName = shown;
-            const QJsonObject wording = hostFile->value(QStringLiteral("wording")).toObject();
-            for (auto it = wording.constBegin(); it != wording.constEnd(); ++it)
-                fresh.hostWording.insert(it.key(), it.value().toObject().toVariantMap());
+    // Each host's own wording: extra phrases for errors it words differently, and sentence overrides.
+    for (const QString &host : hosts) {
+        const auto hostFile = readObject(QStringLiteral("hosts/%1.json").arg(host));
+        if (!hostFile)
+            continue;
+        QString shown = hostFile->value(QStringLiteral("displayName")).toString();
+        if (shown.isEmpty())
+            shown = host;
+        if (host == fresh.host)
+            fresh.hostName = shown;
+        for (const QJsonValue &value : hostFile->value(QStringLiteral("rules")).toArray()) {
+            const QJsonObject object = value.toObject();
+            const QString id = object.value(QStringLiteral("id")).toString();
+            const QStringList phrases = stringsOf(object.value(QStringLiteral("phrases")));
+            if (id.isEmpty() || phrases.isEmpty())
+                continue;
+            fresh.rules.append(MatchRule{id, object.value(QStringLiteral("order")).toInt(), phrases, shown});
+            // Searching should find a host phrase too, so keep it on the entry as well.
+            if (const auto at = fresh.byId.constFind(id); at != fresh.byId.constEnd())
+                fresh.entries[*at].phrases += phrases;
         }
+        const QJsonObject wording = hostFile->value(QStringLiteral("wording")).toObject();
+        for (auto it = wording.constBegin(); it != wording.constEnd(); ++it)
+            fresh.hostWording[shown].insert(it.key(), it.value().toObject().toVariantMap());
     }
 
     std::stable_sort(fresh.rules.begin(), fresh.rules.end(),
@@ -183,7 +192,7 @@ const QList<ErrorEntry> &ErrorCatalog::entries()
     return shared.entries;
 }
 
-const ErrorEntry *ErrorCatalog::match(const QString &output)
+const ErrorEntry *ErrorCatalog::match(const QString &output, QString *hostName)
 {
     if (output.trimmed().isEmpty())
         return nullptr;
@@ -191,8 +200,11 @@ const ErrorEntry *ErrorCatalog::match(const QString &output)
     const QString text = output.toLower();
     for (const MatchRule &rule : catalog().rules) {
         for (const QString &phrase : rule.phrases) {
-            if (text.contains(phrase))
+            if (text.contains(phrase)) {
+                if (hostName)
+                    *hostName = rule.hostName;
                 return findById(rule.id);
+            }
         }
     }
     return nullptr;
@@ -247,9 +259,12 @@ QString ErrorCatalog::wording(const QString &id, const QString &field, const QVa
     if (id.isEmpty())
         return {};
     entries();
-    // The host speaks first, but only for the sentences it actually overrides.
-    const auto host = catalog().hostWording.constFind(id);
-    if (host != catalog().hostWording.constEnd()) {
+    // The host speaks first, but only for the sentences it actually overrides. Which host: the one
+    // whose words were recognised (the "host" parameter), else the first one loaded.
+    const QString hostName = parameters.value(QStringLiteral("host"), catalog().hostName).toString();
+    const QHash<QString, QVariantMap> overrides = catalog().hostWording.value(hostName);
+    const auto host = overrides.constFind(id);
+    if (host != overrides.constEnd()) {
         const QString sentence = host->value(field).toString();
         if (!sentence.isEmpty()) {
             QVariantMap all = parameters;

@@ -7,7 +7,8 @@
 #include "core/process/GitIdentity.h"
 #include "platform/IPlatform.h"
 #include "ui/dialogs/ProfileDialog.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
 #include "ui/pages/ProfilePickerPage.h"
 #include "ui/pages/WelcomePage.h"
 #include "ui/shell/PresenceTracker.h"
@@ -46,19 +47,19 @@ private slots:
         m_store = std::make_unique<app::ProfileStore>(*m_raw);
         m_platform = platform::createPlatform();
         m_http = std::make_unique<core::QtHttpClient>(QStringLiteral("GitEase-test"));
-        m_session = std::make_unique<ui::GitHubSession>(*m_platform, *m_settings, *m_http);
+        m_connections = std::make_unique<ui::Connections>(*m_platform, *m_settings, *m_http);
         // What one person had before profiles existed.
         m_settings->setGitHubLogin(QStringLiteral("ayse-home"));
         m_recent->add(m_dir.path());
         ui::PresenceTracker::install(*m_settings, qApp);
-        ui::Profile::install(*m_settings, *m_session, qApp);
+        ui::Profile::install(*m_settings, *m_connections, qApp);
         ui::Profile::instance().useProfiles(*m_store, *m_recent);
     }
 
     void cleanupTestCase()
     {
         core::GitIdentity::set({}, {});
-        m_session->setLoginInUseElsewhere({});
+        m_connections->gitHub().setLoginInUseElsewhere({});
     }
 
     void switchingChangesProjectsAccountAndName()
@@ -109,7 +110,7 @@ private slots:
         profile.setIdentitySource(id, QStringLiteral("github"));
 
         // Removing the connection goes back to what was typed.
-        m_session->removeAccount();
+        m_connections->gitHub().removeAccount();
         QCOMPARE(profile.identitySource(id), QStringLiteral("custom"));
         QCOMPARE(core::GitIdentity::name(), typed.name);
         m_settings->setGitHubLogin(QStringLiteral("ayse-home")); // as it was, for the pictures below
@@ -119,10 +120,11 @@ private slots:
     {
         ui::Profile &profile = ui::Profile::instance();
         const QString school = profile.createProfile(QStringLiteral("Okul"), QStringLiteral("Ayşe"), QStringLiteral("ayse@okul.example"));
-        core::GitHubUser user;
+        core::HostAccount user;
         user.id = 7;
         user.login = QStringLiteral("ayse-home"); // the same account as the home profile: its keychain entry stays
         user.name = QStringLiteral("Ayşe Okul");
+        user.noReplyAddress = QStringLiteral("7+ayse-home@users.noreply.github.com"); // as GitHubApi::parseUser sets it
         profile.connectGitHub(school, user);
         QVERIFY(profile.isGitHubSignedIn(school));
         QCOMPARE(profile.connectionIdentity(school, QStringLiteral("github")).second, QStringLiteral("7+ayse-home@users.noreply.github.com"));
@@ -153,7 +155,7 @@ private slots:
         picker.show();
         QTest::qWait(100);
         QSignalSpy chosen(&picker, &ui::ProfilePickerPage::chosen);
-        ui::ProfileDialog dialog(*m_session, profile.activeId());
+        ui::ProfileDialog dialog(m_connections->gitHub(), profile.activeId());
         dialog.setAttribute(Qt::WA_DontShowOnScreen);
         dialog.show();
         QTest::qWait(100);
@@ -166,7 +168,7 @@ private slots:
             dialog.grab().save(QDir(shots).filePath(QStringLiteral("profile-dialog.png")));
             if (auto *scroll = dialog.findChild<QScrollArea *>())
                 scroll->widget()->grab().save(QDir(shots).filePath(QStringLiteral("profile-dialog-full.png")));
-            ui::WelcomePage welcome(*m_session);
+            ui::WelcomePage welcome(m_connections->gitHub());
             welcome.setAttribute(Qt::WA_DontShowOnScreen);
             welcome.resize(1512, 900);
             welcome.show();
@@ -175,7 +177,7 @@ private slots:
             for (const app::ProfileRecord &other : profile.profiles()) {
                 if (other.id == profile.activeId())
                     continue;
-                ui::ProfileDialog another(*m_session, other.id);
+                ui::ProfileDialog another(m_connections->gitHub(), other.id);
                 another.setAttribute(Qt::WA_DontShowOnScreen);
                 another.show();
                 QTest::qWait(100);
@@ -184,7 +186,7 @@ private slots:
                     scroll->widget()->grab().save(QDir(shots).filePath(QStringLiteral("profile-other-full.png")));
                 break;
             }
-            ui::ProfileDialog fresh(*m_session, QString());
+            ui::ProfileDialog fresh(m_connections->gitHub(), QString());
             fresh.setAttribute(Qt::WA_DontShowOnScreen);
             fresh.show();
             QTest::qWait(100);
@@ -200,7 +202,7 @@ private:
     std::unique_ptr<app::ProfileStore> m_store;
     std::unique_ptr<platform::IPlatform> m_platform;
     std::unique_ptr<core::QtHttpClient> m_http;
-    std::unique_ptr<ui::GitHubSession> m_session;
+    std::unique_ptr<ui::Connections> m_connections;
     std::unique_ptr<ui::ThemeController> m_theme;
 };
 

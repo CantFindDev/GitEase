@@ -20,7 +20,7 @@ struct GitInstallation;
 
 namespace gitease::ui {
 
-class GitHubSession;
+class Connections;
 class MainWindow;
 class ThemeController;
 
@@ -33,7 +33,7 @@ public:
     using BackendFactory = std::function<core::IGitBackend *(QObject *parent)>;
 
     WindowManager(const platform::IPlatform &platform, app::AppSettings &settings, app::RecentReposStore &recentRepos,
-                  ThemeController &theme, GitHubSession &session, QObject *parent = nullptr);
+                  ThemeController &theme, Connections &connections, QObject *parent = nullptr);
     ~WindowManager() override;
 
     /// Shows the first window, at the size and place it was left in, while git is being looked for.
@@ -72,7 +72,7 @@ private:
     app::AppSettings &m_settings;
     app::RecentReposStore &m_recentRepos;
     ThemeController &m_theme;
-    GitHubSession &m_session;
+    Connections &m_connections;
     core::IGitBackend *m_scratch = nullptr;
     BackendFactory m_makeBackend;
     QList<MainWindow *> m_windows;

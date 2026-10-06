@@ -202,7 +202,7 @@ private:
 
 } // namespace
 
-WelcomePage::WelcomePage(GitHubSession &session, QWidget *parent)
+WelcomePage::WelcomePage(HostSession &session, QWidget *parent)
     : QWidget(parent)
     , m_title(new QLabel(this))
     , m_subtitle(new QLabel(this))

@@ -9,7 +9,7 @@
 #include <utility>
 
 namespace gitease::core {
-struct GitHubUser;
+struct HostAccount;
 }
 namespace gitease::app {
 class AppSettings;
@@ -18,7 +18,8 @@ class RecentReposStore;
 
 namespace gitease::ui {
 
-class GitHubSession;
+class Connections;
+class HostSession;
 
 /// The person using GitEase now, across every window (docs/08): their name, email and picture, and
 /// which of their profiles (work, school, ...) is active. The picture is the one they chose, else
@@ -30,13 +31,15 @@ class Profile final : public QObject {
 public:
     /// The one profile; `install` must have run first.
     static Profile &instance();
-    /// Creates the profile from `settings`, following `session` for the GitHub picture.
-    static void install(app::AppSettings &settings, GitHubSession &session, QObject *parent);
+    /// Creates the profile from `settings`, following the GitHub connection for the GitHub picture.
+    static void install(app::AppSettings &settings, Connections &connections, QObject *parent);
 
     /// Turns profiles on: makes the first one from what was saved before (once), and reads the
     /// active profile's settings, projects and git name and email from then on.
     void useProfiles(app::ProfileStore &store, app::RecentReposStore &recentRepos);
     bool hasProfiles() const { return m_store != nullptr; }
+    /// GitHub and the GitLabs the profile in use is connected to.
+    Connections &connections() const { return m_connections; }
 
     QString name() const { return m_name; }
     QString email() const { return m_email; }
@@ -83,7 +86,7 @@ public:
     bool isGitHubSignedIn(const QString &id) const;
     /// Connects profile `id` (not the active one; its token is already in the keychain) to `user`:
     /// its account, name, email and picture.
-    void connectGitHub(const QString &id, const core::GitHubUser &user);
+    void connectGitHub(const QString &id, const core::HostAccount &user);
     /// Signs profile `id` out of GitHub, remembering the account; the active one signs out its session.
     void signOutGitHub(const QString &id);
     /// Forgets profile `id`'s GitHub account; its name and email go back to the typed ones.
@@ -137,7 +140,7 @@ signals:
     void pickerRequested();
 
 private:
-    Profile(app::AppSettings &settings, GitHubSession &session, QObject *parent);
+    Profile(app::AppSettings &settings, Connections &connections, QObject *parent);
     /// The folder kept for profile `id` in app data; with no profiles, the old <app data>/profile.
     QString folderOf(const QString &id) const;
     /// Where a chosen picture is kept.
@@ -157,7 +160,8 @@ private:
     void reload();
 
     app::AppSettings &m_settings;
-    GitHubSession &m_session;
+    Connections &m_connections;
+    HostSession &m_session; ///< the GitHub connection
     app::ProfileStore *m_store = nullptr;
     app::RecentReposStore *m_recentRepos = nullptr;
     QString m_name;

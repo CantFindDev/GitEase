@@ -154,6 +154,26 @@ private slots:
         QVERIFY(ErrorCatalog::match(QStringLiteral("remote: error: GH001: something")) != nullptr);
     }
 
+    void gitLabsOwnWordsAreKnownAndNamed()
+    {
+        QString host;
+        const ErrorEntry *entry = ErrorCatalog::match(
+            QStringLiteral("remote: GitLab: You are not allowed to push code to protected branches on this project."), &host);
+        QVERIFY(entry);
+        QCOMPARE(entry->id, QStringLiteral("err_versionProtected"));
+        QCOMPARE(host, QStringLiteral("GitLab"));
+        const ErrorEntry *big = ErrorCatalog::match(QStringLiteral("remote: GitLab: File art.psd is larger than the allowed size of 100 MiB"), &host);
+        QVERIFY(big);
+        QCOMPARE(big->id, QStringLiteral("err_fileTooBig"));
+        // GitLab's own sentence, not GitHub's fixed 100 MB.
+        const QString message = big->message({{QStringLiteral("host"), host}});
+        QVERIFY2(message.contains(QStringLiteral("whoever runs it")), qPrintable(message));
+        QVERIFY(!message.contains(QStringLiteral("100 MB")));
+        // GitHub's words still say GitHub.
+        ErrorCatalog::match(QStringLiteral("remote: error: GH001: Large files detected"), &host);
+        QCOMPARE(host, QStringLiteral("GitHub"));
+    }
+
     void catalogIsComplete()
     {
         QSet<QString> codes;

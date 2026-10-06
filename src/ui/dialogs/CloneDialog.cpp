@@ -3,14 +3,17 @@
 
 #include "app/settings/AppSettings.h"
 #include "core/fs/PathUtils.h"
-#include "core/github/GitHub.h"
+#include "core/host/Host.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/SignInDialog.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
+#include "ui/theme/Icons.h"
 
+#include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -22,6 +25,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTabWidget>
@@ -44,10 +48,13 @@ QString defaultProjectsFolder(const app::AppSettings &settings)
 
 } // namespace
 
-CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app::AppSettings &settings, QWidget *parent)
+CloneDialog::CloneDialog(core::IGitBackend &backend, Connections &connections, app::AppSettings &settings, QWidget *parent)
     : QDialog(parent)
     , m_backend(backend)
-    , m_session(session)
+    , m_connections(connections)
+    , m_account(new QComboBox(this))
+    , m_signInText(new QLabel(this))
+    , m_signIn(new QPushButton(this))
     , m_settings(settings)
     , m_sources(new QTabWidget(this))
     , m_accountPages(new QStackedWidget(this))
@@ -70,15 +77,15 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app
     // ---- Source 1: the signed-in account's projects ----
     auto *signedOut = new QWidget(m_accountPages);
     auto *signedOutLayout = new QVBoxLayout(signedOut);
-    auto *signInText = new QLabel(core::L(QStringLiteral("download.signGithubSeeProjectsOnesShared")), signedOut);
-    signInText->setWordWrap(true);
-    auto *signIn = new QPushButton(core::L(QStringLiteral("download.signGithub")), signedOut);
-    connect(signIn, &QPushButton::clicked, this, [this] {
-        if (SignInDialog::ensureSignedIn(m_session, this))
+    m_signInText->setParent(signedOut);
+    m_signInText->setWordWrap(true);
+    m_signIn->setParent(signedOut);
+    connect(m_signIn, &QPushButton::clicked, this, [this] {
+        if (SignInDialog::ensureSignedIn(session(), this))
             loadRepositories();
     });
-    signedOutLayout->addWidget(signInText);
-    signedOutLayout->addWidget(signIn, 0, Qt::AlignLeft);
+    signedOutLayout->addWidget(m_signInText);
+    signedOutLayout->addWidget(m_signIn, 0, Qt::AlignLeft);
     signedOutLayout->addStretch();
 
     auto *signedIn = new QWidget(m_accountPages);
@@ -92,11 +99,17 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app
 
     m_accountPages->addWidget(signedOut);
     m_accountPages->addWidget(signedIn);
+    auto *accountTab = new QWidget(this);
+    auto *accountLayout = new QVBoxLayout(accountTab);
+    accountLayout->setContentsMargins(0, 0, 0, 0);
+    accountLayout->addWidget(m_account);
+    accountLayout->addWidget(m_accountPages, 1);
+    connect(m_account, &QComboBox::currentIndexChanged, this, &CloneDialog::loadRepositories);
 
     // ---- Source 2: an address ----
     auto *byAddress = new QWidget(this);
     auto *addressLayout = new QVBoxLayout(byAddress);
-    auto *addressText = new QLabel(core::L(QStringLiteral("download.pasteProjectsAddressGithubItsGreen")), byAddress);
+    auto *addressText = new QLabel(core::L(QStringLiteral("download.pasteAddress")), byAddress);
     addressText->setWordWrap(true);
     m_url->setPlaceholderText(QStringLiteral("https://github.com/someone/project.git"));
     m_url->setClearButtonEnabled(true);
@@ -105,7 +118,7 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app
     addressLayout->addWidget(m_url);
     addressLayout->addStretch();
 
-    m_sources->addTab(m_accountPages, core::L(QStringLiteral("download.myGithubProjects")));
+    m_sources->addTab(accountTab, core::L(QStringLiteral("download.myProjects")));
     m_sources->addTab(byAddress, core::L(QStringLiteral("download.address")));
     connect(m_sources, &QTabWidget::currentChanged, this, &CloneDialog::updateTarget);
 
@@ -154,9 +167,13 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, GitHubSession &session, app
     layout->addLayout(buttons);
     resize(640, 560);
 
-    connect(&m_session, &GitHubSession::changed, this, &CloneDialog::loadRepositories);
+    fillAccounts();
+    connect(&m_connections, &Connections::changed, this, [this] {
+        fillAccounts();
+        loadRepositories();
+    });
     loadRepositories();
-    if (!m_session.isSignedIn())
+    if (!session().isSignedIn())
         m_sources->setCurrentIndex(1);
     updateTarget();
 }
@@ -172,32 +189,69 @@ QString CloneDialog::folderNameFromUrl(const QString &url)
     return name;
 }
 
+HostSession &CloneDialog::session() const
+{
+    const QString id = m_account->currentData().toString();
+    HostSession *chosen = id.isEmpty() ? nullptr : m_connections.forHost(id);
+    if (chosen)
+        return *chosen;
+    // Without a choice: the first account signed in, else GitHub.
+    for (HostSession *each : m_connections.sessions()) {
+        if (each->isSignedIn())
+            return *each;
+    }
+    return m_connections.gitHub();
+}
+
+void CloneDialog::fillAccounts()
+{
+    const QSignalBlocker quiet(m_account);
+    const QString chosen = m_account->currentData().toString();
+    m_account->clear();
+    for (HostSession *each : m_connections.sessions()) {
+        const QString name = each->host().displayName();
+        const QString text = each->isSignedIn()
+                                 ? core::L(QStringLiteral("download.accountOnHost"), {{QStringLiteral("host"), name}, {QStringLiteral("account"), each->user().login}})
+                                 : name;
+        m_account->addItem(themeIcon(each->host().kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab")), text,
+                           each->host().id());
+    }
+    const int keep = m_account->findData(chosen.isEmpty() ? session().host().id() : chosen);
+    m_account->setCurrentIndex(std::max(0, keep));
+    m_account->setVisible(m_account->count() > 1);
+}
+
 void CloneDialog::loadRepositories()
 {
-    m_accountPages->setCurrentIndex(m_session.isSignedIn() ? 1 : 0);
+    HostSession &account = session();
+    const QVariantMap host{{QStringLiteral("host"), account.host().displayName()}};
+    m_signInText->setText(core::L(QStringLiteral("download.signInToSee"), host));
+    m_signIn->setText(core::L(QStringLiteral("signIn.signInWithHost"), host));
+    m_accountPages->setCurrentIndex(account.isSignedIn() ? 1 : 0);
     m_repositories->clear();
-    if (!m_session.isSignedIn())
+    if (!account.isSignedIn())
         return;
-    const std::optional<QString> token = m_session.token();
-    if (!token) {
+    const std::unique_ptr<core::IHostApi> api = account.api();
+    if (!api) {
         m_repositoriesStatus->setText(core::L(QStringLiteral("download.couldntReadSignTrySigningOut")));
         return;
     }
     m_repositoriesStatus->setText(core::L(QStringLiteral("download.loadingProjectsMore")));
     QPointer<CloneDialog> self(this);
-    core::GitHubApi(m_session.http(), *token).listRepositories(this, [self](const QList<core::GitHubRepository> &repositories,
-                                                                            const core::GitHubError &error) {
-        if (!self)
-            return;
+    const QString listedFor = account.host().id();
+    api->listRepositories(this, [self, host, listedFor](const QList<core::HostRepository> &repositories, const core::HostError &error) {
+        if (!self || self->session().host().id() != listedFor)
+            return; // another account was chosen meanwhile
         if (error.isError()) {
-            self->m_repositoriesStatus->setText(error.kind == core::GitHubError::Kind::Offline
-                                                    ? core::L(QStringLiteral("download.giteaseCouldntReachGithubCheckInternet"))
-                                                    : core::L(QStringLiteral("download.githubDidntSendProjectsMessage"), {{QStringLiteral("message"), error.message}}));
+            self->m_repositoriesStatus->setText(error.kind == core::HostError::Kind::Offline
+                                                    ? core::L(QStringLiteral("session.couldntReachHost"), host)
+                                                    : core::L(QStringLiteral("download.hostDidntSendProjects"),
+                                                              {{QStringLiteral("host"), host.value(QStringLiteral("host"))}, {QStringLiteral("message"), error.message}}));
             return;
         }
-        self->m_repositoriesStatus->setText(repositories.isEmpty() ? core::L(QStringLiteral("download.dontHaveAnyProjectsGithubYet"))
+        self->m_repositoriesStatus->setText(repositories.isEmpty() ? core::L(QStringLiteral("download.noProjectsOnHostYet"), host)
                                                                    : core::L(QStringLiteral("download.pickProject")));
-        for (const core::GitHubRepository &repository : repositories) {
+        for (const core::HostRepository &repository : repositories) {
             QString text = repository.fullName;
             text += repository.isPrivate ? core::L(QStringLiteral("download.private")) : core::L(QStringLiteral("download.public"));
             if (!repository.description.isEmpty())
@@ -216,7 +270,7 @@ QString CloneDialog::chosenUrl() const
     if (m_sources->currentIndex() == 1)
         return m_url->text().trimmed();
     const QListWidgetItem *item = m_repositories->currentItem();
-    return item && m_session.isSignedIn() ? item->data(kUrlRole).toString() : QString();
+    return item && session().isSignedIn() ? item->data(kUrlRole).toString() : QString();
 }
 
 QString CloneDialog::targetFolder() const

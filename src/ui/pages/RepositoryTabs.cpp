@@ -358,7 +358,7 @@ public:
 } // namespace
 
 RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlatform &platform,
-                               GitHubSession &session, app::AppSettings &settings, QWidget *parent)
+                               HostSession &session, app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
     , m_makeBackend(std::move(makeBackend))
     , m_platform(platform)

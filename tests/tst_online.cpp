@@ -1,6 +1,8 @@
 #include "core/model/Coordination.h"
 #include "core/github/DeviceFlow.h"
 #include "core/github/GitHub.h"
+#include "core/host/GitLabApi.h"
+#include "core/host/Host.h"
 #include "core/process/CredentialChannel.h"
 #include "core/process/GitCredentials.h"
 #include "core/service/GitService.h"
@@ -85,7 +87,7 @@ private slots:
                 return json(200, "{\"error\":\"slow_down\",\"interval\":10}");
             return json(200, "{\"access_token\":\"gho_secret\",\"token_type\":\"bearer\",\"scope\":\"repo\"}");
         };
-        DeviceFlow flow(http, QStringLiteral("client"), QStringLiteral("repo"));
+        DeviceFlow flow(http, Host::gitHub());
         QList<int> waits;
         flow.setScheduler([&](int milliseconds, QObject *context, std::function<void()> callback) {
             waits.append(milliseconds);
@@ -97,10 +99,93 @@ private slots:
         QTRY_COMPARE(done.size(), 1);
         QCOMPARE(code.size(), 1);
         QCOMPARE(code.first().at(0).toString(), QStringLiteral("ABCD-1234"));
-        QCOMPARE(done.first().at(0).toString(), QStringLiteral("gho_secret"));
+        const HostToken token = done.first().at(0).value<HostToken>();
+        QCOMPARE(token.access, QStringLiteral("gho_secret"));
+        QVERIFY(!token.expiresAt.isValid());
+        QCOMPARE(token.serialize(), QByteArray("gho_secret")); // kept in the keychain as GitHub sign-ins always were
         QCOMPARE(waits, (QList<int>{5000, 5000, 10000}));
         QVERIFY(http.requests.last().body.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"));
-        QVERIFY(http.requests.first().body.contains("client_id=client"));
+        QVERIFY(http.requests.first().body.contains("client_id=Ov23li8UvhLBFTBg8CFL"));
+        QCOMPARE(http.requests.first().url.host(), QStringLiteral("github.com"));
+    }
+
+    void gitLabSignInGivesARenewableToken()
+    {
+        FakeHttp http;
+        http.answer = [&](const HttpRequest &request) {
+            if (request.url.path() == QLatin1StringView("/oauth/authorize_device"))
+                return json(200, "{\"device_code\":\"d\",\"user_code\":\"CODE\",\"verification_uri\":\"https://git.studio.example/oauth/device\",\"interval\":1}");
+            if (request.body.contains("grant_type=refresh_token"))
+                return request.body.contains("refresh_token=r1") ? json(200, "{\"access_token\":\"a2\",\"refresh_token\":\"r2\",\"expires_in\":7200}")
+                                                                : json(400, "{\"error\":\"invalid_grant\"}");
+            return json(200, "{\"access_token\":\"a1\",\"refresh_token\":\"r1\",\"expires_in\":7200,\"token_type\":\"Bearer\"}");
+        };
+        const Host host = Host::gitLab(QUrl(QStringLiteral("git.studio.example/some/path")), QStringLiteral("app"));
+        QCOMPARE(host.address(), QUrl(QStringLiteral("https://git.studio.example")));
+        QCOMPARE(host.displayName(), QStringLiteral("git.studio.example"));
+        QCOMPARE(host.gitUserName(QStringLiteral("ada")), QStringLiteral("oauth2"));
+        DeviceFlow flow(http, host);
+        flow.setScheduler([](int, QObject *context, std::function<void()> callback) { QTimer::singleShot(0, context, std::move(callback)); });
+        QSignalSpy done(&flow, &DeviceFlow::succeeded);
+        flow.start();
+        QTRY_COMPARE(done.size(), 1);
+        const HostToken token = done.first().at(0).value<HostToken>();
+        QCOMPARE(token.access, QStringLiteral("a1"));
+        QCOMPARE(token.refresh, QStringLiteral("r1"));
+        QVERIFY(token.expiresAt.isValid());
+        QVERIFY(!token.needsRenewal(QDateTime::currentDateTimeUtc()));
+        QVERIFY(token.needsRenewal(QDateTime::currentDateTimeUtc().addSecs(7200 - 60)));
+        QCOMPARE(HostToken::parse(token.serialize()), token);
+        QCOMPARE(http.requests.last().url.toString(), QStringLiteral("https://git.studio.example/oauth/token"));
+
+        HostToken renewed;
+        HostError problem;
+        bool answered = false;
+        QObject context;
+        host.renew(http, token, &context, [&](const HostToken &fresh, const HostError &error) {
+            renewed = fresh;
+            problem = error;
+            answered = true;
+        });
+        QTRY_VERIFY(answered);
+        QVERIFY(!problem.isError());
+        QCOMPARE(renewed.access, QStringLiteral("a2"));
+        QCOMPARE(renewed.refresh, QStringLiteral("r2"));
+
+        answered = false;
+        host.renew(http, renewed, &context, [&](const HostToken &, const HostError &error) {
+            problem = error;
+            answered = true;
+        });
+        QTRY_VERIFY(answered);
+        QCOMPARE(problem.kind, HostError::Kind::SignedOut);
+    }
+
+    void gitLabAnswers()
+    {
+        const HostAccount user = GitLabApi::parseUser("{\"id\":7,\"username\":\"ada\",\"name\":\"Ada\",\"email\":\"ada@x\",\"commit_email\":\"\",\"avatar_url\":\"https://a/7.png\"}",
+                                                      QStringLiteral("gitlab.com"));
+        QCOMPARE(user.login, QStringLiteral("ada"));
+        QCOMPARE(user.email, QStringLiteral("ada@x"));
+        QCOMPARE(user.noReplyEmail(), QStringLiteral("7-ada@users.noreply.gitlab.com"));
+        const QList<HostRepository> projects = GitLabApi::parseRepositories(
+            "[{\"name\":\"Book\",\"path_with_namespace\":\"studio/art/book\",\"visibility\":\"internal\",\"http_url_to_repo\":\"https://gitlab.com/studio/art/book.git\",\"last_activity_at\":\"2026-09-01T10:00:00.000Z\"},{\"name\":\"broken\"}]");
+        QCOMPARE(projects.size(), 1);
+        QCOMPARE(projects.first().fullName, QStringLiteral("studio/art/book"));
+        QVERIFY(projects.first().isPrivate);
+        QVERIFY(projects.first().pushedAt.isValid());
+        QCOMPARE(GitLabApi::errorFrom(json(400, "{\"message\":{\"name\":[\"has already been taken\"]}}")).kind, HostError::Kind::NameTaken);
+        QCOMPARE(GitLabApi::errorFrom(json(401, "{\"message\":\"401 Unauthorized\"}")).kind, HostError::Kind::SignedOut);
+
+        const Host gitlab = Host::gitLab(QUrl(QStringLiteral("https://gitlab.com")), QString());
+        QVERIFY(!gitlab.hasDeviceSignIn());
+        QCOMPARE(gitlab.displayName(), QStringLiteral("GitLab"));
+        QCOMPARE(gitlab.repositoryFromUrl(QStringLiteral("https://gitlab.com/studio/art/book.git")), QStringLiteral("studio/art/book"));
+        QCOMPARE(gitlab.repositoryFromUrl(QStringLiteral("git@gitlab.com:studio/book.git")), QStringLiteral("studio/book"));
+        QVERIFY(gitlab.repositoryFromUrl(QStringLiteral("https://github.com/studio/book.git")).isEmpty());
+        QVERIFY(gitlab.owns(QStringLiteral("https://gitlab.com/studio/book.git")));
+        QVERIFY(!gitlab.owns(QStringLiteral("git@gitlab.com:studio/book.git")));
+        QCOMPARE(Host::gitHub().repositoryFromUrl(QStringLiteral("https://github.com/ada/book.git")), QStringLiteral("ada/book"));
     }
 
     void deviceFlowFailures_data()
@@ -125,7 +210,7 @@ private slots:
             ++polls;
             return pollAnswer.isEmpty() ? HttpResponse{0, {}, QStringLiteral("Host not found")} : json(200, pollAnswer);
         };
-        DeviceFlow flow(http, QStringLiteral("client"), QStringLiteral("repo"));
+        DeviceFlow flow(http, Host::gitHub());
         flow.setScheduler([](int, QObject *context, std::function<void()> callback) { QTimer::singleShot(0, context, std::move(callback)); });
         QSignalSpy failed(&flow, &DeviceFlow::failed);
         flow.start();
@@ -140,7 +225,7 @@ private slots:
     {
         FakeHttp http;
         http.answer = [](const HttpRequest &) { return json(200, "{\"access_token\":\"late\"}"); };
-        DeviceFlow flow(http, QStringLiteral("client"), QStringLiteral("repo"));
+        DeviceFlow flow(http, Host::gitHub());
         QSignalSpy done(&flow, &DeviceFlow::succeeded);
         QSignalSpy failed(&flow, &DeviceFlow::failed);
         flow.start();
@@ -154,7 +239,7 @@ private slots:
 
     void gitHubParsing()
     {
-        const GitHubUser user = GitHubApi::parseUser("{\"login\":\"ada\",\"id\":42,\"name\":\"Ada Lovelace\",\"email\":null,\"avatar_url\":\"https://a/u/42?v=4\"}");
+        const HostAccount user = GitHubApi::parseUser("{\"login\":\"ada\",\"id\":42,\"name\":\"Ada Lovelace\",\"email\":null,\"avatar_url\":\"https://a/u/42?v=4\"}");
         QCOMPARE(user.login, QStringLiteral("ada"));
         QCOMPARE(user.name, QStringLiteral("Ada Lovelace"));
         QVERIFY(user.email.isEmpty());
@@ -168,7 +253,7 @@ private slots:
         QCOMPARE(GitHubApi::parsePrimaryEmail("[{\"email\":\"old@x\",\"primary\":false,\"verified\":true},{\"email\":\"ada@x\",\"primary\":true,\"verified\":true}]"),
                  QStringLiteral("ada@x"));
 
-        const QList<GitHubRepository> repositories = GitHubApi::parseRepositories(
+        const QList<HostRepository> repositories = GitHubApi::parseRepositories(
             "[{\"name\":\"book\",\"full_name\":\"ada/book\",\"private\":true,\"clone_url\":\"https://github.com/ada/book.git\",\"pushed_at\":\"2026-09-01T10:00:00Z\"},                 {\"name\":\"broken\"}]");
         QCOMPARE(repositories.size(), 1);
         QCOMPARE(repositories.first().fullName, QStringLiteral("ada/book"));
@@ -176,9 +261,9 @@ private slots:
         QVERIFY(repositories.first().pushedAt.isValid());
 
         QCOMPARE(GitHubApi::errorFrom(json(422, "{\"message\":\"Repository creation failed.\",\"errors\":[{\"message\":\"name already exists on this account\"}]}")).kind,
-                 GitHubError::Kind::NameTaken);
-        QCOMPARE(GitHubApi::errorFrom(json(401, "{\"message\":\"Bad credentials\"}")).kind, GitHubError::Kind::SignedOut);
-        QCOMPARE(GitHubApi::errorFrom(HttpResponse{0, {}, QStringLiteral("offline")}).kind, GitHubError::Kind::Offline);
+                 HostError::Kind::NameTaken);
+        QCOMPARE(GitHubApi::errorFrom(json(401, "{\"message\":\"Bad credentials\"}")).kind, HostError::Kind::SignedOut);
+        QCOMPARE(GitHubApi::errorFrom(HttpResponse{0, {}, QStringLiteral("offline")}).kind, HostError::Kind::Offline);
         QVERIFY(!GitHubApi::errorFrom(json(201, "{}")).isError());
     }
 
@@ -190,10 +275,10 @@ private slots:
                 return json(200, "[{\"email\":\"ada@x\",\"primary\":true,\"verified\":true}]");
             return json(200, "{\"login\":\"ada\",\"id\":1}");
         };
-        GitHubUser result;
+        HostAccount result;
         bool called = false;
         QObject context;
-        GitHubApi(http, QStringLiteral("tok")).fetchUser(&context, [&](const GitHubUser &user, const GitHubError &error) {
+        GitHubApi(http, QStringLiteral("tok")).fetchUser(&context, [&](const HostAccount &user, const HostError &error) {
             QVERIFY(!error.isError());
             result = user;
             called = true;
@@ -209,10 +294,10 @@ private slots:
     {
         CredentialChannel &channel = CredentialChannel::instance();
         QVERIFY(channel.listen());
-        channel.setToken(QStringLiteral("gho_secret"));
+        channel.setToken(QStringLiteral("github.com"), QStringLiteral("gho_secret"));
         // The helper asks from its own process; here from another thread, so this one can answer.
         const auto ask = [&channel](const QByteArray &key) {
-            auto future = QtConcurrent::run([name = channel.serverName(), key] { return CredentialChannel::request(name, key, 2000); });
+            auto future = QtConcurrent::run([name = channel.serverName(), key] { return CredentialChannel::request(name, key, QStringLiteral("github.com"), 2000); });
             QDeadlineTimer deadline(5000);
             while (!future.isFinished() && !deadline.hasExpired())
                 QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
@@ -220,23 +305,34 @@ private slots:
         };
         QCOMPARE(ask(channel.key()), std::optional<QString>(QStringLiteral("gho_secret")));
         QVERIFY(!ask(QByteArray("not the key")));
-        channel.setToken({});
+        channel.setToken(QStringLiteral("gitlab.com"), QStringLiteral("glpat_other"));
+        auto other = QtConcurrent::run([name = channel.serverName(), key = channel.key()] {
+            return CredentialChannel::request(name, key, QStringLiteral("gitlab.com"), 2000);
+        });
+        QDeadlineTimer otherDone(5000);
+        while (!other.isFinished() && !otherDone.hasExpired())
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QCOMPARE(other.result(), std::optional<QString>(QStringLiteral("glpat_other"))); // each host its own
+        channel.setToken(QStringLiteral("gitlab.com"), {});
+        channel.setToken(QStringLiteral("github.com"), {});
         QVERIFY(!ask(channel.key()));
-        QVERIFY(!CredentialChannel::request(QStringLiteral("gitease-askpass-nobody"), channel.key(), 300));
+        QVERIFY(!CredentialChannel::request(QStringLiteral("gitease-askpass-nobody"), channel.key(), QStringLiteral("github.com"), 300));
         // While the keychain is still being read, a helper waits for that answer instead of reading
         // the keychain itself (a second macOS question).
-        channel.setWaiting();
-        auto waiting = QtConcurrent::run([name = channel.serverName(), key = channel.key()] { return CredentialChannel::request(name, key, 5000); });
+        channel.setWaiting(QStringLiteral("github.com"));
+        auto waiting = QtConcurrent::run([name = channel.serverName(), key = channel.key()] {
+            return CredentialChannel::request(name, key, QStringLiteral("github.com"), 5000);
+        });
         QDeadlineTimer held(300);
         while (!held.hasExpired())
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
         QVERIFY(!waiting.isFinished());
-        channel.setToken(QStringLiteral("gho_later"));
+        channel.setToken(QStringLiteral("github.com"), QStringLiteral("gho_later"));
         QDeadlineTimer done(5000);
         while (!waiting.isFinished() && !done.hasExpired())
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
         QCOMPARE(waiting.result(), std::optional<QString>(QStringLiteral("gho_later")));
-        channel.setToken({});
+        channel.setToken(QStringLiteral("github.com"), {});
         // Git's children learn where to ask, never the token itself.
         GitCredentials::setAskPassProgram(QStringLiteral("/bin/gitease"));
         GitCredentials::setGitHubLogin(QStringLiteral("ada"));
@@ -263,21 +359,31 @@ private slots:
 
     void credentialAnswers()
     {
-        const auto token = []() -> std::optional<QString> { return QStringLiteral("gho_secret"); };
-        QCOMPARE(GitCredentials::answer(QStringLiteral("Username for 'https://github.com': "), QStringLiteral("ada"), token),
+        const QList<GitCredentials::Account> accounts{{QStringLiteral("github.com"), QStringLiteral("ada"), QStringLiteral("ada")},
+                                                      {QStringLiteral("git.studio.example"), QStringLiteral("oauth2"), QStringLiteral("ada")}};
+        QCOMPARE(GitCredentials::parseAccounts(GitCredentials::accountsValue(accounts)), accounts);
+        const auto token = [](const GitCredentials::Account &account) -> std::optional<QString> {
+            return account.host == QLatin1StringView("github.com") ? QStringLiteral("gho_secret") : QStringLiteral("gl_secret");
+        };
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Username for 'https://github.com': "), accounts, token),
                  std::optional<QString>(QStringLiteral("ada")));
-        QCOMPARE(GitCredentials::answer(QStringLiteral("Password for 'https://ada@github.com': "), QStringLiteral("ada"), token),
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Password for 'https://ada@github.com': "), accounts, token),
                  std::optional<QString>(QStringLiteral("gho_secret")));
+        // A GitLab: the user name is oauth2 and the token is that host's own.
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Username for 'https://git.studio.example': "), accounts, token),
+                 std::optional<QString>(QStringLiteral("oauth2")));
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Password for 'https://oauth2@git.studio.example': "), accounts, token),
+                 std::optional<QString>(QStringLiteral("gl_secret")));
         // Never for other servers, other accounts, or when signed out.
-        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://ada@gitlab.com': "), QStringLiteral("ada"), token));
-        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://bob@github.com': "), QStringLiteral("ada"), token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://ada@gitlab.com': "), accounts, token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://bob@github.com': "), accounts, token));
         // git-lfs asks with double quotes.
-        QCOMPARE(GitCredentials::answer(QStringLiteral("Username for \"https://github.com\""), QStringLiteral("ada"), token),
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Username for \"https://github.com\""), accounts, token),
                  std::optional<QString>(QStringLiteral("ada")));
-        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for \"https://bob@github.com\""), QStringLiteral("ada"), token));
-        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'http://github.com': "), QStringLiteral("ada"), token));
-        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://github.com': "), QString(), token));
-        QVERIFY(!GitCredentials::answer(QStringLiteral("Are you sure you want to continue connecting (yes/no)?"), QStringLiteral("ada"), token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for \"https://bob@github.com\""), accounts, token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'http://github.com': "), accounts, token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://github.com': "), {}, token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Are you sure you want to continue connecting (yes/no)?"), accounts, token));
     }
 
     void gitGetsTheSignInOnlyWhileSignedIn()
@@ -292,7 +398,18 @@ private slots:
         QVERIFY(GitCredentials::configArguments().contains(QStringLiteral("credential.https://github.com.helper=")));
         const QMap<QString, QString> env = GitCredentials::environment();
         QCOMPARE(env.value(QStringLiteral("GIT_ASKPASS")), QStringLiteral("/Applications/Git Ease/GitEase"));
-        QCOMPARE(env.value(QStringLiteral("GITEASE_GITHUB_LOGIN")), QStringLiteral("ada"));
+        QCOMPARE(env.value(QStringLiteral("GITEASE_ACCOUNTS")), QStringLiteral("github.com,ada,ada"));
+
+        // A GitLab looked after but signed out: no helper and no prompt for it either.
+        GitCredentials::setAccount(QStringLiteral("git.studio.example"), {}, {});
+        QVERIFY(GitCredentials::needsSignIn(QStringLiteral("https://git.studio.example/art/book.git")));
+        QVERIFY(GitCredentials::configArguments().contains(QStringLiteral("credential.https://git.studio.example.helper=")));
+        GitCredentials::setAccount(QStringLiteral("git.studio.example"), QStringLiteral("ada"), QStringLiteral("oauth2"));
+        QVERIFY(GitCredentials::configArguments().contains(QStringLiteral("credential.https://git.studio.example.username=oauth2")));
+        QCOMPARE(GitCredentials::environment().value(QStringLiteral("GITEASE_ACCOUNTS")),
+                 QStringLiteral("github.com,ada,ada;git.studio.example,oauth2,ada"));
+        GitCredentials::removeHost(QStringLiteral("git.studio.example"));
+        QVERIFY(!GitCredentials::needsSignIn(QStringLiteral("https://git.studio.example/art/book.git")));
         for (const QString &value : env)
             QVERIFY(!value.contains(QStringLiteral("gho_"))); // the token never travels this way
         GitCredentials::setGitHubLogin({});

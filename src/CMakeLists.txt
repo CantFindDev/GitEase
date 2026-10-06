@@ -93,6 +93,8 @@ add_library(gitease_core STATIC
     core/github/HttpClient.h           core/github/HttpClient.cpp
     core/github/GitHub.h               core/github/GitHubApi.cpp
     core/github/DeviceFlow.h           core/github/DeviceFlow.cpp
+    core/host/Host.h                   core/host/Host.cpp
+    core/host/GitLabApi.h              core/host/GitLabApi.cpp
     core/process/GitProcess.h          core/process/GitProcess.cpp
     core/process/GitLocator.h          core/process/GitLocator.cpp
     core/service/GitOperation.h        core/service/GitOperation.cpp
@@ -164,7 +166,8 @@ add_library(gitease_ui STATIC
     ui/shell/WindowFrame.h           ui/shell/WindowFrame.cpp
     ui/views/ReservedFilesView.h     ui/views/ReservedFilesView.cpp
     ui/dialogs/ComponentGalleryDialog.h ui/dialogs/ComponentGalleryDialog.cpp
-    ui/online/GitHubSession.h        ui/online/GitHubSession.cpp
+    ui/online/HostSession.h        ui/online/HostSession.cpp
+    ui/online/Connections.h        ui/online/Connections.cpp
     ui/pages/WelcomePage.h           ui/pages/WelcomePage.cpp
     ui/pages/ProfilePickerPage.h     ui/pages/ProfilePickerPage.cpp
     ui/pages/RepositoryPage.h        ui/pages/RepositoryPage.cpp
@@ -174,6 +177,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/BringBackDialog.h     ui/dialogs/BringBackDialog.cpp
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
     ui/dialogs/CloneDialog.h         ui/dialogs/CloneDialog.cpp
+    ui/dialogs/ConnectGitLabDialog.h ui/dialogs/ConnectGitLabDialog.cpp
     ui/dialogs/PublishDialog.h       ui/dialogs/PublishDialog.cpp
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
     ui/dialogs/GuideDialog.h         ui/dialogs/GuideDialog.cpp

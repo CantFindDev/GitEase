@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/github/HttpClient.h"
+#include "core/host/Host.h"
 
 #include <QDateTime>
 #include <QList>
@@ -21,69 +22,28 @@ inline constexpr const char *kSignUpUrl = "https://github.com/signup";
 
 } // namespace GitHub
 
-struct GitHubUser {
-    qint64 id = 0;
-    QString login;
-    QString name;
-    QString email;     // public or primary email; may be empty
-    QString avatarUrl;
-
-    bool isValid() const { return !login.isEmpty(); }
-    // Works without sharing a real address: GitHub links snapshots to the account through it.
-    QString noReplyEmail() const { return QStringLiteral("%1+%2@users.noreply.github.com").arg(id).arg(login); }
-};
-
-struct GitHubRepository {
-    QString name;
-    QString fullName;  // owner/name
-    QString description;
-    QString cloneUrl;  // https://github.com/owner/name.git
-    QString htmlUrl;
-    bool isPrivate = false;
-    QDateTime pushedAt;
-};
-
-struct GitHubError {
-    enum class Kind {
-        None,
-        Offline,       // no answer from GitHub
-        SignedOut,     // 401: the token is no longer valid
-        NoPermission,  // 403
-        NotFound,      // 404
-        NameTaken,     // 422 when creating a repository whose name exists
-        Other,
-    };
-
-    Kind kind = Kind::None;
-    QString message;   // GitHub's own message, for details
-
-    bool isError() const { return kind != Kind::None; }
-};
-
 // The few GitHub REST API calls GitEase needs. Parsing is separate and pure so it can be tested.
-class GitHubApi {
+class GitHubApi final : public IHostApi {
 public:
     GitHubApi(IHttpClient &http, QString token);
 
-    void fetchUser(QObject *context, std::function<void(const GitHubUser &, const GitHubError &)> onResult);
+    void fetchUser(QObject *context, std::function<void(const HostAccount &, const HostError &)> onResult) override;
     // The user's repositories (own, collaborator and organization member), most recently pushed first.
     void listRepositories(QObject *context,
-                          std::function<void(const QList<GitHubRepository> &, const GitHubError &)> onResult);
+                          std::function<void(const QList<HostRepository> &, const HostError &)> onResult) override;
     void createRepository(const QString &name, const QString &description, bool isPrivate, QObject *context,
-                          std::function<void(const GitHubRepository &, const GitHubError &)> onResult);
-    /// Renames branch `from` of `fullName` (owner/name) to `to` on GitHub itself, which also works
-    /// for the branch the repository opens on (docs/14).
+                          std::function<void(const HostRepository &, const HostError &)> onResult) override;
     void renameBranch(const QString &fullName, const QString &from, const QString &to, QObject *context,
-                      std::function<void(const GitHubError &)> onResult);
+                      std::function<void(const HostError &)> onResult) override;
 
     /// "owner/name" for a github.com address (https or ssh, with or without .git); empty otherwise.
     static QString repositoryFromUrl(const QString &url);
 
-    static GitHubError errorFrom(const HttpResponse &response);
-    static GitHubUser parseUser(const QByteArray &json);
+    static HostError errorFrom(const HttpResponse &response);
+    static HostAccount parseUser(const QByteArray &json);
     static QString parsePrimaryEmail(const QByteArray &json);
-    static GitHubRepository parseRepository(const QByteArray &json);
-    static QList<GitHubRepository> parseRepositories(const QByteArray &json);
+    static HostRepository parseRepository(const QByteArray &json);
+    static QList<HostRepository> parseRepositories(const QByteArray &json);
 
 private:
     HttpRequest request(const QByteArray &method, const QString &path, const QByteArray &body = {}) const;

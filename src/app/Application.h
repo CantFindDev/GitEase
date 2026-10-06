@@ -19,7 +19,7 @@ class GitService;
 struct GitInstallation;
 }
 namespace gitease::ui {
-class GitHubSession;
+class Connections;
 class ThemeController;
 class WindowManager;
 }
@@ -46,7 +46,7 @@ private:
     RecentReposStore m_recentRepos;
     ProfileStore m_profiles; ///< work, school, ...: whose projects, name and accounts are in use
     std::unique_ptr<core::IHttpClient> m_http;
-    ui::GitHubSession *m_session;
+    ui::Connections *m_connections; ///< GitHub and the GitLabs the active profile is connected to
     ui::ThemeController *m_theme;
     core::GitLocator *m_locator;
     core::GitService *m_gitService = nullptr;

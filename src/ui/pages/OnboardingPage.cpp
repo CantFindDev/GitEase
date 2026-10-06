@@ -9,7 +9,7 @@
 #include "ui/components/Labels.h"
 #include "ui/components/PageScale.h"
 #include "ui/dialogs/SignInDialog.h"
-#include "ui/online/GitHubSession.h"
+#include "ui/online/HostSession.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
@@ -80,7 +80,7 @@ QWidget *tourCard(const QString &iconName, const QString &title, const QString &
 
 } // namespace
 
-OnboardingPage::OnboardingPage(GitHubSession &session, QWidget *parent)
+OnboardingPage::OnboardingPage(HostSession &session, QWidget *parent)
     : QWidget(parent)
     , m_session(session)
     , m_steps(new QStackedWidget(this))
@@ -134,7 +134,7 @@ OnboardingPage::OnboardingPage(GitHubSession &session, QWidget *parent)
     for (PillButton *button : {m_back, m_next, m_skip})
         scaleFont(button, QStringLiteral("md"), button == m_next);
 
-    connect(&m_session, &GitHubSession::changed, this, &OnboardingPage::updateSignIn);
+    connect(&m_session, &HostSession::changed, this, &OnboardingPage::updateSignIn);
     updateSignIn();
     goTo(Welcome);
 }

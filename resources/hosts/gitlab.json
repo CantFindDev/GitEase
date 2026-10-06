@@ -1,0 +1,71 @@
+{
+  "_note": "Only what GitLab itself says (gitlab.com and servers of their own). Each rule points at an error id defined in rules.json. 'wording' overrides a sentence where GitLab genuinely differs from the shared one.",
+  "schemaVersion": 1,
+  "host": "gitlab",
+  "displayName": "GitLab",
+  "rules": [
+    {
+      "id": "err_signInFailed",
+      "order": 116,
+      "phrases": [
+        "http basic: access denied"
+      ]
+    },
+    {
+      "id": "err_secretBlocked",
+      "order": 126,
+      "phrases": [
+        "push blocked: secrets detected",
+        "secret push protection"
+      ]
+    },
+    {
+      "id": "err_versionProtected",
+      "order": 136,
+      "phrases": [
+        "you are not allowed to push code to protected branches",
+        "you are not allowed to force push code to a protected branch",
+        "you are not allowed to delete protected branches"
+      ]
+    },
+    {
+      "id": "err_noPermission",
+      "order": 146,
+      "phrases": [
+        "you are not allowed to push code to this project",
+        "you are not allowed to download code from this project"
+      ]
+    },
+    {
+      "id": "err_projectNotFound",
+      "order": 156,
+      "phrases": [
+        "the project you were looking for could not be found"
+      ]
+    },
+    {
+      "id": "err_fileTooBig",
+      "order": 176,
+      "phrases": [
+        "is larger than the allowed size",
+        "pack exceeds maximum allowed size"
+      ]
+    },
+    {
+      "id": "err_lfsQuotaFull",
+      "order": 206,
+      "phrases": [
+        "storage size limit",
+        "namespace storage limit"
+      ]
+    }
+  ],
+  "wording": {
+    "err_fileTooBig": {
+      "message": "This GitLab doesn't accept single files this large in normal snapshots; its size limit is set by whoever runs it."
+    },
+    "err_lfsQuotaFull": {
+      "suggestion": "Ask the project's owner to free up or buy more storage on GitLab, or remove large files you no longer need."
+    }
+  }
+}

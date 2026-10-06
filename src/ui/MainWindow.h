@@ -27,7 +27,8 @@ struct GitInstallation;
 namespace gitease::ui {
 
 class AppStatusBar;
-class GitHubSession;
+class Connections;
+class HostSession;
 class GitMissingPage;
 class RepositoryTabs;
 class ThemeController;
@@ -38,7 +39,7 @@ class MainWindow final : public QMainWindow {
     Q_OBJECT
 public:
     MainWindow(const platform::IPlatform &platform, app::AppSettings &settings,
-               app::RecentReposStore &recentRepos, ThemeController &theme, GitHubSession &session,
+               app::RecentReposStore &recentRepos, ThemeController &theme, Connections &connections,
                QWidget *parent = nullptr);
 
     void showSearchingForGit();
@@ -87,6 +88,8 @@ protected:
     void changeEvent(QEvent *event) override;
 
 private:
+    /// The login `backend`'s project is reserved under: the account on the host it is online at.
+    QString onlineLoginFor(core::IGitBackend &backend) const;
     void createMenus();
     void updateActions();
     void updateRecentMenu();
@@ -119,7 +122,8 @@ private:
     app::AppSettings &m_settings;
     app::RecentReposStore &m_recentRepos;
     ThemeController &m_theme;
-    GitHubSession &m_session;
+    Connections &m_connections;
+    HostSession &m_session; ///< the GitHub connection
     core::IGitBackend *m_backend = nullptr; // for work with no project open yet
     std::function<core::IGitBackend *(QObject *)> m_makeBackend;
 

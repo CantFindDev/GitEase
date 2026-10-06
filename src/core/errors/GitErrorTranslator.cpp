@@ -18,8 +18,9 @@ UserFacingError classify(const GitResult &result)
         return fromCatalog("GE-100");
     // git writes most problems to stderr, but a few (e.g. "nothing to commit") to stdout.
     const QString output = result.standardError + QLatin1Char('\n') + QString::fromUtf8(result.standardOutput.left(4096));
-    if (const ErrorEntry *entry = ErrorCatalog::match(output))
-        return ErrorCatalog::toError(*entry);
+    QString host;
+    if (const ErrorEntry *entry = ErrorCatalog::match(output, &host))
+        return ErrorCatalog::toError(*entry, host.isEmpty() ? QVariantMap() : QVariantMap{{QStringLiteral("host"), host}});
     return fromCatalog("GE-999");
 }
 

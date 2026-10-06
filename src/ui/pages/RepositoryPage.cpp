@@ -33,8 +33,8 @@
 #include "core/local/ProjectConfig.h"
 #include "ui/dialogs/PublishDialog.h"
 #include "ui/dialogs/SignInDialog.h"
-#include "ui/online/GitHubSession.h"
-#include "core/github/GitHub.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
 #include "core/model/VersionNames.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/ChangesView.h"
@@ -109,7 +109,7 @@ QIcon colorDot(const QColor &color, bool hollow = false)
 
 } // namespace
 
-RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, GitHubSession &session,
+RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlatform &platform, HostSession &session,
                                app::AppSettings &settings, QWidget *parent)
     : QWidget(parent)
     , m_settings(settings)
@@ -234,15 +234,16 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_templateNotice->hide();
     });
     m_templateNotice->hide();
-    // The project is online on GitHub and nobody is signed in: say so, rather than asking for a
-    // password in the background (the online features wait until then).
+    // The project is online on GitHub or a connected GitLab and nobody is signed in there: say so,
+    // rather than asking for a password in the background (the online features wait until then).
     m_signInNotice = new NoticeBar(NoticeBar::Tone::Info, this);
     m_signInNotice->setIconName(QStringLiteral("github"));
     connect(m_signInNotice->addButton(core::L(QStringLiteral("project.signInButton"))), &QPushButton::clicked, this, [this] {
-        SignInDialog::ensureSignedIn(m_session, this, core::L(QStringLiteral("project.signInReason")));
+        if (HostSession *account = onlineSession())
+            SignInDialog::ensureSignedIn(*account, this, core::L(QStringLiteral("project.signInReason")));
     });
     m_signInNotice->hide();
-    connect(&m_session, &GitHubSession::changed, this, [this] {
+    connect(&Profile::instance().connections(), &Connections::changed, this, [this] {
         updateSignInNotice();
         updateSyncButton();
         if (!needsSignIn())
@@ -1077,39 +1078,49 @@ void RepositoryPage::renameVersionNamed(const QString &version)
     onFinished(this, m_backend.renameVersion(version, name), [] {}, [self, version, name](const core::UserFacingError &error) {
         if (!self || !error.isError())
             return;
-        if (error.id == QLatin1StringView("guard_renameMainOnline") && self->renameMainOnGitHub(version, name))
+        if (error.id == QLatin1StringView("guard_renameMainOnline") && self->renameMainOnHost(version, name))
             return;
         ErrorDialog::showError(error, self);
     });
 }
 
-bool RepositoryPage::renameMainOnGitHub(const QString &version, const QString &name)
+bool RepositoryPage::renameMainOnHost(const QString &version, const QString &name)
 {
-    const QString repository = core::GitHubApi::repositoryFromUrl(m_state.status().remoteUrl);
-    const std::optional<QString> token = m_session.isSignedIn() ? m_session.token() : std::nullopt;
-    if (repository.isEmpty() || !token)
+    HostSession *account = onlineSession();
+    if (!account || !account->isSignedIn())
+        return false;
+    const QString repository = account->host().repositoryFromUrl(m_state.status().remoteUrl);
+    const std::unique_ptr<core::IHostApi> api = account->api();
+    if (repository.isEmpty() || !api)
         return false;
     const QString clean = core::VersionNames::fromUserText(name);
-    QMessageBox ask(QMessageBox::Question, core::L(QStringLiteral("project.renameMainTitle")),
-                    core::L(QStringLiteral("project.renameMainQuestion"), {{QStringLiteral("version"), version}, {QStringLiteral("name"), clean}}),
+    const QString host = account->host().displayName();
+    QMessageBox ask(QMessageBox::Question, core::L(QStringLiteral("project.renameMainTitle"), {{QStringLiteral("host"), host}}),
+                    core::L(QStringLiteral("project.renameMainQuestion"),
+                            {{QStringLiteral("version"), version}, {QStringLiteral("name"), clean}, {QStringLiteral("host"), host}}),
                     QMessageBox::NoButton, this);
-    QPushButton *rename = ask.addButton(core::L(QStringLiteral("project.renameMainOnGitHub")), QMessageBox::AcceptRole);
+    QPushButton *rename = ask.addButton(core::L(QStringLiteral("project.renameMainOnHost"), {{QStringLiteral("host"), host}}), QMessageBox::AcceptRole);
     ask.addButton(QMessageBox::Cancel);
     ask.exec();
     if (ask.clickedButton() != rename)
         return true;
     QPointer<RepositoryPage> self(this);
-    core::GitHubApi(m_session.http(), *token).renameBranch(repository, version, clean, this, [self, version, name](const core::GitHubError &error) {
+    api->renameBranch(repository, version, clean, this, [self, version, name, host](const core::HostError &error) {
         if (!self)
             return;
         if (error.isError()) {
-            QMessageBox::warning(self, core::L(QStringLiteral("project.renameMainTitle")),
-                                 core::L(QStringLiteral("project.renameMainFailed"), {{QStringLiteral("reason"), error.message}}));
+            QMessageBox::warning(self, core::L(QStringLiteral("project.renameMainTitle"), {{QStringLiteral("host"), host}}),
+                                 core::L(QStringLiteral("project.renameMainFailed"), {{QStringLiteral("host"), host}, {QStringLiteral("reason"), error.message}}));
             return;
         }
         whenSucceeded(self, self->m_backend.renameVersion(version, name), [] {});
     });
     return true;
+}
+
+HostSession *RepositoryPage::onlineSession() const
+{
+    return m_state.isOpen() ? Profile::instance().connections().forRemote(m_state.status().remoteUrl) : nullptr;
 }
 
 void RepositoryPage::addVersionColorMenu(QMenu &menu, const QString &name)
@@ -1286,12 +1297,12 @@ void RepositoryPage::onSyncClicked()
 {
     const core::RepoStatus &status = m_state.status();
     if (core::adviseSync(status).action == core::SyncAdvice::Action::PublishProject) {
-        PublishDialog dialog(m_backend, m_session, this);
+        PublishDialog dialog(m_backend, Profile::instance().connections(), this);
         dialog.exec();
         return;
     }
-    if (status.remoteUrl.contains(QLatin1StringView("github.com"), Qt::CaseInsensitive) && !m_session.isSignedIn()
-        && !SignInDialog::ensureSignedIn(m_session, this, core::L(QStringLiteral("project.projectGithubSignGiteaseSync")))) {
+    if (HostSession *account = onlineSession(); account && !account->isSignedIn()
+        && !SignInDialog::ensureSignedIn(*account, this, core::L(QStringLiteral("project.signInToSync"), {{QStringLiteral("host"), account->host().displayName()}}))) {
         return;
     }
     startSync();
@@ -1452,8 +1463,10 @@ bool RepositoryPage::needsSignIn() const
 void RepositoryPage::updateSignInNotice()
 {
     const bool show = needsSignIn();
-    if (show)
-        m_signInNotice->setText(core::L(QStringLiteral("project.signInNotice"), {{QStringLiteral("host"), QStringLiteral("GitHub")}}));
+    if (const HostSession *account = show ? onlineSession() : nullptr) {
+        m_signInNotice->setText(core::L(QStringLiteral("project.signInNotice"), {{QStringLiteral("host"), account->host().displayName()}}));
+        m_signInNotice->setIconName(account->host().kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab"));
+    }
     m_signInNotice->setVisible(show);
 }
 

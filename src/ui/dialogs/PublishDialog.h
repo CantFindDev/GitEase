@@ -2,6 +2,7 @@
 
 #include <QDialog>
 
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QProgressBar;
@@ -14,24 +15,31 @@ class IGitBackend;
 
 namespace gitease::ui {
 
-class GitHubSession;
+class Connections;
+class HostSession;
 
-// "Publish to GitHub": creates the online project on the signed-in account (private unless chosen
-// otherwise) and uploads the current version.
+// "Publish": creates the online project on the chosen account, GitHub or a connected GitLab (private
+// unless chosen otherwise), and uploads the current version.
 class PublishDialog final : public QDialog {
     Q_OBJECT
 public:
-    PublishDialog(core::IGitBackend &backend, GitHubSession &session, QWidget *parent = nullptr);
+    PublishDialog(core::IGitBackend &backend, Connections &connections, QWidget *parent = nullptr);
 
-    // A name GitHub accepts, from a folder name: "My Book (draft)" -> "My-Book-draft".
+    // A name GitHub and GitLab accept, from a folder name: "My Book (draft)" -> "My-Book-draft".
     static QString repositoryNameFromFolder(const QString &folderName);
 
 private:
+    /// The account the project goes to: the one chosen under "Where".
+    HostSession &session() const;
+    /// Says on which account it will be made, and puts the host's name in the wording.
+    void showAccount();
     void publish();
     void setBusy(bool busy, const QString &text = {});
 
     core::IGitBackend &m_backend;
-    GitHubSession &m_session;
+    Connections &m_connections;
+    QComboBox *m_where;
+    QLabel *m_nameLabel;
     QLineEdit *m_name;
     QLineEdit *m_description;
     QRadioButton *m_private;

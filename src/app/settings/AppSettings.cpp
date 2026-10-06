@@ -9,7 +9,6 @@ namespace gitease::app {
 namespace {
 
 const QString kThemeKey = QStringLiteral("appearance/theme");
-const QString kGitHubLoginKey = QStringLiteral("github/login");
 const QString kProjectsFolderKey = QStringLiteral("projects/folder");
 
 } // namespace
@@ -46,28 +45,70 @@ void AppSettings::setThemeMode(ThemeMode mode)
 
 QString AppSettings::gitHubLogin() const
 {
-    return m_settings.value(scoped(kGitHubLoginKey)).toString();
+    return accountLogin(QStringLiteral("github"));
 }
 
 void AppSettings::setGitHubLogin(const QString &login)
 {
-    if (login.isEmpty())
-        m_settings.remove(scoped(kGitHubLoginKey));
-    else
-        m_settings.setValue(scoped(kGitHubLoginKey), login);
+    setAccountLogin(QStringLiteral("github"), login);
 }
 
 QString AppSettings::gitHubLastLogin() const
 {
-    return m_settings.value(scoped(QStringLiteral("github/lastLogin"))).toString();
+    return accountLastLogin(QStringLiteral("github"));
 }
 
 void AppSettings::setGitHubLastLogin(const QString &login)
 {
+    setAccountLastLogin(QStringLiteral("github"), login);
+}
+
+QString AppSettings::accountLogin(const QString &prefix) const
+{
+    return m_settings.value(scoped(prefix + QStringLiteral("/login"))).toString();
+}
+
+void AppSettings::setAccountLogin(const QString &prefix, const QString &login)
+{
     if (login.isEmpty())
-        m_settings.remove(scoped(QStringLiteral("github/lastLogin")));
+        m_settings.remove(scoped(prefix + QStringLiteral("/login")));
     else
-        m_settings.setValue(scoped(QStringLiteral("github/lastLogin")), login);
+        m_settings.setValue(scoped(prefix + QStringLiteral("/login")), login);
+}
+
+QString AppSettings::accountLastLogin(const QString &prefix) const
+{
+    return m_settings.value(scoped(prefix + QStringLiteral("/lastLogin"))).toString();
+}
+
+void AppSettings::setAccountLastLogin(const QString &prefix, const QString &login)
+{
+    if (login.isEmpty())
+        m_settings.remove(scoped(prefix + QStringLiteral("/lastLogin")));
+    else
+        m_settings.setValue(scoped(prefix + QStringLiteral("/lastLogin")), login);
+}
+
+QList<std::pair<QString, QString>> AppSettings::gitLabServers() const
+{
+    QList<std::pair<QString, QString>> servers;
+    const QStringList stored = m_settings.value(scoped(QStringLiteral("gitlab/servers"))).toStringList();
+    for (const QString &entry : stored) {
+        const qsizetype bar = entry.indexOf(QLatin1Char('|'));
+        servers.emplaceBack(bar < 0 ? entry : entry.left(bar), bar < 0 ? QString() : entry.mid(bar + 1));
+    }
+    return servers;
+}
+
+void AppSettings::setGitLabServers(const QList<std::pair<QString, QString>> &servers)
+{
+    QStringList stored;
+    for (const auto &[address, clientId] : servers)
+        stored.append(address + QLatin1Char('|') + clientId);
+    if (stored.isEmpty())
+        m_settings.remove(scoped(QStringLiteral("gitlab/servers")));
+    else
+        m_settings.setValue(scoped(QStringLiteral("gitlab/servers")), stored);
 }
 
 void AppSettings::setProfileScope(const QString &scope)

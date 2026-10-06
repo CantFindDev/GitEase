@@ -13,7 +13,7 @@ class QVBoxLayout;
 namespace gitease::ui {
 
 class EmptyState;
-class GitHubSession;
+class HostSession;
 class PillButton;
 
 /// The Projects screen (docs/ui/05 §9): on the left, open a project, download one, the account and
@@ -21,7 +21,7 @@ class PillButton;
 class WelcomePage final : public QWidget {
     Q_OBJECT
 public:
-    explicit WelcomePage(GitHubSession &session, QWidget *parent = nullptr);
+    explicit WelcomePage(HostSession &session, QWidget *parent = nullptr);
 
     /// Shows `projects` as the recent cards, newest first; with none, the drop area shows instead.
     void setRecentProjects(const QList<app::RecentRepo> &projects);
