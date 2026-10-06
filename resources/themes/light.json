@@ -155,7 +155,9 @@
     "panelFill": 0.1,
     "panelBorder": 0.35,
     "notGotYet": 0.55,
-    "titleButtonRest": 0.16
+    "titleButtonRest": 0.16,
+    "pictureShade": 0.8,
+    "cropShade": 0.7
   },
   "space": {
     "xs": 4,
@@ -235,8 +237,14 @@
     "avatar": {
       "sm": 20,
       "md": 24,
-      "lg": 32
+      "lg": 32,
+      "profile": 64,
+      "picture": 96,
+      "roundness": 0.28
     },
+    "cropArea": 360,
+    "cropOutline": 2,
+    "kindBadge": 20,
     "icon": {
       "sm": 16,
       "md": 20,

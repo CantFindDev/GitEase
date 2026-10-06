@@ -55,7 +55,7 @@ HostSession::HostSession(const platform::IPlatform &platform, app::AppSettings &
 
 QString HostSession::settingsPrefix() const
 {
-    return m_host.kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab/") + m_host.id();
+    return m_host.settingsKey();
 }
 
 QString HostSession::logPrefix() const
@@ -137,6 +137,8 @@ void HostSession::restore()
 
 void HostSession::refreshUser(const QString &login)
 {
+    if (!m_host.hasApi())
+        return; // a plain Git server knows nothing more than the user name
     m_host.api(m_http, m_token.access)->fetchUser(this, [this, login](const core::HostAccount &fresh, const core::HostError &error) {
         if (error.isError())
             qCWarning(core::logNet).noquote() << logPrefix() << "reading the account failed, kind" << int(error.kind) << error.message;
@@ -202,14 +204,28 @@ void HostSession::reload()
     m_avatar = {};
     m_readingToken = false;
     holdToken({});
-    core::GitCredentials::setAccount(m_host.id(), {}, {});
+    core::GitCredentials::setAccount(m_host.id(), {}, {}, m_host.isPlainHttp());
     emit changed();
     restore();
 }
 
+void HostSession::whoIsIt(const core::HostToken &token, std::function<void(const core::HostAccount &, const core::HostError &)> answer)
+{
+    if (const std::unique_ptr<core::IHostApi> api = m_host.api(m_http, token.access)) {
+        api->fetchUser(this, std::move(answer));
+        return;
+    }
+    // A plain Git server has nothing to ask: the account is the user name typed with the password,
+    // and git finds out whether they are right at the first sync.
+    core::HostAccount user;
+    user.login = token.user.trimmed();
+    user.name = user.login;
+    answer(user, {});
+}
+
 void HostSession::completeSignIn(const core::HostToken &token, std::function<void(const QString &problem)> done)
 {
-    m_host.api(m_http, token.access)->fetchUser(this, [this, token, done](const core::HostAccount &user, const core::HostError &error) {
+    whoIsIt(token, [this, token, done](const core::HostAccount &user, const core::HostError &error) {
         const QVariantMap host{{QStringLiteral("host"), m_host.displayName()}};
         if (error.isError() || !user.isValid()) {
             done(error.kind == core::HostError::Kind::Offline ? core::L(QStringLiteral("session.couldntReachHost"), host)
@@ -233,7 +249,7 @@ void HostSession::completeSignIn(const core::HostToken &token, std::function<voi
 void HostSession::connectForOtherProfile(const core::HostToken &token,
                                          std::function<void(const core::HostAccount &user, const QString &problem)> done)
 {
-    m_host.api(m_http, token.access)->fetchUser(this, [this, token, done](const core::HostAccount &user, const core::HostError &error) {
+    whoIsIt(token, [this, token, done](const core::HostAccount &user, const core::HostError &error) {
         const QVariantMap host{{QStringLiteral("host"), m_host.displayName()}};
         if (error.isError() || !user.isValid()) {
             done({}, error.kind == core::HostError::Kind::Offline ? core::L(QStringLiteral("session.couldntReachHost"), host)
@@ -269,7 +285,7 @@ void HostSession::signOut()
     m_user = {};
     m_avatar = {};
     holdToken({});
-    core::GitCredentials::setAccount(m_host.id(), {}, {});
+    core::GitCredentials::setAccount(m_host.id(), {}, {}, m_host.isPlainHttp());
     emit changed();
 }
 
@@ -303,7 +319,7 @@ void HostSession::setUser(const core::HostAccount &user)
 {
     const bool newAvatar = user.avatarUrl != m_user.avatarUrl;
     m_user = user;
-    core::GitCredentials::setAccount(m_host.id(), user.login, m_host.gitUserName(user.login));
+    core::GitCredentials::setAccount(m_host.id(), user.login, m_host.gitUserName(user.login), m_host.isPlainHttp());
     emit changed();
     if (newAvatar)
         loadAvatar();
@@ -315,7 +331,7 @@ void HostSession::loadAvatar()
         return;
     core::HttpRequest request;
     request.url = QUrl(m_user.avatarUrl);
-    if (m_host.kind() == core::HostKind::GitHub) {
+    if (m_host.isGitHubCom()) {
         QUrlQuery query(request.url);
         query.addQueryItem(QStringLiteral("s"), QStringLiteral("64"));
         request.url.setQuery(query);

@@ -62,7 +62,9 @@ PublishDialog::PublishDialog(core::IGitBackend &backend, Connections &connection
     visibilityBox->addWidget(m_public);
 
     for (HostSession *each : m_connections.sessions()) {
-        m_where->addItem(themeIcon(each->host().kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab")),
+        if (!each->host().hasApi())
+            continue; // a plain Git server can't make projects
+        m_where->addItem(themeIcon(each->host().iconName()),
                          each->host().displayName(), each->host().id());
     }
     // The first account signed in is offered first.

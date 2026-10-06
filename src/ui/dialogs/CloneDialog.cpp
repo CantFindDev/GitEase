@@ -197,7 +197,7 @@ HostSession &CloneDialog::session() const
         return *chosen;
     // Without a choice: the first account signed in, else GitHub.
     for (HostSession *each : m_connections.sessions()) {
-        if (each->isSignedIn())
+        if (each->isSignedIn() && each->host().hasApi())
             return *each;
     }
     return m_connections.gitHub();
@@ -209,11 +209,13 @@ void CloneDialog::fillAccounts()
     const QString chosen = m_account->currentData().toString();
     m_account->clear();
     for (HostSession *each : m_connections.sessions()) {
+        if (!each->host().hasApi())
+            continue; // a plain Git server can't list its projects: its address is typed instead
         const QString name = each->host().displayName();
         const QString text = each->isSignedIn()
                                  ? core::L(QStringLiteral("download.accountOnHost"), {{QStringLiteral("host"), name}, {QStringLiteral("account"), each->user().login}})
                                  : name;
-        m_account->addItem(themeIcon(each->host().kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab")), text,
+        m_account->addItem(themeIcon(each->host().iconName()), text,
                            each->host().id());
     }
     const int keep = m_account->findData(chosen.isEmpty() ? session().host().id() : chosen);

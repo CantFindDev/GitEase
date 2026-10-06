@@ -89,26 +89,17 @@ void AppSettings::setAccountLastLogin(const QString &prefix, const QString &logi
         m_settings.setValue(scoped(prefix + QStringLiteral("/lastLogin")), login);
 }
 
-QList<std::pair<QString, QString>> AppSettings::gitLabServers() const
+QStringList AppSettings::serverEntries() const
 {
-    QList<std::pair<QString, QString>> servers;
-    const QStringList stored = m_settings.value(scoped(QStringLiteral("gitlab/servers"))).toStringList();
-    for (const QString &entry : stored) {
-        const qsizetype bar = entry.indexOf(QLatin1Char('|'));
-        servers.emplaceBack(bar < 0 ? entry : entry.left(bar), bar < 0 ? QString() : entry.mid(bar + 1));
-    }
-    return servers;
+    return m_settings.value(scoped(QStringLiteral("gitlab/servers"))).toStringList();
 }
 
-void AppSettings::setGitLabServers(const QList<std::pair<QString, QString>> &servers)
+void AppSettings::setServerEntries(const QStringList &entries)
 {
-    QStringList stored;
-    for (const auto &[address, clientId] : servers)
-        stored.append(address + QLatin1Char('|') + clientId);
-    if (stored.isEmpty())
+    if (entries.isEmpty())
         m_settings.remove(scoped(QStringLiteral("gitlab/servers")));
     else
-        m_settings.setValue(scoped(QStringLiteral("gitlab/servers")), stored);
+        m_settings.setValue(scoped(QStringLiteral("gitlab/servers")), entries);
 }
 
 void AppSettings::setProfileScope(const QString &scope)

@@ -19,7 +19,7 @@
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BigFileOfferDialog.h"
 #include "ui/dialogs/BringInDialog.h"
-#include "ui/dialogs/ConnectGitLabDialog.h"
+#include "ui/dialogs/ConnectServerDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/LargeFilesDialog.h"
 #include "ui/dialogs/ProjectSettingsDialog.h"
@@ -246,11 +246,11 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_signInNotice->setIconName(QStringLiteral("github"));
     m_signInButton = m_signInNotice->addButton(core::L(QStringLiteral("project.signInButton")));
     connect(m_signInButton, &QPushButton::clicked, this, &RepositoryPage::signInToProjectHost);
-    // A server of its own that isn't a GitLab: the bar isn't offered for it again on this computer.
-    m_notGitLabButton = m_signInNotice->addButton(core::L(QStringLiteral("project.notGitLabButton")));
-    m_notGitLabButton->setToolTip(core::L(QStringLiteral("project.notGitLabHint")));
-    connect(m_notGitLabButton, &QPushButton::clicked, this, [this] {
-        core::markNotGitLab(m_state.localFolder(), unconnectedServer().id());
+    // A server the person doesn't want to connect: the bar isn't offered for it again on this computer.
+    m_declineServerButton = m_signInNotice->addButton(core::L(QStringLiteral("project.declineServerButton")));
+    m_declineServerButton->setToolTip(core::L(QStringLiteral("project.declineServerHint")));
+    connect(m_declineServerButton, &QPushButton::clicked, this, [this] {
+        core::declineServer(m_state.localFolder(), unconnectedServer().id());
         updateSignInNotice();
     });
     m_signInNotice->hide();
@@ -1575,7 +1575,7 @@ core::Host RepositoryPage::unconnectedServer() const
         return {};
     const QString &remoteUrl = m_state.status().remoteUrl;
     const core::Host host = core::Host::isKnownSite(remoteUrl) ? core::Host() : core::Host::forRemote(remoteUrl);
-    return host.isValid() && !core::serversNotGitLab(m_state.localFolder()).contains(host.id()) ? host : core::Host();
+    return host.isValid() && !core::declinedServers(m_state.localFolder()).contains(host.id()) ? host : core::Host();
 }
 
 void RepositoryPage::updateSignInNotice()
@@ -1583,7 +1583,7 @@ void RepositoryPage::updateSignInNotice()
     const bool otherProfile = wrongProfile();
     const bool signIn = needsSignIn();
     const core::Host server = signIn ? core::Host() : unconnectedServer();
-    m_notGitLabButton->setVisible(!otherProfile && !signIn && server.isValid());
+    m_declineServerButton->setVisible(!otherProfile && !signIn && server.isValid());
     if (otherProfile) {
         const core::Host host = core::Host::forRemote(m_state.status().remoteUrl);
         const bool gitHubProfile = Profile::instance().connections().kind() == core::ProfileKind::GitHub;
@@ -1598,7 +1598,7 @@ void RepositoryPage::updateSignInNotice()
         const HostSession *account = onlineSession();
         const core::Host host = account ? account->host() : core::Host::forRemote(m_state.status().remoteUrl);
         m_signInNotice->setText(core::L(QStringLiteral("project.signInNotice"), {{QStringLiteral("host"), host.displayName()}}));
-        m_signInNotice->setIconName(host.kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab"));
+        m_signInNotice->setIconName(host.iconName());
         m_signInButton->setText(core::L(QStringLiteral("project.signInButton")));
     } else if (server.isValid()) {
         m_signInNotice->setText(core::L(QStringLiteral("project.connectServerNotice"), {{QStringLiteral("host"), server.displayName()}}));
@@ -1624,9 +1624,9 @@ void RepositoryPage::signInToProjectHost()
     if (!host->isValid())
         return;
     if (!core::Host::isKnownSite(m_state.status().remoteUrl)) {
-        // Only a guess from the address: the person says it is a GitLab and how to sign in there.
-        host = ConnectGitLabDialog::ask([&connections](const QString &id) { return connections.forHost(id) != nullptr; }, this,
-                                        host->address());
+        // Only a guess from the address: the person says what kind of server it is and how to sign in.
+        host = ConnectServerDialog::ask([&connections](const QString &id) { return connections.forHost(id) != nullptr; }, this,
+                                        host->address(), connections.kind() == core::ProfileKind::GitLab);
         if (!host)
             return;
     }

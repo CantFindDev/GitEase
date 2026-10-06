@@ -216,6 +216,20 @@ void paintAddCircle(QPainter &painter, const QRectF &rect, bool hovered)
     painter.restore();
 }
 
+qreal avatarRadius(qreal side)
+{
+    // A size token holds whole pixels, so the roundness is read as a plain number.
+    return side * Theme::instance().alpha(QStringLiteral("size.avatar.roundness"), 0.28);
+}
+
+QPainterPath avatarShape(const QRectF &square)
+{
+    QPainterPath shape;
+    const qreal radius = avatarRadius(std::min(square.width(), square.height()));
+    shape.addRoundedRect(square, radius, radius);
+    return shape;
+}
+
 void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email)
 {
     paintAvatar(painter, rect, name, email, AvatarPictures::instance().forEmail(email));
@@ -225,30 +239,30 @@ void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, con
 {
     const Theme &theme = Theme::instance();
     const qreal side = std::min(rect.width(), rect.height());
-    const QRectF circle(rect.center().x() - side / 2, rect.center().y() - side / 2, side, side);
+    const QRectF square(rect.center().x() - side / 2, rect.center().y() - side / 2, side, side);
     const int index = core::People::avatarIndex(email, name, theme.avatarColorCount());
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
     if (!picture.isNull()) {
-        QPainterPath round;
-        round.addEllipse(circle);
-        painter.setClipPath(round, Qt::IntersectClip);
+        painter.setClipPath(avatarShape(square), Qt::IntersectClip);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawPixmap(circle, picture, QRectF(picture.rect()));
+        // A moving picture (a GIF) shows its current frame.
+        const QPixmap frame = AvatarPictures::instance().frameFor(picture, painter, square);
+        painter.drawPixmap(square, frame, QRectF(frame.rect()));
         painter.restore();
         return;
     }
     painter.setBrush(theme.avatarColor(index));
-    painter.drawEllipse(circle);
+    painter.drawPath(avatarShape(square));
 
     QFont font = themeFont(QStringLiteral("sm"));
     font.setBold(true);
     font.setPixelSize(std::max(7, int(side * 0.4)));
     painter.setFont(font);
     painter.setPen(theme.color(QStringLiteral("color.onAvatar")));
-    painter.drawText(circle, Qt::AlignCenter, core::People::initials(name, email));
+    painter.drawText(square, Qt::AlignCenter, core::People::initials(name, email));
     painter.restore();
 }
 

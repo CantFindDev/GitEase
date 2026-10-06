@@ -10,10 +10,11 @@ namespace gitease::ui {
 
 class PillButton;
 
-/// "Who's working?" (docs/08): every profile as a big round picture with its name, Netflix-style,
-/// and one to add a new profile. Shown at every start (unless Settings turned that off) and from
-/// "Switch profile…" at any time. Each profile's pencil edits it and its ✕ deletes it (not the one
-/// in use); right-click offers the same.
+/// "Who's working?" (docs/08): every profile as its picture with its name, Netflix-style, and one to
+/// add a new profile. Shown at every start (unless Settings turned that off) and from "Switch
+/// profile…" at any time. The tiles carry nothing but the picture and names; "Manage profiles" puts
+/// a pencil on every picture and a click then edits instead of choosing. Right-click offers Use and
+/// Edit…. Deleting is only in a profile's own window.
 class ProfilePickerPage final : public QWidget {
     Q_OBJECT
 public:
@@ -27,7 +28,6 @@ signals:
     void chosen(const QString &id);
     void addRequested();
     void editRequested(const QString &id);
-    void deleteRequested(const QString &id);
     /// Back to what was there before, nothing changed.
     void backRequested();
 
@@ -41,6 +41,8 @@ private:
     void buildTiles();
     /// Puts the tiles in centred rows of as many as fit.
     void placeTiles();
+    /// Turns Manage profiles on or off: the pencils on the pictures, what a click does, and the words.
+    void setManaging(bool managing);
 
     QLabel *m_title;
     QLabel *m_subtitle;
@@ -50,7 +52,10 @@ private:
     int m_columns = 0;
     QSpacerItem *m_titleGap = nullptr;
     QSpacerItem *m_tilesGap = nullptr;
+    QSpacerItem *m_manageGap = nullptr;
     PillButton *m_back;
+    PillButton *m_manage; ///< Manage profiles / Done
+    bool m_managing = false;
     QWidget *m_content;
     double m_scale = 1.0;
 };

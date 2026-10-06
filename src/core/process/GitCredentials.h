@@ -5,6 +5,8 @@
 #include <QString>
 #include <QStringList>
 
+class QUrl;
+
 #include <functional>
 #include <optional>
 
@@ -17,12 +19,14 @@ namespace gitease::core {
 // reached. Git LFS inherits this. The token is never put on a command line, in the environment or on disk.
 class GitCredentials {
 public:
-    /// One host GitEase looks after: its host name, the user name git sends with the token ("oauth2"
-    /// on GitLab), and the account's login (empty while signed out there).
+    /// One host GitEase looks after: its host name (with the port when it isn't the usual one,
+    /// "192.168.1.10:3000"), the user name git sends with the token ("oauth2" on GitLab), the account's
+    /// login (empty while signed out there), and whether it is reached over plain http.
     struct Account {
         QString host;
         QString gitUser;
         QString login;
+        bool plainHttp = false;
 
         bool signedIn() const { return !login.isEmpty(); }
         bool operator==(const Account &) const = default;
@@ -31,9 +35,12 @@ public:
     // The program git runs to ask for a user name / password (the GitEase executable).
     static void setAskPassProgram(const QString &program);
 
-    /// Looks after `host` ("gitlab.com"): signed in as `login` with git user name `gitUser`, or signed
-    /// out there when `login` is empty.
-    static void setAccount(const QString &host, const QString &login, const QString &gitUser);
+    /// Looks after `host` ("gitlab.com", "192.168.1.10:3000"): signed in as `login` with git user name
+    /// `gitUser`, or signed out there when `login` is empty. `plainHttp`: the server is reached over
+    /// http, so git may be given the password there too (never for an https one).
+    static void setAccount(const QString &host, const QString &login, const QString &gitUser, bool plainHttp = false);
+    /// How `url`'s host is named here: lowercase, with the port when it isn't the scheme's usual one.
+    static QString hostKey(const QUrl &url);
     /// Stops looking after `host` (its connection was removed); github.com is always looked after.
     static void removeHost(const QString &host);
     /// The login signed in at `host`, or empty.
@@ -57,7 +64,7 @@ public:
 
     // Environment variable that marks "GitEase was started by git to answer a question".
     static constexpr const char *kAskPassMarker = "GITEASE_ASKPASS";
-    /// The signed-in accounts, "host,gitUser,login;host,gitUser,login".
+    /// The signed-in accounts, "host,gitUser,login[,http];host,gitUser,login".
     static constexpr const char *kAccountsVariable = "GITEASE_ACCOUNTS";
     static QString accountsValue(const QList<Account> &accounts);
     static QList<Account> parseAccounts(const QString &value);

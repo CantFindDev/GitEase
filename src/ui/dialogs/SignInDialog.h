@@ -53,6 +53,7 @@ private:
     QLabel *m_done;
     QPushButton *m_openGitHub;
     QLineEdit *m_tokenField;
+    QLineEdit *m_userField; ///< the user name on a plain Git server
     QUrl m_verificationUrl;
     std::function<void(const core::HostAccount &)> m_otherProfile;
 };

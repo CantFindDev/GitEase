@@ -6,6 +6,11 @@
 #include "core/i18n/Localization.h"
 #include "core/process/GitIdentity.h"
 #include "platform/IPlatform.h"
+#include "ui/dialogs/ConnectServerDialog.h"
+#include "ui/dialogs/PictureCropDialog.h"
+#include "ui/components/AvatarPictures.h"
+#include "ui/media/GifEncoder.h"
+#include "ui/dialogs/PictureDialog.h"
 #include "ui/dialogs/ProfileDialog.h"
 #include "core/host/Host.h"
 #include "ui/online/Connections.h"
@@ -18,8 +23,12 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
+#include <QBuffer>
 #include <QComboBox>
 #include <QDir>
+#include <QPainter>
+#include <QPushButton>
+#include <QLineEdit>
 #include <QScrollArea>
 #include <QSettings>
 #include <QSignalSpy>
@@ -176,7 +185,7 @@ private slots:
         user.noReplyAddress = QStringLiteral("9-ayse-okul@users.noreply.git.okul.example");
         const core::Host host = core::Host::gitLab(QUrl(QStringLiteral("https://git.okul.example")), QString());
         profile.connectGitLab(school, host, user);
-        QCOMPARE(profile.gitLabServersOf(school).size(), 1);
+        QCOMPARE(profile.serversOf(school).size(), 1);
         QCOMPARE(profile.gitLabLoginOf(school, host.id()), QStringLiteral("ayse-okul"));
         QCOMPARE(profile.connectionIdentity(school, QStringLiteral("gitlab/git.okul.example")).second, user.noReplyAddress);
         QVERIFY(m_connections->forHost(host.id()) == nullptr); // the profile in use is left as it was
@@ -190,7 +199,7 @@ private slots:
         QVERIFY(m_connections->forHost(host.id()) == nullptr);
 
         profile.removeGitLabFor(school, host.id());
-        QVERIFY(profile.gitLabServersOf(school).isEmpty());
+        QVERIFY(profile.serversOf(school).isEmpty());
         QVERIFY(profile.gitLabLoginOf(school, host.id()).isEmpty());
         profile.removeProfile(school);
     }
@@ -215,6 +224,44 @@ private slots:
         profile.removeGitHub(school);
         QVERIFY(profile.gitHubLoginOf(school).isEmpty());
         profile.removeProfile(school);
+    }
+
+    void aGifPictureIsCutFrameByFrameAndMoves()
+    {
+        // A wide three-frame GIF: red, green, blue.
+        QList<ui::GifEncoder::Frame> frames;
+        for (const QColor colour : {QColor(Qt::red), QColor(Qt::green), QColor(Qt::blue)}) {
+            QImage image(300, 200, QImage::Format_RGB32);
+            image.fill(colour);
+            frames.append({image, 120});
+        }
+        const QByteArray gif = ui::GifEncoder::write(frames);
+        QVERIFY(ui::GifEncoder::isGif(gif));
+        QCOMPARE(ui::GifEncoder::read(gif).size(), 3);
+
+        // Cut to a square from the middle, every frame the same way, at the size pictures are kept.
+        const QByteArray cut = ui::PictureDialog::cropGif(gif, QRectF(50, 0, 200, 200), 128, 256 * 1024);
+        const QList<ui::GifEncoder::Frame> back = ui::GifEncoder::read(cut);
+        QCOMPARE(back.size(), 3);
+        QCOMPARE(back.first().image.size(), QSize(128, 128));
+        QVERIFY(back.at(1).image.pixelColor(64, 64).green() > 200);
+        // Too big to share: frames go (each kept one shows longer) until it fits.
+        const QByteArray squeezed = ui::PictureDialog::cropGif(gif, QRectF(50, 0, 200, 200), 128, cut.size() - 1);
+        QVERIFY(ui::GifEncoder::read(squeezed).size() < 3);
+
+        // It moves wherever it is drawn; the same bytes give the same picture.
+        ui::AvatarPictures &pictures = ui::AvatarPictures::instance();
+        const QPixmap first = pictures.fromBytes(cut);
+        QVERIFY(!first.isNull());
+        QVERIFY(pictures.isAnimated(first));
+        QCOMPARE(pictures.fromBytes(cut).cacheKey(), first.cacheKey());
+        QImage still(16, 16, QImage::Format_RGB32);
+        still.fill(Qt::white);
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        still.save(&buffer, "PNG");
+        QVERIFY(!pictures.isAnimated(pictures.fromBytes(png)));
     }
 
     void pickerAndDialogDraw()
@@ -244,7 +291,44 @@ private slots:
             picker.resize(1512, 900);
             QTest::qWait(50);
             picker.grab().save(QDir(shots).filePath(QStringLiteral("profile-picker-small.png")));
+            for (QPushButton *button : picker.findChildren<QPushButton *>()) {
+                if (button->text() == core::L(QStringLiteral("profiles.manage"))) {
+                    button->click();
+                    QTest::qWait(50);
+                    picker.grab().save(QDir(shots).filePath(QStringLiteral("profile-picker-manage.png")));
+                    button->click();
+                }
+            }
             dialog.grab().save(QDir(shots).filePath(QStringLiteral("profile-dialog.png")));
+            // The picture shows its actions when hovered or focused.
+            if (auto *picture = dialog.findChild<QWidget *>(QStringLiteral("profilePicture"))) {
+                picture->setAttribute(Qt::WA_UnderMouse, true);
+                QTest::qWait(50);
+                picture->grab().save(QDir(shots).filePath(QStringLiteral("profile-picture-hover.png")));
+                picture->setAttribute(Qt::WA_UnderMouse, false);
+            }
+            // Cropping a wide picture: the circle in the middle, the rest dimmed.
+            QImage wide(900, 500, QImage::Format_RGB32);
+            QPainter paint(&wide);
+            paint.fillRect(wide.rect(), QColor(40, 90, 160));
+            paint.setBrush(QColor(240, 180, 60));
+            paint.drawEllipse(QPoint(450, 250), 160, 160);
+            paint.end();
+            ui::PictureCropDialog crop(wide, 128);
+            crop.setAttribute(Qt::WA_DontShowOnScreen);
+            crop.show();
+            QTest::qWait(100);
+            crop.grab().save(QDir(shots).filePath(QStringLiteral("picture-crop.png")));
+            QCOMPARE(crop.result().size(), QSize(128, 128));
+            // The Profile picture window: without a picture only Upload; with one also Adjust and Remove.
+            for (const bool withPicture : {false, true}) {
+                ui::PictureDialog pictureWindow(withPicture ? crop.result() : QPixmap(), {}, {}, QStringLiteral("Ada Lovelace"),
+                                                QStringLiteral("ada@example.com"));
+                pictureWindow.setAttribute(Qt::WA_DontShowOnScreen);
+                pictureWindow.show();
+                QTest::qWait(100);
+                pictureWindow.grab().save(QDir(shots).filePath(QStringLiteral("picture-window-%1.png").arg(withPicture ? 1 : 0)));
+            }
             if (auto *scroll = dialog.findChild<QScrollArea *>())
                 scroll->widget()->grab().save(QDir(shots).filePath(QStringLiteral("profile-dialog-full.png")));
             ui::WelcomePage welcome(m_connections->gitHub());
@@ -253,6 +337,15 @@ private slots:
             welcome.show();
             QTest::qWait(100);
             welcome.grab().save(QDir(shots).filePath(QStringLiteral("welcome.png")));
+            ui::ConnectServerDialog servers({}, nullptr);
+            servers.setAttribute(Qt::WA_DontShowOnScreen);
+            servers.show();
+            if (auto *kinds = servers.findChild<QComboBox *>())
+                kinds->setCurrentIndex(2);
+            if (const auto fields = servers.findChildren<QLineEdit *>(); !fields.isEmpty())
+                fields.first()->setText(QStringLiteral("http://my-nas:3000"));
+            QTest::qWait(100);
+            servers.grab().save(QDir(shots).filePath(QStringLiteral("connect-server.png")));
             // A new profile in each kind: Workspace (typed), GitHub and GitLab (one account each).
             for (int kind = 0; kind < 3; ++kind) {
                 ui::ProfileDialog made(m_connections->gitHub(), QString());

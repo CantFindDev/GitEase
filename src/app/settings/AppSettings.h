@@ -49,10 +49,10 @@ public:
     void setAccountLogin(const QString &prefix, const QString &login);
     QString accountLastLogin(const QString &prefix) const;
     void setAccountLastLogin(const QString &prefix, const QString &login);
-    /// The GitLabs this profile is connected to, as (address, GitEase's application id there; empty
-    /// when the server has none), in the order they were added.
-    QList<std::pair<QString, QString>> gitLabServers() const;
-    void setGitLabServers(const QList<std::pair<QString, QString>> &servers);
+    /// The servers of their own (GitLabs and plain Git servers) this profile is connected to, as
+    /// core::Host::stored keeps them, in the order they were added.
+    QStringList serverEntries() const;
+    void setServerEntries(const QStringList &entries);
 
     /// Reads and writes the per-profile settings (recent projects, windows, GitHub account,
     /// picture) under `scope` ("profiles/<id>/", ProfileStore::scope); empty uses the old top-level keys.

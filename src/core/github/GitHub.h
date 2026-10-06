@@ -25,7 +25,8 @@ inline constexpr const char *kSignUpUrl = "https://github.com/signup";
 // The few GitHub REST API calls GitEase needs. Parsing is separate and pure so it can be tested.
 class GitHubApi final : public IHostApi {
 public:
-    GitHubApi(IHttpClient &http, QString token);
+    /// `apiBase` is github.com's API, or a GitHub Enterprise Server's ("https://host/api/v3").
+    GitHubApi(IHttpClient &http, QString token, QString apiBase = QStringLiteral("https://api.github.com"));
 
     void fetchUser(QObject *context, std::function<void(const HostAccount &, const HostError &)> onResult) override;
     // The user's repositories (own, collaborator and organization member), most recently pushed first.
@@ -50,6 +51,7 @@ private:
 
     IHttpClient &m_http;
     QString m_token;
+    QString m_base;
 };
 
 } // namespace gitease::core

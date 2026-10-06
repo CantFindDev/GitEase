@@ -197,7 +197,7 @@ private slots:
         QCOMPARE(Host::forRemote(QStringLiteral("https://github.com/ada/book.git")).kind(), HostKind::GitHub);
         const Host own = Host::forRemote(QStringLiteral("https://ada@git.studio.example:8443/art/book.git"));
         QCOMPARE(own.kind(), HostKind::GitLab);
-        QCOMPARE(own.id(), QStringLiteral("git.studio.example"));
+        QCOMPARE(own.id(), QStringLiteral("git.studio.example:8443")); // its port is part of its name
         QCOMPARE(own.address().port(), 8443);
         QVERIFY(!own.hasDeviceSignIn());
         QVERIFY(own.owns(QStringLiteral("https://git.studio.example:8443/art/book.git")));
@@ -206,16 +206,76 @@ private slots:
         QVERIFY(!Host::forRemote(QString()).isValid());
     }
 
-    void aServerCanBeToldItIsNotAGitLab()
+    void aPlainGitServerOnlySyncs()
+    {
+        const Host server = Host::gitServer(QUrl(QStringLiteral("https://git.studio.example:3000/ada/book.git")));
+        QCOMPARE(server.kind(), HostKind::GitServer);
+        QCOMPARE(server.id(), QStringLiteral("git.studio.example:3000"));
+        QVERIFY(!server.hasApi());
+        QVERIFY(!server.hasDeviceSignIn());
+        FakeHttp http;
+        QVERIFY(!server.api(http, QStringLiteral("secret")));
+        QCOMPARE(server.gitUserName(QStringLiteral("ada")), QStringLiteral("ada")); // git sends the typed user name
+        QCOMPARE(server.iconName(), QStringLiteral("server"));
+        QVERIFY(server.keychainService() != Host::gitLab(server.address(), {}).keychainService());
+        QVERIFY(server.owns(QStringLiteral("https://git.studio.example:3000/ada/book.git")));
+        // Kept in a profile's server list and read back as what it is; GitLabs kept before still read.
+        QCOMPARE(Host::fromStored(server.stored()).kind(), HostKind::GitServer);
+        QCOMPARE(Host::fromStored(server.stored()).address().port(), 3000);
+        const Host older = Host::fromStored(QStringLiteral("https://git.okul.example|app-id"));
+        QCOMPARE(older.kind(), HostKind::GitLab);
+        QCOMPARE(older.clientId(), QStringLiteral("app-id"));
+        QCOMPARE(Host::fromStored(older.stored()), older);
+        // Only a Workspace has one: a single GitHub or GitLab account never does.
+        QVERIFY(server.allowedFor(ProfileKind::Workspace, {}));
+        QVERIFY(!server.allowedFor(ProfileKind::GitLab, {}));
+        QVERIFY(!server.allowedFor(ProfileKind::GitHub, {}));
+    }
+
+    void aGitHubEnterpriseServerIsAGitHubOfItsOwn()
+    {
+        const Host server = Host::gitHubServer(QUrl(QStringLiteral("git.company.example")), QString());
+        QCOMPARE(server.kind(), HostKind::GitHub);
+        QVERIFY(!server.isGitHubCom());
+        QVERIFY(Host::gitHub().isGitHubCom());
+        QCOMPARE(server.displayName(), QStringLiteral("git.company.example"));
+        QCOMPARE(server.settingsKey(), QStringLiteral("gitlab/git.company.example")); // a server of its own
+        QCOMPARE(Host::gitHub().settingsKey(), QStringLiteral("github"));
+        QVERIFY(server.keychainService() != Host::gitHub().keychainService());
+        QVERIFY(!server.hasDeviceSignIn()); // no GitEase application there: an access token
+        QVERIFY(server.accessTokenPage().toString().startsWith(QStringLiteral("https://git.company.example/settings/tokens/new")));
+        QCOMPARE(server.repositoryFromUrl(QStringLiteral("https://git.company.example/art/book.git")), QStringLiteral("art/book"));
+        QCOMPARE(Host::fromStored(server.stored()), server);
+        QVERIFY(Host::fromStored(server.stored()).isValid());
+        // Its API is at /api/v3 on the server itself, and its private addresses carry its name.
+        FakeHttp http;
+        http.answer = [](const HttpRequest &) { return json(200, "{\"id\":5,\"login\":\"ada\",\"email\":\"ada@company.example\"}"); };
+        QSignalSpy done(this, &QObject::objectNameChanged);
+        HostAccount account;
+        server.api(http, QStringLiteral("token"))->fetchUser(this, [this, &account](const HostAccount &user, const HostError &) {
+            account = user;
+            setObjectName(QStringLiteral("answered"));
+        });
+        QVERIFY(done.wait());
+        setObjectName(QString());
+        QCOMPARE(http.requests.first().url.toString(), QStringLiteral("https://git.company.example/api/v3/user"));
+        QCOMPARE(account.noReplyAddress, QStringLiteral("5+ada@users.noreply.git.company.example"));
+        // A GitHub profile is github.com's one account; a Workspace takes any.
+        QVERIFY(!server.allowedFor(ProfileKind::GitHub, {}));
+        QVERIFY(!server.allowedFor(ProfileKind::GitLab, {}));
+        QVERIFY(server.allowedFor(ProfileKind::Workspace, {}));
+    }
+
+    void aServerCanBeDeclined()
     {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         const QString local = folder.filePath(QStringLiteral("gitease"));
-        QVERIFY(serversNotGitLab(local).isEmpty());
-        QVERIFY(markNotGitLab(local, QStringLiteral("Git.Studio.Example")));
-        QVERIFY(markNotGitLab(local, QStringLiteral("git.studio.example"))); // once is enough
-        QCOMPARE(serversNotGitLab(local), QStringList{QStringLiteral("git.studio.example")});
-        QVERIFY(!markNotGitLab(QString(), QStringLiteral("git.studio.example")));
+        QVERIFY(declinedServers(local).isEmpty());
+        QVERIFY(declineServer(local, QStringLiteral("Git.Studio.Example")));
+        QVERIFY(declineServer(local, QStringLiteral("git.studio.example"))); // once is enough
+        QCOMPARE(declinedServers(local), QStringList{QStringLiteral("git.studio.example")});
+        QVERIFY(!declineServer(QString(), QStringLiteral("git.studio.example")));
     }
 
     void aProfileKindDecidesWhereItSignsIn()
@@ -436,6 +496,48 @@ private slots:
         QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'http://github.com': "), accounts, token));
         QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://github.com': "), {}, token));
         QVERIFY(!GitCredentials::answer(QStringLiteral("Are you sure you want to continue connecting (yes/no)?"), accounts, token));
+    }
+
+    void aServerCanBeReachedHoweverItIs()
+    {
+        // Typed without http(s)://: https is assumed, for names, IP addresses and ports alike.
+        for (const QString &typed : {QStringLiteral("192.168.1.10:3000"), QStringLiteral("localhost:3000"), QStringLiteral("my-nas"),
+                                     QStringLiteral("git.example.com/team")}) {
+            const Host host = Host::gitServer(Host::addressFrom(typed));
+            QVERIFY2(host.isValid(), qPrintable(typed));
+            QCOMPARE(host.address().scheme(), QStringLiteral("https"));
+            QVERIFY(!host.isPlainHttp());
+        }
+        QCOMPARE(Host::gitServer(Host::addressFrom(QStringLiteral("192.168.1.10:3000"))).id(), QStringLiteral("192.168.1.10:3000"));
+        QCOMPARE(Host::gitServer(Host::addressFrom(QStringLiteral("localhost:3000"))).id(), QStringLiteral("localhost:3000"));
+        QCOMPARE(Host::gitServer(Host::addressFrom(QStringLiteral("my-nas"))).id(), QStringLiteral("my-nas"));
+        // The usual port is no part of the name; another port is, so two servers on one machine stay apart.
+        QCOMPARE(Host::gitServer(Host::addressFrom(QStringLiteral("https://git.example.com:443"))).id(), QStringLiteral("git.example.com"));
+        QVERIFY(Host::gitServer(Host::addressFrom(QStringLiteral("10.0.0.5:3000"))).id()
+                != Host::gitServer(Host::addressFrom(QStringLiteral("10.0.0.5:8443"))).id());
+        // Plain http when the address says so; it owns only http addresses with that port.
+        const Host plain = Host::gitServer(Host::addressFrom(QStringLiteral("http://my-nas:3000")));
+        QVERIFY(plain.isPlainHttp());
+        QCOMPARE(plain.id(), QStringLiteral("my-nas:3000"));
+        QVERIFY(plain.owns(QStringLiteral("http://my-nas:3000/ada/book.git")));
+        QVERIFY(!plain.owns(QStringLiteral("https://my-nas:3000/ada/book.git")));
+        QVERIFY(!plain.owns(QStringLiteral("http://my-nas:4000/ada/book.git")));
+        QCOMPARE(Host::fromStored(plain.stored()), plain);
+        QVERIFY(Host::fromStored(plain.stored()).isPlainHttp());
+        QCOMPARE(Host::forRemote(QStringLiteral("http://my-nas:3000/ada/book.git")).id(), QStringLiteral("my-nas:3000"));
+        QCOMPARE(plain.repositoryFromUrl(QStringLiteral("http://my-nas:3000/ada/book.git")), QStringLiteral("ada/book"));
+
+        // Git gets the password over http only for a server connected as http, and only at its port.
+        const QList<GitCredentials::Account> accounts{{QStringLiteral("my-nas:3000"), QStringLiteral("ada"), QStringLiteral("ada"), true},
+                                                      {QStringLiteral("10.0.0.5:8443"), QStringLiteral("ada"), QStringLiteral("ada"), false}};
+        QCOMPARE(GitCredentials::parseAccounts(GitCredentials::accountsValue(accounts)), accounts);
+        const auto token = [](const GitCredentials::Account &) -> std::optional<QString> { return QStringLiteral("pw"); };
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Password for 'http://ada@my-nas:3000': "), accounts, token), std::optional<QString>(QStringLiteral("pw")));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://ada@my-nas:3000': "), accounts, token));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'http://ada@my-nas:4000': "), accounts, token));
+        QCOMPARE(GitCredentials::answer(QStringLiteral("Username for 'https://10.0.0.5:8443': "), accounts, token), std::optional<QString>(QStringLiteral("ada")));
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'http://ada@10.0.0.5:8443': "), accounts, token)); // never plain for https
+        QVERIFY(!GitCredentials::answer(QStringLiteral("Password for 'https://ada@10.0.0.5': "), accounts, token));
     }
 
     void gitGetsTheSignInOnlyWhileSignedIn()

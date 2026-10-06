@@ -74,6 +74,9 @@ signals:
     void changed();
 
 private:
+    /// Which account `token` belongs to: the host's answer, or the user name typed with it on a plain
+    /// Git server.
+    void whoIsIt(const core::HostToken &token, std::function<void(const core::HostAccount &, const core::HostError &)> answer);
     /// Keeps `token` in memory, gives it to git's password helper (CredentialChannel) and plans its
     /// renewal; an empty one forgets it.
     void holdToken(const core::HostToken &token);

@@ -21,7 +21,7 @@ Connections::~Connections() = default;
 HostSession *Connections::makeSession(const core::Host &host)
 {
     // Looked after from now on: signed out until its sign-in is picked up, so git asks no one meanwhile.
-    core::GitCredentials::setAccount(host.id(), {}, {});
+    core::GitCredentials::setAccount(host.id(), {}, {}, host.isPlainHttp());
     auto *session = new HostSession(m_platform, m_settings, m_http, host, this);
     connect(session, &HostSession::changed, this, &Connections::changed);
     return session;
@@ -78,9 +78,9 @@ HostSession &Connections::addGitLab(const core::Host &host)
 {
     if (HostSession *known = forHost(host.id()))
         return *known;
-    QList<std::pair<QString, QString>> servers = m_settings.gitLabServers();
-    servers.emplaceBack(host.address().toString(), host.clientId());
-    m_settings.setGitLabServers(servers);
+    QStringList servers = m_settings.serverEntries();
+    servers.append(host.stored());
+    m_settings.setServerEntries(servers);
     HostSession *session = makeSession(host);
     m_gitLabs.append(session);
     emit changed();
@@ -93,11 +93,9 @@ void Connections::removeGitLab(const QString &id)
     if (!session || session == m_gitHub)
         return;
     session->removeAccount();
-    QList<std::pair<QString, QString>> servers = m_settings.gitLabServers();
-    servers.removeIf([&id](const std::pair<QString, QString> &server) {
-        return QUrl(server.first).host().compare(id, Qt::CaseInsensitive) == 0;
-    });
-    m_settings.setGitLabServers(servers);
+    QStringList servers = m_settings.serverEntries();
+    servers.removeIf([&id](const QString &entry) { return core::Host::fromStored(entry).id().compare(id, Qt::CaseInsensitive) == 0; });
+    m_settings.setServerEntries(servers);
     m_gitLabs.removeAll(session);
     core::GitCredentials::removeHost(id);
     session->deleteLater();
@@ -106,8 +104,8 @@ void Connections::removeGitLab(const QString &id)
 
 void Connections::loadGitLabs()
 {
-    for (const auto &[address, clientId] : m_settings.gitLabServers()) {
-        const core::Host host = core::Host::gitLab(QUrl(address), clientId);
+    for (const QString &entry : m_settings.serverEntries()) {
+        const core::Host host = core::Host::fromStored(entry);
         if (host.isValid() && !forHost(host.id()))
             m_gitLabs.append(makeSession(host));
     }

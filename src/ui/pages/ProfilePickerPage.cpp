@@ -34,44 +34,43 @@ constexpr int kPictureSide = 112;
 /// The width of one tile at the design size: the picture and room for its name under it.
 constexpr int kTileWidth = 168;
 
-/// One profile, or "Add a profile": a big round picture with the name under it. Clicking it, Enter
-/// or Space chooses it. A profile tile shows a pencil and, unless it's in use, a ✕ while hovered or
-/// focused, and offers the same on right-click.
+/// One profile, or "Add a profile": its picture with the name under it, nothing else on it. Clicking
+/// it, Enter or Space chooses it; in Manage profiles its picture dims under a pencil and the same
+/// opens Edit profile. Right-click offers Use and Edit… either way.
 class ProfileTile final : public QAbstractButton {
 public:
-    /// A profile's tile; `onEdit` / `onDelete` may be empty (the Add tile, the profile in use).
-    /// `kindIcon` is the badge on the picture saying what kind of profile it is; empty for none.
+    /// A profile's tile; `onEdit` is empty for the Add tile. Deleting is never here: it is in the
+    /// profile's own window (Danger zone), after asking.
+    /// `kindIcon` is a small muted logo before the second line for a GitHub or GitLab profile; empty for a Workspace.
     ProfileTile(const QString &title, const QString &detail, const QString &name, const QString &email, const QPixmap &picture,
-                bool isAdd, std::function<void()> onEdit, std::function<void()> onDelete, QWidget *parent,
+                bool isAdd, std::function<void()> onEdit, QWidget *parent,
                 const QString &kindIcon = {})
         : QAbstractButton(parent)
-        , m_kindIcon(kindIcon)
         , m_title(title)
         , m_detail(detail)
         , m_name(name)
         , m_email(email)
         , m_picture(picture)
+        , m_kindIcon(kindIcon)
         , m_isAdd(isAdd)
         , m_onEdit(std::move(onEdit))
-        , m_onDelete(std::move(onDelete))
     {
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
         setAttribute(Qt::WA_Hover);
         setAccessibleName(title);
         setAccessibleDescription(detail);
-        if (m_onEdit) {
-            m_edit = new IconButton(QStringLiteral("rename"), core::L(QStringLiteral("profiles.edit")), this);
-            connect(m_edit, &QToolButton::clicked, this, [this] { m_onEdit(); });
-            m_edit->hide();
-        }
-        if (m_onDelete) {
-            m_delete = new IconButton(QStringLiteral("close"), core::L(QStringLiteral("profiles.delete")), this);
-            connect(m_delete, &QToolButton::clicked, this, [this] { m_onDelete(); });
-            m_delete->hide();
-        }
+        connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
         setScale(1.0);
     }
+
+    /// Manage profiles: the picture dims under a pencil and a click edits the profile.
+    void setManaging(bool managing)
+    {
+        m_managing = managing && !m_isAdd;
+        update();
+    }
+    bool isManaging() const { return m_managing; }
 
     /// Grows the picture and the words with the page.
     void setScale(double scale)
@@ -80,7 +79,6 @@ public:
         setFixedSize(scaled(kTileWidth, scale), 2 * ringRoom() + scaled(kPictureSide, scale) + scaled(themeSpace(QStringLiteral("md")), scale)
                                                     + 2 * QFontMetrics(scaledFont(QStringLiteral("lg"), scale, true)).height()
                                                     + QFontMetrics(scaledFont(QStringLiteral("sm"), scale)).height());
-        placeButtons();
         update();
     }
 
@@ -90,34 +88,38 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         const int side = scaled(kPictureSide, m_scale);
-        const QRectF circle((width() - side) / 2.0, ringRoom(), side, side);
-        const bool lit = underMouse() || hasFocus();
+        const QRectF pictureArea((width() - side) / 2.0, ringRoom(), side, side);
+        // Lit while hovered or reached with the keyboard (not merely focused by an earlier click), so only one tile ever is.
+        const bool lit = underMouse() || (hasFocus() && window()->testAttribute(Qt::WA_KeyboardFocusChange));
         if (m_isAdd) {
             painter.setPen(QPen(themeColor(lit ? QStringLiteral("color.accent.text") : QStringLiteral("color.line.subtle")),
                                 std::max(1.5, 2 * m_scale), Qt::DashLine));
             painter.setBrush(themeColor(lit ? QStringLiteral("color.bg.cardHover") : QStringLiteral("color.bg.card")));
-            painter.drawEllipse(circle.adjusted(1, 1, -1, -1));
+            painter.drawPath(avatarShape(pictureArea.adjusted(1, 1, -1, -1)));
             const int icon = side / 3;
-            painter.drawPixmap(QPointF(circle.center().x() - icon / 2.0, circle.center().y() - icon / 2.0),
+            painter.drawPixmap(QPointF(pictureArea.center().x() - icon / 2.0, pictureArea.center().y() - icon / 2.0),
                                themeIconPixmap(QStringLiteral("add"), icon, lit ? QStringLiteral("color.accent.text") : QStringLiteral("color.text.muted")));
         } else {
-            paintAvatar(painter, circle, m_name, m_email, m_picture);
-            if (lit) {
-                const qreal ring = ringWidth();
-                painter.setPen(QPen(themeColor(QStringLiteral("color.accent.text")), ring));
-                painter.setBrush(Qt::NoBrush);
-                painter.drawEllipse(circle.adjusted(-ring, -ring, ring, ring));
+            paintAvatar(painter, pictureArea, m_name, m_email, m_picture);
+            if (m_managing) {
+                // Manage profiles: dimmed under a pencil, as the profile window's own picture is on hover.
+                QColor shade = themeColor(QStringLiteral("color.bg.base"));
+                shade.setAlphaF(Theme::instance().alpha(QStringLiteral("alpha.pictureShade"), 0.8));
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(shade);
+                painter.drawPath(avatarShape(pictureArea));
+                const int icon = side / 4;
+                painter.drawPixmap(QPointF(pictureArea.center().x() - icon / 2.0, pictureArea.center().y() - icon / 2.0),
+                                   themeIconPixmap(QStringLiteral("rename"), icon, QStringLiteral("color.text.primary")));
             }
-            if (!m_kindIcon.isEmpty()) {
-                // The kind, as a small round badge on the picture's lower right, cut out of the page.
-                const qreal badge = side * 0.3;
-                const QRectF spot(circle.right() - badge * 0.95, circle.bottom() - badge * 0.95, badge, badge);
-                painter.setPen(QPen(themeColor(QStringLiteral("color.bg.base")), std::max(2.0, 3 * m_scale)));
-                painter.setBrush(themeColor(QStringLiteral("color.bg.raised")));
-                painter.drawEllipse(spot);
-                const int icon = qRound(badge * 0.6);
-                painter.drawPixmap(QPointF(spot.center().x() - icon / 2.0, spot.center().y() - icon / 2.0),
-                                   themeIconPixmap(m_kindIcon, icon, QStringLiteral("color.text.primary")));
+            if (lit) {
+                // A thin ring a little way out from the picture.
+                const qreal ring = ringWidth();
+                const qreal gap = ring * 1.5;
+                painter.setPen(QPen(themeColor(QStringLiteral("color.focus")), ring));
+                painter.setBrush(Qt::NoBrush);
+                const qreal radius = avatarRadius(side) + gap;
+                painter.drawRoundedRect(pictureArea.adjusted(-gap, -gap, gap, gap), radius, radius);
             }
         }
         const QFont titleFont = scaledFont(QStringLiteral("lg"), m_scale, true);
@@ -132,8 +134,17 @@ protected:
             painter.setFont(detailFont);
             painter.setPen(themeColor(QStringLiteral("color.text.muted")));
             const QFontMetrics detailMetrics(detailFont);
-            painter.drawText(QRect(0, top + titleMetrics.height(), width(), detailMetrics.height()), Qt::AlignHCenter | Qt::AlignTop,
-                             detailMetrics.elidedText(m_detail, Qt::ElideRight, width()));
+            const int lineTop = top + titleMetrics.height();
+            // A GitHub or GitLab profile's line starts with that site's small muted logo; the two are centred together.
+            const int icon = m_kindIcon.isEmpty() ? 0 : detailMetrics.height() * 3 / 4;
+            const int iconGap = icon > 0 ? scaled(themeSpace(QStringLiteral("xs")), m_scale) : 0;
+            const QString text = detailMetrics.elidedText(m_detail, Qt::ElideRight, width() - icon - iconGap);
+            const int textWidth = int(std::ceil(fittingWidth(detailFont, text)));
+            const int left = (width() - icon - iconGap - textWidth) / 2;
+            if (icon > 0)
+                painter.drawPixmap(QPointF(left, lineTop + (detailMetrics.height() - icon) / 2.0),
+                                   themeIconPixmap(m_kindIcon, icon, QStringLiteral("color.text.muted")));
+            painter.drawText(QRect(left + icon + iconGap, lineTop, textWidth + 1, detailMetrics.height()), Qt::AlignLeft | Qt::AlignTop, text);
         }
     }
 
@@ -144,7 +155,7 @@ protected:
         case QEvent::HoverLeave:
         case QEvent::FocusIn:
         case QEvent::FocusOut:
-            showButtons();
+            update();
             break;
         default:
             break;
@@ -158,14 +169,10 @@ protected:
             click();
             return;
         }
-        if (event->key() == Qt::Key_Delete && m_onDelete) {
-            m_onDelete();
-            return;
-        }
         QAbstractButton::keyPressEvent(event);
     }
 
-    /// Open, Edit…, Delete… — the same as the tile itself and its two buttons.
+    /// Use and Edit… — what the tile does in either mode.
     void contextMenuEvent(QContextMenuEvent *event) override
     {
         if (m_isAdd)
@@ -173,50 +180,18 @@ protected:
         QMenu menu(this);
         QAction *open = menu.addAction(themeIcon(QStringLiteral("switch-profile")), core::L(QStringLiteral("profiles.use")));
         QAction *edit = menu.addAction(themeIcon(QStringLiteral("rename")), core::L(QStringLiteral("profiles.edit")));
-        menu.addSeparator();
-        QAction *remove = menu.addAction(themeIcon(QStringLiteral("close")), core::L(QStringLiteral("profiles.delete")));
-        remove->setEnabled(bool(m_onDelete));
-        if (!m_onDelete)
-            remove->setToolTip(core::L(QStringLiteral("profiles.cantDeleteActive")));
-        menu.setToolTipsVisible(true);
         const QAction *picked = menu.exec(event->globalPos());
         if (picked == open)
             click();
         else if (picked == edit && m_onEdit)
             m_onEdit();
-        else if (picked == remove && m_onDelete)
-            m_onDelete();
     }
 
 private:
-    /// How thick the hover ring around the picture is.
-    qreal ringWidth() const { return std::max<qreal>(Theme::instance().size(QStringLiteral("focusRing"), 2), 3 * m_scale); }
+    /// How thick the ring around a lit picture is: the usual focus ring.
+    qreal ringWidth() const { return Theme::instance().size(QStringLiteral("focusRing"), 2) * std::max(1.0, m_scale); }
     /// The room kept above and below the picture so the ring around it is never cut off.
-    int ringRoom() const { return int(std::ceil(2 * ringWidth())) + 1; }
-
-    /// The pencil and ✕ sit at the picture's top right.
-    void placeButtons()
-    {
-        const int side = scaled(kPictureSide, m_scale);
-        int right = (width() + side) / 2;
-        for (IconButton *button : {m_delete, m_edit}) {
-            if (!button)
-                continue;
-            const QSize size = button->sizeHint();
-            button->move(std::min(width() - size.width(), right - size.width() / 2), ringRoom());
-            right -= size.width();
-        }
-    }
-
-    void showButtons()
-    {
-        const bool shown = underMouse() || hasFocus() || (m_edit && m_edit->hasFocus()) || (m_delete && m_delete->hasFocus());
-        for (IconButton *button : {m_edit, m_delete}) {
-            if (button)
-                button->setVisible(shown);
-        }
-        update();
-    }
+    int ringRoom() const { return int(std::ceil(3 * ringWidth())) + 1; }
 
     QString m_title;
     QString m_detail;
@@ -226,9 +201,7 @@ private:
     QString m_kindIcon;
     bool m_isAdd;
     std::function<void()> m_onEdit;
-    std::function<void()> m_onDelete;
-    IconButton *m_edit = nullptr;
-    IconButton *m_delete = nullptr;
+    bool m_managing = false;
     double m_scale = 1.0;
 };
 
@@ -241,6 +214,7 @@ ProfilePickerPage::ProfilePickerPage(QWidget *parent)
     , m_tiles(new QWidget(this))
     , m_rows(new QVBoxLayout(m_tiles))
     , m_back(new PillButton(QString(), PillButton::Variant::Ghost, this))
+    , m_manage(new PillButton(QString(), PillButton::Variant::Secondary, this))
     , m_content(new QWidget(this))
 {
     m_title->setAlignment(Qt::AlignHCenter);
@@ -251,6 +225,8 @@ ProfilePickerPage::ProfilePickerPage(QWidget *parent)
     m_back->setIconName(QStringLiteral("chevron-left"));
     connect(m_back, &QPushButton::clicked, this, &ProfilePickerPage::backRequested);
     m_rows->setContentsMargins(0, 0, 0, 0);
+    m_manage->setIconName(QStringLiteral("rename"));
+    connect(m_manage, &QPushButton::clicked, this, [this] { setManaging(!m_managing); });
 
     // Back stays in the corner; the title, the line under it and the tiles sit together in the middle.
     auto *layout = new QVBoxLayout(m_content);
@@ -265,6 +241,9 @@ ProfilePickerPage::ProfilePickerPage(QWidget *parent)
     m_tilesGap = new QSpacerItem(0, themeSpace(QStringLiteral("xl")) * 2, QSizePolicy::Minimum, QSizePolicy::Fixed);
     layout->addSpacerItem(m_tilesGap);
     layout->addWidget(m_tiles);
+    m_manageGap = new QSpacerItem(0, themeSpace(QStringLiteral("xl")) * 2, QSizePolicy::Minimum, QSizePolicy::Fixed);
+    layout->addSpacerItem(m_manageGap);
+    layout->addWidget(m_manage, 0, Qt::AlignHCenter);
     layout->addStretch(3);
 
     connect(&core::Localization::instance(), &core::Localization::changed, this, &ProfilePickerPage::applyWording);
@@ -275,7 +254,7 @@ ProfilePickerPage::ProfilePickerPage(QWidget *parent)
 void ProfilePickerPage::applyWording()
 {
     m_title->setText(core::L(QStringLiteral("profiles.pickerTitle")));
-    m_subtitle->setText(core::L(QStringLiteral("profiles.pickerSubtitle")));
+    setManaging(m_managing); // the button's words and the line under the title
     m_back->setText(core::L(QStringLiteral("profiles.back")));
     buildTiles();
 }
@@ -283,7 +262,9 @@ void ProfilePickerPage::applyWording()
 void ProfilePickerPage::refresh(bool canGoBack)
 {
     m_back->setVisible(canGoBack);
+    m_managing = false; // every visit starts by choosing
     buildTiles();
+    setManaging(false);
     if (!m_tileList.isEmpty())
         m_tileList.first()->setFocus();
 }
@@ -300,28 +281,32 @@ void ProfilePickerPage::buildTiles()
         const core::ProfileKind kind = profile.kindOf(id);
         QString login = profile.gitHubLoginOf(id);
         if (kind == core::ProfileKind::GitLab) {
-            const QList<std::pair<QString, QString>> servers = profile.gitLabServersOf(id);
-            login = servers.isEmpty() ? QString() : profile.gitLabLoginOf(id, QUrl(servers.first().first).host().toLower());
+            const QList<core::Host> servers = profile.serversOf(id);
+            login = servers.isEmpty() ? QString() : profile.gitLabLoginOf(id, servers.first().id());
         }
         const QString detail = !record.label.isEmpty() && !record.name.isEmpty() ? record.name
                                : !login.isEmpty()                                ? QStringLiteral("@") + login
                                                                                  : record.email;
-        std::function<void()> onDelete;
-        if (id != active)
-            onDelete = [this, id] { emit deleteRequested(id); };
+        // Only a single-account profile shows its site; a Workspace is the usual kind and shows nothing extra.
         const QString kindIcon = kind == core::ProfileKind::GitHub   ? QStringLiteral("github")
                                  : kind == core::ProfileKind::GitLab ? QStringLiteral("gitlab")
-                                                                     : QStringLiteral("account");
+                                                                     : QString();
         const QString kindName = core::L(kind == core::ProfileKind::GitHub   ? QStringLiteral("profiles.kindGitHub")
                                          : kind == core::ProfileKind::GitLab ? QStringLiteral("profiles.kindGitLab")
                                                                              : QStringLiteral("profiles.kindWorkspace"));
         auto *tile = new ProfileTile(title, detail, record.name, record.email, profile.pictureOf(id), false,
-                                     [this, id] { emit editRequested(id); }, onDelete, m_tiles, kindIcon);
+                                     [this, id] { emit editRequested(id); }, m_tiles, kindIcon);
         tile->setToolTip(id == active ? kindName + QStringLiteral(" · ") + core::L(QStringLiteral("profiles.inUse")) : kindName);
-        connect(tile, &QAbstractButton::clicked, this, [this, id] { emit chosen(id); });
+        tile->setManaging(m_managing);
+        connect(tile, &QAbstractButton::clicked, this, [this, id] {
+            if (m_managing)
+                emit editRequested(id);
+            else
+                emit chosen(id);
+        });
         m_tileList.append(tile);
     }
-    auto *add = new ProfileTile(core::L(QStringLiteral("profiles.add")), QString(), QString(), QString(), QPixmap(), true, {}, {}, m_tiles);
+    auto *add = new ProfileTile(core::L(QStringLiteral("profiles.add")), QString(), QString(), QString(), QPixmap(), true, {}, m_tiles);
     add->setToolTip(core::L(QStringLiteral("profiles.addHint")));
     connect(add, &QAbstractButton::clicked, this, &ProfilePickerPage::addRequested);
     m_tileList.append(add);
@@ -330,6 +315,17 @@ void ProfilePickerPage::buildTiles()
     m_columns = 0;
     m_rows->invalidate();
     placeTiles();
+}
+
+void ProfilePickerPage::setManaging(bool managing)
+{
+    m_managing = managing;
+    m_manage->setText(core::L(managing ? QStringLiteral("profiles.manageDone") : QStringLiteral("profiles.manage")));
+    m_manage->setIconName(managing ? QStringLiteral("check") : QStringLiteral("rename"));
+    m_manage->setToolTip(core::L(managing ? QStringLiteral("profiles.manageDoneHint") : QStringLiteral("profiles.manageHint")));
+    m_subtitle->setText(core::L(managing ? QStringLiteral("profiles.manageSubtitle") : QStringLiteral("profiles.pickerSubtitle")));
+    for (QWidget *tile : std::as_const(m_tileList))
+        static_cast<ProfileTile *>(tile)->setManaging(managing);
 }
 
 void ProfilePickerPage::placeTiles()
@@ -373,6 +369,7 @@ void ProfilePickerPage::resizeEvent(QResizeEvent *event)
         m_subtitle->setFont(scaledFont(QStringLiteral("md"), scale));
         m_titleGap->changeSize(0, scaled(themeSpace(QStringLiteral("sm")), scale), QSizePolicy::Minimum, QSizePolicy::Fixed);
         m_tilesGap->changeSize(0, scaled(themeSpace(QStringLiteral("xl")) * 2, scale), QSizePolicy::Minimum, QSizePolicy::Fixed);
+        m_manageGap->changeSize(0, scaled(themeSpace(QStringLiteral("xl")) * 2, scale), QSizePolicy::Minimum, QSizePolicy::Fixed);
         m_content->layout()->invalidate();
         for (QWidget *tile : std::as_const(m_tileList))
             static_cast<ProfileTile *>(tile)->setScale(scale);

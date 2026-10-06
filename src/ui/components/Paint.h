@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QPixmap>
+#include <QPainterPath>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
@@ -82,6 +83,12 @@ void paintAddCircle(QPainter &painter, const QRectF &rect, bool hovered);
 
 // Draws a round avatar: the person's profile picture when GitEase knows one, otherwise their
 // initials on their stable colour.
+/// How round a profile picture's corners are for a picture `side` wide: profile pictures are rounded
+/// squares (the owner, 2026-10-06), `size.avatar.roundness` of their side.
+qreal avatarRadius(qreal side);
+/// The shape of a profile picture filling the square `square`.
+QPainterPath avatarShape(const QRectF &square);
+
 void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email);
 /// Draws a round avatar from `picture`, or the initials when it is null.
 void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email, const QPixmap &picture);

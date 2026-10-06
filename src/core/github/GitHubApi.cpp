@@ -14,11 +14,11 @@ namespace {
 constexpr int kPageSize = 100;
 constexpr int kMaxPages = 5;
 
-HttpRequest apiRequest(const QString &token, const QByteArray &method, const QString &pathAndQuery, const QByteArray &body)
+HttpRequest apiRequest(const QString &base, const QString &token, const QByteArray &method, const QString &pathAndQuery, const QByteArray &body)
 {
     HttpRequest request;
     request.method = method;
-    request.url = QUrl(QStringLiteral("https://api.github.com") + pathAndQuery);
+    request.url = QUrl(base + pathAndQuery);
     request.headers.emplaceBack("Accept", "application/vnd.github+json");
     request.headers.emplaceBack("X-GitHub-Api-Version", "2022-11-28");
     request.headers.emplaceBack("Authorization", "Bearer " + token.toUtf8());
@@ -28,14 +28,14 @@ HttpRequest apiRequest(const QString &token, const QByteArray &method, const QSt
     return request;
 }
 
-void listPage(IHttpClient *http, const QString &token, int page, QList<HostRepository> collected, QObject *context,
+void listPage(IHttpClient *http, const QString &base, const QString &token, int page, QList<HostRepository> collected, QObject *context,
               std::function<void(const QList<HostRepository> &, const HostError &)> onResult)
 {
     const QString path = QStringLiteral("/user/repos?per_page=%1&page=%2&sort=pushed&affiliation=owner,collaborator,organization_member")
                              .arg(kPageSize)
                              .arg(page);
-    http->send(apiRequest(token, "GET", path, {}), context,
-               [http, token, page, collected = std::move(collected), context, onResult](const HttpResponse &response) mutable {
+    http->send(apiRequest(base, token, "GET", path, {}), context,
+               [http, base, token, page, collected = std::move(collected), context, onResult](const HttpResponse &response) mutable {
         const HostError error = GitHubApi::errorFrom(response);
         if (error.isError()) {
             onResult({}, error);
@@ -44,7 +44,7 @@ void listPage(IHttpClient *http, const QString &token, int page, QList<HostRepos
         const QList<HostRepository> repositories = GitHubApi::parseRepositories(response.body);
         collected += repositories;
         if (repositories.size() == kPageSize && page < kMaxPages) {
-            listPage(http, token, page + 1, std::move(collected), context, std::move(onResult));
+            listPage(http, base, token, page + 1, std::move(collected), context, std::move(onResult));
             return;
         }
         std::stable_sort(collected.begin(), collected.end(),
@@ -55,34 +55,39 @@ void listPage(IHttpClient *http, const QString &token, int page, QList<HostRepos
 
 } // namespace
 
-GitHubApi::GitHubApi(IHttpClient &http, QString token)
+GitHubApi::GitHubApi(IHttpClient &http, QString token, QString apiBase)
     : m_http(http)
     , m_token(std::move(token))
+    , m_base(std::move(apiBase))
 {
 }
 
 HttpRequest GitHubApi::request(const QByteArray &method, const QString &path, const QByteArray &body) const
 {
-    return apiRequest(m_token, method, path, body);
+    return apiRequest(m_base, m_token, method, path, body);
 }
 
 void GitHubApi::fetchUser(QObject *context, std::function<void(const HostAccount &, const HostError &)> onResult)
 {
     IHttpClient *http = &m_http;
     const QString token = m_token;
-    m_http.send(request("GET", QStringLiteral("/user")), context, [http, token, context, onResult](const HttpResponse &response) {
+    const QString base = m_base;
+    m_http.send(request("GET", QStringLiteral("/user")), context, [http, base, token, context, onResult](const HttpResponse &response) {
         const HostError error = errorFrom(response);
         if (error.isError()) {
             onResult({}, error);
             return;
         }
         HostAccount user = parseUser(response.body);
+        // A GitHub Enterprise Server keeps its private addresses under its own name.
+        if (const QString site = QUrl(base).host(); site != QLatin1StringView("api.github.com") && user.id != 0)
+            user.noReplyAddress = QStringLiteral("%1+%2@users.noreply.%3").arg(user.id).arg(user.login, site);
         if (!user.email.isEmpty()) {
             onResult(user, {});
             return;
         }
         // No public email: ask for the primary one (needs the user:email scope); fine if that fails.
-        http->send(apiRequest(token, "GET", QStringLiteral("/user/emails"), {}), context,
+        http->send(apiRequest(base, token, "GET", QStringLiteral("/user/emails"), {}), context,
                    [user, onResult](const HttpResponse &emails) mutable {
             if (emails.ok())
                 user.email = parsePrimaryEmail(emails.body);
@@ -94,7 +99,7 @@ void GitHubApi::fetchUser(QObject *context, std::function<void(const HostAccount
 void GitHubApi::listRepositories(QObject *context,
                                  std::function<void(const QList<HostRepository> &, const HostError &)> onResult)
 {
-    listPage(&m_http, m_token, 1, {}, context, std::move(onResult));
+    listPage(&m_http, m_base, m_token, 1, {}, context, std::move(onResult));
 }
 
 void GitHubApi::createRepository(const QString &name, const QString &description, bool isPrivate, QObject *context,

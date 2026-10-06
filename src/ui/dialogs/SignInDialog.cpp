@@ -51,7 +51,9 @@ SignInDialog::SignInDialog(HostSession &session, QWidget *parent)
     , m_done(new QLabel(this))
     , m_openGitHub(new QPushButton(core::L(QStringLiteral("signIn.openHost"), {{QStringLiteral("host"), session.host().displayName()}}), this))
     , m_tokenField(new QLineEdit(this))
+    , m_userField(new QLineEdit(this))
 {
+    const bool plainServer = session.host().kind() == core::HostKind::GitServer;
     const QVariantMap host{{QStringLiteral("host"), m_session.host().displayName()}};
     setWindowTitle(core::L(QStringLiteral("signIn.signInWithHost"), host));
 
@@ -135,24 +137,36 @@ SignInDialog::SignInDialog(HostSession &session, QWidget *parent)
     doneLayout->addStretch();
 
     // ---- 2b. An access token, on a GitLab server with no GitEase application ----
+    // ---- (or a user name and password, on a plain Git server) ----
     auto *tokenPage = new QWidget(m_pages);
     auto *tokenLayout = new QVBoxLayout(tokenPage);
-    tokenLayout->addWidget(heading(core::L(QStringLiteral("signIn.tokenTitle"), host), tokenPage));
-    tokenLayout->addWidget(paragraph(core::L(QStringLiteral("signIn.tokenIntro"), host), tokenPage));
-    auto *openTokenPage = new QPushButton(core::L(QStringLiteral("signIn.openTokenPage")), tokenPage);
+    tokenLayout->addWidget(heading(core::L(plainServer ? QStringLiteral("signIn.serverTitle") : QStringLiteral("signIn.tokenTitle"), host), tokenPage));
+    tokenLayout->addWidget(paragraph(core::L(plainServer ? QStringLiteral("signIn.serverIntro") : QStringLiteral("signIn.tokenIntro"), host), tokenPage));
+    auto *openTokenPage = new QPushButton(core::L(plainServer ? QStringLiteral("signIn.openServer") : QStringLiteral("signIn.openTokenPage"), host), tokenPage);
     connect(openTokenPage, &QPushButton::clicked, this, [this] { QDesktopServices::openUrl(m_session.host().accessTokenPage()); });
     tokenLayout->addWidget(openTokenPage, 0, Qt::AlignLeft);
+    m_userField->setParent(tokenPage);
+    m_userField->setPlaceholderText(core::L(QStringLiteral("signIn.userPlaceholder")));
+    m_userField->setVisible(plainServer);
+    m_userField->setAccessibleName(core::L(QStringLiteral("signIn.userPlaceholder")));
+    m_tokenField->setAccessibleName(core::L(plainServer ? QStringLiteral("signIn.passwordPlaceholder") : QStringLiteral("signIn.tokenPlaceholder")));
+    tokenLayout->addWidget(m_userField);
     m_tokenField->setParent(tokenPage);
     m_tokenField->setEchoMode(QLineEdit::Password);
-    m_tokenField->setPlaceholderText(core::L(QStringLiteral("signIn.tokenPlaceholder")));
+    m_tokenField->setPlaceholderText(core::L(plainServer ? QStringLiteral("signIn.passwordPlaceholder") : QStringLiteral("signIn.tokenPlaceholder")));
     tokenLayout->addWidget(m_tokenField);
     auto *useToken = new QPushButton(core::L(QStringLiteral("signIn.tokenSignIn")), tokenPage);
     useToken->setDefault(true);
     useToken->setEnabled(false);
-    connect(m_tokenField, &QLineEdit::textChanged, useToken, [useToken](const QString &text) { useToken->setEnabled(!text.trimmed().isEmpty()); });
+    const auto canSignIn = [this, useToken, plainServer] {
+        useToken->setEnabled(!m_tokenField->text().trimmed().isEmpty() && (!plainServer || !m_userField->text().trimmed().isEmpty()));
+    };
+    connect(m_tokenField, &QLineEdit::textChanged, useToken, canSignIn);
+    connect(m_userField, &QLineEdit::textChanged, useToken, canSignIn);
     connect(useToken, &QPushButton::clicked, this, [this] {
         core::HostToken token;
         token.access = m_tokenField->text().trimmed();
+        token.user = m_userField->text().trimmed();
         m_tokenField->clear();
         finishSignIn(token);
     });
@@ -164,6 +178,8 @@ SignInDialog::SignInDialog(HostSession &session, QWidget *parent)
     m_pages->addWidget(problemPage);
     m_pages->addWidget(donePage);
     m_pages->addWidget(tokenPage);
+    if (plainServer)
+        m_pages->setCurrentWidget(tokenPage); // nothing to explain first: there is no website step
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

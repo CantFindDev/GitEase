@@ -5,9 +5,11 @@
 
 #include <QDialog>
 #include <QHash>
+#include <QImage>
 #include <QList>
 #include <QPixmap>
 
+#include <functional>
 #include <utility>
 
 class QComboBox;
@@ -19,6 +21,7 @@ class QVBoxLayout;
 namespace gitease::ui {
 
 class HostSession;
+class PictureEditor;
 
 /// One profile (docs/08). Its kind comes first: a GitEase Workspace has its own name, email and
 /// picture and connects any number of accounts; a GitHub or GitLab profile is exactly one account
@@ -54,14 +57,21 @@ private:
     void kindChosen();
     /// Shows what the kind has (typed fields or the account's), the heading and the picture.
     void refresh();
-    /// Picks a picture file and shows it, without saving it yet.
-    void choosePicture();
+    /// The Profile picture window (upload, adjust, remove) for a Workspace's own picture; kept until Save.
+    void editPicture();
     /// Lists the connections the kind allows, with Sign in / Sign out / Remove, as they are now.
     void updateConnections();
     /// The GitHub row: Connect or Sign in again, Sign out, Remove.
     void addGitHubRow();
-    /// The GitLab rows, each with its buttons, then "Connect GitLab…" while the kind allows another.
+    /// GitLab (gitlab.com) under GitHub, then each server of its own, then "Connect a server…" while
+    /// the kind allows another.
     void addGitLabRows();
+    /// One connected server's row, titled `title`, with Sign in / Sign out and Remove; `gitLabCount` is
+    /// how many GitLabs the profile has (a GitLab profile keeps one).
+    void addServerRow(const core::Host &host, const QString &title, qsizetype gitLabCount);
+    /// A row offering to connect something, with one button.
+    void addConnectRow(const QString &title, const QString &hint, const QString &buttonKey, const QString &buttonHintKey, const QString &icon,
+                       std::function<void()> onClick);
     /// Asks, then deletes this profile (never the one in use).
     void confirmDelete();
 
@@ -83,8 +93,10 @@ private:
 
     /// Signs in to GitHub for this profile (the session in use, or one kept for this profile only).
     void connectGitHub();
-    /// Asks which GitLab, then signs in to it for this profile.
-    void connectGitLab();
+    /// Asks which server of its own (ConnectServerDialog), then signs in to it for this profile.
+    void connectServer();
+    /// Signs in to `host` for this profile and adds it (the profile in use, or kept for this one).
+    void connectHost(const core::Host &host);
     /// Takes the connection under `source` off this profile (a pending one is forgotten).
     void removeConnection(const QString &source);
     /// Forgets the GitHub account connected for a profile being made.
@@ -102,16 +114,16 @@ private:
     core::ProfileKind m_savedKind = core::ProfileKind::Workspace;
     QString m_savedPictureSource; ///< where the picture came from when the window opened
     QPixmap m_ownImage;           ///< the Workspace's own picture: kept, chosen now, or taken from its account
+    QImage m_ownOriginal;         ///< the whole picture file chosen in this window, for adjusting the crop
+    QByteArray m_ownGif;          ///< the Workspace's own picture as the GIF that moves; empty for a still one
     bool m_ownImageChanged = false;
     core::HostAccount m_pending; ///< the GitHub account connected for a profile being made
     QList<PendingGitLab> m_pendingGitLabs;
     QHash<QString, QPixmap> m_pendingPictures; ///< pictures of the accounts connected for a profile being made
 
-    QLabel *m_picture;
+    PictureEditor *m_picture; ///< the picture; hovering it changes or removes a Workspace's
     QLabel *m_heading = nullptr;    ///< the profile's name, big, beside its picture
     QLabel *m_subheading = nullptr; ///< its name and email under that
-    QWidget *m_pictureButtons = nullptr; ///< Choose a picture… / Remove picture (a Workspace's)
-    QPushButton *m_removePicture = nullptr;
     QComboBox *m_kind;
     QLineEdit *m_label;
     QLineEdit *m_name;

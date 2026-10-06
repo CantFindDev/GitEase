@@ -100,20 +100,6 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     connect(m_picker, &ProfilePickerPage::backRequested, this, &MainWindow::leaveProfilePicker);
     connect(m_picker, &ProfilePickerPage::addRequested, this, [this] { ProfileDialog(m_session, QString(), this).exec(); });
     connect(m_picker, &ProfilePickerPage::editRequested, this, [this](const QString &id) { ProfileDialog(m_session, id, this).exec(); });
-    connect(m_picker, &ProfilePickerPage::deleteRequested, this, [this](const QString &id) {
-        QString shown;
-        for (const app::ProfileRecord &record : Profile::instance().profiles()) {
-            if (record.id == id)
-                shown = record.shownName();
-        }
-        QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("profiles.deleteQuestion"), {{QStringLiteral("profile"), shown}}),
-                        core::L(QStringLiteral("profiles.deleteBody")), QMessageBox::Cancel, this);
-        QPushButton *remove = box.addButton(core::L(QStringLiteral("profiles.deleteConfirm")), QMessageBox::DestructiveRole);
-        box.setDefaultButton(QMessageBox::Cancel);
-        box.exec();
-        if (box.clickedButton() == remove)
-            Profile::instance().removeProfile(id);
-    });
     connect(m_onboarding, &OnboardingPage::finished, this, &MainWindow::finishOnboarding);
     connect(m_pages, &QStackedWidget::currentChanged, this, [this] {
         m_statusBar->setVisible(m_pages->currentWidget() != m_onboarding && m_pages->currentWidget() != m_picker);

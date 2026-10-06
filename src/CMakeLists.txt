@@ -149,6 +149,12 @@ gitease_enable_warnings(gitease_psd)
 add_library(gitease_tsf STATIC ui/media/TinySoundFont.cpp)
 target_include_directories(gitease_tsf SYSTEM PUBLIC "${CMAKE_SOURCE_DIR}/third_party/TinySoundFont")
 
+# ---- gif: gif-h (public domain, third_party/gif-h), which writes animated GIF profile pictures ----
+add_library(gitease_gif STATIC ui/media/GifEncoder.h ui/media/GifEncoder.cpp)
+target_include_directories(gitease_gif SYSTEM PRIVATE "${CMAKE_SOURCE_DIR}/third_party/gif-h")
+target_include_directories(gitease_gif PUBLIC "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(gitease_gif PUBLIC Qt6::Gui)
+
 # ---- ui: widgets and dialogs ----
 add_library(gitease_ui STATIC
     ui/MainWindow.h                  ui/MainWindow.cpp
@@ -179,13 +185,16 @@ add_library(gitease_ui STATIC
     ui/dialogs/BringBackDialog.h     ui/dialogs/BringBackDialog.cpp
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
     ui/dialogs/CloneDialog.h         ui/dialogs/CloneDialog.cpp
-    ui/dialogs/ConnectGitLabDialog.h ui/dialogs/ConnectGitLabDialog.cpp
+    ui/dialogs/ConnectServerDialog.h ui/dialogs/ConnectServerDialog.cpp
     ui/dialogs/AddServerDialog.h     ui/dialogs/AddServerDialog.cpp
     ui/dialogs/PublishDialog.h       ui/dialogs/PublishDialog.cpp
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
     ui/dialogs/GuideDialog.h         ui/dialogs/GuideDialog.cpp
     ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
     ui/dialogs/ProfileDialog.h       ui/dialogs/ProfileDialog.cpp
+    ui/dialogs/PictureCropDialog.h   ui/dialogs/PictureCropDialog.cpp
+    ui/dialogs/PictureDialog.h       ui/dialogs/PictureDialog.cpp
+    ui/components/PictureEditor.h    ui/components/PictureEditor.cpp
     ui/dialogs/LargeFilesDialog.h    ui/dialogs/LargeFilesDialog.cpp
     ui/dialogs/LeaveVisitDialog.h    ui/dialogs/LeaveVisitDialog.cpp
     ui/dialogs/MergeEditorDialog.h   ui/dialogs/MergeEditorDialog.cpp
@@ -263,7 +272,7 @@ add_library(gitease_ui STATIC
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp
 )
 target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings gitease_psd
-                                 PRIVATE Qt6::Concurrent Qt6::Svg Qt6::Multimedia Qt6::MultimediaWidgets gitease_tsf
+                                 PRIVATE Qt6::Concurrent Qt6::Svg Qt6::Multimedia Qt6::MultimediaWidgets gitease_tsf gitease_gif
                                          Qt6::Quick Qt6::QuickWidgets
                                          # the 3D importer, read directly to measure a model (ModelMeasure)
                                          Qt6::Quick3DAssetImportPrivate Qt6::Quick3DAssetUtilsPrivate

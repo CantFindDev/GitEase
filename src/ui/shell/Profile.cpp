@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -370,14 +371,14 @@ void Profile::removeGitHub(const QString &id)
     emit profilesChanged();
 }
 
-QList<std::pair<QString, QString>> Profile::gitLabServersOf(const QString &id) const
+QList<core::Host> Profile::serversOf(const QString &id) const
 {
-    QList<std::pair<QString, QString>> servers;
+    QList<core::Host> servers;
     if (!m_store)
         return servers;
     for (const QString &entry : m_store->value(id, QStringLiteral("gitlab/servers")).toStringList()) {
-        const qsizetype bar = entry.indexOf(QLatin1Char('|'));
-        servers.emplaceBack(bar < 0 ? entry : entry.left(bar), bar < 0 ? QString() : entry.mid(bar + 1));
+        if (const core::Host host = core::Host::fromStored(entry); host.isValid())
+            servers.append(host);
     }
     return servers;
 }
@@ -407,10 +408,10 @@ void Profile::connectGitLab(const QString &id, const core::Host &host, const cor
         return;
     QStringList servers = m_store->value(id, QStringLiteral("gitlab/servers")).toStringList();
     const bool known = std::any_of(servers.cbegin(), servers.cend(), [&host](const QString &entry) {
-        return QUrl(entry.section(QLatin1Char('|'), 0, 0)).host().compare(host.id(), Qt::CaseInsensitive) == 0;
+        return core::Host::fromStored(entry).id().compare(host.id(), Qt::CaseInsensitive) == 0;
     });
     if (!known) {
-        servers.append(host.address().toString() + QLatin1Char('|') + host.clientId());
+        servers.append(host.stored());
         m_store->setValue(id, QStringLiteral("gitlab/servers"), servers);
     }
     const QString prefix = QStringLiteral("gitlab/") + host.id();
@@ -427,20 +428,20 @@ void Profile::removeGitLabFor(const QString &id, const QString &hostId)
     if (!m_store || id == activeId())
         return;
     QStringList servers = m_store->value(id, QStringLiteral("gitlab/servers")).toStringList();
-    QString address;
-    servers.removeIf([&hostId, &address](const QString &entry) {
-        const QString url = entry.section(QLatin1Char('|'), 0, 0);
-        if (QUrl(url).host().compare(hostId, Qt::CaseInsensitive) != 0)
+    core::Host removed;
+    servers.removeIf([&hostId, &removed](const QString &entry) {
+        const core::Host host = core::Host::fromStored(entry);
+        if (host.id().compare(hostId, Qt::CaseInsensitive) != 0)
             return false;
-        address = url;
+        removed = host;
         return true;
     });
     m_store->setValue(id, QStringLiteral("gitlab/servers"), servers.isEmpty() ? QVariant() : QVariant(servers));
     const QString prefix = QStringLiteral("gitlab/") + hostId;
     const QString login = m_store->value(id, prefix + QStringLiteral("/login")).toString();
     // The token stays while another profile signs in to the same account there.
-    if (!login.isEmpty() && !gitLabLoginUsedByOther(id, hostId, login) && !address.isEmpty())
-        m_connections.detachedSession(core::Host::gitLab(QUrl(address), {}))->forgetToken(login);
+    if (!login.isEmpty() && !gitLabLoginUsedByOther(id, hostId, login) && removed.isValid())
+        m_connections.detachedSession(removed)->forgetToken(login);
     for (const char *key : {"/login", "/lastLogin", "/name", "/email"})
         m_store->setValue(id, prefix + QString::fromLatin1(key), QVariant());
     if (identitySource(id) == prefix)
@@ -468,7 +469,7 @@ void Profile::fetchAccountPicture(const core::Host &host, const QString &avatarU
     }
     core::HttpRequest request;
     // GitHub sends a small one when asked; GitLab's address is already the picture.
-    request.url = QUrl(host.kind() == core::HostKind::GitHub ? avatarUrl + QStringLiteral("&s=128") : avatarUrl);
+    request.url = QUrl(host.isGitHubCom() ? avatarUrl + QStringLiteral("&s=128") : avatarUrl);
     m_session.http().send(request, context, [done = std::move(done)](const core::HttpResponse &response) {
         QImage image;
         done(response.ok() && image.loadFromData(response.body) ? QPixmap::fromImage(centreSquare(image)) : QPixmap());
@@ -477,7 +478,7 @@ void Profile::fetchAccountPicture(const core::Host &host, const QString &avatarU
 
 void Profile::fetchConnectionPicture(const QString &id, const core::Host &host, const QString &avatarUrl)
 {
-    const QString prefix = host.kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab/") + host.id();
+    const QString prefix = host.settingsKey();
     fetchAccountPicture(host, avatarUrl, this, [this, id, prefix](const QPixmap &picture) {
         if (picture.isNull() || !QDir().mkpath(folderOf(id)))
             return;
@@ -563,11 +564,34 @@ QPixmap Profile::pictureOf(const QString &id) const
         return m_picture;
     const QString source = m_store ? m_store->value(id, QStringLiteral("profile/picture"), QStringLiteral("github")).toString() : QString();
     QPixmap picture;
+    if (const QByteArray gif = source == QLatin1String("custom") ? pictureGifOf(id) : QByteArray(); !gif.isEmpty())
+        return AvatarPictures::instance().fromBytes(gif);
     if (source == QLatin1String("custom"))
         picture.load(folderOf(id) + QStringLiteral("/picture.png"));
     else if (source != QLatin1String("none"))
         picture.load(connectionPicturePath(id, source));
     return picture;
+}
+
+QByteArray Profile::pictureGifOf(const QString &id) const
+{
+    QFile file(folderOf(id) + QStringLiteral("/picture.gif"));
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+bool Profile::useGifFor(const QString &id, const QByteArray &gif)
+{
+    const QPixmap first = AvatarPictures::instance().fromBytes(gif);
+    // Its first frame as the usual picture too, then the GIF that moves.
+    if (!m_store || first.isNull() || !usePictureFor(id, first))
+        return false;
+    QSaveFile file(folderOf(id) + QStringLiteral("/picture.gif"));
+    if (!file.open(QIODevice::WriteOnly) || file.write(gif) != gif.size() || !file.commit())
+        return false;
+    if (id == activeId())
+        reload();
+    emit profilesChanged();
+    return true;
 }
 
 QPixmap Profile::connectionPictureOf(const QString &id, const QString &prefix) const
@@ -611,6 +635,7 @@ bool Profile::usePictureFor(const QString &id, const QPixmap &picture)
 {
     if (!m_store || picture.isNull() || !QDir().mkpath(folderOf(id)) || !picture.save(folderOf(id) + QStringLiteral("/picture.png"), "PNG"))
         return false;
+    QFile::remove(folderOf(id) + QStringLiteral("/picture.gif")); // a still picture replaces a moving one
     if (id == activeId()) {
         m_settings.setPictureSource(QStringLiteral("custom"));
         reload();
@@ -686,10 +711,20 @@ void Profile::setIdentity(const QString &name, const QString &email)
 
 QPixmap Profile::squared(const QString &imagePath)
 {
+    const QImage image = readImage(imagePath);
+    return image.isNull() ? QPixmap() : QPixmap::fromImage(centreSquare(image));
+}
+
+QImage Profile::readImage(const QString &imagePath)
+{
     QImageReader reader(imagePath);
     reader.setAutoTransform(true);
-    const QImage image = reader.read();
-    return image.isNull() ? QPixmap() : QPixmap::fromImage(centreSquare(image));
+    return reader.read();
+}
+
+int Profile::pictureSide()
+{
+    return kPictureSide;
 }
 
 bool Profile::useImage(const QString &imagePath)
@@ -697,6 +732,7 @@ bool Profile::useImage(const QString &imagePath)
     const QPixmap picture = squared(imagePath);
     if (picture.isNull() || !QDir().mkpath(QFileInfo(customPicturePath()).absolutePath()) || !picture.save(customPicturePath(), "PNG"))
         return false;
+    QFile::remove(QFileInfo(customPicturePath()).absolutePath() + QStringLiteral("/picture.gif"));
     m_settings.setPictureSource(QStringLiteral("custom"));
     reload();
     emit profilesChanged();
@@ -762,12 +798,16 @@ void Profile::reload()
 {
     const QString source = pictureSource();
     QPixmap picture;
-    if (source == QLatin1String("custom"))
+    const QByteArray gif = source == QLatin1String("custom") ? pictureGifOf(m_store ? activeId() : QString()) : QByteArray();
+    if (!gif.isEmpty())
+        picture = AvatarPictures::instance().fromBytes(gif); // moves wherever it is drawn
+    else if (source == QLatin1String("custom"))
         picture.load(customPicturePath());
     else if (source != QLatin1String("none"))
         picture = connectionPicture(source); // "github" or "gitlab/<host>"
     m_picture = picture;
-    m_bytes = pngOf(picture);
+    // The team gets the moving one when it fits a presence record, else its first frame.
+    m_bytes = !gif.isEmpty() && gif.size() <= core::Presence::kPictureMaxBytes ? gif : pngOf(picture);
     if (!m_email.isEmpty())
         AvatarPictures::instance().set(core::noteUserId(m_email), m_picture, false);
     emit changed();

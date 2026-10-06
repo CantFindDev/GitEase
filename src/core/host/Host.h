@@ -16,18 +16,20 @@ class QObject;
 namespace gitease::core {
 
 /// The kinds of hosting site GitEase can sign in to (docs/02 "Hosting platforms").
-enum class HostKind { GitHub, GitLab };
+/// GitServer: any other https Git server (Gitea, Forgejo, Bitbucket Server, a team's own), signed in
+/// to with a user name and a password or access token; GitEase only syncs with it (no API).
+enum class HostKind { GitHub, GitLab, GitServer };
 
 /// What kind of profile a person made (docs/08): a GitEase Workspace has its own name, email and picture
 /// and any number of connections; a GitHub or GitLab profile is exactly one account there and takes its
 /// name, email and picture from it.
 enum class ProfileKind { Workspace, GitHub, GitLab };
 
-/// The servers a project's "Connect…" bar was told aren't a GitLab (by host, e.g. "git.example.com"),
-/// kept per computer in the project's GitEase folder (`localFolder`), so it isn't offered again.
-QStringList serversNotGitLab(const QString &localFolder);
-/// Remembers that `hostId` isn't a GitLab for this project. False when it can't be written.
-bool markNotGitLab(const QString &localFolder, const QString &hostId);
+/// The servers a project's "Connect…" bar was told not to offer again (by host, e.g. "git.example.com"),
+/// kept per computer in the project's GitEase folder (`localFolder`).
+QStringList declinedServers(const QString &localFolder);
+/// Remembers not to offer connecting `hostId` for this project. False when it can't be written.
+bool declineServer(const QString &localFolder, const QString &hostId);
 
 /// "workspace", "github" or "gitlab", as the settings keep it.
 QString profileKindName(ProfileKind kind);
@@ -82,6 +84,9 @@ struct HostError {
 struct HostToken {
     QString access;
     QString refresh;
+    /// The user name it goes with on a plain Git server (typed at sign-in, never kept with it: the
+    /// keychain entry's account name is that user name).
+    QString user;
     QDateTime expiresAt; ///< invalid when it never expires
 
     bool isEmpty() const { return access.isEmpty(); }
@@ -124,7 +129,17 @@ public:
     static Host gitLab(const QUrl &address, const QString &clientId);
     /// GitEase's own application on gitlab.com.
     static QString gitLabComClientId();
-    /// The host an https `remoteUrl` is on, for a project whose host the profile isn't connected to:
+    /// A plain Git server at `address`: signed in to with a user name and password, used only to sync.
+    static Host gitServer(const QUrl &address);
+    /// A GitHub Enterprise Server at `address`. `clientId` is GitEase's application there; empty when
+    /// it has none (sign-in then takes an access token).
+    static Host gitHubServer(const QUrl &address, const QString &clientId);
+    /// The server kept as `entry` in a profile's server list ("address|application id", "address||git");
+    /// invalid when it can't be read.
+    static Host fromStored(const QString &entry);
+    /// How a profile's server list keeps this server (fromStored reads it back).
+    QString stored() const;
+    /// The host an http(s) `remoteUrl` is on, for a project whose host the profile isn't connected to:
     /// GitHub or gitlab.com as they are, any other server taken to be a GitLab of its own (without an
     /// application id, so the person confirms it). Invalid for SSH and other addresses.
     static Host forRemote(const QString &remoteUrl);
@@ -136,12 +151,28 @@ public:
     HostKind kind() const { return m_kind; }
     /// The site's address, "https://github.com".
     QUrl address() const { return m_address; }
-    /// The host name that identifies it in settings and git's questions, "github.com".
-    QString id() const { return m_address.host().toLower(); }
-    /// What people call it: "GitHub", "GitLab", or a GitLab server's own host name.
+    /// The host name that identifies it in settings and git's questions, "github.com"; with the port
+    /// when it isn't the usual one ("192.168.1.10:3000"), so two servers on one machine stay apart.
+    QString id() const;
+    /// Whether it is reached over plain http (a server of its own whose address says so).
+    bool isPlainHttp() const { return m_address.scheme() == QLatin1StringView("http"); }
+    /// The address `typed` by a person: "https://" is assumed when it says no "http://" or "https://"
+    /// ("192.168.1.10:3000", "localhost:3000", "my-nas", "git.example.com/team").
+    static QUrl addressFrom(const QString &typed);
+    /// What people call it: "GitHub", "GitLab", or a server's own host name.
     QString displayName() const;
+    /// The icon that stands for it: "github", "gitlab" or "server".
+    QString iconName() const;
+    /// Whether it is github.com itself (not a GitHub Enterprise Server).
+    bool isGitHubCom() const { return m_kind == HostKind::GitHub && id() == QLatin1StringView("github.com"); }
+    /// Where a profile's settings keep the account on it: "github" for github.com, else "gitlab/<host>"
+    /// (every server of its own, whatever kind, as GitLabs were the first ones).
+    QString settingsKey() const;
     /// Whether signing in with a code shown on the site works (an application is registered there).
-    bool hasDeviceSignIn() const { return !m_clientId.isEmpty(); }
+    bool hasDeviceSignIn() const { return !m_clientId.isEmpty() && m_kind != HostKind::GitServer; }
+    /// Whether GitEase can talk to the site beyond git (its account, projects, renaming); not on a
+    /// plain Git server.
+    bool hasApi() const { return m_kind != HostKind::GitServer; }
 
     QString clientId() const { return m_clientId; }
     QString scopes() const;
@@ -156,7 +187,7 @@ public:
 
     /// The user name git sends with the token: GitHub takes the login, GitLab "oauth2".
     QString gitUserName(const QString &login) const;
-    /// Whether `remoteUrl` is an https address on this host.
+    /// Whether `remoteUrl` is an address on this host, over the same http or https.
     bool owns(const QString &remoteUrl) const;
     /// "owner/name" (GitLab: the whole path) for an address on this host; empty otherwise.
     QString repositoryFromUrl(const QString &remoteUrl) const;
@@ -165,7 +196,7 @@ public:
     /// The account's page on the site.
     QUrl profileUrl(const QString &login) const;
 
-    /// The API, talking through `http` with `token`.
+    /// The API, talking through `http` with `token`; none for a plain Git server.
     std::unique_ptr<IHostApi> api(IHttpClient &http, const QString &token) const;
 
     /// Swaps `token`'s refresh part for a new sign-in (GitLab's last two hours). Answers with the new

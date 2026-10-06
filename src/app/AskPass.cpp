@@ -30,10 +30,14 @@ std::optional<int> runAskPassIfRequested(int argc, char *argv[])
         const QString channel = qEnvironmentVariable(core::CredentialChannel::kServerVariable);
         if (!channel.isEmpty()) // started by a running GitEase: only it is asked, never the keychain again
             return core::CredentialChannel::request(channel, qgetenv(core::CredentialChannel::kKeyVariable), account.host);
-        const core::Host host = account.host == QLatin1StringView("github.com")
-                                    ? core::Host::gitHub()
-                                    : core::Host::gitLab(QUrl(QStringLiteral("https://") + account.host), {});
-        const std::optional<QByteArray> stored = platform->readSecret(host.keychainService(), account.login);
+        const QUrl address(QStringLiteral("https://") + account.host);
+        const core::Host host = account.host == QLatin1StringView("github.com") ? core::Host::gitHub() : core::Host::gitLab(address, {});
+        std::optional<QByteArray> stored = platform->readSecret(host.keychainService(), account.login);
+        // A server of its own may also be a plain Git server or a GitHub Enterprise Server.
+        for (const core::Host &other : {core::Host::gitServer(address), core::Host::gitHubServer(address, {})}) {
+            if (!stored && !host.isGitHubCom())
+                stored = platform->readSecret(other.keychainService(), account.login);
+        }
         if (!stored)
             return std::nullopt;
         const QString token = core::HostToken::parse(*stored).access;

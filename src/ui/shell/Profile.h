@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QObject>
+#include <QImage>
 #include <QPixmap>
 
 #include <functional>
@@ -99,8 +100,8 @@ public:
 
     // ---- GitLabs of a profile that isn't in use (the one in use has them in Connections) ----
 
-    /// Profile `id`'s GitLab servers, as (address, application id).
-    QList<std::pair<QString, QString>> gitLabServersOf(const QString &id) const;
+    /// Profile `id`'s servers of their own (GitLabs and plain Git servers), in the order they were added.
+    QList<core::Host> serversOf(const QString &id) const;
     /// The account profile `id` uses on the GitLab `hostId`; empty for none.
     QString gitLabLoginOf(const QString &id, const QString &hostId) const;
     /// Whether a profile other than `id` uses the account `login` on the GitLab `hostId`.
@@ -149,9 +150,17 @@ public:
     void setPictureSourceFor(const QString &id, const QString &source);
     /// Makes `picture` (already square, e.g. an account's) profile `id`'s own picture. False when it can't be kept.
     bool usePictureFor(const QString &id, const QPixmap &picture);
+    /// Makes the square animated GIF `gif` profile `id`'s own picture (its first frame kept as the still one).
+    bool useGifFor(const QString &id, const QByteArray &gif);
+    /// Profile `id`'s own picture as the GIF that moves, or empty when it is a still one (or none).
+    QByteArray pictureGifOf(const QString &id) const;
 
     /// The square picture `imagePath` would become, or a null pixmap when it isn't a picture.
     static QPixmap squared(const QString &imagePath);
+    /// The picture file at `imagePath`, the right way up; null when it isn't a picture.
+    static QImage readImage(const QString &imagePath);
+    /// The side of the square picture kept and shared, in pixels.
+    static int pictureSide();
 
     // ---- Sound tag ----
 

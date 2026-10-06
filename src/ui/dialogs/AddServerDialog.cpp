@@ -36,9 +36,9 @@ AddServerDialog::AddServerDialog(Connections &connections, const QString &projec
     auto *intro = new QLabel(core::L(QStringLiteral("servers.addIntro")), this);
     intro->setWordWrap(true);
     for (HostSession *session : m_connections.sessions()) {
-        if (!session->isSignedIn())
-            continue;
-        m_account->addItem(themeIcon(session->host().kind() == core::HostKind::GitHub ? QStringLiteral("github") : QStringLiteral("gitlab")),
+        if (!session->isSignedIn() || !session->host().hasApi())
+            continue; // a plain Git server can't make projects
+        m_account->addItem(themeIcon(session->host().iconName()),
                            core::L(QStringLiteral("download.accountOnHost"),
                                    {{QStringLiteral("host"), session->host().displayName()}, {QStringLiteral("account"), session->user().login}}),
                            session->host().id());
