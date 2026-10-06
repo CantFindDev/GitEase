@@ -27,6 +27,7 @@ private slots:
     void copiesAreNamedAfterTheirDay();
     void photoshopThumbnailIsReadFromItsResource();
     void blenderPreviewIsReadFromItsBlock();
+    void unrealThumbnailIsReadFromItsHeader();
 };
 
 namespace {
@@ -222,6 +223,33 @@ void TestInspector::blenderPreviewIsReadFromItsBlock()
     QBuffer empty(&noPreview);
     QVERIFY(empty.open(QIODevice::ReadOnly));
     QVERIFY(!core::blendThumbnail(empty));
+}
+
+void TestInspector::unrealThumbnailIsReadFromItsHeader()
+{
+    const auto little = [](qint32 value) {
+        QByteArray bytes(4, '\0');
+        qToLittleEndian(value, bytes.data());
+        return bytes;
+    };
+    const QByteArray jpeg = QByteArray("\xff\xd8\xff\xe0", 4) + "picture";
+    QByteArray package = little(qint32(0x9E2A83C1)) + QByteArray(40, '\0');
+    package += little(0) + little(0) + little(5) + QByteArray("\xff\xd8\xff", 3) + "xy";
+    package += little(256) + little(-256) + little(qint32(jpeg.size())) + jpeg + QByteArray(64, '\0');
+    QBuffer file(&package);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(core::unrealThumbnail(file).value_or(QByteArray()), jpeg);
+
+    QByteArray notPackage = package;
+    notPackage[0] = 'X';
+    QBuffer other(&notPackage);
+    QVERIFY(other.open(QIODevice::ReadOnly));
+    QVERIFY(!core::unrealThumbnail(other));
+
+    QByteArray cut = package.left(package.indexOf("picture"));
+    QBuffer shortFile(&cut);
+    QVERIFY(shortFile.open(QIODevice::ReadOnly));
+    QVERIFY(!core::unrealThumbnail(shortFile));
 }
 
 void TestInspector::folderGridTakesTheBiggestPictures()

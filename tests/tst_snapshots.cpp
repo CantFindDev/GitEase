@@ -295,6 +295,65 @@ private slots:
         QCOMPARE(repo.readFile(QStringLiteral("b.txt")), QByteArray("2\n"));
     }
 
+    void backToBackDiscardsLeaveOneBackupHoldingEveryFile()
+    {
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        for (const QString &name : {QStringLiteral("a.txt"), QStringLiteral("b.txt"), QStringLiteral("c.txt")})
+            repo.writeFile(name, "saved\n");
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(QStringLiteral("a.txt"), "a work\n");
+        repo.writeFile(QStringLiteral("b.txt"), "b work\n");
+        repo.writeFile(QStringLiteral("c.txt"), "c work\n");
+        repo.writeFile(QStringLiteral("new file.txt"), "new\n");
+        open(repo.root());
+
+        for (const QString &name : {QStringLiteral("a.txt"), QStringLiteral("new file.txt"), QStringLiteral("b.txt")}) {
+            runOk(m_service->discardChanges(filesNamed(refresh(), {name})));
+            QTRY_VERIFY_WITH_TIMEOUT(!m_service->queue()->isBusy(), 30000);
+        }
+
+        const QStringList backups = refsUnder(repo, SafetyPoints::kRefPrefix);
+        QCOMPARE(backups.size(), 1);
+        QCOMPARE(repo.git({QStringLiteral("show"), backups[0] + QStringLiteral(":a.txt")}), QByteArray("a work\n"));
+        QCOMPARE(repo.git({QStringLiteral("show"), backups[0] + QStringLiteral(":b.txt")}), QByteArray("b work\n"));
+        QCOMPARE(repo.git({QStringLiteral("show"), backups[0] + QStringLiteral(":c.txt")}), QByteArray("c work\n"));
+        QCOMPARE(repo.git({QStringLiteral("show"), backups[0] + QStringLiteral(":new file.txt")}), QByteArray("new\n"));
+        QCOMPARE(repo.readFile(QStringLiteral("c.txt")), QByteArray("c work\n"));
+    }
+
+    void foldingRulesKeepEveryCopy()
+    {
+        const QDateTime now = QDateTime::currentDateTime();
+        PutAsideEntry backup;
+        backup.kind = PutAsideEntry::Kind::Backup;
+        backup.reason = QStringLiteral("discard");
+        backup.versionName = QStringLiteral("main");
+        backup.baseId = QStringLiteral("abc");
+        backup.when = now.addSecs(-60);
+        QVERIFY(SafetyPoints::foldTarget({backup}, QStringLiteral("discard"), QStringLiteral("main"), now));
+        QVERIFY(!SafetyPoints::foldTarget({backup}, QStringLiteral("discard"), QStringLiteral("dev"), now));
+        QVERIFY(!SafetyPoints::foldTarget({backup}, QStringLiteral("restore"), QStringLiteral("main"), now));
+        QVERIFY(!SafetyPoints::foldTarget({backup}, QStringLiteral("discard"), QStringLiteral("main"),
+                                          now.addSecs(SafetyPoints::kFoldSeconds + 60)));
+
+        const QSet<QString> a{QStringLiteral("a")};
+        const QSet<QString> ab{QStringLiteral("a"), QStringLiteral("b")};
+        QCOMPARE(SafetyPoints::foldFromPrevious(ab, {QStringLiteral("b")}, a), std::optional<QSet<QString>>(a));
+        QCOMPARE(SafetyPoints::foldFromPrevious(ab, ab, {}), std::optional<QSet<QString>>(QSet<QString>()));
+        QVERIFY(!SafetyPoints::foldFromPrevious(ab, {QStringLiteral("b")}, {QStringLiteral("b")}));
+
+        PutAsideEntry older = backup;
+        older.when = now.addSecs(-120);
+        PutAsideEntry aside = backup;
+        aside.kind = PutAsideEntry::Kind::PutAside;
+        const QList<PutAsideEntry> folded = SafetyPoints::foldForTimeline({older, aside, backup});
+        QCOMPARE(folded.size(), 2);
+        QCOMPARE(folded[0].when, backup.when);
+        QCOMPARE(folded[0].foldedCount, 1);
+        QCOMPARE(folded[1].foldedCount, 0);
+    }
+
     void discardInProjectWithoutSnapshots()
     {
         TempRepo repo;

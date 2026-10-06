@@ -654,7 +654,15 @@ GitOperation *GitService::discardChanges(const QList<FileChange> &files,
 
     // 2. Safety backup of everything, so this can be undone.
     auto backupRef = std::make_shared<QString>();
-    addCreateBackupSteps(*operation, root, QStringLiteral("discard"), currentVersionForKeeping(), backupRef);
+    const QString reason = QStringLiteral("discard");
+    const QString version = currentVersionForKeeping();
+    if (const std::optional<PutAsideEntry> previous
+        = SafetyPoints::foldTarget(m_state->putAside(), reason, version, QDateTime::currentDateTime())) {
+        SafetyPoints::addCreateFoldingSteps(*operation, root, reason, version, *previous, backupRef);
+        operation->addAction([this](ScriptedGitOperation &) { tidyBackups(); });
+    } else {
+        addCreateBackupSteps(*operation, root, reason, version, backupRef);
+    }
     if (onBackup)
         operation->addAction([backupRef, onBackup](ScriptedGitOperation &) { onBackup(*backupRef); });
 
@@ -882,6 +890,9 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
     }
 
     operation->addAction([collected, allVersions, onResult](ScriptedGitOperation &) {
+        if (allVersions)
+            collected->kept.removeIf([](const PutAsideEntry &entry) { return entry.kind == PutAsideEntry::Kind::Backup; });
+        collected->kept = SafetyPoints::foldForTimeline(collected->kept);
         if (allVersions) {
             hideNoteSnapshots(collected->snapshots, collected->versions, collected->onlineTips, collected->head);
             onResult(buildTimeline(collected->snapshots, collected->versions, collected->currentVersion,

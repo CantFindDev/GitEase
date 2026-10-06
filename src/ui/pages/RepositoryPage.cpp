@@ -1055,7 +1055,7 @@ void RepositoryPage::rebuildBringInMenu()
         return core::versionColors(names);
     }();
     for (const core::VersionInfo &version : std::as_const(m_versions)) {
-        if (version.isCurrent)
+        if (version.isCurrent || version.onlyOnline)
             continue;
         QAction *action = m_bringInMenu->addAction(colorDot(TimelineDelegate::laneColor(colors.value(version.name))),
                                                    core::L(QStringLiteral("project.versionIntoVersionMore"), {{QStringLiteral("version"), version.name}, {QStringLiteral("version2"), current}}));
@@ -1113,7 +1113,7 @@ void RepositoryPage::rebuildMoreMenu()
     QMenu *remove = m_moreMenu->addMenu(core::L(QStringLiteral("project.deleteVersion")));
     remove->setToolTipsVisible(true);
     for (const core::VersionInfo &version : std::as_const(m_versions)) {
-        if (version.isCurrent)
+        if (version.isCurrent || version.onlyOnline)
             continue;
         QAction *del = remove->addAction(version.name);
         del->setEnabled(version.isMergedIntoCurrent);
@@ -1262,7 +1262,7 @@ void RepositoryPage::showVersionMenu(const QString &name, const QPoint &globalPo
     const auto local = std::find_if(m_versions.cbegin(), m_versions.cend(), [&name](const core::VersionInfo &version) {
         return version.name == name;
     });
-    const bool isLocal = local != m_versions.cend();
+    const bool isLocal = local != m_versions.cend() && !local->onlyOnline;
     const bool isCurrent = name == current;
 
     // Actions that open a window run once the list has closed, so the window is not hidden behind it.
@@ -1349,6 +1349,12 @@ void RepositoryPage::updateSyncButton()
         icon = QStringLiteral("sync");
         break;
     case Action::UpToDate:
+        if (!m_lastCheckProblem.isEmpty()) {
+            label = core::L(QStringLiteral("project.couldntCheckOnline"));
+            tip = core::L(QStringLiteral("project.couldntCheckOnlineHint"));
+            icon = QStringLiteral("error");
+            break;
+        }
         label = core::L(QStringLiteral("project.upDate"));
         tip = core::L(QStringLiteral("project.everythingSavedOnlineHaveEveryonesChanges"));
         icon = QStringLiteral("up-to-date");
@@ -1358,7 +1364,8 @@ void RepositoryPage::updateSyncButton()
     // for someone who can't tell the colours apart (docs/07).
     m_sync->setIconName(icon);
     // Once everything is up to date the button stops shouting; it still checks when pressed.
-    m_sync->setVariant(advice.action == Action::UpToDate ? PillButton::Variant::Secondary : PillButton::Variant::Primary);
+    m_sync->setVariant(advice.action == Action::UpToDate && m_lastCheckProblem.isEmpty() ? PillButton::Variant::Secondary
+                                                                                          : PillButton::Variant::Primary);
     switch (advice.blocker) {
     case Blocker::None:
         break;
@@ -1420,6 +1427,7 @@ void RepositoryPage::startSync()
         m_lastCheckProblem.clear();
         const bool deciding = m_state.status().needsDecisions();
         endSyncDisplay();
+        loadVersionList();
         if (deciding) {
             m_tabBar->setCurrentIndex(ChangesTab);
             updateSyncButton();
@@ -1646,6 +1654,7 @@ void RepositoryPage::checkOnline()
     onFinished(this, m_backend.checkOnline(), [this] {
         m_lastCheckProblem.clear();
         updateSyncButton();
+        loadVersionList();
     }, [this](const core::UserFacingError &error) {
         m_lastCheckProblem = error.title();
         updateSyncButton();

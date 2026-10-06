@@ -24,4 +24,8 @@ std::optional<QByteArray> psdThumbnail(QIODevice &file);
 /// classic 12-byte header only; a compressed or newer-format file gives nothing.
 std::optional<RawPicture> blendThumbnail(QIODevice &file);
 
+/// The thumbnail the Unreal editor saves in a .uasset or .umap header, as the PNG or JPEG bytes it
+/// is stored as: the first picture behind a plausible width, height and byte count.
+std::optional<QByteArray> unrealThumbnail(QIODevice &file);
+
 } // namespace gitease::core

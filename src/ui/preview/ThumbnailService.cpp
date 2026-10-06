@@ -43,11 +43,16 @@ qint64 stampOf(const QFileInfo &info)
 QImage embeddedPicture(const QString &path)
 {
     const QString ending = core::fileEnding(path);
-    if (ending != QLatin1StringView("psd") && ending != QLatin1StringView("psb") && ending != QLatin1StringView("blend"))
+    const bool unreal = ending == QLatin1StringView("uasset") || ending == QLatin1StringView("umap");
+    if (!unreal && ending != QLatin1StringView("psd") && ending != QLatin1StringView("psb") && ending != QLatin1StringView("blend"))
         return {};
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return {};
+    if (unreal) {
+        const std::optional<QByteArray> picture = core::unrealThumbnail(file);
+        return picture ? QImage::fromData(*picture) : QImage();
+    }
     if (ending == QLatin1StringView("blend")) {
         const std::optional<core::RawPicture> raw = core::blendThumbnail(file);
         if (!raw)

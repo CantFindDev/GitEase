@@ -3,6 +3,9 @@
 #include <QIODevice>
 #include <QtEndian>
 
+#include <algorithm>
+#include <cstdlib>
+
 namespace gitease::core {
 namespace {
 
@@ -15,6 +18,12 @@ constexpr quint16 kPsdThumbnail = 1036;
 constexpr quint16 kPsdOldThumbnail = 1033;
 /// The fixed header in front of the JPEG inside a thumbnail resource.
 constexpr int kPsdThumbnailHeader = 28;
+/// The tag every Unreal package starts with, little-endian.
+constexpr quint32 kUnrealPackageTag = 0x9E2A83C1;
+/// How far into an Unreal package the thumbnail is looked for; it sits in the package header.
+constexpr qint64 kUnrealSearchBytes = 16 * 1024 * 1024;
+/// The largest side the Unreal editor saves a thumbnail at, with room to spare.
+constexpr qint32 kUnrealMaxSide = 4096;
 
 /// Reads exactly `count` bytes, or nothing.
 std::optional<QByteArray> readExactly(QIODevice &file, qint64 count)
@@ -118,6 +127,31 @@ std::optional<RawPicture> blendThumbnail(QIODevice &file)
             return std::nullopt;
     }
     return std::nullopt;
+}
+
+std::optional<QByteArray> unrealThumbnail(QIODevice &file)
+{
+    const QByteArray head = file.read(kUnrealSearchBytes);
+    if (head.size() < 4 || qFromLittleEndian<quint32>(head.constData()) != kUnrealPackageTag)
+        return std::nullopt;
+    const QByteArray png("\x89PNG\r\n\x1a\n", 8);
+    const QByteArray jpeg("\xff\xd8\xff", 3);
+    qsizetype from = 16;
+    while (true) {
+        const qsizetype pngAt = head.indexOf(png, from);
+        const qsizetype jpegAt = head.indexOf(jpeg, from);
+        const qsizetype at = pngAt < 0 ? jpegAt : jpegAt < 0 ? pngAt : std::min(pngAt, jpegAt);
+        if (at < 0)
+            return std::nullopt;
+        const char *fields = head.constData() + at - 12;
+        const qint32 width = qFromLittleEndian<qint32>(fields);
+        const qint32 height = qFromLittleEndian<qint32>(fields + 4);
+        const qint32 size = qFromLittleEndian<qint32>(fields + 8);
+        if (width > 0 && width <= kUnrealMaxSide && height != 0 && std::abs(height) <= kUnrealMaxSide && size > 3
+            && size <= head.size() - at)
+            return head.mid(at, size);
+        from = at + 1;
+    }
 }
 
 } // namespace gitease::core

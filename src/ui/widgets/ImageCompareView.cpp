@@ -3,7 +3,9 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
+#include <QActionGroup>
 #include <QHBoxLayout>
+#include <QMenu>
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
@@ -12,6 +14,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <iterator>
 
 namespace gitease::ui {
 namespace {
@@ -24,25 +27,63 @@ constexpr qreal kMaxZoom = 16.0;
 
 void drawCheckerboard(QPainter &painter, const QRectF &rect)
 {
-    // Shows transparency the way image editors do.
     const int cell = 8;
-    painter.save();
-    painter.setClipRect(rect);
-    painter.fillRect(rect, themeColor(QStringLiteral("color.checker.dark")));
-    for (int y = int(rect.top()); y < rect.bottom(); y += cell) {
-        for (int x = int(rect.left()) + ((y - int(rect.top())) / cell % 2) * cell; x < rect.right(); x += 2 * cell)
-            painter.fillRect(x, y, cell, cell, themeColor(QStringLiteral("color.checker.light")));
+    QPixmap tile(2 * cell, 2 * cell);
+    tile.fill(themeColor(QStringLiteral("color.checker.dark")));
+    {
+        QPainter tilePainter(&tile);
+        const QColor light = themeColor(QStringLiteral("color.checker.light"));
+        tilePainter.fillRect(0, 0, cell, cell, light);
+        tilePainter.fillRect(cell, cell, cell, cell, light);
     }
-    painter.restore();
+    QBrush brush(tile);
+    brush.setTransform(QTransform::fromTranslate(rect.left(), rect.top()));
+    painter.fillRect(rect, brush);
 }
 
+/// Each backdrop's menu label, in ImageBackdrop::Kind order.
+constexpr const char *kBackdropLabels[] = {"imageCompare.backdropGrid", "imageCompare.backdropWindow",
+                                           "imageCompare.backdropWhite", "imageCompare.backdropGrey",
+                                           "imageCompare.backdropBlack"};
+/// Each backdrop's name in settings, in ImageBackdrop::Kind order.
+constexpr const char *kBackdropNames[] = {"grid", "window", "white", "grey", "black"};
+
 } // namespace
+
+ImageBackdrop &ImageBackdrop::instance()
+{
+    static ImageBackdrop *backdrop = new ImageBackdrop;
+    return *backdrop;
+}
+
+void ImageBackdrop::setKind(Kind kind)
+{
+    if (kind == m_kind)
+        return;
+    m_kind = kind;
+    emit changed();
+}
+
+QString ImageBackdrop::nameOf(Kind kind)
+{
+    return QString::fromLatin1(kBackdropNames[int(kind)]);
+}
+
+ImageBackdrop::Kind ImageBackdrop::fromName(const QString &name)
+{
+    for (int i = 0; i < int(std::size(kBackdropNames)); ++i) {
+        if (name == QLatin1StringView(kBackdropNames[i]))
+            return Kind(i);
+    }
+    return Kind::Grid;
+}
 
 ImageCompareView::ImageCompareView(QWidget *parent)
     : QWidget(parent)
     , m_sideBySide(new QToolButton(this))
     , m_swipeButton(new QToolButton(this))
     , m_onion(new QToolButton(this))
+    , m_backdropButton(new QToolButton(this))
 {
     setMouseTracking(true);
     connect(&m_watcher, &QFutureWatcher<Decoded>::finished, this, [this] {
@@ -85,6 +126,25 @@ ImageCompareView::ImageCompareView(QWidget *parent)
     m_buttons->addWidget(m_onion);
     m_buttons->addStretch();
 
+    auto *backdropMenu = new QMenu(m_backdropButton);
+    auto *backdropGroup = new QActionGroup(backdropMenu);
+    for (int i = 0; i < int(std::size(kBackdropLabels)); ++i) {
+        QAction *action = backdropMenu->addAction(core::L(QString::fromLatin1(kBackdropLabels[i])));
+        action->setCheckable(true);
+        backdropGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [i] { ImageBackdrop::instance().setKind(ImageBackdrop::Kind(i)); });
+        m_backdropActions.append(action);
+    }
+    m_backdropButton->setIcon(themeIcon(QStringLiteral("backdrop")));
+    m_backdropButton->setToolTip(core::L(QStringLiteral("imageCompare.backdropHint")));
+    m_backdropButton->setAutoRaise(true);
+    m_backdropButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_backdropButton->setPopupMode(QToolButton::InstantPopup);
+    m_backdropButton->setMenu(backdropMenu);
+    m_buttons->addWidget(m_backdropButton);
+    connect(&ImageBackdrop::instance(), &ImageBackdrop::changed, this, &ImageCompareView::showBackdrop);
+    showBackdrop();
+
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addLayout(m_buttons);
@@ -123,6 +183,35 @@ void ImageCompareView::setMode(Mode mode)
     m_swipeButton->setChecked(mode == Mode::Swipe);
     m_onion->setChecked(mode == Mode::OnionSkin);
     update();
+}
+
+void ImageCompareView::showBackdrop()
+{
+    const int chosen = int(ImageBackdrop::instance().kind());
+    m_backdropButton->setText(m_backdropActions.at(chosen)->text());
+    m_backdropActions.at(chosen)->setChecked(true);
+    update();
+}
+
+void ImageCompareView::paintBackdrop(QPainter &painter, const QRect &area, const QRectF &picture, bool seeThrough) const
+{
+    switch (ImageBackdrop::instance().kind()) {
+    case ImageBackdrop::Kind::Grid:
+        if (seeThrough)
+            drawCheckerboard(painter, picture);
+        return;
+    case ImageBackdrop::Kind::Window:
+        return;
+    case ImageBackdrop::Kind::White:
+        painter.fillRect(area, themeColor(QStringLiteral("color.backdrop.white")));
+        return;
+    case ImageBackdrop::Kind::Grey:
+        painter.fillRect(area, themeColor(QStringLiteral("color.backdrop.grey")));
+        return;
+    case ImageBackdrop::Kind::Black:
+        painter.fillRect(area, themeColor(QStringLiteral("color.backdrop.black")));
+        return;
+    }
 }
 
 void ImageCompareView::setZoomControls(QWidget *controls)
@@ -250,8 +339,8 @@ void ImageCompareView::paintOverlaid(QPainter &painter, const QRect &area)
     const QRectF afterRect = placed(m_after, pictures);
     painter.save();
     painter.setClipRect(pictures);
-    if (m_before.image.hasAlphaChannel() || m_after.image.hasAlphaChannel())
-        drawCheckerboard(painter, beforeRect.united(afterRect));
+    paintBackdrop(painter, pictures, beforeRect.united(afterRect),
+                  m_before.image.hasAlphaChannel() || m_after.image.hasAlphaChannel());
 
     if (m_mode == Mode::OnionSkin) {
         // The old one underneath, the new one half-there on top: a change of a few pixels stands
@@ -305,8 +394,7 @@ void ImageCompareView::paintSide(QPainter &painter, const QRect &area, const QSt
     const QRectF imageRect = placed(side, imageArea);
     painter.save();
     painter.setClipRect(imageArea);
-    if (side.image.hasAlphaChannel())
-        drawCheckerboard(painter, imageRect);
+    paintBackdrop(painter, imageArea, imageRect, side.image.hasAlphaChannel());
     painter.drawImage(imageRect, side.image);
     painter.restore();
 }

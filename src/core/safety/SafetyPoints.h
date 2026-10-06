@@ -40,6 +40,29 @@ QList<PutAsideEntry> parseEntries(const QByteArray &output);
 void addCreateSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
                     const QString &versionName = {}, std::shared_ptr<QString> createdRef = {});
 
+/// How recent a backup must be for the next one with the same reason to be folded into it, in seconds.
+inline constexpr int kFoldSeconds = 10 * 60;
+
+/// The backup a new one for `reason` on `versionName` may be folded into: the newest backup, when it
+/// has that reason and version and is at most kFoldSeconds old at `now`.
+std::optional<PutAsideEntry> foldTarget(const QList<PutAsideEntry> &entries, const QString &reason,
+                                        const QString &versionName, const QDateTime &now);
+
+/// The paths a folded backup takes from the previous one (those it kept that are not changed now), or
+/// nothing when a path it kept is changed again with other content, since folding would lose that copy.
+std::optional<QSet<QString>> foldFromPrevious(const QSet<QString> &keptBefore, const QSet<QString> &changedNow,
+                                              const QSet<QString> &differ);
+
+/// Like addCreateSteps, but folds `previous` (from foldTarget) into the new backup and forgets it when
+/// that loses nothing, so back-to-back discards leave one backup. Otherwise both are kept.
+void addCreateFoldingSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                           const QString &versionName, const PutAsideEntry &previous,
+                           std::shared_ptr<QString> createdRef = {});
+
+/// `entries` for a timeline: of each kind on each snapshot only the newest stays, counting the others
+/// in its foldedCount. Order is kept.
+QList<PutAsideEntry> foldForTimeline(const QList<PutAsideEntry> &entries);
+
 // Moves all unsaved changes (including new files) out of the project folder into refs/gitease/aside/,
 // leaving the folder exactly like the current snapshot. Does nothing if there are no changes;
 // `createdRef` then stays empty. Needs at least one snapshot.

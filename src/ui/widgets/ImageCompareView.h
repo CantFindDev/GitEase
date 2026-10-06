@@ -5,10 +5,35 @@
 #include <QPointF>
 #include <QWidget>
 
+class QAction;
 class QHBoxLayout;
 class QToolButton;
 
 namespace gitease::ui {
+
+/// What shows behind pictures in every image view: one choice for the whole app, kept in settings.
+class ImageBackdrop final : public QObject {
+    Q_OBJECT
+public:
+    /// The backdrops on offer; Grid shows see-through parts the way image editors do.
+    enum class Kind { Grid, Window, White, Grey, Black };
+
+    static ImageBackdrop &instance();
+
+    Kind kind() const { return m_kind; }
+    /// Changes the backdrop in every view; signals only on a change.
+    void setKind(Kind kind);
+    /// The kind's name as settings store it.
+    static QString nameOf(Kind kind);
+    /// The kind stored under `name`; an unknown or empty name is Grid.
+    static Kind fromName(const QString &name);
+
+signals:
+    void changed();
+
+private:
+    Kind m_kind = Kind::Grid;
+};
 
 // Two pictures compared: side by side, one sliding over the other, or one faded through the other
 // (docs/07). Zoom and pan are shared by both sides, so the same corner of both is always on screen.
@@ -62,6 +87,10 @@ private:
     using Decoded = std::pair<QImage, QImage>;
 
     void setMode(Mode mode);
+    // Shows the chosen backdrop's name on its button and ticks it in the menu.
+    void showBackdrop();
+    // Paints the chosen backdrop: a solid one over `area`, the grid only under a see-through `picture`.
+    void paintBackdrop(QPainter &painter, const QRect &area, const QRectF &picture, bool seeThrough) const;
     // Shows both pictures whole again, at the size that fits.
     void resetView();
     // Where the pictures are drawn, under the row of buttons.
@@ -92,6 +121,8 @@ private:
     QToolButton *m_sideBySide;
     QToolButton *m_swipeButton;
     QToolButton *m_onion;
+    QToolButton *m_backdropButton;
+    QList<QAction *> m_backdropActions; ///< in ImageBackdrop::Kind order
     QHBoxLayout *m_buttons; ///< the mode buttons, then the zoom controls the Viewer lends it
 
     QFutureWatcher<Decoded> m_watcher; // setFuture() drops results of a superseded decode

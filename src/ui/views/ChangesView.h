@@ -107,8 +107,9 @@ private:
     void openMergeEditor();
     QString yoursLabel() const;
     QString theirsLabel() const;
-    // Offers "Undo" for an action whose previous state was kept under `ref`.
-    void offerBringBack(const QString &message, const QString &ref);
+    // Offers "Undo" for an action whose previous state was kept under `ref`; Undo brings back only
+    // `paths` when given (a folded backup holds earlier discards too).
+    void offerBringBack(const QString &message, const QString &ref, const QStringList &paths = {});
     void askForIdentityThenSave(const QString &message);
     void confirmAndDiscard(const QList<core::FileChange> &files);
     void includeCaseRenames();

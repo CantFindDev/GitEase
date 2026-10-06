@@ -39,6 +39,7 @@
 #include "ui/pages/WelcomePage.h"
 #include "ui/components/RegionSplit.h"
 #include "ui/widgets/AppStatusBar.h"
+#include "ui/widgets/ImageCompareView.h"
 
 #include <QSignalBlocker>
 #include <QApplication>
@@ -91,6 +92,10 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     layouts.setViewerPinned(settings.viewerPinned());
     connect(&layouts, &RegionLayouts::railHiddenChanged, this, [this](bool hidden) { m_settings.setRailHidden(hidden); });
     connect(&layouts, &RegionLayouts::viewerPinnedChanged, this, [this](bool pinned) { m_settings.setViewerPinned(pinned); });
+    ImageBackdrop &backdrop = ImageBackdrop::instance();
+    backdrop.setKind(ImageBackdrop::fromName(settings.imageBackdrop()));
+    connect(&backdrop, &ImageBackdrop::changed, this,
+            [this, &backdrop] { m_settings.setImageBackdrop(ImageBackdrop::nameOf(backdrop.kind())); });
 
     m_pages->addWidget(m_gitMissingPage);
     m_pages->addWidget(m_welcomePage);
@@ -182,33 +187,22 @@ void MainWindow::createMenus()
     menuBar()->setCornerWidget(menuCorner, Qt::TopLeftCorner);
     const auto topMenu = [mainMenu](const QString &title) { return mainMenu->addMenu(title); };
 #endif
-    QMenu *fileMenu = topMenu(core::L(QStringLiteral("menu.fileMenu")));
+    QMenu *projectMenu = topMenu(core::L(QStringLiteral("menu.projectMenu")));
 
-    m_openAction = fileMenu->addAction(core::L(QStringLiteral("menu.openProjectFolderMoreMenu")), QKeySequence::Open, this,
-                                       &MainWindow::chooseFolder);
-    m_downloadAction = fileMenu->addAction(core::L(QStringLiteral("menu.downloadProjectMoreMenu")), this, &MainWindow::downloadProject);
-    m_recentMenu = fileMenu->addMenu(core::L(QStringLiteral("menu.openRecentMenu")));
+    m_openAction = projectMenu->addAction(core::L(QStringLiteral("menu.openProjectFolderMoreMenu")), QKeySequence::Open, this,
+                                          &MainWindow::chooseFolder);
+    m_downloadAction = projectMenu->addAction(core::L(QStringLiteral("menu.downloadProjectMoreMenu")), this, &MainWindow::downloadProject);
+    m_recentMenu = projectMenu->addMenu(core::L(QStringLiteral("menu.openRecentMenu")));
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::updateRecentMenu);
-    m_closeAction = fileMenu->addAction(core::L(QStringLiteral("menu.closeProjectMenu")), QKeySequence::Close, this,
-                                        &MainWindow::closeProject);
-    fileMenu->addSeparator();
-
-    // On macOS, these roles move the actions into the application menu automatically.
-    QAction *settingsAction = fileMenu->addAction(core::L(QStringLiteral("menu.settingsMoreMenu")), QKeySequence::Preferences, this,
-                                                  &MainWindow::showSettings);
-    settingsAction->setMenuRole(QAction::PreferencesRole);
-    // The project in front's own settings; on macOS it sits in the application menu beside Settings.
-    m_projectSettingsAction = fileMenu->addAction(core::L(QStringLiteral("menu.projectSettingsMoreMenu")), this, [this] {
+    m_closeAction = projectMenu->addAction(core::L(QStringLiteral("menu.closeProjectMenu")), QKeySequence::Close, this,
+                                           &MainWindow::closeProject);
+    projectMenu->addSeparator();
+    // The project in front's own settings, in the Project menu on every system.
+    m_projectSettingsAction = projectMenu->addAction(core::L(QStringLiteral("menu.projectSettingsMoreMenu")), this, [this] {
         if (RepositoryPage *page = m_projects ? m_projects->currentPage() : nullptr)
             page->openProjectSettings();
     });
-    m_projectSettingsAction->setMenuRole(QAction::ApplicationSpecificRole);
-    fileMenu->addSeparator();
-    QAction *switchProfile = fileMenu->addAction(core::L(QStringLiteral("profiles.switchMore")), this, [] { Profile::instance().requestPicker(); });
-    switchProfile->setToolTip(core::L(QStringLiteral("profiles.switchHint")));
-    fileMenu->addSeparator();
-    QAction *quitAction = fileMenu->addAction(core::L(QStringLiteral("menu.quitMenu")), QKeySequence::Quit, this, &MainWindow::quitRequested);
-    quitAction->setMenuRole(QAction::QuitRole);
+    m_projectSettingsAction->setMenuRole(QAction::NoRole);
 
     QMenu *viewMenu = topMenu(core::L(QStringLiteral("menu.viewMenu")));
     m_refreshAction = viewMenu->addAction(core::L(QStringLiteral("menu.refreshMenu")), QKeySequence::Refresh, this,
@@ -285,6 +279,22 @@ void MainWindow::createMenus()
     aboutAction->setMenuRole(QAction::AboutRole);
     QAction *aboutQtAction = helpMenu->addAction(core::L(QStringLiteral("menu.aboutQtMenu")), qApp, &QApplication::aboutQt);
     aboutQtAction->setMenuRole(QAction::AboutQtRole);
+
+#ifdef Q_OS_MACOS
+    QMenu *appMenu = projectMenu;
+#else
+    QMenu *appMenu = mainMenu;
+    appMenu->addSeparator();
+#endif
+    QAction *settingsAction = appMenu->addAction(core::L(QStringLiteral("menu.settingsMoreMenu")), QKeySequence::Preferences, this,
+                                                 &MainWindow::showSettings);
+    settingsAction->setMenuRole(QAction::PreferencesRole);
+    QAction *switchProfile = appMenu->addAction(core::L(QStringLiteral("profiles.switchMore")), this, [] { Profile::instance().requestPicker(); });
+    switchProfile->setToolTip(core::L(QStringLiteral("profiles.switchHint")));
+    switchProfile->setMenuRole(QAction::ApplicationSpecificRole);
+    appMenu->addSeparator();
+    QAction *quitAction = appMenu->addAction(core::L(QStringLiteral("menu.quitMenu")), QKeySequence::Quit, this, &MainWindow::quitRequested);
+    quitAction->setMenuRole(QAction::QuitRole);
 
 #ifndef Q_OS_MACOS
     QList<QMenu *> menus{mainMenu};

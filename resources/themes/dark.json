@@ -103,6 +103,11 @@
       "light": "#f2f2f2",
       "dark": "#cccccc"
     },
+    "backdrop": {
+      "white": "#ffffff",
+      "grey": "#808080",
+      "black": "#000000"
+    },
     "_versionNote": "One colour per version lane, kept apart so two versions on screen never look alike. 0 is always main/master; the last one is grey, for a version that no longer exists. Red is missing on purpose: it means kept work.",
     "version": [
       "#3d7ad6",

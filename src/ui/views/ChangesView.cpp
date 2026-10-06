@@ -63,6 +63,18 @@
 namespace gitease::ui {
 namespace {
 
+/// The paths `files` name, both sides of a rename included.
+QStringList discardedPaths(const QList<core::FileChange> &files)
+{
+    QStringList paths;
+    for (const core::FileChange &file : files) {
+        paths.append(file.path);
+        if (!file.originalPath.isEmpty())
+            paths.append(file.originalPath);
+    }
+    return paths;
+}
+
 /// Above this many changed files the Size column is left out: reading every file's size on each
 /// refresh would cost more than the column is worth.
 constexpr qsizetype kMaxSizedFiles = 2000;
@@ -960,9 +972,9 @@ void ChangesView::confirmAndDiscard(const QList<core::FileChange> &files)
     const QString undoText = files.size() == 1 ? core::L(QStringLiteral("changes.discardedChangesFile"), {{QStringLiteral("file"), core::PathUtils::displayPath(files.first().path)}})
                                                : core::L(QStringLiteral("changes.discardedChangesCountFiles"), {{QStringLiteral("count"), files.size()}});
     onFinished(this, m_backend.discardChanges(files, [backupRef](const QString &ref) { *backupRef = ref; }),
-               [this, backupRef, undoText] {
+               [this, backupRef, undoText, paths = discardedPaths(files)] {
                    setActionRunning(false);
-                   offerBringBack(undoText, *backupRef);
+                   offerBringBack(undoText, *backupRef, paths);
                },
                [this](const core::UserFacingError &error) {
                    setActionRunning(false);
@@ -989,16 +1001,16 @@ void ChangesView::putAside()
                });
 }
 
-void ChangesView::offerBringBack(const QString &message, const QString &ref)
+void ChangesView::offerBringBack(const QString &message, const QString &ref, const QStringList &paths)
 {
     if (!m_undo || ref.isEmpty())
         return;
-    m_undo(message, [this, ref] {
+    m_undo(message, [this, ref, paths] {
         const QList<core::PutAsideEntry> &entries = m_state.putAside();
         const auto entry = std::find_if(entries.cbegin(), entries.cend(),
                                         [&](const core::PutAsideEntry &candidate) { return candidate.ref == ref; });
         if (entry != entries.cend())
-            BringBackDialog::bringBack(this, m_backend, *entry, {}, m_undo);
+            BringBackDialog::bringBack(this, m_backend, *entry, paths, m_undo);
     });
 }
 

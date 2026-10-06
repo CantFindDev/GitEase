@@ -4,6 +4,13 @@
 namespace gitease::ui::KeptWorkText {
 QString title(const core::PutAsideEntry &entry)
 {
+    if (entry.foldedCount > 0) {
+        if (entry.kind == core::PutAsideEntry::Kind::Backup)
+            return core::L(QStringLiteral("keptWork.safetyBackups"), {{QStringLiteral("count"), entry.foldedCount + 1}});
+        core::PutAsideEntry single = entry;
+        single.foldedCount = 0;
+        return core::L(QStringLiteral("keptWork.titleAndMore"), {{QStringLiteral("title"), title(single)}, {QStringLiteral("count"), entry.foldedCount}});
+    }
     if (entry.kind == core::PutAsideEntry::Kind::Backup)
         return core::L(QStringLiteral("keptWork.safetyBackup"));
     if (entry.reason == QLatin1StringView("visit-edits"))

@@ -366,6 +366,10 @@
     "wireframe": {
       "file": "wireframe.svg",
       "what": "show a 3D model as its lines: a cube drawn in outline"
+    },
+    "backdrop": {
+      "file": "backdrop.svg",
+      "what": "what shows behind a picture: a square with two of its quarters filled, like a transparency grid"
     }
   }
 }

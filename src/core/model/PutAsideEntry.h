@@ -21,6 +21,7 @@ struct PutAsideEntry {
     QDateTime when;
     QString reason;      // "switch", "visit", "bring-in", "manual", "discard", "restore", "bring-back", ...
     QString versionName; // version it belonged to; empty while visiting an old snapshot
+    int foldedCount = 0; // older entries of the same kind on the same snapshot, shown folded under this one
 
     bool canBringBack() const { return !baseId.isEmpty(); }
     bool operator==(const PutAsideEntry &) const = default;
@@ -34,6 +35,7 @@ struct VersionInfo {
     bool isCurrent = false;
     bool isMergedIntoCurrent = false; // everything in it is already in the current version
     int notInCurrent = 0;             // its snapshots that the current version doesn't have yet
+    bool onlyOnline = false;          // on the server only: someone else made it; switching makes this computer's copy
 
     bool operator==(const VersionInfo &) const = default;
 };

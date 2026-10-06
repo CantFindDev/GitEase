@@ -188,6 +188,16 @@ void AppSettings::setViewerPinned(bool pinned)
     m_settings.setValue(QStringLiteral("studio/viewerPinned"), pinned);
 }
 
+QString AppSettings::imageBackdrop() const
+{
+    return m_settings.value(QStringLiteral("studio/imageBackdrop")).toString();
+}
+
+void AppSettings::setImageBackdrop(const QString &name)
+{
+    m_settings.setValue(QStringLiteral("studio/imageBackdrop"), name);
+}
+
 QByteArray AppSettings::centralTagLists() const
 {
     return m_settings.value(QStringLiteral("tags/central")).toByteArray();

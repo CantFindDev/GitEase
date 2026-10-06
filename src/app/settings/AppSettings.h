@@ -98,6 +98,9 @@ public:
     /// Whether every screen's Content Viewer is pinned beside its region; unpinned it floats over it.
     bool viewerPinned() const;
     void setViewerPinned(bool pinned);
+    /// What shows behind pictures in the image viewer, by its ImageBackdrop name; empty until chosen.
+    QString imageBackdrop() const;
+    void setImageBackdrop(const QString &name);
     /// The central conventions and tags every project starts from, in .gitease/config.json's shape;
     /// empty until changed in Settings.
     QByteArray centralTagLists() const;

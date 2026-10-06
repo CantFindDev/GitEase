@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTemporaryDir>
@@ -127,10 +128,11 @@ QList<PutAsideEntry> parseEntries(const QByteArray &output)
 
 namespace {
 
-void addCreateStepsAt(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
-                      const QString &versionName, const QString &ref, std::shared_ptr<QString> createdRef)
+/// Records the whole folder as a backup commit into `state` (commit, headCommit, indexCommit) without
+/// pointing any ref at it.
+void addBackupCommitSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                          const QString &versionName, std::shared_ptr<BackupState> state)
 {
-    auto state = std::make_shared<BackupState>();
     auto commit = std::make_shared<QString>();
 
     // 1. Current snapshot, if any (a brand-new project has none yet).
@@ -205,12 +207,124 @@ void addCreateStepsAt(ScriptedGitOperation &operation, const QString &repository
                 if (!commitResult.succeeded())
                     op3.failWith(commitTree, commitResult);
                 else
-                    *commit = firstLine(commitResult.standardOutput);
+                    state->commit = *commit = firstLine(commitResult.standardOutput);
             });
         });
     });
+}
 
+void addCreateStepsAt(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                      const QString &versionName, const QString &ref, std::shared_ptr<QString> createdRef)
+{
+    auto state = std::make_shared<BackupState>();
+    addBackupCommitSteps(operation, repositoryRoot, reason, versionName, state);
+    auto commit = std::make_shared<QString>();
+    operation.addAction([state, commit](ScriptedGitOperation &) { *commit = state->commit; });
     addStoreRefSteps(operation, repositoryRoot, ref, commit, createdRef);
+}
+
+/// Paths in NUL-separated git output.
+QSet<QString> nulPaths(const QByteArray &output)
+{
+    QSet<QString> paths;
+    for (const QByteArray &path : output.split('\0')) {
+        if (!path.isEmpty())
+            paths.insert(QString::fromUtf8(path));
+    }
+    return paths;
+}
+
+/// Builds `previous`'s kept files into the backup `state` just made, when that loses nothing, and
+/// sets `folded`; `chosen` ends as the commit to keep, folded or not.
+void addFoldSteps(ScriptedGitOperation &operation, const QString &root, const QString &reason, const QString &versionName,
+                  const PutAsideEntry &previous, std::shared_ptr<BackupState> state, std::shared_ptr<QString> chosen,
+                  std::shared_ptr<bool> folded)
+{
+    operation.addAction([root, reason, versionName, previous, state, chosen, folded](ScriptedGitOperation &op) {
+        *chosen = state->commit;
+        if (state->headCommit.isEmpty() || state->headCommit != previous.baseId || state->indexCommit.isEmpty())
+            return;
+        auto changedNow = std::make_shared<std::optional<QSet<QString>>>();
+        auto keptBefore = std::make_shared<std::optional<QSet<QString>>>();
+        auto differ = std::make_shared<std::optional<QSet<QString>>>();
+        const auto compare = [&op, root](const QString &from, const QString &to, std::shared_ptr<std::optional<QSet<QString>>> into) {
+            op.addCommand(command(root, {QStringLiteral("diff-tree"), QStringLiteral("-r"), QStringLiteral("-z"),
+                                         QStringLiteral("--name-only"), QStringLiteral("--no-renames"), from, to}),
+                          [into](ScriptedGitOperation &, const GitResult &result) {
+                              if (result.succeeded())
+                                  *into = nulPaths(result.standardOutput);
+                          });
+        };
+        compare(state->headCommit, state->commit, changedNow);
+        compare(state->headCommit, previous.id, keptBefore);
+        compare(previous.id, state->commit, differ);
+        op.addAction([root, reason, versionName, previous, state, chosen, folded, changedNow, keptBefore,
+                      differ](ScriptedGitOperation &op2) {
+            if (!*changedNow || !*keptBefore || !*differ)
+                return;
+            const std::optional<QSet<QString>> take = foldFromPrevious(**keptBefore, **changedNow, **differ);
+            if (!take)
+                return;
+            if (take->isEmpty()) {
+                *folded = true;
+                return;
+            }
+            auto tempDir = std::make_shared<QTemporaryDir>();
+            if (!tempDir->isValid())
+                return;
+            const QString indexPath = tempDir->filePath(QStringLiteral("index"));
+            auto lines = std::make_shared<QByteArray>();
+            op2.addCommand(command(root, {QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"), previous.id}),
+                           [take, lines](ScriptedGitOperation &, const GitResult &result) {
+                               if (!result.succeeded())
+                                   return;
+                               QSet<QString> missing = *take;
+                               for (const QByteArray &entry : result.standardOutput.split('\0')) {
+                                   const qsizetype tab = entry.indexOf('\t');
+                                   if (tab < 0)
+                                       continue;
+                                   const QString path = QString::fromUtf8(entry.mid(tab + 1));
+                                   if (missing.remove(path))
+                                       *lines += entry + '\0';
+                               }
+                               for (const QString &gone : std::as_const(missing))
+                                   *lines += "0 0000000000000000000000000000000000000000\t" + gone.toUtf8() + '\0';
+                           });
+            op2.addAction([root, reason, versionName, state, chosen, folded, tempDir, indexPath, lines](ScriptedGitOperation &op3) {
+                if (lines->isEmpty())
+                    return;
+                auto tree = std::make_shared<QString>();
+                auto intact = std::make_shared<bool>(true);
+                const auto keepGoing = [intact](ScriptedGitOperation &, const GitResult &result) {
+                    if (!result.succeeded())
+                        *intact = false;
+                };
+                op3.addCommand(command(root, {QStringLiteral("read-tree"), state->commit}, indexPath), keepGoing);
+                GitCommand update = command(root, {QStringLiteral("update-index"), QStringLiteral("-z"), QStringLiteral("--index-info")}, indexPath);
+                update.standardInput = *lines;
+                op3.addCommand(update, keepGoing);
+                op3.addCommand(command(root, {QStringLiteral("write-tree")}, indexPath),
+                               [tree, intact](ScriptedGitOperation &, const GitResult &result) {
+                                   if (result.succeeded() && *intact)
+                                       *tree = firstLine(result.standardOutput);
+                               });
+                op3.addAction([root, reason, versionName, state, chosen, folded, tempDir, tree](ScriptedGitOperation &op4) {
+                    if (tree->isEmpty())
+                        return;
+                    GitCommand commitTree = command(root, {QStringLiteral("commit-tree"), *tree, QStringLiteral("-p"), state->headCommit,
+                                                           QStringLiteral("-p"), state->indexCommit, QStringLiteral("-m"),
+                                                           makeMessage(PutAsideEntry::Kind::Backup, reason, versionName)});
+                    setGitEaseIdentity(commitTree);
+                    op4.addCommand(commitTree, [chosen, folded, tempDir](ScriptedGitOperation &, const GitResult &result) {
+                        if (!result.succeeded())
+                            return;
+                        *chosen = firstLine(result.standardOutput);
+                        *folded = true;
+                    });
+                });
+            });
+        });
+    });
 }
 
 } // namespace
@@ -220,6 +334,76 @@ void addCreateSteps(ScriptedGitOperation &operation, const QString &repositoryRo
 {
     addCreateStepsAt(operation, repositoryRoot, reason, versionName,
                      makeRefName(reason, QDateTime::currentDateTime()), std::move(createdRef));
+}
+
+std::optional<PutAsideEntry> foldTarget(const QList<PutAsideEntry> &entries, const QString &reason,
+                                        const QString &versionName, const QDateTime &now)
+{
+    const PutAsideEntry *newest = nullptr;
+    for (const PutAsideEntry &entry : entries) {
+        if (entry.kind == PutAsideEntry::Kind::Backup && (!newest || entry.when > newest->when))
+            newest = &entry;
+    }
+    if (!newest || newest->reason != reason || newest->versionName != versionName || !newest->canBringBack())
+        return std::nullopt;
+    const qint64 age = newest->when.secsTo(now);
+    if (age < 0 || age > kFoldSeconds)
+        return std::nullopt;
+    return *newest;
+}
+
+std::optional<QSet<QString>> foldFromPrevious(const QSet<QString> &keptBefore, const QSet<QString> &changedNow,
+                                              const QSet<QString> &differ)
+{
+    QSet<QString> take;
+    for (const QString &path : keptBefore) {
+        if (!changedNow.contains(path))
+            take.insert(path);
+        else if (differ.contains(path))
+            return std::nullopt;
+    }
+    return take;
+}
+
+void addCreateFoldingSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                           const QString &versionName, const PutAsideEntry &previous, std::shared_ptr<QString> createdRef)
+{
+    auto state = std::make_shared<BackupState>();
+    auto chosen = std::make_shared<QString>();
+    auto folded = std::make_shared<bool>(false);
+    addBackupCommitSteps(operation, repositoryRoot, reason, versionName, state);
+    addFoldSteps(operation, repositoryRoot, reason, versionName, previous, state, chosen, folded);
+    addStoreRefSteps(operation, repositoryRoot, makeRefName(reason, QDateTime::currentDateTime()), chosen, std::move(createdRef));
+    operation.addAction([repositoryRoot, previous, folded](ScriptedGitOperation &op) {
+        if (!*folded)
+            return;
+        op.addCommand(command(repositoryRoot, {QStringLiteral("update-ref"), QStringLiteral("-d"), previous.ref, previous.id}),
+                      [](ScriptedGitOperation &, const GitResult &) {});
+    });
+}
+
+QList<PutAsideEntry> foldForTimeline(const QList<PutAsideEntry> &entries)
+{
+    QList<PutAsideEntry> folded;
+    QHash<QString, qsizetype> newestOf;
+    for (const PutAsideEntry &entry : entries) {
+        const QString key = QString::number(int(entry.kind)) + QLatin1Char('|') + entry.baseId;
+        const auto found = newestOf.constFind(key);
+        if (found == newestOf.cend()) {
+            newestOf.insert(key, folded.size());
+            folded.append(entry);
+            folded.last().foldedCount = 0;
+            continue;
+        }
+        PutAsideEntry &kept = folded[*found];
+        ++kept.foldedCount;
+        if (entry.when > kept.when) {
+            const int count = kept.foldedCount;
+            kept = entry;
+            kept.foldedCount = count;
+        }
+    }
+    return folded;
 }
 
 void addKeepStateSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &ref)

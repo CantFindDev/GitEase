@@ -12,7 +12,7 @@ class IPlatform;
 namespace gitease::ui {
 
 /// Small pictures of files for rows and cards (docs/ui/06 §5), made off the UI thread. Tried in
-/// order: the preview a Photoshop or Blender file carries, anything Qt can read (decoded at the
+/// order: the preview a Photoshop, Blender or Unreal file carries, anything Qt can read (decoded at the
 /// size asked for), the operating system's own thumbnail; a file with none gets its kind icon
 /// from the caller. Kept in memory and on disk; never an error, and never a download.
 class ThumbnailService final : public QObject {

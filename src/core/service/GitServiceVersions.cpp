@@ -108,6 +108,30 @@ GitOperation *GitService::loadVersions(std::function<void(const QList<VersionInf
         }
     });
 
+    const QString server = this->server();
+    const GitCommand online{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname:lstrip=3)%00%(objectname)"),
+                             QStringLiteral("refs/remotes/") + server},
+                            root};
+    operation->addCommand(online, [versions, server](ScriptedGitOperation &, const GitResult &result) {
+        if (!result.succeeded())
+            return;
+        for (const QByteArray &line : result.standardOutput.split('\n')) {
+            const QList<QByteArray> fields = line.split('\0');
+            if (fields.size() < 2 || fields[0].isEmpty())
+                continue;
+            const QString name = QString::fromUtf8(fields[0]);
+            if (name == QLatin1StringView("HEAD")
+                || std::any_of(versions->cbegin(), versions->cend(), [&name](const VersionInfo &info) { return info.name == name; }))
+                continue;
+            VersionInfo info;
+            info.name = name;
+            info.tipId = QString::fromLatin1(fields[1]).trimmed();
+            info.upstream = server + QLatin1Char('/') + name;
+            info.onlyOnline = true;
+            versions->append(info);
+        }
+    });
+
     if (m_state->status().hasFirstSnapshot()) {
         const GitCommand merged{{QStringLiteral("branch"), QStringLiteral("--merged"), QStringLiteral("HEAD"),
                                  QStringLiteral("--format=%(refname:short)")},
@@ -126,7 +150,9 @@ GitOperation *GitService::loadVersions(std::function<void(const QList<VersionInf
                 if (versions->at(i).isCurrent)
                     continue;
                 const GitCommand count{{QStringLiteral("rev-list"), QStringLiteral("--count"),
-                                        QStringLiteral("HEAD..") + branchRef(localBranch(versions->at(i).name))}, root};
+                                        QStringLiteral("HEAD..") + (versions->at(i).onlyOnline ? onlineRef(versions->at(i).name)
+                                                                                                : branchRef(localBranch(versions->at(i).name)))},
+                                       root};
                 self.addCommand(count, [versions, i](ScriptedGitOperation &, const GitResult &result) {
                     if (result.succeeded())
                         (*versions)[i].notInCurrent = QString::fromLatin1(result.standardOutput).trimmed().toInt();
