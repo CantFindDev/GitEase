@@ -2,6 +2,7 @@
 
 #include "app/settings/AppSettings.h"
 #include "app/settings/RecentReposStore.h"
+#include "core/host/Host.h"
 #include "core/process/GitIdentity.h"
 #include "core/model/Presence.h"
 #include "core/notes/Notes.h"
@@ -74,6 +75,11 @@ Profile::Profile(app::AppSettings &settings, Connections &connections, QObject *
         keepGitHubPicture();
         keepGitHubIdentity();
         if (pictureSource() == QLatin1String("github"))
+            reload();
+    });
+    connect(&m_connections, &Connections::changed, this, [this] {
+        keepGitLabIdentities();
+        if (pictureSource().startsWith(QLatin1StringView("gitlab/")))
             reload();
     });
     reload();
@@ -150,9 +156,10 @@ void Profile::setIdentitySource(const QString &id, const QString &source)
 
 std::pair<QString, QString> Profile::connectionIdentity(const QString &id, const QString &source) const
 {
-    if (!m_store || source != QLatin1String("github"))
+    // A connection keeps them under its own settings key: "github", or "gitlab/<host>".
+    if (!m_store || source.isEmpty() || source == QLatin1String("custom"))
         return {};
-    return {m_store->value(id, QStringLiteral("github/name")).toString(), m_store->value(id, QStringLiteral("github/email")).toString()};
+    return {m_store->value(id, source + QStringLiteral("/name")).toString(), m_store->value(id, source + QStringLiteral("/email")).toString()};
 }
 
 app::ProfileRecord Profile::withSourceIdentity(app::ProfileRecord record) const
@@ -170,16 +177,54 @@ app::ProfileRecord Profile::withSourceIdentity(app::ProfileRecord record) const
 
 void Profile::keepGitHubIdentity()
 {
+    keepIdentityOf(m_session);
+}
+
+void Profile::keepGitLabIdentities()
+{
+    if (!m_store || !m_connections.isLoaded())
+        return;
+    for (HostSession *session : m_connections.gitLabs())
+        keepIdentityOf(*session);
+    // A GitLab removed from the profile takes its name, email and picture with it.
+    const QString id = activeId();
+    for (const QString &source : {identitySource(id), pictureSource()}) {
+        if (!source.startsWith(QLatin1StringView("gitlab/")) || m_connections.forHost(source.mid(7)))
+            continue;
+        forgetConnection(id, source);
+    }
+}
+
+void Profile::forgetConnection(const QString &id, const QString &prefix)
+{
+    m_store->setValue(id, prefix + QStringLiteral("/name"), QVariant());
+    m_store->setValue(id, prefix + QStringLiteral("/email"), QVariant());
+    if (identitySource(id) == prefix) {
+        m_store->setValue(id, QStringLiteral("identity/source"), QStringLiteral("custom"));
+        const app::ProfileRecord record = active();
+        core::GitIdentity::set(record.name, record.email);
+        setIdentity(record.name, record.email);
+    }
+    if (pictureSource() == prefix) {
+        m_settings.setPictureSource(QStringLiteral("none"));
+        reload();
+    }
+    emit profilesChanged();
+}
+
+void Profile::keepIdentityOf(const HostSession &session)
+{
     if (!m_store)
         return;
-    if (!m_session.isSignedIn() && m_session.signedOutLogin().isEmpty()) {
+    const QString prefix = session.settingsPrefix();
+    if (!session.isSignedIn() && session.signedOutLogin().isEmpty()) {
         // The connection was removed: its name and email go with it, and what was typed is used again.
         const QString id = activeId();
-        if (connectionIdentity(id, QStringLiteral("github")).first.isEmpty())
+        if (connectionIdentity(id, prefix).first.isEmpty())
             return;
-        m_store->setValue(id, QStringLiteral("github/name"), QVariant());
-        m_store->setValue(id, QStringLiteral("github/email"), QVariant());
-        if (identitySource(id) == QLatin1String("github")) {
+        m_store->setValue(id, prefix + QStringLiteral("/name"), QVariant());
+        m_store->setValue(id, prefix + QStringLiteral("/email"), QVariant());
+        if (identitySource(id) == prefix) {
             m_store->setValue(id, QStringLiteral("identity/source"), QStringLiteral("custom"));
             const app::ProfileRecord record = active();
             core::GitIdentity::set(record.name, record.email);
@@ -188,19 +233,19 @@ void Profile::keepGitHubIdentity()
         emit profilesChanged();
         return;
     }
-    if (!m_session.isSignedIn())
+    if (!session.isSignedIn())
         return;
-    const core::HostAccount &user = m_session.user();
+    const core::HostAccount &user = session.user();
     if (user.id == 0)
-        return; // only the login is known until GitHub answers
+        return; // only the login is known until the host answers
     const QString id = activeId();
     const QString name = user.name.isEmpty() ? user.login : user.name;
     const QString email = user.email.isEmpty() ? user.noReplyEmail() : user.email;
-    if (connectionIdentity(id, QStringLiteral("github")) == std::pair(name, email))
+    if (connectionIdentity(id, prefix) == std::pair(name, email))
         return;
-    m_store->setValue(id, QStringLiteral("github/name"), name);
-    m_store->setValue(id, QStringLiteral("github/email"), email);
-    if (identitySource(id) == QLatin1String("github")) {
+    m_store->setValue(id, prefix + QStringLiteral("/name"), name);
+    m_store->setValue(id, prefix + QStringLiteral("/email"), email);
+    if (identitySource(id) == prefix) {
         core::GitIdentity::set(name, email);
         setIdentity(name, email);
     }
@@ -280,6 +325,80 @@ void Profile::removeGitHub(const QString &id)
         m_store->setValue(id, QString::fromLatin1(key), QVariant());
     m_store->setValue(id, QStringLiteral("identity/source"), QStringLiteral("custom"));
     QFile::remove(folderOf(id) + QStringLiteral("/github.png"));
+    emit profilesChanged();
+}
+
+QList<std::pair<QString, QString>> Profile::gitLabServersOf(const QString &id) const
+{
+    QList<std::pair<QString, QString>> servers;
+    if (!m_store)
+        return servers;
+    for (const QString &entry : m_store->value(id, QStringLiteral("gitlab/servers")).toStringList()) {
+        const qsizetype bar = entry.indexOf(QLatin1Char('|'));
+        servers.emplaceBack(bar < 0 ? entry : entry.left(bar), bar < 0 ? QString() : entry.mid(bar + 1));
+    }
+    return servers;
+}
+
+QString Profile::gitLabLoginOf(const QString &id, const QString &hostId) const
+{
+    if (!m_store)
+        return {};
+    const QString prefix = QStringLiteral("gitlab/") + hostId;
+    const QString login = m_store->value(id, prefix + QStringLiteral("/login")).toString();
+    return login.isEmpty() ? m_store->value(id, prefix + QStringLiteral("/lastLogin")).toString() : login;
+}
+
+void Profile::connectGitLab(const QString &id, const core::Host &host, const core::HostAccount &user)
+{
+    if (!m_store || !m_store->contains(id) || id == activeId())
+        return;
+    QStringList servers = m_store->value(id, QStringLiteral("gitlab/servers")).toStringList();
+    const bool known = std::any_of(servers.cbegin(), servers.cend(), [&host](const QString &entry) {
+        return QUrl(entry.section(QLatin1Char('|'), 0, 0)).host().compare(host.id(), Qt::CaseInsensitive) == 0;
+    });
+    if (!known) {
+        servers.append(host.address().toString() + QLatin1Char('|') + host.clientId());
+        m_store->setValue(id, QStringLiteral("gitlab/servers"), servers);
+    }
+    const QString prefix = QStringLiteral("gitlab/") + host.id();
+    m_store->setValue(id, prefix + QStringLiteral("/login"), user.login);
+    m_store->setValue(id, prefix + QStringLiteral("/lastLogin"), QVariant());
+    m_store->setValue(id, prefix + QStringLiteral("/name"), user.name.isEmpty() ? user.login : user.name);
+    m_store->setValue(id, prefix + QStringLiteral("/email"), user.email.isEmpty() ? user.noReplyEmail() : user.email);
+    emit profilesChanged();
+}
+
+void Profile::removeGitLabFor(const QString &id, const QString &hostId)
+{
+    if (!m_store || id == activeId())
+        return;
+    QStringList servers = m_store->value(id, QStringLiteral("gitlab/servers")).toStringList();
+    QString address;
+    servers.removeIf([&hostId, &address](const QString &entry) {
+        const QString url = entry.section(QLatin1Char('|'), 0, 0);
+        if (QUrl(url).host().compare(hostId, Qt::CaseInsensitive) != 0)
+            return false;
+        address = url;
+        return true;
+    });
+    m_store->setValue(id, QStringLiteral("gitlab/servers"), servers.isEmpty() ? QVariant() : QVariant(servers));
+    const QString prefix = QStringLiteral("gitlab/") + hostId;
+    const QString login = m_store->value(id, prefix + QStringLiteral("/login")).toString();
+    // The token stays while another profile signs in to the same account there.
+    bool usedElsewhere = false;
+    for (const app::ProfileRecord &other : m_store->profiles()) {
+        if (other.id != id && gitLabLoginOf(other.id, hostId).compare(login, Qt::CaseInsensitive) == 0)
+            usedElsewhere = true;
+    }
+    if (!login.isEmpty() && !usedElsewhere && !address.isEmpty())
+        m_connections.detachedSession(core::Host::gitLab(QUrl(address), {}))->forgetToken(login);
+    for (const char *key : {"/login", "/lastLogin", "/name", "/email"})
+        m_store->setValue(id, prefix + QString::fromLatin1(key), QVariant());
+    if (identitySource(id) == prefix)
+        m_store->setValue(id, QStringLiteral("identity/source"), QStringLiteral("custom"));
+    if (m_store->value(id, QStringLiteral("profile/picture")).toString() == prefix)
+        m_store->setValue(id, QStringLiteral("profile/picture"), QStringLiteral("none"));
     emit profilesChanged();
 }
 
@@ -407,7 +526,13 @@ bool Profile::useImageFor(const QString &id, const QString &imagePath)
 void Profile::setPictureSourceFor(const QString &id, const QString &source)
 {
     if (m_store && id == activeId()) {
-        source == QLatin1String("none") ? removePicture() : useGitHubPicture();
+        if (source == QLatin1String("none")) {
+            removePicture();
+        } else {
+            m_settings.setPictureSource(source);
+            reload();
+            emit profilesChanged();
+        }
         return;
     }
     if (m_store)
@@ -438,6 +563,16 @@ bool Profile::hasGitHubPicture() const
 QPixmap Profile::gitHubPicture() const
 {
     return hasGitHubPicture() ? QPixmap::fromImage(centreSquare(m_session.avatar().toImage())) : QPixmap();
+}
+
+QPixmap Profile::connectionPicture(const QString &prefix) const
+{
+    if (prefix == QLatin1String("github"))
+        return gitHubPicture();
+    const HostSession *session = prefix.startsWith(QLatin1StringView("gitlab/")) ? m_connections.forHost(prefix.mid(7)) : nullptr;
+    if (!session || !session->isSignedIn() || session->avatar().isNull())
+        return {};
+    return QPixmap::fromImage(centreSquare(session->avatar().toImage()));
 }
 
 void Profile::setIdentity(const QString &name, const QString &email)
@@ -532,8 +667,8 @@ void Profile::reload()
     QPixmap picture;
     if (source == QLatin1String("custom"))
         picture.load(customPicturePath());
-    else if (source == QLatin1String("github"))
-        picture = gitHubPicture();
+    else if (source != QLatin1String("none"))
+        picture = connectionPicture(source); // "github" or "gitlab/<host>"
     m_picture = picture;
     m_bytes = pngOf(picture);
     if (!m_email.isEmpty())

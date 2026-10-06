@@ -646,6 +646,86 @@ private slots:
         QVERIFY(onlineHead() != before);
     }
 
+    void syncFixWordingWaitsForSomeoneElsesLockAndTakesOverAnExpiredOne()
+    {
+        m_repo->writeFile(QStringLiteral("a.txt"), "a\n");
+        m_repo->commitAll(QStringLiteral("Chaptr one"));
+        refresh();
+        runOk(m_service->publishProject(m_onlineUrl));
+        const auto target = [this] {
+            Snapshot found;
+            runOk(m_service->loadTimeline(false, [&found](const Timeline &timeline) {
+                for (const TimelineRow &row : timeline.rows) {
+                    if (row.snapshot.subject == QLatin1StringView("Chaptr one"))
+                        found = row.snapshot;
+                }
+            }));
+            return found;
+        };
+        const QByteArray before = onlineHead();
+
+        // Someone else is fixing history: refused, and nothing here or online moved.
+        pushLock(QStringLiteral("Mert"), QDateTime::currentDateTimeUtc().addSecs(600));
+        const auto refused = track(m_service->fixOnlineSnapshotWording(target(), QStringLiteral("Chapter one"), QStringLiteral("typo")));
+        QTRY_VERIFY_WITH_TIMEOUT(refused->finished, 60000);
+        QCOMPARE(refused->error.id, QStringLiteral("guard_historyLocked"));
+        QCOMPARE(onlineHead(), before);
+        QCOMPARE(head(), before);
+
+        // Their lock ran out (a closed laptop): it is taken over, the fix goes through, the lock is given back.
+        pushLock(QStringLiteral("Mert"), QDateTime::currentDateTimeUtc().addSecs(-60));
+        runOk(m_service->fixOnlineSnapshotWording(target(), QStringLiteral("Chapter one"), QStringLiteral("typo")));
+        QCOMPARE(subjectOf(QStringLiteral("HEAD")), QStringLiteral("Chapter one"));
+        QCOMPARE(head(), onlineHead());
+        QVERIFY(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/lock")}).trimmed().isEmpty());
+    }
+
+    void syncFixWordingRefusesWhatWouldLoseOrMixWork()
+    {
+        m_repo->writeFile(QStringLiteral("a.txt"), "a\n");
+        m_repo->commitAll(QStringLiteral("Chaptr one"));
+        refresh();
+        runOk(m_service->publishProject(m_onlineUrl));
+        Snapshot first;
+        runOk(m_service->loadTimeline(false, [&first](const Timeline &timeline) { first = timeline.rows.constFirst().snapshot; }));
+        const auto refusedWith = [this](GitOperation *operation) -> QString {
+            const auto outcome = track(operation);
+            if (!QTest::qWaitFor([&outcome] { return outcome->finished; }, 60000))
+                return QStringLiteral("(never finished)");
+            return outcome->error.id;
+        };
+        const QByteArray online = onlineHead();
+
+        // An empty title.
+        QCOMPARE(refusedWith(m_service->fixOnlineSnapshotWording(first, QStringLiteral("  "), QStringLiteral("typo"))),
+                 QStringLiteral("guard_wordingNeedsTitle"));
+        // This copy has a snapshot that isn't online yet: sync first.
+        m_repo->writeFile(QStringLiteral("b.txt"), "b\n");
+        m_repo->commitAll(QStringLiteral("Not uploaded"));
+        refresh();
+        QCOMPARE(refusedWith(m_service->fixOnlineSnapshotWording(first, QStringLiteral("Chapter one"), QStringLiteral("typo"))),
+                 QStringLiteral("guard_syncBeforeFixingOnline"));
+        runOk(m_service->sync());
+        // After a bring-in, the history between can't be made again without changing others' work.
+        runOk(m_service->createVersion(QStringLiteral("side")));
+        m_repo->writeFile(QStringLiteral("side.txt"), "side\n");
+        m_repo->commitAll(QStringLiteral("Side"));
+        refresh();
+        runOk(m_service->switchVersion(QStringLiteral("main")));
+        m_repo->writeFile(QStringLiteral("main.txt"), "main\n");
+        m_repo->commitAll(QStringLiteral("Main"));
+        refresh();
+        runOk(m_service->bringInVersion(QStringLiteral("side")));
+        runOk(m_service->sync());
+        QCOMPARE(refusedWith(m_service->fixOnlineSnapshotWording(first, QStringLiteral("Chapter one"), QStringLiteral("typo"))),
+                 QStringLiteral("guard_wordingAcrossBringIn"));
+        // Each refusal left the online history as the last sync made it, and the lock free.
+        QCOMPARE(head(), onlineHead());
+        QVERIFY(onlineHead() != online);
+        QVERIFY(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/lock")}).trimmed().isEmpty());
+        QVERIFY(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/rewrites")}).trimmed().isEmpty());
+    }
+
     void syncRepairsYourCopyAfterSomeoneFixedOnlineWording()
     {
         m_repo->writeFile(QStringLiteral("a.txt"), "a\n");

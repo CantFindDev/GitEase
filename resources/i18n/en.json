@@ -909,7 +909,9 @@
     "needNameAndEmail": "Your name and an email are both needed.",
     "emailLooksWrong": "That doesn't look like an email address.",
     "noProject": "Open a project to change your name and email.",
-    "save": "Save"
+    "save": "Save",
+    "useGitLab": "Use my GitLab picture",
+    "useGitLabHint": "The picture of the GitLab account this profile is connected to"
   },
   "presence": {
     "online": "Online",
@@ -2944,10 +2946,11 @@
     "gitLabRowHint": "A GitLab this profile signs in to",
     "connectGitLab": "Connect GitLab…",
     "connectGitLabHint": "Sign in to gitlab.com or your team's own GitLab server for this profile",
-    "gitLabOnlyActive": "GitLab connections are added from the profile in use: switch to this profile to connect one.",
     "removeHostQuestion": "Disconnect {host} from this profile?",
     "removeHostBody": "This profile signs out of {host} and forgets it. Projects already downloaded from it stay on this computer. You can connect it again any time.",
-    "signInToHostHint": "Sign in to {host} again"
+    "signInToHostHint": "Sign in to {host} again",
+    "identityHost": "From {host} (@{account})",
+    "gitLabAfterMaking": "Connect a GitLab once the profile is made: edit it from \"Who's working?\"."
   },
   "connectGitLab": {
     "title": "Connect GitLab",

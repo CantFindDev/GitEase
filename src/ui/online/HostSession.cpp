@@ -51,7 +51,6 @@ HostSession::HostSession(const platform::IPlatform &platform, app::AppSettings &
 {
     m_renewal->setSingleShot(true);
     connect(m_renewal, &QTimer::timeout, this, &HostSession::renew);
-    core::GitCredentials::setAccount(m_host.id(), {}, {});
 }
 
 QString HostSession::settingsPrefix() const

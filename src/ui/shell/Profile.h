@@ -9,6 +9,7 @@
 #include <utility>
 
 namespace gitease::core {
+class Host;
 struct HostAccount;
 }
 namespace gitease::app {
@@ -92,6 +93,18 @@ public:
     /// Forgets profile `id`'s GitHub account; its name and email go back to the typed ones.
     void removeGitHub(const QString &id);
 
+    // ---- GitLabs of a profile that isn't in use (the one in use has them in Connections) ----
+
+    /// Profile `id`'s GitLab servers, as (address, application id).
+    QList<std::pair<QString, QString>> gitLabServersOf(const QString &id) const;
+    /// The account profile `id` uses on the GitLab `hostId`; empty for none.
+    QString gitLabLoginOf(const QString &id, const QString &hostId) const;
+    /// Connects profile `id` (not the active one; its token is already in the keychain) to `user` on `host`.
+    void connectGitLab(const QString &id, const core::Host &host, const core::HostAccount &user);
+    /// Disconnects profile `id` (not the active one) from the GitLab `hostId`: its token leaves the
+    /// keychain and its name and email go back to the typed ones if they came from there.
+    void removeGitLabFor(const QString &id, const QString &hostId);
+
     // ---- Pictures ----
 
     /// "github", "custom" or "none", as AppSettings::pictureSource.
@@ -108,6 +121,9 @@ public:
     bool hasGitHubPicture() const;
     /// The GitHub picture cut to the shared square, or a null pixmap when signed out.
     QPixmap gitHubPicture() const;
+    /// The picture of the connection kept under `prefix` ("github", "gitlab/<host>"), cut to the shared
+    /// square; a null pixmap when it isn't signed in or has none.
+    QPixmap connectionPicture(const QString &prefix) const;
 
     /// Makes `image` (any picture file) this person's picture, cut to a square. False when it isn't a picture.
     bool useImage(const QString &imagePath);
@@ -154,6 +170,14 @@ private:
     /// Keeps the signed-in GitHub account's name and email for the active profile, and uses them
     /// when that profile takes its identity from GitHub.
     void keepGitHubIdentity();
+    /// The same for every GitLab the active profile is connected to; a removed one's go with it.
+    void keepGitLabIdentities();
+    /// Keeps `session`'s account name and email under its settings key, and uses them when the profile
+    /// takes its identity from it; forgets them when the connection was removed.
+    void keepIdentityOf(const HostSession &session);
+    /// Forgets profile `id`'s name, email and picture from the connection under `prefix`, going back
+    /// to the typed ones (and no picture) where they were in use.
+    void forgetConnection(const QString &id, const QString &prefix);
     /// `record` with the connection's name and email when its identity comes from one.
     app::ProfileRecord withSourceIdentity(app::ProfileRecord record) const;
     /// Reads the picture for the current source and tells AvatarPictures and the open projects.

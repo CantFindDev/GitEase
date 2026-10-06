@@ -20,6 +20,8 @@ Connections::~Connections() = default;
 
 HostSession *Connections::makeSession(const core::Host &host)
 {
+    // Looked after from now on: signed out until its sign-in is picked up, so git asks no one meanwhile.
+    core::GitCredentials::setAccount(host.id(), {}, {});
     auto *session = new HostSession(m_platform, m_settings, m_http, host, this);
     connect(session, &HostSession::changed, this, &Connections::changed);
     return session;
@@ -92,9 +94,15 @@ void Connections::loadGitLabs()
     }
 }
 
+std::unique_ptr<HostSession> Connections::detachedSession(const core::Host &host) const
+{
+    return std::make_unique<HostSession>(m_platform, m_settings, m_http, host);
+}
+
 void Connections::restore()
 {
     loadGitLabs(); // the active profile's, now that its settings are in use
+    m_loaded = true;
     for (HostSession *session : sessions())
         session->restore();
 }

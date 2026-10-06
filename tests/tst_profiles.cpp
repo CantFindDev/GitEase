@@ -7,6 +7,7 @@
 #include "core/process/GitIdentity.h"
 #include "platform/IPlatform.h"
 #include "ui/dialogs/ProfileDialog.h"
+#include "core/host/Host.h"
 #include "ui/online/Connections.h"
 #include "ui/online/HostSession.h"
 #include "ui/pages/ProfilePickerPage.h"
@@ -114,6 +115,53 @@ private slots:
         QCOMPARE(profile.identitySource(id), QStringLiteral("custom"));
         QCOMPARE(core::GitIdentity::name(), typed.name);
         m_settings->setGitHubLogin(QStringLiteral("ayse-home")); // as it was, for the pictures below
+    }
+
+    void aGitLabCanGiveTheNameAndEmailToo()
+    {
+        ui::Profile &profile = ui::Profile::instance();
+        const QString id = profile.activeId();
+        const app::ProfileRecord typed = profile.typedRecord(id);
+        // What a GitLab said about the account, kept under that connection's own key.
+        m_store->setValue(id, QStringLiteral("gitlab/git.studio.example/name"), QStringLiteral("Ayşe Stüdyo"));
+        m_store->setValue(id, QStringLiteral("gitlab/git.studio.example/email"), QStringLiteral("7-ayse@users.noreply.git.studio.example"));
+        profile.setIdentitySource(id, QStringLiteral("gitlab/git.studio.example"));
+        QCOMPARE(profile.active().name, QStringLiteral("Ayşe Stüdyo"));
+        QCOMPARE(core::GitIdentity::email(), QStringLiteral("7-ayse@users.noreply.git.studio.example"));
+        // GitHub's are its own, apart.
+        QVERIFY(profile.connectionIdentity(id, QStringLiteral("github")).first != QStringLiteral("Ayşe Stüdyo"));
+        profile.setIdentitySource(id, QStringLiteral("custom"));
+        QCOMPARE(core::GitIdentity::name(), typed.name);
+    }
+
+    void aProfileNotInUseKeepsItsOwnGitLabs()
+    {
+        ui::Profile &profile = ui::Profile::instance();
+        const QString home = profile.activeId();
+        const QString school = profile.createProfile(QStringLiteral("Okul"), QStringLiteral("Ayşe"), QStringLiteral("ayse@okul.example"));
+        core::HostAccount user;
+        user.id = 9;
+        user.login = QStringLiteral("ayse-okul");
+        user.noReplyAddress = QStringLiteral("9-ayse-okul@users.noreply.git.okul.example");
+        const core::Host host = core::Host::gitLab(QUrl(QStringLiteral("https://git.okul.example")), QString());
+        profile.connectGitLab(school, host, user);
+        QCOMPARE(profile.gitLabServersOf(school).size(), 1);
+        QCOMPARE(profile.gitLabLoginOf(school, host.id()), QStringLiteral("ayse-okul"));
+        QCOMPARE(profile.connectionIdentity(school, QStringLiteral("gitlab/git.okul.example")).second, user.noReplyAddress);
+        QVERIFY(m_connections->forHost(host.id()) == nullptr); // the profile in use is left as it was
+
+        // In use, that profile's GitLab is one of the connections, signed in as its account.
+        profile.activate(school);
+        QCOMPARE(m_connections->gitLabs().size(), 1);
+        QVERIFY(m_connections->forHost(host.id()));
+        QCOMPARE(m_connections->forHost(host.id())->user().login, QStringLiteral("ayse-okul"));
+        profile.activate(home);
+        QVERIFY(m_connections->forHost(host.id()) == nullptr);
+
+        profile.removeGitLabFor(school, host.id());
+        QVERIFY(profile.gitLabServersOf(school).isEmpty());
+        QVERIFY(profile.gitLabLoginOf(school, host.id()).isEmpty());
+        profile.removeProfile(school);
     }
 
     void aProfileNotInUseHasItsOwnConnection()

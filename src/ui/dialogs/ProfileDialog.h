@@ -36,7 +36,7 @@ public:
 
 private:
     /// What happens to the picture on Save.
-    enum class PictureChoice { Keep, Image, GitHub, None };
+    enum class PictureChoice { Keep, Image, Connection, None };
 
     bool isActive() const;
     bool isNew() const { return m_id.isEmpty(); }
@@ -52,6 +52,8 @@ private:
     void updateConnections();
     /// The profile's GitLabs, each with Sign in / Sign out and Remove, then "Connect GitLab…".
     void addGitLabRows();
+    /// The same for a profile that isn't in use: its own GitLabs, signed in to without touching the one in use.
+    void addOtherProfileGitLabRows();
     /// Asks, then deletes this profile (never the one in use).
     void confirmDelete();
     /// Forgets the account connected for a profile being made.
@@ -66,10 +68,13 @@ private:
     HostSession &m_session;
     QString m_id;
     PictureChoice m_choice = PictureChoice::Keep;
+    QString m_choiceSource; ///< with Connection: "github" or "gitlab/<host>"
+    QString m_gitLabSource; ///< the GitLab whose picture "Use my GitLab picture" takes, if any
     QString m_imagePath;
     QPixmap m_preview;          ///< the picture after Save; null shows the initials
     QLabel *m_picture;
     QPushButton *m_useGitHub;
+    QPushButton *m_useGitLab;
     QPushButton *m_remove;
     QLineEdit *m_label;
     QLineEdit *m_name;

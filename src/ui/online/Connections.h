@@ -43,8 +43,14 @@ public:
     /// Signs out of the GitLab `id` and forgets it for this profile.
     void removeGitLab(const QString &id);
 
+    /// A session for `host` that belongs to no profile in use: for signing a profile that isn't active
+    /// in to it (HostSession::connectForOtherProfile) or forgetting its token. Git isn't told about it.
+    std::unique_ptr<HostSession> detachedSession(const core::Host &host) const;
+
     /// At start: picks up every connection's earlier sign-in.
     void restore();
+    /// Whether the profile's GitLabs have been read (restore has run); before that, none is listed.
+    bool isLoaded() const { return m_loaded; }
     /// Another profile became active: its GitLabs replace these, and every session picks up its account.
     void reload();
 
@@ -62,6 +68,7 @@ private:
     core::IHttpClient &m_http;
     HostSession *m_gitHub;
     QList<HostSession *> m_gitLabs;
+    bool m_loaded = false;
 };
 
 } // namespace gitease::ui
