@@ -852,7 +852,6 @@ void DiffView::fillFolderGrid()
 {
     const int tile = Theme::instance().size(QStringLiteral("thumb.card"), 96);
     const qreal ratio = devicePixelRatioF();
-    const QColor muted = themeColor(QStringLiteral("color.text.muted"));
     for (int i = 0; i < m_folderTiles.size(); ++i) {
         QLabel *cell = m_folderTiles.at(i);
         cell->setVisible(i < m_folderPictures.size());

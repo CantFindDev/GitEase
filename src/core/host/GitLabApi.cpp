@@ -207,23 +207,23 @@ void GitLabApi::renameBranch(const QString &fullName, const QString &from, const
         // 2. The new name at the same snapshot.
         const QString create = project + QStringLiteral("/repository/branches?branch=%1&ref=%2").arg(segment(to), segment(from));
         self->m_http.send(self->request("POST", create), context, [self, project, from, to, wasMain, context, onResult](const HttpResponse &made) {
-            const HostError error = errorFrom(made);
-            if (error.isError()) {
-                onResult(error);
+            const HostError notMade = errorFrom(made);
+            if (notMade.isError()) {
+                onResult(notMade);
                 return;
             }
             const auto removeOld = [self, project, from, to, wasMain, context, onResult] {
                 // 4. The old name goes; if GitLab refuses (a protected branch), everything is put back.
                 self->m_http.send(self->request("DELETE", project + QStringLiteral("/repository/branches/") + segment(from)), context,
                                   [self, project, from, to, wasMain, context, onResult](const HttpResponse &removed) {
-                    const HostError error = errorFrom(removed);
-                    if (!error.isError()) {
+                    const HostError notRemoved = errorFrom(removed);
+                    if (!notRemoved.isError()) {
                         onResult({});
                         return;
                     }
-                    const auto dropNew = [self, project, to, context, onResult, error] {
+                    const auto dropNew = [self, project, to, context, onResult, notRemoved] {
                         self->m_http.send(self->request("DELETE", project + QStringLiteral("/repository/branches/") + segment(to)), context,
-                                          [onResult, error](const HttpResponse &) { onResult(error); });
+                                          [onResult, notRemoved](const HttpResponse &) { onResult(notRemoved); });
                     };
                     if (!wasMain) {
                         dropNew();
@@ -240,13 +240,13 @@ void GitLabApi::renameBranch(const QString &fullName, const QString &from, const
             // 3. The project opens on the new name from now on.
             const QByteArray main = QJsonDocument(QJsonObject{{QStringLiteral("default_branch"), to}}).toJson(QJsonDocument::Compact);
             self->m_http.send(self->request("PUT", project, main), context, [self, project, to, context, onResult, removeOld](const HttpResponse &moved) {
-                const HostError error = errorFrom(moved);
-                if (!error.isError()) {
+                const HostError notMoved = errorFrom(moved);
+                if (!notMoved.isError()) {
                     removeOld();
                     return;
                 }
                 self->m_http.send(self->request("DELETE", project + QStringLiteral("/repository/branches/") + segment(to)), context,
-                                  [onResult, error](const HttpResponse &) { onResult(error); });
+                                  [onResult, notMoved](const HttpResponse &) { onResult(notMoved); });
             });
         });
     });
