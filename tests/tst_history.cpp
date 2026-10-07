@@ -594,6 +594,32 @@ private slots:
         QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), headBefore);
     }
 
+    void notesAndTagsAreSavedWhenTheProjectIgnoresDotFiles()
+    {
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+        // Unreal projects often ignore every name starting with a dot, `.gitease/` included.
+        m_repo->writeFile(QStringLiteral(".gitignore"), ".*\n!.gitignore\n");
+        m_repo->commitAll(QStringLiteral("Ignore dot files"));
+        refresh();
+        const Snapshot story = *findSnapshot(loadTimeline(false), QStringLiteral("Story edit"));
+        runOk(m_service->addNote(story, {}, QStringLiteral("Seen by the team")));
+        runOk(m_service->setSnapshotTags(story, {QStringLiteral("done")}));
+
+        m_repo->writeFile(QStringLiteral("story.txt"), "noted\n");
+        refresh();
+        const RepositoryState &state = *m_service->state();
+        runOk(m_service->holdFileNote(QStringLiteral("story.txt"), QStringLiteral("Look at the ending")));
+        runOk(m_service->saveSnapshot(QStringLiteral("Noted save"), {*findFile(state.status().files, QStringLiteral("story.txt"))}, {}, {},
+                                      {QStringLiteral("art")}));
+        QVERIFY(state.pendingNotes().isEmpty());
+        const QByteArray tracked = m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")});
+        QVERIFY2(tracked.count('\n') >= 3, tracked.constData());
+    }
+
     void theNotesFolderIsPutBackWhenChangedByHand()
     {
         const auto runOk = [](GitOperation *operation) {

@@ -46,6 +46,14 @@ GitCommand literalPathCommand(const QString &root, QStringList arguments, const 
     return command;
 }
 
+GitCommand addOwnFilesCommand(const QString &root, const QStringList &paths, bool includeRemoved)
+{
+    QStringList arguments{QStringLiteral("add"), QStringLiteral("--force")};
+    if (includeRemoved)
+        arguments << QStringLiteral("--all");
+    return pathspecCommand(root, std::move(arguments), paths);
+}
+
 bool anyConflicted(const QList<FileChange> &files)
 {
     return std::any_of(files.cbegin(), files.cend(),

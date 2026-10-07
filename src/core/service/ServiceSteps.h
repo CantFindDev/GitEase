@@ -30,6 +30,10 @@ GitCommand pathspecCommand(const QString &root, QStringList arguments, const QSt
 // A single path argument taken literally.
 GitCommand literalPathCommand(const QString &root, QStringList arguments, const QString &path);
 
+// Stages files GitEase writes itself (`.gitease/`, `.gitignore`, `.gitattributes`), even when the
+// project's own ignore list covers them (an Unreal `.gitignore` often ignores every name starting with a dot).
+GitCommand addOwnFilesCommand(const QString &root, const QStringList &paths, bool includeRemoved = false);
+
 
 bool anyConflicted(const QList<FileChange> &files);
 

@@ -317,6 +317,25 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
                 *status = std::move(*parsed);
         });
 
+        // GitEase's own new files, even when the project's ignore list covers `.gitease/` (waiting notes
+        // must still be found, and committed with `add --force`).
+        const GitCommand ownIgnored{{QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--others"), QStringLiteral("--ignored"),
+                                     QStringLiteral("--exclude-standard"), QStringLiteral("--"), QString(kGiteaseFolder)},
+                                    root};
+        self.addCommand(ownIgnored, [status](ScriptedGitOperation &, const GitResult &result) {
+            if (!result.succeeded())
+                return;
+            for (const QByteArray &raw : result.standardOutput.split('\0')) {
+                const QString path = QString::fromUtf8(raw);
+                if (path.isEmpty())
+                    continue;
+                const bool listed = std::any_of(status->files.cbegin(), status->files.cend(),
+                                                [&path](const FileChange &file) { return file.path == path; });
+                if (!listed)
+                    status->files.append({path, {}, ChangeKind::New, '?', '?'});
+            }
+        });
+
         // Bringing another version in and waiting for decisions?
         const GitCommand mergeHead{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
                                     QStringLiteral("MERGE_HEAD")},
@@ -592,24 +611,25 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
         if (toCommit.contains(waiting.file) && !waitingNotes.contains(waiting.notePath))
             waitingNotes.append(waiting.notePath);
     }
-    toAdd += waitingNotes;
     toCommit += waitingNotes;
     if (!toAdd.isEmpty())
         operation->addCommand(pathspecCommand(root, {QStringLiteral("add"), QStringLiteral("--all")}, toAdd));
+    if (!waitingNotes.isEmpty())
+        operation->addCommand(addOwnFilesCommand(root, waitingNotes));
 
     // 3. Commit only those paths (and the note and the tags, when there are some); anything else
     //    stays as it is. A note file without a target belongs to the snapshot that adds it.
     const auto commitWith = [root, message, toCommit, tags](ScriptedGitOperation &self, const QStringList &notePaths) {
         if (tags.isEmpty()) {
             if (!notePaths.isEmpty())
-                self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, notePaths));
+                self.addCommand(addOwnFilesCommand(root, notePaths));
             addCommitSteps(self, root, message, toCommit + notePaths);
             return;
         }
         addWriteNoteSteps(self, root, std::nullopt, QString(), tagsNoteText(tags), {},
                           [root, message, toCommit, notePaths](ScriptedGitOperation &inner, const QString &path) {
                               const QStringList written = notePaths + QStringList{path};
-                              inner.addCommand(pathspecCommand(root, {QStringLiteral("add")}, written));
+                              inner.addCommand(addOwnFilesCommand(root, written));
                               addCommitSteps(inner, root, message, toCommit + written);
                           },
                           QString(kTagsKind));

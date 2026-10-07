@@ -206,7 +206,7 @@ GitOperation *GitService::leaveOut(const QStringList &lines, bool stopKeeping, c
         if (!forgotten->isEmpty())
             self.addCommand(forgetFromIndex(root, *forgotten, separateIndex));
     });
-    GitCommand addList = literalPathCommand(root, {QStringLiteral("add")}, ignoreFile());
+    GitCommand addList = addOwnFilesCommand(root, {ignoreFile()});
     addList.extraEnvironment.insert(separateIndex);
     operation->addCommand(addList);
 
@@ -225,7 +225,7 @@ GitOperation *GitService::leaveOut(const QStringList &lines, bool stopKeeping, c
             addCommitAllSteps(self, root, forgotten->isEmpty() ? message : messageWhenForgetting, separateIndex);
             if (!forgotten->isEmpty())
                 self.addCommand(forgetFromIndex(root, *forgotten, {}));
-            self.addCommand(literalPathCommand(root, {QStringLiteral("add")}, ignoreFile()));
+            self.addCommand(addOwnFilesCommand(root, {ignoreFile()}));
         }
         self.addAction([indexPath](ScriptedGitOperation &) { QFile::remove(indexPath); });
     });
@@ -372,7 +372,7 @@ GitOperation *GitService::changeIgnoreList(const QString &listPath, std::functio
                                                          : QStringList{QStringLiteral("read-tree"), QStringLiteral("--empty")});
     readTree.extraEnvironment.insert(separateIndex);
     operation->addCommand(readTree);
-    GitCommand addList = literalPathCommand(root, {QStringLiteral("add")}, listPath);
+    GitCommand addList = addOwnFilesCommand(root, {listPath});
     addList.extraEnvironment.insert(separateIndex);
     operation->addCommand(addList);
 
@@ -388,7 +388,7 @@ GitOperation *GitService::changeIgnoreList(const QString &listPath, std::functio
     operation->addAction([root, listPath, message, separateIndex, hasChange, indexPath](ScriptedGitOperation &self) {
         if (*hasChange) {
             addCommitAllSteps(self, root, message, separateIndex);
-            self.addCommand(literalPathCommand(root, {QStringLiteral("add")}, listPath));
+            self.addCommand(addOwnFilesCommand(root, {listPath}));
         }
         self.addAction([indexPath](ScriptedGitOperation &) { QFile::remove(indexPath); });
     });
@@ -474,10 +474,10 @@ GitOperation *GitService::saveProjectConfig(const QString &description, std::fun
                 self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_teamTagsNotSaved"), {}, file.errorString()));
         });
     }
-    operation->addCommand(literalPathCommand(root, {QStringLiteral("add")}, path));
+    operation->addCommand(addOwnFilesCommand(root, {path}));
     for (const auto &[extra, content] : files) {
         if (content)
-            operation->addCommand(literalPathCommand(root, {QStringLiteral("add")}, extra));
+            operation->addCommand(addOwnFilesCommand(root, {extra}));
         else
             operation->addCommand(literalPathCommand(root, {QStringLiteral("rm"), QStringLiteral("--cached"), QStringLiteral("--quiet"),
                                                             QStringLiteral("--ignore-unmatch")}, extra));

@@ -131,7 +131,7 @@ void GitService::addLargeFileTypeSteps(ScriptedGitOperation &operation, const QS
     });
 
     // Save it as its own snapshot, so everyone gets the same setup with the next sync.
-    operation.addCommand(literalPathCommand(root, {QStringLiteral("add")}, attributesFile()));
+    operation.addCommand(addOwnFilesCommand(root, {attributesFile()}));
     const GitCommand staged = writeCommand(root, {QStringLiteral("diff"), QStringLiteral("--cached"),
                                                   QStringLiteral("--quiet"), QStringLiteral("--"),
                                                   attributesFile()});

@@ -142,7 +142,7 @@ GitOperation *GitService::addNote(const Snapshot &target, const QString &file, c
     addIdentityCheckSteps(*operation, root);
 
     addWriteNoteSteps(*operation, root, target, file, text, mentions, [root, target](ScriptedGitOperation &self, const QString &path) {
-        self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+        self.addCommand(addOwnFilesCommand(root, {path}));
         addCommitSteps(self, root,
                        noteSnapshotMessage(L(QStringLiteral("notes.snapshotTitle"), {{QStringLiteral("title"), target.subject}})),
                        {path});
@@ -168,7 +168,7 @@ GitOperation *GitService::correctSnapshotTitle(const Snapshot &target, const QSt
     const QString root = m_state->root();
     addIdentityCheckSteps(*operation, root);
     addWriteNoteSteps(*operation, root, target, QString(), title.trimmed(), {}, [root, target](ScriptedGitOperation &self, const QString &path) {
-        self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+        self.addCommand(addOwnFilesCommand(root, {path}));
         addCommitSteps(self, root,
                        noteSnapshotMessage(L(QStringLiteral("notes.correctionSnapshotTitle"), {{QStringLiteral("title"), target.subject}})),
                        {path});
@@ -192,7 +192,7 @@ GitOperation *GitService::setSnapshotTags(const Snapshot &target, const QStringL
     const QString root = m_state->root();
     addIdentityCheckSteps(*operation, root);
     addWriteNoteSteps(*operation, root, target, QString(), tagsNoteText(ids), {}, [root, target](ScriptedGitOperation &self, const QString &path) {
-        self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+        self.addCommand(addOwnFilesCommand(root, {path}));
         addCommitSteps(self, root,
                        noteSnapshotMessage(L(QStringLiteral("notes.tagsSnapshotTitle"), {{QStringLiteral("title"), target.subject}})),
                        {path});
@@ -330,7 +330,7 @@ GitOperation *GitService::changeNote(const Note &note, const std::optional<QStri
                 return;
             }
             out.close();
-            self.addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
+            self.addCommand(addOwnFilesCommand(root, {path}));
         }
         addCommitSteps(self, root, noteSnapshotMessage(title), {path});
     });
@@ -432,7 +432,7 @@ GitOperation *GitService::saveProducerTag(const QString &sourceFile)
             return;
         }
         touched.removeDuplicates();
-        self.addCommand(pathspecCommand(root, {QStringLiteral("add"), QStringLiteral("--all")}, touched));
+        self.addCommand(addOwnFilesCommand(root, touched, true));
         addCommitSteps(self, root,
                        L(sourceFile.isEmpty() ? QStringLiteral("snapshotMessage.producerTagRemoved")
                                               : QStringLiteral("snapshotMessage.producerTag")),
