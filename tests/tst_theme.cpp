@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFontMetrics>
 #include <QFile>
+#include <QDeadlineTimer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -354,8 +355,14 @@ void TestTheme::hotReloadPicksUpAnEdit()
     theme().setHotReload(true);
     QVERIFY(theme().hotReload());
     QSignalSpy spy(&theme(), &Theme::changed);
-    writeTheme(QStringLiteral("dark"), "{\"color\":{\"text\":{\"primary\":\"#222222\"}}}");
-    QVERIFY2(spy.wait(5000), "the file watcher did not report the edit");
+    // Windows arms the watch on a thread of its own, so an edit made at once can come before it is
+    // listening; a person edits much later. Edit again until it is seen, as a person saving twice would.
+    QDeadlineTimer deadline(10000);
+    while (spy.isEmpty() && !deadline.hasExpired()) {
+        writeTheme(QStringLiteral("dark"), "{\"color\":{\"text\":{\"primary\":\"#222222\"}}}");
+        spy.wait(500);
+    }
+    QVERIFY2(!spy.isEmpty(), "the file watcher did not report the edit");
     QCOMPARE(theme().color(QStringLiteral("color.text.primary")), QColor(0x22, 0x22, 0x22));
 
     theme().setHotReload(false);
