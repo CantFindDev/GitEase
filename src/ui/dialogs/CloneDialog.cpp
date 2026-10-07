@@ -8,6 +8,7 @@
 #include "core/service/IGitBackend.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/ErrorDialog.h"
+#include "ui/components/Skeleton.h"
 #include "ui/dialogs/SignInDialog.h"
 #include "ui/online/Connections.h"
 #include "ui/online/HostSession.h"
@@ -60,6 +61,7 @@ CloneDialog::CloneDialog(core::IGitBackend &backend, Connections &connections, a
     , m_accountPages(new QStackedWidget(this))
     , m_repositories(new QListWidget(this))
     , m_repositoriesStatus(new QLabel(this))
+    , m_repositoriesSkeleton(new Skeleton(Skeleton::Shape::FileRows, this, m_repositories))
     , m_url(new QLineEdit(this))
     , m_parentFolder(new QLineEdit(defaultProjectsFolder(settings), this))
     , m_folderName(new QLineEdit(this))
@@ -231,6 +233,7 @@ void CloneDialog::loadRepositories()
     m_signIn->setText(core::L(QStringLiteral("signIn.signInWithHost"), host));
     m_accountPages->setCurrentIndex(account.isSignedIn() ? 1 : 0);
     m_repositories->clear();
+    m_repositoriesSkeleton->stop();
     if (!account.isSignedIn())
         return;
     const std::unique_ptr<core::IHostApi> api = account.api();
@@ -239,11 +242,13 @@ void CloneDialog::loadRepositories()
         return;
     }
     m_repositoriesStatus->setText(core::L(QStringLiteral("download.loadingProjectsMore")));
+    m_repositoriesSkeleton->start(core::L(QStringLiteral("download.loadingProjectsMore")));
     QPointer<CloneDialog> self(this);
     const QString listedFor = account.host().id();
     api->listRepositories(this, [self, host, listedFor](const QList<core::HostRepository> &repositories, const core::HostError &error) {
         if (!self || self->session().host().id() != listedFor)
             return; // another account was chosen meanwhile
+        self->m_repositoriesSkeleton->stop();
         if (error.isError()) {
             self->m_repositoriesStatus->setText(error.kind == core::HostError::Kind::Offline
                                                     ? core::L(QStringLiteral("session.couldntReachHost"), host)

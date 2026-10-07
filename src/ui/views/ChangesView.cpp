@@ -380,6 +380,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     });
     leftLayout->addWidget(m_emptyState, 1);
     m_skeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_files);
+    m_skeleton->alsoOver(m_arrange->grid());
 
     // ---- Reserving a file (projects that store big files separately) ----
     // Neutral rather than amber: this is information, not a warning.

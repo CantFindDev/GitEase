@@ -172,6 +172,7 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     });
     m_listPage = listPage;
     m_skeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_tree);
+    m_skeleton->alsoOver(m_arrange->grid());
     m_stack->addWidget(listPage);
     m_stack->addWidget(m_empty);
 

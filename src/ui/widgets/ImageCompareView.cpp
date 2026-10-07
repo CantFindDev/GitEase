@@ -1,5 +1,6 @@
 #include "ui/widgets/ImageCompareView.h"
 #include "core/i18n/Localization.h"
+#include "ui/components/Skeleton.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 
@@ -327,11 +328,13 @@ void ImageCompareView::paintOverlaid(QPainter &painter, const QRect &area)
                      metrics.elidedText(heading, Qt::ElideRight, area.width()));
 
     const QRect pictures = area.adjusted(0, metrics.height() + 6, 0, 0);
-    if (m_decoding || m_before.image.isNull() || m_after.image.isNull()) {
+    if (m_decoding) {
+        paintSkeleton(painter, pictures, themeRadius(QStringLiteral("md")));
+        return;
+    }
+    if (m_before.image.isNull() || m_after.image.isNull()) {
         painter.setPen(palette().color(QPalette::PlaceholderText));
-        painter.drawText(pictures, Qt::AlignCenter,
-                         m_decoding ? core::L(QStringLiteral("imageCompare.loadingPictureMore"))
-                                    : core::L(QStringLiteral("imageCompare.giteaseCantShowPreviewPicture")));
+        painter.drawText(pictures, Qt::AlignCenter, core::L(QStringLiteral("imageCompare.giteaseCantShowPreviewPicture")));
         return;
     }
 
@@ -380,8 +383,7 @@ void ImageCompareView::paintSide(QPainter &painter, const QRect &area, const QSt
 
     const QRect imageArea = area.adjusted(0, metrics.height() + 6, 0, 0);
     if (m_decoding) {
-        painter.setPen(palette().color(QPalette::PlaceholderText));
-        painter.drawText(imageArea, Qt::AlignCenter, core::L(QStringLiteral("imageCompare.loadingPictureMore")));
+        paintSkeleton(painter, imageArea, themeRadius(QStringLiteral("md")));
         return;
     }
     if (side.image.isNull()) {

@@ -23,6 +23,7 @@ namespace gitease::ui {
 
 class Connections;
 class HostSession;
+class Skeleton;
 
 // "Download a project": pick one of your projects on GitHub or a connected GitLab (or paste an address),
 // choose where to keep it, and watch it download. Accepted with the downloaded folder in downloadedFolder().
@@ -58,6 +59,7 @@ private:
     QStackedWidget *m_accountPages;
     QListWidget *m_repositories;
     QLabel *m_repositoriesStatus;
+    Skeleton *m_repositoriesSkeleton; ///< list rows while the account's projects load
     QLineEdit *m_url;
     QLineEdit *m_parentFolder;
     QLineEdit *m_folderName;

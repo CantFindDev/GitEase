@@ -244,6 +244,7 @@ private:
     bool m_noteOpen = false;
     FileRefCompleter *m_noteRefs = nullptr;
     Skeleton *m_filesSkeleton = nullptr; ///< file rows while a snapshot's files load
+    Skeleton *m_detailsSkeleton = nullptr; ///< the whole details pane until the first snapshot is shown
     QString m_wantedFile;       ///< showSnapshotFile's file, chosen once the snapshot's files are in
     /// Chooses m_wantedFile among `files` when it is there, or reports it missing; true when chosen.
     bool takeWantedFile(const QList<core::FileChange> &files);

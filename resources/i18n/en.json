@@ -542,6 +542,7 @@
   },
   "history": {
     "loadingFiles": "Loading the snapshot's files…",
+    "loadingSnapshot": "Loading the snapshot…",
     "bAllVersionsB": "<b>All versions</b>",
     "bHistoryB": "<b>History</b>",
     "bringBack": "Bring back",

@@ -4,6 +4,7 @@
 #include "ui/components/Labels.h"
 #include "ui/components/Paint.h"
 #include "ui/components/RegionSplit.h"
+#include "ui/components/Skeleton.h"
 #include "ui/dialogs/BringBackDialog.h"
 #include "ui/views/PutAsideView.h"
 #include "core/i18n/Localization.h"
@@ -145,6 +146,7 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, const platform::IPlatform
     , m_bringBackSelected(new PillButton(QString(), PillButton::Variant::Secondary, this))
     , m_forget(new PillButton(core::L(QStringLiteral("putAside.forgetMore")), PillButton::Variant::Danger, this))
     , m_fileTree(new QTreeView(this))
+    , m_filesSkeleton(new Skeleton(Skeleton::Shape::FileRows, this, m_fileTree))
     , m_preview(new DiffView(&settings, this))
 {
     m_preview->setNotesSource(&m_state);
@@ -416,11 +418,13 @@ void PutAsideView::showEntry(int row)
     m_files->setFiles({});
     m_files->setCheckable(m_current.canBringBack());
     updateBringBackButtons();
+    m_filesSkeleton->start(core::L(QStringLiteral("history.loadingFiles")));
     m_preview->showLoading();
     QPointer<PutAsideView> self(this);
     onFinished(this, m_backend.loadPutAsideFiles(m_current, [self, request](const QList<core::FileChange> &files) {
         if (!self || request != self->m_request)
             return;
+        self->m_filesSkeleton->stop();
         self->m_files->setFiles(files);
         const QModelIndex first = firstFile(*self->m_files);
         if (first.isValid())
@@ -428,6 +432,8 @@ void PutAsideView::showEntry(int row)
         else
             self->m_preview->showMessage(core::L(QStringLiteral("putAside.noFilesHere")));
     }), {}, [this, request](const core::UserFacingError &error) {
+        if (request == m_request)
+            m_filesSkeleton->stop();
         if (error.isError() && request == m_request)
             m_preview->showMessage(error.title(), error.message());
     });

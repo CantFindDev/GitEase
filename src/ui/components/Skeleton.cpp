@@ -6,6 +6,7 @@
 #include <QAbstractScrollArea>
 #include <QAccessible>
 #include <QEvent>
+#include <QListView>
 #include <QPainter>
 #include <QTime>
 #include <QTimer>
@@ -83,8 +84,15 @@ Skeleton *Skeleton::covering(Shape shape, QWidget *cover)
     return skeleton;
 }
 
+void Skeleton::alsoOver(QListView *grid)
+{
+    m_twin = new Skeleton(Shape::FileTiles, this, grid);
+}
+
 void Skeleton::start(const QString &what)
 {
+    if (m_twin)
+        m_twin->start(what);
     if (m_loading)
         return;
     m_loading = true;
@@ -96,6 +104,8 @@ void Skeleton::start(const QString &what)
 
 void Skeleton::stop()
 {
+    if (m_twin)
+        m_twin->stop();
     m_loading = false;
     m_delay->stop();
     m_breath->stop();
@@ -104,8 +114,11 @@ void Skeleton::stop()
 
 bool Skeleton::eventFilter(QObject *watched, QEvent *event)
 {
-    if (m_follow && watched == m_follow && event->type() == QEvent::Resize && isVisible())
+    if (m_follow && watched == m_follow && m_loading
+        && (event->type() == QEvent::Resize || event->type() == QEvent::Show || event->type() == QEvent::LayoutRequest)) {
         setGeometry(m_follow->rect());
+        raise();
+    }
     return QWidget::eventFilter(watched, event);
 }
 
@@ -149,6 +162,54 @@ void Skeleton::paintCards(QPainter &painter)
     }
 }
 
+void Skeleton::paintDetails(QPainter &painter)
+{
+    const Theme &theme = Theme::instance();
+    QWidget *under = m_follow ? m_follow : parentWidget();
+    painter.fillRect(rect(), under ? under->palette().color(under->backgroundRole()) : theme.color(QStringLiteral("color.bg.base")));
+    const int pad = themeSpace(QStringLiteral("sm"));
+    const qreal bar = pad;
+    const qreal radius = theme.radius(QStringLiteral("sm"));
+    const qreal cardRadius = theme.radius(QStringLiteral("md"));
+    const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
+    const int row = theme.size(QStringLiteral("row.file"), 32);
+    const qreal full = width();
+    qreal top = pad;
+    paintSkeleton(painter, QRectF(0, top, full * 0.45, 2 * bar), bar);
+    top += 2 * bar + 2 * pad;
+    paintSkeleton(painter, QRectF(0, top, avatar, avatar), avatar * 0.28);
+    paintSkeleton(painter, QRectF(avatar + pad, top + (avatar - bar) / 2, full * 0.3, bar), bar / 2);
+    top += avatar + 2 * pad;
+    const qreal description = 4 * bar + 3 * pad;
+    paintSkeleton(painter, QRectF(0, top, full, description), cardRadius);
+    painter.setOpacity(0.8);
+    for (int i = 0; i < 3; ++i)
+        paintSkeleton(painter, QRectF(2 * pad, top + 2 * pad + i * (bar + pad / 2.0), (full - 4 * pad) * (0.6 - 0.15 * i), bar), bar / 2);
+    painter.setOpacity(1.0);
+    top += description + 2 * pad;
+    qreal left = 0;
+    for (const qreal share : {0.11, 0.1, 0.13, 0.09, 0.14}) {
+        const qreal pill = std::max<qreal>(4 * bar, full * share);
+        if (left + pill > full)
+            break;
+        paintSkeleton(painter, QRectF(left, top, pill, row - pad), radius);
+        left += pill + pad;
+    }
+    top += row + 2 * pad;
+    paintSkeleton(painter, QRectF(0, top, full * 0.65, row - pad), radius);
+    top += row + pad;
+    const int icon = row - 2 * pad;
+    for (int i = 0; top + row <= height(); ++i, top += row + pad / 2) {
+        const QRectF card(0, top, full, row);
+        paintSkeleton(painter, card, radius);
+        painter.setOpacity(0.8);
+        paintSkeleton(painter, QRectF(pad + (i % 3 == 0 ? 0 : 2 * pad), top + pad, icon, icon), radius);
+        paintSkeleton(painter, QRectF(2 * pad + icon + (i % 3 == 0 ? 0 : 2 * pad), card.center().y() - bar / 2,
+                                      full * (0.2 + 0.05 * ((i * 7) % 5)), bar), bar / 2);
+        painter.setOpacity(1.0);
+    }
+}
+
 void Skeleton::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
@@ -162,6 +223,28 @@ void Skeleton::paintEvent(QPaintEvent *)
     const qreal shortBar = theme.size(QStringLiteral("column.size"), 96) / 2.0;
     if (m_shape == Shape::Snapshots || m_shape == Shape::Graph) {
         paintCards(painter);
+        return;
+    }
+    if (m_shape == Shape::Details) {
+        paintDetails(painter);
+        return;
+    }
+    if (m_shape == Shape::FileTiles) {
+        const auto *grid = qobject_cast<const QListView *>(m_list);
+        const QSize cell = grid && grid->gridSize().isValid() ? grid->gridSize() : QSize(120, 140);
+        const int spacing = grid ? grid->spacing() : gap;
+        const int columns = std::max(1, (width() - spacing) / std::max(1, cell.width()));
+        for (int i = 0, top = spacing; top + cell.height() <= height() + cell.height() / 2; top += cell.height()) {
+            for (int column = 0; column < columns; ++column, ++i) {
+                const QRectF tile(spacing + column * cell.width(), top, cell.width() - spacing, cell.height() - spacing);
+                paintSkeleton(painter, tile, radius);
+                painter.setOpacity(0.8);
+                const qreal side = tile.width() - 2 * pad;
+                paintSkeleton(painter, QRectF(tile.left() + pad, tile.top() + pad, side, std::min(side, tile.height() - 4 * pad - bar)), radius);
+                paintSkeleton(painter, QRectF(tile.left() + pad, tile.bottom() - pad - bar, side * (0.5 + 0.1 * ((i * 7) % 4)), bar), barRadius);
+                painter.setOpacity(1.0);
+            }
+        }
         return;
     }
     if (m_shape == Shape::FileRows) {

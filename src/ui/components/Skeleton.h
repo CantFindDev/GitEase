@@ -3,6 +3,7 @@
 #include <QWidget>
 
 class QAbstractScrollArea;
+class QListView;
 class QTimer;
 
 namespace gitease::ui {
@@ -25,13 +26,18 @@ public:
         Preview,  ///< a picture with its details, placed in a layout
         Snapshots, ///< people with their snapshot cards under them, covering what was there (the rail, History)
         Graph,    ///< a column of snapshot cards on the canvas, covering it (All versions)
+        Details,  ///< a snapshot's title, details, buttons and file rows, covering the details pane
+        FileTiles, ///< cards of a file grid, over an icon-mode list
     };
 
     /// A skeleton of `shape`. FileRows lies over `list`'s viewport and follows its size; Preview
     /// is placed in a layout like any widget.
     Skeleton(Shape shape, QWidget *parent, QAbstractScrollArea *list = nullptr);
-    /// A Snapshots or Graph skeleton that covers `cover` completely and follows its size.
+    /// A Snapshots, Graph or Details skeleton that covers `cover` completely and follows its size.
     static Skeleton *covering(Shape shape, QWidget *cover);
+
+    /// Also covers `grid` (the same files as cards) with tiles, started and stopped with this one.
+    void alsoOver(QListView *grid);
 
     /// Shows the skeleton if loading takes longer than the short wait; `what` is said once.
     void start(const QString &what);
@@ -43,6 +49,8 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     /// The Snapshots and Graph shapes, on the covered widget's own background.
     void paintCards(QPainter &painter);
+    /// The Details shape, on the covered widget's own background.
+    void paintDetails(QPainter &painter);
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -51,6 +59,7 @@ private:
     QWidget *m_follow = nullptr; ///< the widget whose whole area this covers
     QTimer *m_delay;
     QTimer *m_breath;
+    Skeleton *m_twin = nullptr; ///< the grid's tiles, kept in step with these rows
     bool m_loading = false;
 };
 

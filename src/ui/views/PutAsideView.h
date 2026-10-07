@@ -30,6 +30,7 @@ namespace gitease::ui {
 
 class DiffView;
 class PaneHeader;
+class Skeleton;
 
 // "Put aside" tab: everything GitEase kept safe (unsaved work put aside and safety backups),
 // with a look inside and one-click "Bring back".
@@ -86,6 +87,7 @@ private:
     QPushButton *m_bringBackSelected;
     QPushButton *m_forget;
     QTreeView *m_fileTree;
+    Skeleton *m_filesSkeleton; ///< file rows while an entry's files load
     DiffView *m_preview;
 
     core::PutAsideEntry m_current;

@@ -436,6 +436,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     QWidget *fileTable = FileTableHeader::withHeader(m_fileTree, *m_files, this);
     detailsLayout->addWidget(fileTable, 1);
     m_fileArrange = new FileListControls(m_fileTree, fileTable, *m_files, m_settings, this);
+    m_filesSkeleton->alsoOver(m_fileArrange->grid());
     m_fileArrange->addTo(filesRow);
     detailsLayout->addWidget(m_fileArrange->grid(), 1);
     m_fileArrange->setListShown(true);
@@ -446,6 +447,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     connect(m_fileArrange, &FileListControls::arrangementChanged, m_fileTree, &QTreeView::expandAll);
     connect(m_fileArrange, &FileListControls::contextMenuRequested, this, &TimelineView::showFileContextMenuIn);
     detailsLayout->addLayout(restoreRow);
+    m_detailsSkeleton = Skeleton::covering(Skeleton::Shape::Details, details);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
@@ -579,6 +581,8 @@ void TimelineView::showSnapshotById(const QString &snapshotId)
     m_showingKept = false;
     m_snapshot = {};
     m_snapshot.id = snapshotId;
+    if (m_snapshotTitle->text().isEmpty())
+        m_detailsSkeleton->start(core::L(QStringLiteral("history.loadingSnapshot")));
 }
 
 void TimelineView::showIncoming(const core::Snapshot &snapshot)
@@ -644,6 +648,8 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
         }
     });
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
+        if (request == m_request)
+            m_filesSkeleton->stop();
         if (error.isError() && request == m_request)
             m_preview->showFailed(error.title(), error.message(), error.code);
     });
@@ -686,9 +692,10 @@ void TimelineView::onOpened()
     m_model->setTimeline({});
     m_files->setFiles({});
     showHeader({});
+    m_detailsSkeleton->start(core::L(QStringLiteral("history.loadingSnapshot")));
     m_filesLabel->clear();
     rebuildActionButtons(-1);
-    m_preview->showMessage(core::L(QStringLiteral("history.clickSnapshotSeeWhatChanged")));
+    m_preview->showLoading();
     updateHeading();
     reloadIfNeeded();
 }
@@ -730,6 +737,8 @@ void TimelineView::reload()
 {
     m_needsReload = false;
     m_loading = true;
+    if (m_snapshotTitle->text().isEmpty() && !m_showingIncoming)
+        m_detailsSkeleton->start(core::L(QStringLiteral("history.loadingSnapshot")));
     const QString loading = m_state.status().isVisiting() ? QString() : m_state.status().versionName;
     QPointer<TimelineView> self(this);
     const bool allVersions = m_mode == Mode::AllVersions;
@@ -792,6 +801,10 @@ void TimelineView::reload()
         [this](const core::UserFacingError &error) {
             m_loading = false;
             endSwitch();
+            if (m_detailsSkeleton->isLoading()) {
+                m_detailsSkeleton->stop();
+                m_preview->showMessage(core::L(QStringLiteral("history.clickSnapshotSeeWhatChanged")));
+            }
             if (error.isError()) {
                 m_emptyState->setText(QStringLiteral("%1\n%2").arg(error.title(), error.message()));
                 m_stack->setCurrentWidget(m_emptyState);
@@ -1000,18 +1013,21 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         const int request = ++m_request;
         m_files->setCheckable(m_kept.canBringBack());
         m_files->setFiles({});
+        m_filesSkeleton->start(core::L(QStringLiteral("history.loadingFiles")));
         m_preview->showLoading();
         QPointer<TimelineView> self(this);
         onFinished(this, m_backend.loadPutAsideFiles(m_kept, [self, request](const QList<core::FileChange> &files) {
             if (!self || request != self->m_request)
                 return;
             self->m_filesSkeleton->stop();
-        self->m_files->setFiles(files);
+            self->m_files->setFiles(files);
             self->updateFileCount();
             const QModelIndex first = firstFile(*self->m_files);
             if (first.isValid())
                 self->m_fileTree->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect);
         }), {}, [this, request](const core::UserFacingError &error) {
+            if (request == m_request)
+                m_filesSkeleton->stop();
             if (error.isError() && request == m_request)
                 m_preview->showMessage(error.title(), error.message());
         });
@@ -1081,6 +1097,8 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         }
     });
     onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
+        if (request == m_request)
+            m_filesSkeleton->stop();
         if (error.isError() && request == m_request)
             m_preview->showMessage(error.title(), error.message());
     });
@@ -1088,6 +1106,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
 
 void TimelineView::showHeader(const Header &header)
 {
+    m_detailsSkeleton->stop();
     m_snapshotTitle->setText(header.title);
     m_originalTitle->setText(header.original);
     m_originalTitle->setVisible(!header.original.isEmpty());

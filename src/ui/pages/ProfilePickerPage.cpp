@@ -116,7 +116,7 @@ protected:
                 // A thin ring a little way out from the picture.
                 const qreal ring = ringWidth();
                 const qreal gap = ring * 1.5;
-                painter.setPen(QPen(themeColor(QStringLiteral("color.focus")), ring));
+                painter.setPen(QPen(themeColor(QStringLiteral("color.text.primary")), ring));
                 painter.setBrush(Qt::NoBrush);
                 const qreal radius = avatarRadius(side) + gap;
                 painter.drawRoundedRect(pictureArea.adjusted(-gap, -gap, gap, gap), radius, radius);
