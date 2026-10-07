@@ -1,4 +1,5 @@
 #include "ui/components/PanelSurface.h"
+#include "ui/components/ProjectBadge.h"
 #include "ui/pages/RepositoryTabs.h"
 
 #include "core/fs/PathUtils.h"
@@ -467,17 +468,25 @@ void RepositoryTabs::updateTabVersion(core::IGitBackend *backend)
             continue;
         const core::RepoStatus &status = backend->state()->status();
         const QString version = status.detached ? QString() : status.versionName;
-        QPixmap dot(24, 24);
+        updateTabText(i);
+        const qreal ratio = m_tabs->devicePixelRatioF();
+        QPixmap dot(QSize(24, 24) * ratio);
+        dot.setDevicePixelRatio(ratio);
         dot.fill(Qt::transparent);
         QPainter painter(&dot);
         painter.setRenderHint(QPainter::Antialiasing);
         if (status.needsDecisions()) {
             painter.drawPixmap(QRect(4, 4, 16, 16), Icons::instance().pixmap(QStringLiteral("conflict"), 16,
                                                                              themeColor(QStringLiteral("color.state.conflict"))));
-        } else if (!version.isEmpty()) {
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(TimelineDelegate::laneColor(core::versionColors({version}).value(version)));
-            painter.drawEllipse(showsBusy(backend) ? QRectF(8, 8, 8, 8) : QRectF(6, 6, 12, 12));
+        } else {
+            const core::ProjectConfig::ProjectLook look = shownProjectLook(m_open.at(i).root);
+            paintProjectBadge(painter, QRectF(2, 2, 19, 19), look,
+                              look.icon == core::ProjectConfig::kPictureIcon ? projectPicture(m_open.at(i).root) : QPixmap());
+            if (!version.isEmpty()) {
+                painter.setPen(QPen(themeColor(QStringLiteral("color.bg.base")), 1.5));
+                painter.setBrush(TimelineDelegate::laneColor(core::versionColors({version}).value(version)));
+                painter.drawEllipse(QRectF(15, 15, 8, 8));
+            }
         }
         if (showsBusy(backend)) {
             painter.setPen(QPen(themeColor(QStringLiteral("color.accent.text")), 2, Qt::SolidLine, Qt::RoundCap));
@@ -616,7 +625,7 @@ void RepositoryTabs::updateTabText(int index)
     Tab *tab = tabAt(index);
     if (!tab)
         return;
-    m_tabs->setTabText(index, QFileInfo(tab->root).fileName());
+    m_tabs->setTabText(index, shownProjectLook(tab->root).name);
     m_tabs->setTabToolTip(index, core::PathUtils::displayPath(tab->root));
 }
 

@@ -37,6 +37,15 @@ struct TimelineArrow {
     bool operator==(const TimelineArrow &) const = default;
 };
 
+/// All versions only: a version with no snapshot of its own, ending on `row`, which another
+/// version's lane holds (two versions on the same snapshot).
+struct TimelineMark {
+    QString name;
+    int row = -1;
+    int colorIndex = 0;
+    bool isCurrent = false;
+};
+
 struct TimelineRow {
     Snapshot snapshot;         // for kept work: id and time of the kept commit
     int lane = 0;
@@ -55,6 +64,7 @@ struct Timeline {
     QList<TimelineRow> rows;   // newest first
     QList<TimelineLane> lanes;
     QList<TimelineArrow> arrows;
+    QList<TimelineMark> marks;
     int columnCount = 0;
     int headRow = -1;          // where the project folder is right now
     /// History of one version only: snapshots its online copy has and this computer has not got

@@ -55,8 +55,8 @@ BinaryCard::BinaryCard(QWidget *parent)
     layout->addStretch();
 
     connect(&Theme::instance(), &Theme::changed, this, [this] {
-        if (!m_iconName.isEmpty())
-            m_picture->setPixmap(themeIconPixmap(m_iconName, kPictureSide, QStringLiteral("color.text.muted")));
+        if (!m_iconName.isEmpty() && !m_hasPicture)
+            m_picture->setPixmap(themeIconPixmap(m_iconName, kPictureSide, kindColorToken(m_iconName)));
     });
 }
 
@@ -64,7 +64,8 @@ void BinaryCard::showFile(const QString &iconName, const QString &kind, const QS
                           bool canOpen)
 {
     m_iconName = iconName;
-    m_picture->setPixmap(themeIconPixmap(iconName, kPictureSide, QStringLiteral("color.text.muted")));
+    m_hasPicture = false;
+    m_picture->setPixmap(themeIconPixmap(iconName, kPictureSide, kindColorToken(iconName)));
     m_kind->setText(kind);
     m_sizes->setText(sizes);
     m_sizes->setVisible(!sizes.isEmpty());
@@ -73,10 +74,19 @@ void BinaryCard::showFile(const QString &iconName, const QString &kind, const QS
     m_open->setVisible(canOpen);
 }
 
+void BinaryCard::setKind(const QString &iconName, const QString &kind)
+{
+    m_iconName = iconName;
+    m_kind->setText(kind);
+    if (!m_hasPicture)
+        m_picture->setPixmap(themeIconPixmap(iconName, kPictureSide, kindColorToken(iconName)));
+}
+
 void BinaryCard::setPicture(const QPixmap &picture)
 {
+    m_hasPicture = !picture.isNull();
     if (picture.isNull()) {
-        m_picture->setPixmap(themeIconPixmap(m_iconName, kPictureSide, QStringLiteral("color.text.muted")));
+        m_picture->setPixmap(themeIconPixmap(m_iconName, kPictureSide, kindColorToken(m_iconName)));
         return;
     }
     const qreal dpr = devicePixelRatioF();

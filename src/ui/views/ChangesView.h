@@ -4,6 +4,7 @@
 #include "core/lfs/IgnoreList.h"
 #include "core/model/BringIn.h"
 #include "core/model/FileChange.h"
+#include "core/model/FileTreeModel.h"
 #include "core/model/LargeFileSetup.h"
 #include "core/notes/Notes.h"
 #include "ui/KeptWorkText.h"
@@ -12,11 +13,15 @@
 #include <QSet>
 #include <QWidget>
 
+class QAbstractItemView;
 class QCheckBox;
+class QHBoxLayout;
 class QLabel;
 class QMenu;
 class QLineEdit;
+class QListView;
 class QPushButton;
+class QSlider;
 class QTimer;
 class QToolButton;
 class QTreeView;
@@ -38,6 +43,7 @@ namespace gitease::ui {
 class EmptyState;
 class StudioSelection;
 class FileTableHeader;
+class FileListControls;
 class SearchField;
 class SegmentedToggle;
 class IconButton;
@@ -114,6 +120,9 @@ private:
     void confirmAndDiscard(const QList<core::FileChange> &files);
     void includeCaseRenames();
     void showContextMenu(const QPoint &position);
+    /// The right-click menu for whatever is under `position` in `view` (the rows or the tiles).
+    void showContextMenuIn(QAbstractItemView *view, const QPoint &position);
+
     /// Adds the "Leave out" submenu for the row at `path` to `menu`, with "Stop keeping this file…"
     /// when `saved`; picking one asks first through confirmLeaveOut().
     void addLeaveOutMenu(QMenu &menu, const QString &path, bool isFolder, bool saved);
@@ -159,7 +168,8 @@ private:
     QLabel *m_renameText;
     QCheckBox *m_selectAll;
     SearchField *m_search;
-    SegmentedToggle *m_arrangement;
+    FileListControls *m_arrange = nullptr; ///< Group by, List / Grid and the grid
+    QHBoxLayout *m_searchRow = nullptr;
     QLabel *m_summary;
     QWidget *m_bulkBar;             // shown while several files are selected
     QLabel *m_bulkText;

@@ -106,8 +106,12 @@ public:
         });
         for (const VersionTip &tip : std::as_const(versions)) {
             const int row = m_rowOf.value(tip.snapshotId, -1);
-            if (row >= 0 && m_timeline.rows[row].lane < 0)
+            if (row < 0)
+                continue;
+            if (m_timeline.rows[row].lane < 0)
                 claim(row, tip.name, true);
+            else if (m_timeline.lanes[m_timeline.rows[row].lane].name != tip.name)
+                m_timeline.marks.append({tip.name, row, m_colors.value(tip.name, kTimelineGoneColor), tip.name == m_currentVersion});
         }
     }
 
@@ -195,6 +199,9 @@ public:
         for (TimelineLane &lane : m_timeline.lanes)
             lane.tipRow = lane.tipRow < 0 ? -1 : visibleOlderInLane(lane.tipRow);
         m_timeline.headRow = m_timeline.headRow < 0 ? -1 : visibleOlderInLane(m_timeline.headRow);
+        for (TimelineMark &mark : m_timeline.marks)
+            mark.row = visibleOlderInLane(mark.row);
+        m_timeline.marks.removeIf([](const TimelineMark &mark) { return mark.row < 0; });
 
         QList<TimelineRow> kept;
         kept.reserve(next);
@@ -254,6 +261,8 @@ public:
         for (TimelineLane &lane : m_timeline.lanes)
             lane.tipRow = lane.tipRow < 0 ? -1 : newIndex[lane.tipRow];
         m_timeline.headRow = m_timeline.headRow < 0 ? -1 : newIndex[m_timeline.headRow];
+        for (TimelineMark &mark : m_timeline.marks)
+            mark.row = newIndex[mark.row];
         replaceRows(std::move(merged));
     }
 

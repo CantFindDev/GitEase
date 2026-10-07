@@ -420,8 +420,21 @@ GitOperation *GitService::saveVersionColor(const QString &name, int index)
                              L(QStringLiteral("snapshotMessage.versionColor"), {{QStringLiteral("version"), name}}));
 }
 
+GitOperation *GitService::saveProjectLook(const ProjectConfig::ProjectLook &look, const QByteArray &picturePng)
+{
+    QList<std::pair<QString, std::optional<QByteArray>>> files;
+    if (look.icon != ProjectConfig::kPictureIcon)
+        files.append({QString(ProjectConfig::kPicturePath), std::nullopt});
+    else if (!picturePng.isEmpty())
+        files.append({QString(ProjectConfig::kPicturePath), picturePng});
+    return saveProjectConfig(L(QStringLiteral("operation.savingProjectLook")),
+                             [look](const QByteArray &before) { return ProjectConfig::withLook(before, look); },
+                             L(QStringLiteral("snapshotMessage.projectLook")), files);
+}
+
 GitOperation *GitService::saveProjectConfig(const QString &description, std::function<QByteArray(const QByteArray &)> change,
-                                            const QString &message)
+                                            const QString &message,
+                                            const QList<std::pair<QString, std::optional<QByteArray>>> &files)
 {
     if (!m_state->isOpen())
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectToLeaveOut"))));
@@ -446,16 +459,39 @@ GitOperation *GitService::saveProjectConfig(const QString &description, std::fun
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(after) < 0)
             self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_teamTagsNotSaved"), {}, file.errorString()));
     });
+    QStringList paths{path};
+    for (const auto &[extra, content] : files) {
+        paths.append(extra);
+        operation->addAction([root, extra, content](ScriptedGitOperation &self) {
+            const QString absolute = PathUtils::absolutePath(root, extra);
+            if (!content) {
+                QFile::remove(absolute);
+                return;
+            }
+            QDir().mkpath(QFileInfo(absolute).path());
+            QFile file(absolute);
+            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(*content) < 0)
+                self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_teamTagsNotSaved"), {}, file.errorString()));
+        });
+    }
     operation->addCommand(literalPathCommand(root, {QStringLiteral("add")}, path));
+    for (const auto &[extra, content] : files) {
+        if (content)
+            operation->addCommand(literalPathCommand(root, {QStringLiteral("add")}, extra));
+        else
+            operation->addCommand(literalPathCommand(root, {QStringLiteral("rm"), QStringLiteral("--cached"), QStringLiteral("--quiet"),
+                                                            QStringLiteral("--ignore-unmatch")}, extra));
+    }
     auto hasChange = std::make_shared<bool>(false);
-    const GitCommand staged = writeCommand(root, {QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("--quiet"),
-                                                  QStringLiteral("--"), path});
+    QStringList diffArguments{QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("--quiet"), QStringLiteral("--")};
+    diffArguments += paths;
+    const GitCommand staged = writeCommand(root, diffArguments);
     operation->addCommand(staged, [hasChange](ScriptedGitOperation &, const GitResult &result) {
         *hasChange = result.started && !result.crashed && result.exitCode == 1;
     });
-    operation->addAction([root, path, hasChange, message](ScriptedGitOperation &self) {
+    operation->addAction([root, paths, hasChange, message](ScriptedGitOperation &self) {
         if (*hasChange)
-            addCommitSteps(self, root, message, {path});
+            addCommitSteps(self, root, message, paths);
     });
     addStatusSteps(*operation);
     return enqueue(operation);

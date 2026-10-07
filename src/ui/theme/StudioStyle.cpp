@@ -206,20 +206,26 @@ void StudioStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *op
         return;
     }
     case PE_IndicatorRadioButton: {
+        // One of several choices, drawn as a small sliding switch like every on/off control.
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        const QRectF circle = QRectF(rect).adjusted(1.5, 1.5, -1.5, -1.5);
+        const QRectF track = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5);
         const bool on = option->state.testFlag(State_On);
-        painter->setPen(on && enabled ? QPen(token("color.accent.base"), 1.0) : QPen(token("color.text.muted"), 1.0));
-        painter->setBrush(on && enabled ? token("color.accent.base") : option->palette.color(QPalette::Base));
-        painter->drawEllipse(circle);
-        if (on) {
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(token("color.text.onAccent"));
-            const qreal dot = circle.width() * 0.2;
-            painter->drawEllipse(circle.center(), dot, dot);
-        }
+        const qreal corner = std::min<qreal>(Theme::instance().radius(QStringLiteral("sm")), track.height() / 3);
+        QColor fill = on ? token("color.accent.base") : token("color.bg.hover");
+        if (!enabled)
+            fill.setAlphaF(0.4f);
+        painter->setPen(QPen(token("color.line.subtle"), 1.0));
+        painter->setBrush(fill);
+        painter->drawRoundedRect(track, corner, corner);
+        const qreal knob = track.height() - 4;
+        const qreal x = on ? track.right() - 2 - knob : track.left() + 2;
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(on ? token("color.text.onAccent") : token("color.text.primary"));
+        painter->drawRoundedRect(QRectF(x, track.top() + 2, knob, knob), corner - 1, corner - 1);
         painter->restore();
+        if (keyboardFocus(option))
+            focusRing(painter, rect.adjusted(-2, -2, 2, 2), corner + 2);
         return;
     }
     case PE_IndicatorTabClose: {
@@ -422,6 +428,10 @@ int StudioStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, con
         return themeSpace(QStringLiteral("sm"));
     case PM_SplitterWidth:
         return Theme::instance().size(QStringLiteral("splitterHandle"), 6);
+    case PM_ExclusiveIndicatorHeight:
+        return Theme::instance().size(QStringLiteral("icon.sm"), 16) + 2;
+    case PM_ExclusiveIndicatorWidth:
+        return 2 * (Theme::instance().size(QStringLiteral("icon.sm"), 16) + 2) - 2;
     default:
         return QProxyStyle::pixelMetric(metric, option, widget);
     }

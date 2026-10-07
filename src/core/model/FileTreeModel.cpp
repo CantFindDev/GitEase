@@ -6,9 +6,15 @@
 #include <QCoreApplication>
 
 #include <algorithm>
+#include <map>
 
 namespace gitease::core {
 namespace {
+
+/// Where grouping by size draws its lines: from here a file is big (as for big-file storage)...
+constexpr qint64 kBigFileBytes = 50LL * 1024 * 1024;
+/// ...and from here a file is medium rather than small.
+constexpr qint64 kMediumFileBytes = 1024 * 1024;
 
 /// The word a screen reader says for what happened to a file.
 QString stateWord(ChangeKind kind)
@@ -92,6 +98,7 @@ struct FileTreeModel::Node {
     int tickableCount = 0; ///< files in this subtree that may be ticked at all
     int leftOutCount = 0;  ///< left-out rows in this subtree
     int groupKind = -1;   // a heading row in the ByChange shape: the ChangeKind it gathers
+    QString groupIcon;    ///< a heading row of the other groupings: its icon; its words are its name
     std::vector<std::unique_ptr<Node>> children;
 
     bool isFolder() const { return fileIndex < 0 && leftOutIndex < 0; }
@@ -115,6 +122,13 @@ void FileTreeModel::setLocks(QHash<QString, QString> ownerByPath, QSet<QString> 
     m_myLocks = std::move(mine);
     if (!m_root)
         return;
+    if (m_grouping == Grouping::ByReserved) {
+        beginResetModel();
+        rebuild();
+        endResetModel();
+        emit checkedCountChanged();
+        return;
+    }
     updateCounts(m_root.get());
     emitChangedRecursively(m_root.get());
     if (m_sortKey == SortKey::Reserved)
@@ -171,8 +185,32 @@ void FileTreeModel::setSizes(QHash<QString, qint64> bytesByPath)
     m_sizes = std::move(bytesByPath);
     if (!m_root)
         return;
+    if (m_grouping == Grouping::BySize) {
+        beginResetModel();
+        rebuild();
+        endResetModel();
+        return;
+    }
     emitChangedRecursively(m_root.get());
     if (m_sortKey == SortKey::Size)
+        resort();
+}
+
+void FileTreeModel::setModifiedTimes(QHash<QString, QDateTime> timesByPath)
+{
+    if (timesByPath == m_modified)
+        return;
+    m_modified = std::move(timesByPath);
+    if (!m_root)
+        return;
+    if (m_grouping == Grouping::ByDate) {
+        beginResetModel();
+        rebuild();
+        endResetModel();
+        return;
+    }
+    emitChangedRecursively(m_root.get());
+    if (m_sortKey == SortKey::Modified)
         resort();
 }
 
@@ -200,6 +238,12 @@ bool FileTreeModel::before(const Node &a, const Node &b) const
         const qint64 left = m_sizes.value(a.path, -1);
         const qint64 right = m_sizes.value(b.path, -1);
         byKey = left < right ? -1 : left > right ? 1 : 0;
+    } else if (m_sortKey == SortKey::Modified) {
+        const QDateTime left = m_modified.value(a.path);
+        const QDateTime right = m_modified.value(b.path);
+        byKey = left < right ? -1 : right < left ? 1 : 0;
+    } else if (m_sortKey == SortKey::Location) {
+        byKey = sortKeyFor(a.path.section(QLatin1Char('/'), 0, -2)).compare(sortKeyFor(b.path.section(QLatin1Char('/'), 0, -2)));
     } else {
         const auto rank = [this](const QString &path) {
             return !m_lockOwners.contains(path) ? 0 : m_myLocks.contains(path) ? 1 : 2;
@@ -240,8 +284,8 @@ void FileTreeModel::nestMetaFiles(Node *node)
 
 void FileTreeModel::sortChildren(Node *node)
 {
-    // The What happened headings stay in reading order; only what is under them is sorted.
-    const bool headings = node == m_root.get() && m_grouping == Grouping::ByChange;
+    // Group headings stay in reading order; only what is under them is sorted.
+    const bool headings = node == m_root.get() && m_grouping != Grouping::Folders && m_grouping != Grouping::Flat;
     for (auto &child : node->children) {
         if (child->sortKey.isEmpty())
             child->sortKey = sortKeyFor(child->name);
@@ -487,10 +531,33 @@ void FileTreeModel::rebuildWithoutFolders()
         return;
     }
 
+    if (m_grouping != Grouping::ByChange) {
+        std::map<std::pair<int, QString>, std::unique_ptr<Node>> groups;
+        const QDateTime now = QDateTime::currentDateTime();
+        for (int i = 0; i < m_files.size(); ++i) {
+            if (!passesFilter(m_files.at(i)))
+                continue;
+            const GroupKey key = groupOf(m_files.at(i).path, now);
+            std::unique_ptr<Node> &group = groups[{key.order, key.label}];
+            if (!group) {
+                group = std::make_unique<Node>();
+                group->name = key.label;
+                group->groupIcon = key.icon;
+            }
+            addLeaf(group.get(), i);
+        }
+        for (auto &[key, group] : groups) {
+            group->parent = m_root.get();
+            group->row = int(m_root->children.size());
+            m_root->children.push_back(std::move(group));
+        }
+    }
     // Headings in the order a person reads them, and only the ones that have something in them.
     const ChangeKind order[] = {ChangeKind::Conflicted, ChangeKind::New, ChangeKind::Modified,
                                 ChangeKind::Renamed, ChangeKind::Deleted};
     for (ChangeKind kind : order) {
+        if (m_grouping != Grouping::ByChange)
+            break;
         Node *group = nullptr;
         for (int i = 0; i < m_files.size(); ++i) {
             if (m_files.at(i).kind != kind || !passesFilter(m_files.at(i)))
@@ -517,6 +584,41 @@ void FileTreeModel::rebuildWithoutFolders()
     nestMetaFiles(m_root.get());
     sortChildren(m_root.get());
     updateCounts(m_root.get());
+}
+
+FileTreeModel::GroupKey FileTreeModel::groupOf(const QString &path, const QDateTime &now) const
+{
+    if (m_grouping == Grouping::ByDate) {
+        const QDateTime when = m_modified.value(path);
+        if (!when.isValid())
+            return {5, L(QStringLiteral("files.group.whenUnknown")), QStringLiteral("history")};
+        const qint64 days = when.date().daysTo(now.date());
+        if (days <= 0)
+            return {0, L(QStringLiteral("files.group.today")), QStringLiteral("history")};
+        if (days == 1)
+            return {1, L(QStringLiteral("files.group.yesterday")), QStringLiteral("history")};
+        if (days < 7)
+            return {2, L(QStringLiteral("files.group.thisWeek")), QStringLiteral("history")};
+        if (days < 31)
+            return {3, L(QStringLiteral("files.group.thisMonth")), QStringLiteral("history")};
+        return {4, L(QStringLiteral("files.group.earlier")), QStringLiteral("history")};
+    }
+    if (m_grouping == Grouping::BySize) {
+        const qint64 bytes = m_sizes.value(path, -1);
+        if (bytes < 0)
+            return {3, L(QStringLiteral("files.group.sizeUnknown")), QStringLiteral("file")};
+        if (bytes >= kBigFileBytes)
+            return {0, L(QStringLiteral("files.group.big")), QStringLiteral("big-file")};
+        if (bytes >= kMediumFileBytes)
+            return {1, L(QStringLiteral("files.group.medium")), QStringLiteral("file")};
+        return {2, L(QStringLiteral("files.group.small")), QStringLiteral("file")};
+    }
+    const auto owner = m_lockOwners.constFind(path);
+    if (owner == m_lockOwners.constEnd())
+        return {2, L(QStringLiteral("files.group.notReserved")), QStringLiteral("unlock")};
+    if (m_myLocks.contains(path))
+        return {0, L(QStringLiteral("files.group.reservedByYou")), QStringLiteral("lock")};
+    return {1, L(QStringLiteral("files.group.reservedBy"), {{QStringLiteral("person"), *owner}}), QStringLiteral("lock")};
 }
 
 void FileTreeModel::updateCounts(Node *node)
@@ -721,7 +823,13 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
     case Qt::DisplayRole:
         if (node->groupKind >= 0)
             return groupName(ChangeKind(node->groupKind));
+        if (!node->groupIcon.isEmpty())
+            return node->name;
         return PathUtils::displayPath(node->name);
+    case GroupIconRole:
+        return node->groupIcon;
+    case ModifiedRole:
+        return file ? m_modified.value(file->path) : QDateTime();
     case Qt::ToolTipRole:
         if (file && file->kind == ChangeKind::Renamed)
             return L(QStringLiteral("changes.renamedFrom"), {{QStringLiteral("file"), PathUtils::displayPath(file->path)}, {QStringLiteral("original"), PathUtils::displayPath(file->originalPath)}});

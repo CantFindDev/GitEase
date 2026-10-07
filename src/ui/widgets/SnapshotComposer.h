@@ -18,6 +18,8 @@ class QPlainTextEdit;
 
 namespace gitease::ui {
 
+class Switch;
+
 class FileRefCompleter;
 class MentionCompleter;
 class PillButton;
@@ -136,7 +138,7 @@ private:
     std::function<QList<core::TagDefinition>()> m_tagDefinitions;
     std::function<void(const QList<core::TagDefinition> &)> m_tagsEdited;
     QLineEdit *m_scope;    ///< the part of the project the tag is about; Advanced mode only
-    QCheckBox *m_breaking; ///< "breaks something others use"; Advanced mode only
+    Switch *m_breaking; ///< "breaks something others use"; Advanced mode only
     bool m_advanced = false;
     QLabel *m_preview = nullptr; ///< Advanced mode: "feat(menu)!: title" as Git will get it
     QLineEdit *m_title;

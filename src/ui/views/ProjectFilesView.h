@@ -3,9 +3,11 @@
 #include "core/model/FileChange.h"
 #include "core/model/ProjectFiles.h"
 
+#include <QDateTime>
 #include <QHash>
 #include <QWidget>
 
+class QAbstractItemView;
 class QCheckBox;
 class QLabel;
 class QStackedWidget;
@@ -27,6 +29,10 @@ class IPlatform;
 
 namespace gitease::ui {
 
+class FileListControls;
+
+class Switch;
+
 class DiffView;
 class EmptyState;
 class FileTreeDelegate;
@@ -40,6 +46,12 @@ class Skeleton;
 class ProjectFilesView final : public QWidget {
     Q_OBJECT
 public:
+    /// What the project folder says about its files: sizes, and when each last changed.
+    struct DiskFacts {
+        QHash<QString, qint64> sizes;
+        QHash<QString, QDateTime> changed;
+    };
+
     ProjectFilesView(core::IGitBackend &backend, const platform::IPlatform &platform, app::AppSettings &settings, QWidget *parent = nullptr);
     ~ProjectFilesView() override;
 
@@ -66,6 +78,8 @@ private:
     void reserveOrGiveBack(const QString &path);
     /// Right-click on a row: the same actions the viewer's buttons and the lock offer for that file.
     void showContextMenu(const QPoint &position);
+    /// The right-click menu for whatever is under `position` in `view` (the rows or the grid).
+    void showContextMenuIn(QAbstractItemView *view, const QPoint &position);
     /// What the list was loaded for; a different answer means it is out of date.
     QString stateKey() const;
 
@@ -74,21 +88,24 @@ private:
     core::RepositoryState &m_state;
     core::FileTreeModel *m_model;
     QWidget *m_table = nullptr; ///< the tree under its sortable column names
+    QWidget *m_listPage = nullptr; ///< the rows or the grid, as one page of the stack
     FileTreeDelegate *m_delegate;
     SegmentedToggle *m_side;
-    SegmentedToggle *m_arrangement;
+
     QString m_wantedPath; ///< reveal()'s file, chosen once the list has it
     Skeleton *m_skeleton = nullptr; ///< file rows while the project's files load
     /// Chooses m_wantedPath when the list has it; true when it did.
     bool takeWantedPath(); ///< Folders, List or What happened, as in the other file lists
-    QCheckBox *m_differences;
+    Switch *m_differences;
     SearchField *m_search;
     QLabel *m_summary;
     QStackedWidget *m_stack;
     QTreeView *m_tree;
     EmptyState *m_empty;
     DiffView *m_preview;
-    QFutureWatcher<QHash<QString, qint64>> *m_sizeWatcher;
+    QFutureWatcher<DiskFacts> *m_sizeWatcher;
+    QHash<QString, QDateTime> m_diskTimes; ///< when each file in the project folder last changed, once read
+    FileListControls *m_arrange = nullptr; ///< Group by, List / Grid and the grid
 
     core::ProjectFiles m_files;
     QList<core::FileChange> m_differing;  ///< this computer against the online copy

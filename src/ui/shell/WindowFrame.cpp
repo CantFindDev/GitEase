@@ -7,6 +7,8 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QDialog>
+#include <QLabel>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -127,8 +129,8 @@ private:
 /// The three buttons together; hovering the group shows every symbol at once.
 class TitleButtons final : public QWidget {
 public:
-    explicit TitleButtons(QMainWindow *window)
-        : QWidget(window)
+    TitleButtons(QWidget *window, QWidget *parent)
+        : QWidget(parent)
     {
         auto *row = new QHBoxLayout(this);
         const int gap = themeSpace(QStringLiteral("xs")) + 2;
@@ -271,35 +273,157 @@ QList<QPointer<DragArea>> &dragAreas()
 
 } // namespace
 
-WindowFrame::WindowFrame(QMainWindow *window)
+/// The bar a framed dialog gets over its content: its title on the left, the three buttons on the right.
+class DialogBar final : public QWidget {
+public:
+    explicit DialogBar(QDialog *dialog)
+        : QWidget(dialog)
+        , m_title(new QLabel(dialog->windowTitle(), this))
+        , m_buttons(new TitleButtons(dialog, this))
+    {
+        setObjectName(QStringLiteral("dialogBar"));
+        QFont font = themeFont(QStringLiteral("sm"));
+        font.setBold(true);
+        m_title->setFont(font);
+        auto *row = new QHBoxLayout(this);
+        row->setContentsMargins(themeSpace(QStringLiteral("md")), 0, 0, 0);
+        row->setSpacing(themeSpace(QStringLiteral("sm")));
+        row->addWidget(m_title, 1);
+        row->addWidget(m_buttons, 0, Qt::AlignVCenter);
+        setFixedHeight(QFontMetrics(font).height() + 2 * themeSpace(QStringLiteral("md")));
+        setAutoFillBackground(true);
+        setBackgroundRole(QPalette::Window);
+    }
+
+    QWidget *buttons() const { return m_buttons; }
+    void setTitle(const QString &title) { m_title->setText(title); }
+    /// Whether `position` (in the bar's coordinates) is an empty part that moves the window.
+    bool isEmptyAt(const QPoint &position) const
+    {
+        const QWidget *under = childAt(position);
+        return !under || under == m_title;
+    }
+
+private:
+    QLabel *m_title;
+    TitleButtons *m_buttons;
+};
+
+/// Watches the application for dialogs about to be shown for the first time and frames them.
+class DialogFramer final : public QObject {
+public:
+    DialogFramer(const platform::IPlatform &platform, QObject *parent)
+        : QObject(parent)
+        , m_platform(platform)
+    {
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        auto *dialog = qobject_cast<QDialog *>(watched);
+        if (!dialog || !dialog->isWindow())
+            return false;
+        if (event->type() == QEvent::Polish && !dialog->property(kFramed).toBool())
+            frame(dialog);
+        else if (event->type() == QEvent::Show && dialog->property(kFramed).toBool() && !dialog->property(kHooked).toBool())
+            hook(dialog);
+        else if (event->type() == QEvent::WindowTitleChange || event->type() == QEvent::Resize)
+            place(dialog);
+        return false;
+    }
+
+private:
+    static constexpr const char *kFramed = "giteaseFramed";
+    static constexpr const char *kHooked = "giteaseFrameHooked";
+
+    void frame(QDialog *dialog)
+    {
+        dialog->setProperty(kFramed, true);
+        dialog->setWindowFlag(Qt::FramelessWindowHint, true);
+        auto *bar = new DialogBar(dialog);
+        const QMargins margins = dialog->contentsMargins();
+        dialog->setContentsMargins(margins.left() + 1, margins.top() + bar->height(), margins.right() + 1, margins.bottom() + 1);
+        WindowFrame::addDragArea(bar, [bar](const QPoint &position) { return bar->isEmptyAt(position); });
+        place(dialog);
+    }
+
+    void hook(QDialog *dialog)
+    {
+        dialog->setProperty(kHooked, true);
+        auto *bar = static_cast<DialogBar *>(dialog->findChild<QWidget *>(QStringLiteral("dialogBar"), Qt::FindDirectChildrenOnly));
+        if (!bar)
+            return;
+        place(dialog);
+        WindowFrame::hookWindow(dialog, bar->buttons(), m_platform);
+    }
+
+    static void place(QDialog *dialog)
+    {
+        auto *bar = static_cast<DialogBar *>(dialog->findChild<QWidget *>(QStringLiteral("dialogBar"), Qt::FindDirectChildrenOnly));
+        if (!bar)
+            return;
+        bar->setTitle(dialog->windowTitle());
+        bar->setGeometry(1, 1, dialog->width() - 2, bar->height());
+        bar->raise();
+    }
+
+    const platform::IPlatform &m_platform;
+};
+
+WindowFrame::WindowFrame(QWidget *window, QWidget *buttons)
     : QObject(window)
     , m_window(window)
+    , m_buttons(buttons)
 {
+}
+
+void WindowFrame::installOnDialogs(const platform::IPlatform &platform)
+{
+#ifndef Q_OS_MACOS
+    static bool installed = false;
+    if (installed)
+        return;
+    installed = true;
+    qApp->installEventFilter(new DialogFramer(platform, qApp));
+#else
+    Q_UNUSED(platform);
+#endif
+}
+
+void WindowFrame::hookWindow(QWidget *window, QWidget *buttons, const platform::IPlatform &platform)
+{
+    (new WindowFrame(window, buttons))->hookPlatform(platform);
+}
+
+void WindowFrame::hookPlatform(const platform::IPlatform &platform)
+{
+    m_window->createWinId();
+    if (QWindow *handle = m_window->windowHandle())
+        handle->installEventFilter(this);
+    QPointer<WindowFrame> self(this);
+    QPointer<QWidget> buttons(m_buttons);
+    platform::CustomFrame hooks;
+    hooks.hitAt = [self](const QPoint &devicePoint) {
+        return self ? platform::FrameHit(self->hitAt(devicePoint)) : platform::FrameHit::Client;
+    };
+    hooks.maximizeHovered = [buttons](bool over) {
+        if (auto *group = dynamic_cast<TitleButtons *>(buttons.data()))
+            group->setZoomHovered(over);
+    };
+    m_native = platform.installCustomFrame(quintptr(m_window->winId()), std::move(hooks));
 }
 
 void WindowFrame::install(QMainWindow *window, const platform::IPlatform &platform)
 {
     window->setWindowFlag(Qt::FramelessWindowHint, true);
-    auto *frame = new WindowFrame(window);
-    auto *buttons = new TitleButtons(window);
+    auto *buttons = new TitleButtons(window, window);
     window->menuBar()->setCornerWidget(buttons, Qt::TopRightCorner);
     addDragArea(window->menuBar(), [bar = window->menuBar()](const QPoint &position) {
         return bar->actionAt(position) == nullptr;
     });
-    window->createWinId();
-    if (QWindow *handle = window->windowHandle())
-        handle->installEventFilter(frame);
-    QPointer<WindowFrame> self(frame);
-    QPointer<TitleButtons> zoom(buttons);
-    platform::CustomFrame hooks;
-    hooks.hitAt = [self](const QPoint &devicePoint) {
-        return self ? platform::FrameHit(self->hitAt(devicePoint)) : platform::FrameHit::Client;
-    };
-    hooks.maximizeHovered = [zoom](bool over) {
-        if (zoom)
-            zoom->setZoomHovered(over);
-    };
-    frame->m_native = platform.installCustomFrame(quintptr(window->winId()), std::move(hooks));
+    auto *frame = new WindowFrame(window, buttons);
+    frame->hookPlatform(platform);
 }
 
 int WindowFrame::hitAt(const QPoint &devicePoint) const
@@ -307,7 +431,7 @@ int WindowFrame::hitAt(const QPoint &devicePoint) const
     if (!m_window)
         return int(platform::FrameHit::Client);
     const QPoint point = (QPointF(devicePoint) / m_window->devicePixelRatioF()).toPoint();
-    if (const auto *buttons = dynamic_cast<TitleButtons *>(m_window->menuBar()->cornerWidget(Qt::TopRightCorner))) {
+    if (const auto *buttons = dynamic_cast<TitleButtons *>(m_buttons.data())) {
         if (const QWidget *zoom = buttons->zoomButton(); zoom && zoom->isVisible() && zoom->rect().contains(zoom->mapFrom(m_window, point)))
             return int(platform::FrameHit::MaximizeButton);
     }

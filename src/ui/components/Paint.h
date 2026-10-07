@@ -80,6 +80,9 @@ QSizeF tagChipSize(const QString &text, const QFont &font);
 void paintTagChip(QPainter &painter, const QRectF &rect, const QString &text, const QFont &font, const QColor &color);
 /// Draws the small round (+) that adds a tag, glyph-sized and centred in `rect`; brighter while `hovered`.
 void paintAddCircle(QPainter &painter, const QRectF &rect, bool hovered);
+/// Draws a change mark in `rect`: a rounded square filled with the change's colour (edited yellow,
+/// new green, deleted red, renamed blue, two-sided orange) and its glyph in the mark ink.
+void paintChangeBadge(QPainter &painter, const QRectF &rect, core::ChangeKind kind);
 
 // Draws a round avatar: the person's profile picture when GitEase knows one, otherwise their
 // initials on their stable colour.

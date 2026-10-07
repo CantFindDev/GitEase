@@ -21,6 +21,9 @@ public:
                   bool canOpen);
     /// Shows `picture` instead of the kind's icon; a null pixmap puts the icon back.
     void setPicture(const QPixmap &picture);
+    /// Names the file's kind more exactly once it is known (an Unreal level rather than an asset);
+    /// the icon changes only while no picture is shown.
+    void setKind(const QString &iconName, const QString &kind);
 
 signals:
     /// The Open button was pressed.
@@ -33,6 +36,7 @@ private:
     QLabel *m_note;
     PillButton *m_open;
     QString m_iconName;
+    bool m_hasPicture = false;
 };
 
 } // namespace gitease::ui

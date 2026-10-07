@@ -5,6 +5,7 @@
 #include "core/model/BringIn.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
+#include "ui/components/Inputs.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/theme/Theme.h"
@@ -70,7 +71,7 @@ public:
         group->addButton(m_yoursFirst);
         group->addButton(theirsFirst);
 
-        m_skipDuplicates = new QCheckBox(core::L(QStringLiteral("mergeEditor.lineReadsExactlySameBothVersions")), this);
+        m_skipDuplicates = new Switch(core::L(QStringLiteral("mergeEditor.lineReadsExactlySameBothVersions")), this);
         m_skipDuplicates->setChecked(m_choice.skipDuplicates);
 
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, this);
@@ -94,7 +95,7 @@ public:
 private:
     core::ChunkChoice m_choice;
     QRadioButton *m_yoursFirst;
-    QCheckBox *m_skipDuplicates;
+    Switch *m_skipDuplicates;
 };
 
 void fillSide(QListWidget *list, const QStringList &lines, const QList<bool> &ticked, const QString &emptyText)
@@ -134,13 +135,13 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     , m_before(new QLabel(this))
     , m_yours(new QListWidget(this))
     , m_theirs(new QListWidget(this))
-    , m_keepNothing(new QCheckBox(core::L(QStringLiteral("mergeEditor.keepNoneTheseLinesRemovePart")), this))
+    , m_keepNothing(new Switch(core::L(QStringLiteral("mergeEditor.keepNoneTheseLinesRemovePart")), this))
     , m_order(new QLabel(this))
     , m_changeOrder(new QPushButton(core::L(QStringLiteral("mergeEditor.changeOrderMore")), this))
     , m_previous(new QPushButton(core::L(QStringLiteral("mergeEditor.previousPart")), this))
     , m_next(new QPushButton(core::L(QStringLiteral("mergeEditor.nextPart")), this))
     , m_result(new QPlainTextEdit(this))
-    , m_editByHand(new QCheckBox(core::L(QStringLiteral("mergeEditor.letMeEditResultByHand")), this))
+    , m_editByHand(new Switch(core::L(QStringLiteral("mergeEditor.letMeEditResultByHand")), this))
     , m_save(new QPushButton(core::L(QStringLiteral("mergeEditor.saveCombinedFile")), this))
 {
     setWindowTitle(core::L(QStringLiteral("mergeEditor.combineFile"), {{QStringLiteral("file"), core::PathUtils::displayPath(path)}}));
@@ -223,7 +224,7 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     sides->addWidget(sideColumn(m_theirs, theirsLabel, kTheirsColor));
     sides->setChildrenCollapsible(false);
 
-    connect(m_keepNothing, &QCheckBox::toggled, this, [this](bool checked) {
+    connect(m_keepNothing, &Switch::toggled, this, [this](bool checked) {
         if (m_filling || m_conflicts.isEmpty())
             return;
         m_choices[m_conflicts[m_part]].keepNothing = checked;
@@ -260,7 +261,7 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     m_result->setReadOnly(true);
     m_result->setLineWrapMode(QPlainTextEdit::NoWrap);
     m_editByHand->setToolTip(core::L(QStringLiteral("mergeEditor.typeResultDirectlyTicksAboveNo")));
-    connect(m_editByHand, &QCheckBox::toggled, this, [this](bool byHand) {
+    connect(m_editByHand, &Switch::toggled, this, [this](bool byHand) {
         m_result->setReadOnly(!byHand);
         m_yours->setEnabled(!byHand);
         m_theirs->setEnabled(!byHand);

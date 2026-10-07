@@ -43,6 +43,8 @@ public:
     void showServersPage();
 
 private:
+    /// The Name and icon page: the project's name, colour and icon, shared with the team.
+    void buildLookPage();
     /// A page with a heading, a line of explanation and a nav card; returns where its content goes.
     QVBoxLayout *addPage(const QString &title, const QString &intro, const QString &iconName);
     /// Reads the project's lists and what they leave out right now, and fills the rule list.

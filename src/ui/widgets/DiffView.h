@@ -93,6 +93,9 @@ public:
     /// Lets the Inspector show the file's own versions (docs/ui/06 §4), read through `backend`.
     /// Only for screens whose files are the project folder's; null hides the section.
     void setFileVersions(core::IGitBackend *backend);
+    /// Where a snapshot's own version of a file is read from for the card's picture, for views that
+    /// show snapshots without the versions list.
+    void setPictureSource(core::IGitBackend *backend) { m_pictureSource = backend; }
     /// Hides the pop-out and close buttons, for the Inspector inside a pop-out window.
     void setPoppedOut(bool poppedOut);
 
@@ -150,6 +153,10 @@ private:
     void showChosenView();
     /// Shows the card for the current file with `note` under its sizes.
     void showCard(const QString &note);
+    /// Writes the snapshot's own version of the file to a temporary copy for the card's picture.
+    void loadCardVersion();
+    /// Puts the card's picture, and an Unreal asset's exact kind, on the card once they are known.
+    void showCardPicture();
     /// Fills the details section from the current file, hiding rows with nothing to say.
     void updateDetails();
     /// Puts the current thumbnail of each of m_folderPictures in its tile.
@@ -239,6 +246,7 @@ private:
     ModelCompareView *m_model = nullptr;
 
     core::IGitBackend *m_backend = nullptr;
+    core::IGitBackend *m_pictureSource = nullptr;
     core::FileDiff m_screenDiff;    ///< what the screen asked to show, for going back to "Now"
     QList<core::FileVersion> m_history;
     QString m_historyPath;          ///< the file m_history belongs to

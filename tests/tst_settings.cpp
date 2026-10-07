@@ -75,26 +75,24 @@ private slots:
     void advancedModeGatesWhatItGates()
     {
         AppSettings settings(*m_settings);
-        // Simple mode is the default, and the two dangerous switches mean nothing without it.
+        // Simple mode is the default; throwing kept work away is offered in both modes, each time
+        // behind a confirmation, and Git words still need Advanced mode.
         QVERIFY(!settings.advancedMode());
-        QVERIFY(!settings.destructiveActionsEnabled());
+        QVERIFY(settings.destructiveActionsEnabled());
         QVERIFY(!settings.gitWording());
 
-        settings.setDestructiveActionsEnabled(true);
         settings.setGitWording(true);
-        // Still off: Advanced mode is the switch that lets the other two do anything at all.
-        QVERIFY(!settings.destructiveActionsEnabled());
         QVERIFY(!settings.gitWording());
 
         settings.setAdvancedMode(true);
         QVERIFY(settings.destructiveActionsEnabled());
         QVERIFY(settings.gitWording());
 
-        // Turning Advanced mode off takes them both with it, without forgetting the answers.
+        // Turning Advanced mode off takes the Git words with it, without forgetting the answer.
         settings.setAdvancedMode(false);
-        QVERIFY(!settings.destructiveActionsEnabled());
+        QVERIFY(!settings.gitWording());
         settings.setAdvancedMode(true);
-        QVERIFY(settings.destructiveActionsEnabled());
+        QVERIFY(settings.gitWording());
     }
 
     void echoNeedsAdvancedMode()
@@ -116,7 +114,6 @@ private slots:
         settings.setBackupKeepCount(12);
         settings.setBackupMaxBytes(0);
         settings.setAdvancedMode(true);
-        settings.setDestructiveActionsEnabled(true);
         settings.setGitWording(true);
         settings.setEchoCommands(true);
 
@@ -128,7 +125,7 @@ private slots:
         QCOMPARE(settings.backupMaxBytes(), qint64(2) * 1024 * 1024 * 1024);
         QVERIFY(!settings.advancedMode());
         settings.setAdvancedMode(true);
-        QVERIFY(!settings.destructiveActionsEnabled());
+        QVERIFY(settings.destructiveActionsEnabled());
         QVERIFY(!settings.gitWording());
         QVERIFY(!settings.echoCommands());
         QCOMPARE(RecentReposStore(*m_settings).existingEntries(), QStringList{project});

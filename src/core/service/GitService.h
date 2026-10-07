@@ -56,6 +56,8 @@ public:
                                           const QString &pathInSnapshot = {}) override;
     GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<FileVersion> &)> onResult,
                                   int limit = 200) override;
+    GitOperation *extractObject(const QString &object, const QString &suffix,
+                                std::function<void(const QString &file)> onResult) override;
     GitOperation *extractFileVersion(const Snapshot &snapshot, const QString &pathInSnapshot,
                                      std::function<void(const QString &file)> onResult) override;
     GitOperation *loadFileVersionDiff(const Snapshot &snapshot, const FileChange &file,
@@ -115,6 +117,7 @@ public:
     GitOperation *saveTagLists(const std::optional<QList<SnapshotTag>> &conventions,
                                const std::optional<QList<TagDefinition>> &tags) override;
     GitOperation *saveVersionColor(const QString &name, int index) override;
+    GitOperation *saveProjectLook(const ProjectConfig::ProjectLook &look, const QByteArray &picturePng = {}) override;
     GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture, const QString &soundFile = {}) override;
     void setBackupLimits(const BackupLimits &limits) override;
     GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
@@ -165,10 +168,10 @@ public:
     GitOperation *saveIdentity(const Identity &identity, bool forAllProjects) override;
 
 private:
-    /// Rewrites .gitease/config.json with `change` and saves it as a snapshot titled `message`
-    /// when it changed; `description` names the operation.
+    /// Rewrites .gitease/config.json with `change`, writes `files` (nullopt removes one), and saves
+    /// them as one snapshot titled `message` when anything changed; `description` names the operation.
     GitOperation *saveProjectConfig(const QString &description, std::function<QByteArray(const QByteArray &)> change,
-                                    const QString &message);
+                                    const QString &message, const QList<std::pair<QString, std::optional<QByteArray>>> &files = {});
     /// Edits (a text) or deletes (none) the user's own `note`, as editNote and deleteNote describe.
     GitOperation *changeNote(const Note &note, const std::optional<QString> &text, const QStringList &mentions);
 

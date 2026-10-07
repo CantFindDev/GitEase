@@ -11,6 +11,8 @@ class QDialogButtonBox;
 
 namespace gitease::ui {
 
+class Switch;
+
 class Connections;
 
 /// "Add a server" (docs/14): a new project on one of the profile's connected accounts (GitHub or a
@@ -36,7 +38,7 @@ private:
     QRadioButton *m_byAddress;
     QComboBox *m_account;
     QLineEdit *m_name;
-    QCheckBox *m_private;
+    Switch *m_private;
     QLineEdit *m_address;
     QLabel *m_problem;
     QDialogButtonBox *m_buttons;

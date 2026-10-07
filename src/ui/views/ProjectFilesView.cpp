@@ -1,5 +1,6 @@
 #include "ui/views/ProjectFilesView.h"
 #include "platform/IPlatform.h"
+#include "ui/components/FileListControls.h"
 #include "ui/components/Skeleton.h"
 
 #include "core/fs/PathUtils.h"
@@ -29,6 +30,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QListView>
 #include <QMenu>
 #include <QPainter>
 #include <QPointer>
@@ -73,16 +75,19 @@ protected:
 constexpr int kMaxFilesOpenedBySearch = 5000;
 
 /// Reads each file's size in the project folder; runs on a worker thread.
-QHash<QString, qint64> sizesOnDisk(const QString &root, const QStringList &paths)
+ProjectFilesView::DiskFacts sizesOnDisk(const QString &root, const QStringList &paths)
 {
-    QHash<QString, qint64> sizes;
-    sizes.reserve(paths.size());
+    ProjectFilesView::DiskFacts facts;
+    facts.sizes.reserve(paths.size());
+    facts.changed.reserve(paths.size());
     for (const QString &path : paths) {
         const QFileInfo info(core::PathUtils::absolutePath(root, path));
-        if (info.isFile())
-            sizes.insert(path, info.size());
+        if (info.isFile()) {
+            facts.sizes.insert(path, info.size());
+            facts.changed.insert(path, info.lastModified());
+        }
     }
-    return sizes;
+    return facts;
 }
 
 } // namespace
@@ -95,15 +100,14 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     , m_model(new core::FileTreeModel(false, this))
     , m_delegate(nullptr)
     , m_side(new SegmentedToggle(this))
-    , m_arrangement(new SegmentedToggle(this))
-    , m_differences(new QCheckBox(core::L(QStringLiteral("files.differences")), this))
+    , m_differences(new Switch(core::L(QStringLiteral("files.differences")), this))
     , m_search(new SearchField(core::L(QStringLiteral("files.search")), this))
     , m_summary(new QLabel(this))
     , m_stack(new QStackedWidget(this))
     , m_tree(new GuidedTree(m_stack))
     , m_empty(new EmptyState(QStringLiteral("folder"), QString(), QString(), m_stack))
     , m_preview(new DiffView(&settings, this))
-    , m_sizeWatcher(new QFutureWatcher<QHash<QString, qint64>>(this))
+    , m_sizeWatcher(new QFutureWatcher<DiskFacts>(this))
 {
     m_preview->setNotesSource(&m_state);
     connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_model->setNoteCounts(m_state.noteCounts()); });
@@ -113,20 +117,9 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     m_side->setToolTip(core::L(QStringLiteral("files.sideName")));
     connect(m_side, &SegmentedToggle::currentIndexChanged, this, [this] { reload(); });
 
-    m_arrangement->addOption(QStringLiteral("tree-view"), core::L(QStringLiteral("changes.arrangeFolders")));
-    m_arrangement->addOption(QStringLiteral("list-view"), core::L(QStringLiteral("changes.arrangeList")));
-    m_arrangement->addOption(QStringLiteral("filter"), core::L(QStringLiteral("changes.arrangeByState")));
-    m_arrangement->setAccessibleName(core::L(QStringLiteral("changes.showAsHint")));
-    m_arrangement->setToolTip(core::L(QStringLiteral("changes.showAsHint")));
-    connect(m_arrangement, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
-        m_model->setGrouping(index == 1 ? core::FileTreeModel::Grouping::Flat
-                             : index == 2 ? core::FileTreeModel::Grouping::ByChange
-                                          : core::FileTreeModel::Grouping::Folders);
-        updateSummary();
-    });
 
     m_differences->setToolTip(core::L(QStringLiteral("files.differencesHint")));
-    connect(m_differences, &QCheckBox::toggled, this, [this] { reload(); });
+    connect(m_differences, &Switch::toggled, this, [this] { reload(); });
     connect(m_search, &SearchField::searchChanged, this, [this](const QString &text) {
         m_model->setFilter(text);
         m_search->setMatchCount(text.isEmpty() ? -1 : m_model->visibleFileCount());
@@ -152,22 +145,41 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QWidget::customContextMenuRequested, this, &ProjectFilesView::showContextMenu);
     connect(&m_state, &core::RepositoryState::locksChanged, this, &ProjectFilesView::updateReserving);
-    connect(m_sizeWatcher, &QFutureWatcher<QHash<QString, qint64>>::finished, this, [this] {
-        m_diskSizes = m_sizeWatcher->result();
-        if (m_files.side == core::ProjectSide::ThisComputer)
+    connect(m_sizeWatcher, &QFutureWatcher<DiskFacts>::finished, this, [this] {
+        const DiskFacts facts = m_sizeWatcher->result();
+        m_diskSizes = facts.sizes;
+        m_diskTimes = facts.changed;
+        if (m_files.side == core::ProjectSide::ThisComputer) {
             m_model->setSizes(m_diskSizes);
+            m_model->setModifiedTimes(m_diskTimes);
+        }
     });
 
-    m_table = FileTableHeader::withHeader(m_tree, *m_model, m_stack);
+    auto *listPage = new QWidget(m_stack);
+    auto *listLayout = new QVBoxLayout(listPage);
+    listLayout->setContentsMargins(0, 0, 0, 0);
+    m_table = FileTableHeader::withHeader(m_tree, *m_model, listPage);
+    listLayout->addWidget(m_table, 1);
+    m_arrange = new FileListControls(m_tree, m_table, *m_model, settings, this);
+    listLayout->addWidget(m_arrange->grid(), 1);
+    m_arrange->setListShown(true);
+    m_arrange->setRepositoryRoot(m_state.root());
+    connect(&m_state, &core::RepositoryState::opened, m_arrange, [this] { m_arrange->setRepositoryRoot(m_state.root()); });
+    connect(m_arrange, &FileListControls::contextMenuRequested, this, &ProjectFilesView::showContextMenuIn);
+    connect(m_arrange, &FileListControls::arrangementChanged, this, [this] {
+        m_tree->expandToDepth(0);
+        updateSummary();
+    });
+    m_listPage = listPage;
     m_skeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_tree);
-    m_stack->addWidget(m_table);
+    m_stack->addWidget(listPage);
     m_stack->addWidget(m_empty);
 
     auto *toolbar = new QHBoxLayout;
     toolbar->setSpacing(themeSpace(QStringLiteral("sm")));
     toolbar->addWidget(m_search, 2);
     toolbar->addStretch(1);
-    toolbar->addWidget(m_arrangement);
+    m_arrange->addTo(toolbar);
     auto *countRow = new QHBoxLayout;
     countRow->setSpacing(themeSpace(QStringLiteral("sm")));
     countRow->addWidget(m_summary);
@@ -204,6 +216,7 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); }, &m_platform);
     connect(m_preview, &DiffView::closeRequested, m_tree->selectionModel(), &QItemSelectionModel::clear);
     split->watchList(m_tree);
+    split->watchList(m_arrange->grid());
     connect(m_preview, &DiffView::closeRequested, split, &RegionSplit::dismiss);
     m_preview->setEditHandler([this](const QString &absolutePath) {
         if (m_backend.state())
@@ -251,7 +264,7 @@ void ProjectFilesView::reload()
     }
     m_loading = true;
     if (m_model->files().isEmpty()) {
-        m_stack->setCurrentWidget(m_table);
+        m_stack->setCurrentWidget(m_listPage);
         m_skeleton->start(core::L(QStringLiteral("operation.loadingProjectFiles")));
         updateSummary();
     }
@@ -343,8 +356,10 @@ void ProjectFilesView::rebuildList()
     updateReserving();
     if (online) {
         m_model->setSizes(sizes);
+        m_model->setModifiedTimes({});
     } else {
         m_model->setSizes(m_diskSizes);
+        m_model->setModifiedTimes(m_diskTimes);
         readSizes();
     }
     m_tree->expandToDepth(0);
@@ -353,7 +368,7 @@ void ProjectFilesView::rebuildList()
         m_empty->setText(core::L(QStringLiteral("files.emptyTitle")), core::L(QStringLiteral("files.emptyBody")));
         m_stack->setCurrentWidget(m_empty);
     } else {
-        m_stack->setCurrentWidget(m_table);
+        m_stack->setCurrentWidget(m_listPage);
     }
     updateSummary();
 }
@@ -396,7 +411,12 @@ void ProjectFilesView::reserveOrGiveBack(const QString &path)
 
 void ProjectFilesView::showContextMenu(const QPoint &position)
 {
-    const QModelIndex index = m_tree->indexAt(position);
+    showContextMenuIn(m_tree, position);
+}
+
+void ProjectFilesView::showContextMenuIn(QAbstractItemView *view, const QPoint &position)
+{
+    const QModelIndex index = view->indexAt(position);
     if (!index.isValid())
         return;
     const QString path = index.data(core::FileTreeModel::PathRole).toString();
@@ -413,7 +433,7 @@ void ProjectFilesView::showContextMenu(const QPoint &position)
         addReserveAction(menu, core::lockFor(m_state.locks(), path), m_model->isReservable(path), true,
                          [this, path] { reserveOrGiveBack(path); });
     }
-    menu.exec(m_tree->viewport()->mapToGlobal(position));
+    menu.exec(view->viewport()->mapToGlobal(position));
 }
 
 void ProjectFilesView::reveal(const QString &path)

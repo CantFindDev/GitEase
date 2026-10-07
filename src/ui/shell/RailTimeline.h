@@ -21,6 +21,8 @@ class RepositoryState;
 
 namespace gitease::ui {
 
+class Skeleton;
+
 // The rows of the Timeline rail, as the delegate draws them (docs/ui/04 §6).
 class RailModel final : public QAbstractListModel {
     Q_OBJECT
@@ -138,6 +140,10 @@ public:
 
     // Shows kept work in the list where it was put aside, while the Put aside section is open.
     void setShowPutAside(bool show);
+    /// Covers the list with a skeleton until `version`'s snapshots have loaded (a switch started).
+    void beginSwitch(const QString &version);
+    /// Takes the skeleton away again, for a switch that did not happen.
+    void endSwitch();
 
     // Selects the Changed files card without announcing it, for when the page chose it.
     void selectChangedFiles();
@@ -202,6 +208,8 @@ private:
     QSet<QString> m_incomingSeen; ///< the online snapshots already seen, so only new ones play a tag
     bool m_incomingSeenOnce = false;
     void reload();
+    Skeleton *m_switchCover = nullptr;
+    QString m_switchTarget; ///< the version a switch is going to; its first load ends the skeleton
     /// Marks snapshots the rail has not shown before as just arrived, after the first load.
     void noteArrivals();
     void refreshCounts();

@@ -59,7 +59,7 @@ public:
             thumbnail.setDevicePixelRatio(ratio);
             picture->setPixmap(thumbnail);
         } else {
-            picture->setPixmap(themeIconPixmap(fileKindIcon(lock.path), kPictureSide - 8, QStringLiteral("color.text.muted")));
+            picture->setPixmap(themeIconPixmap(fileKindIcon(lock.path), kPictureSide - 8, kindColorToken(fileKindIcon(lock.path))));
         }
 
         auto *title = new QLabel(name, this);

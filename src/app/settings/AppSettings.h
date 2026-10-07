@@ -88,6 +88,15 @@ public:
     /// Whether Changed files also lists what the project leaves out (the eye beside "Folders").
     bool showLeftOut() const;
     void setShowLeftOut(bool shown);
+    /// How Changed files lists the files: as rows (false) or as picture tiles (true).
+    bool filesAsPictures() const;
+    void setFilesAsPictures(bool pictures);
+    /// The picture tiles' side in logical pixels.
+    int fileTileSide() const;
+    void setFileTileSide(int side);
+    /// How Changed files groups its rows, as a core::FileTreeModel::Grouping number.
+    int fileGrouping() const;
+    void setFileGrouping(int grouping);
     void setStudioSplitter(const QByteArray &state);
     /// Whether the rail (the timeline on the left) is hidden, in every window and project.
     bool railHidden() const;
@@ -125,10 +134,9 @@ public:
     bool advancedMode() const;
     void setAdvancedMode(bool advanced);
 
-    // The separate switch that changes what you can DO: the destructive actions Simple mode does
-    // not have at all. Off by default, per user, never turned on by an update (docs/01).
+    /// Whether actions that throw kept work away (forgetting backups or put-aside work, deleting an
+    /// unmerged version) are offered: always, each behind a confirmation that says what is lost.
     bool destructiveActionsEnabled() const;
-    void setDestructiveActionsEnabled(bool enabled);
 
     /// Whether the Git console echoes the commands GitEase's own actions run (docs/01). Reads false
     /// while Advanced mode is off.

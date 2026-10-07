@@ -152,6 +152,10 @@ protected:
     void checkOnline();
 
     void switchVersion(const QString &name);
+    /// Covers the rail, History and All versions with skeletons until `version` has loaded.
+    void showSwitching(const QString &version);
+    /// Takes those skeletons away, for a switch that did not happen.
+    void endSwitching();
     void startNewVersion();
     void renameCurrentVersion();
     /// Asks for a new name for the version `name` and renames it.

@@ -45,6 +45,8 @@ private:
     Column *m_name;
     Column *m_size;
     Column *m_reserved;
+    Column *m_modified;
+    Column *m_location;
     bool m_relayoutQueued = false; ///< relayoutSoon has a relayout waiting for the event loop
 };
 

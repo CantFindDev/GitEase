@@ -41,7 +41,8 @@
       "other": "#9EA3AE",
       "reserved": "#C9B6FF",
       "note": "#C084FC",
-      "reservedMine": "#9EA3AE"
+      "reservedMine": "#9EA3AE",
+      "markInk": "#1B1D24"
     },
     "tag": {
       "feat": "#4ADE80",
@@ -98,6 +99,16 @@
     "surface": {
       "raisedTint": "#808080",
       "reservedTint": "#7d7d7d"
+    },
+    "kind": {
+      "picture": "#2DD4BF",
+      "video": "#F472B6",
+      "model": "#FB923C",
+      "audio": "#C084FC",
+      "text": "#93C5FD",
+      "code": "#60A5FA",
+      "archive": "#D6A16A",
+      "unreal": "#F87171"
     },
     "checker": {
       "light": "#f2f2f2",
@@ -230,6 +241,8 @@
     },
     "rowGap": 2,
     "column": {
+      "modified": 132,
+      "location": 200,
       "size": 96,
       "reserved": 64
     },

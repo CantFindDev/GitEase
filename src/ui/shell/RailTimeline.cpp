@@ -1,3 +1,4 @@
+#include "ui/components/Skeleton.h"
 #include "ui/theme/Motion.h"
 #include "ui/TagLook.h"
 #include "core/model/SnapshotTags.h"
@@ -1021,12 +1022,15 @@ void RailTimeline::reload()
     const core::RepoStatus &status = m_state.status();
     m_loadedFor = status.versionName + QLatin1Char('|') + status.headCommit + QLatin1Char('|') + status.upstream
         + QLatin1Char('|') + QString::number(status.behindCount);
+    const QString loading = status.isVisiting() ? QString() : status.versionName;
     QPointer<RailTimeline> self(this);
     onFinished(this, m_backend.loadTimeline(false, [self](const core::Timeline &timeline) {
         if (self)
             self->m_history = timeline;
-    }), [this, self] {
+    }), [this, self, loading] {
         m_loading = false;
+        if (!m_switchTarget.isEmpty() && loading == m_switchTarget)
+            endSwitch();
         noteArrivals();
         refreshCounts();
         onFinished(this, m_backend.loadNotes([self](const core::NoteSources &sources) {
@@ -1056,6 +1060,21 @@ void RailTimeline::reload()
         m_history = {};
         refreshCounts();
     });
+}
+
+void RailTimeline::beginSwitch(const QString &version)
+{
+    if (!m_switchCover)
+        m_switchCover = Skeleton::covering(Skeleton::Shape::Snapshots, viewport());
+    m_switchTarget = version;
+    m_switchCover->start(core::L(QStringLiteral("project.loadingVersion"), {{QStringLiteral("version"), version}}));
+}
+
+void RailTimeline::endSwitch()
+{
+    m_switchTarget.clear();
+    if (m_switchCover)
+        m_switchCover->stop();
 }
 
 void RailTimeline::announce(const QModelIndex &index)

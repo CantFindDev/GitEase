@@ -5,6 +5,7 @@
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
 #include "core/parsing/DiffParser.h"
+#include "core/model/SnapshotTags.h"
 #include "core/preview/FileKinds.h"
 #include "platform/IPlatform.h"
 #include "ui/components/Buttons.h"
@@ -20,6 +21,7 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/BinaryCard.h"
+#include "ui/widgets/FileVersionDelegate.h"
 #include "ui/widgets/AudioCompareView.h"
 #include "ui/widgets/ImageCompareView.h"
 #include "ui/widgets/MidiRollView.h"
@@ -45,7 +47,9 @@
 #include <QHBoxLayout>
 #include <QImageReader>
 #include <QLabel>
+#include <QListView>
 #include <QLocale>
+#include <QStandardItemModel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMainWindow>
@@ -84,6 +88,9 @@ constexpr int kSpinnerDelayMs = 150;
 constexpr qreal kLowerShare = 0.45;
 /// The thumbnail asked for the binary card, in device pixels: its 96-pixel picture at twice the density.
 constexpr int kCardPictureSide = 192;
+/// How many of a file's versions are read (IGitBackend::loadFileHistory's default); a shorter
+/// history reaches back to the snapshot that made the file.
+constexpr qsizetype kFileHistoryLimit = 200;
 /// The share of the screen a pop-out window takes.
 constexpr qreal kPopOutShare = 0.8;
 
@@ -360,7 +367,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_stack->addWidget(m_card);
     connect(&ThumbnailService::instance(), &ThumbnailService::ready, this, [this](const QString &path) {
         if (!m_cardPicturePath.isEmpty() && path == m_cardPicturePath && m_stack->currentWidget() == m_card)
-            m_card->setPicture(ThumbnailService::instance().thumbnail(path, kCardPictureSide));
+            showCardPicture();
         if (m_folderGrid->isVisible() && m_folderPictures.contains(path))
             fillFolderGrid();
         if (m_versions->isVisible() && (path == fileOnDisk() || std::find(m_versionFiles.cbegin(), m_versionFiles.cend(), path) != m_versionFiles.cend()))
@@ -403,6 +410,13 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_versionPicker->setMinimumContentsLength(12);
     m_versionPicker->setIconSize(QSize(Theme::instance().size(QStringLiteral("thumb.rail"), 20),
                                        Theme::instance().size(QStringLiteral("thumb.rail"), 20)));
+    auto *versionList = new QListView(m_versionPicker);
+    versionList->setMouseTracking(true);
+    versionList->setUniformItemSizes(false);
+    versionList->setItemDelegate(new FileVersionDelegate(versionList));
+    m_versionPicker->setView(versionList);
+    m_versionPicker->setItemDelegate(versionList->itemDelegate());
+    m_versionPicker->setMaxVisibleItems(9);
     connect(m_versionPicker, &QComboBox::activated, this, &DiffView::pickVersion);
     m_bringBackVersion->setIconName(QStringLiteral("restore"));
     m_bringBackVersion->setToolTip(core::L(QStringLiteral("inspector.versions.bringBackTip")));
@@ -847,7 +861,7 @@ void DiffView::fillFolderGrid()
         const QString &path = m_folderPictures.at(i);
         QPixmap picture = ThumbnailService::instance().thumbnail(path, int(tile * ratio));
         if (picture.isNull()) {
-            picture = Icons::instance().pixmap(fileKindIcon(path), tile / 3, muted);
+            picture = Icons::instance().pixmap(fileKindIcon(path), tile / 3, kindColorToken(fileKindIcon(path)));
         } else {
             picture = picture.scaled(QSize(tile, tile) * ratio, Qt::KeepAspectRatio, Qt::SmoothTransformation);
             picture.setDevicePixelRatio(ratio);
@@ -984,20 +998,24 @@ void DiffView::extractVersionPictures()
 
 void DiffView::updateVersionIcons()
 {
-    const int side = Theme::instance().size(QStringLiteral("thumb.rail"), 20);
-    const int device = int(side * devicePixelRatioF());
+    const int side = Theme::instance().size(QStringLiteral("thumb.rowWide"), 32);
+    const int device = int(side * 1.5 * devicePixelRatioF());
     ThumbnailService &thumbnails = ThumbnailService::instance();
     const QString onDisk = fileOnDisk();
-    if (!onDisk.isEmpty() && m_versionPicker->count() > 0) {
-        if (const QPixmap now = thumbnails.thumbnail(onDisk, device); !now.isNull())
-            m_versionPicker->setItemIcon(0, QIcon(now));
-    }
-    for (int i = 0; i < m_history.size() && i + 1 < m_versionPicker->count(); ++i) {
-        const QString file = m_versionFiles.value(m_history.at(i).snapshot.id + m_history.at(i).path);
+    for (int row = 0; row < m_versionPicker->count(); ++row) {
+        const auto kind = FileVersionDelegate::RowKind(m_versionPicker->itemData(row, FileVersionDelegate::KindRole).toInt());
+        QString file;
+        if (kind == FileVersionDelegate::RowKind::Now) {
+            file = onDisk;
+        } else if (kind == FileVersionDelegate::RowKind::Version) {
+            const int i = m_versionPicker->itemData(row, FileVersionDelegate::HistoryRole).toInt();
+            if (i >= 0 && i < m_history.size())
+                file = m_versionFiles.value(m_history.at(i).snapshot.id + m_history.at(i).path);
+        }
         if (file.isEmpty())
             continue;
         if (const QPixmap picture = thumbnails.thumbnail(file, device); !picture.isNull())
-            m_versionPicker->setItemIcon(i + 1, QIcon(picture));
+            m_versionPicker->setItemIcon(row, QIcon(picture));
     }
 }
 
@@ -1006,14 +1024,46 @@ void DiffView::fillVersionPicker()
     const QSignalBlocker quiet(m_versionPicker);
     m_versionPicker->clear();
     const bool changed = !m_screenDiff.asFile && m_screenDiff.file.kind != core::ChangeKind::Deleted;
-    m_versionPicker->addItem(core::L(changed ? QStringLiteral("inspector.versions.nowUnsaved") : QStringLiteral("inspector.versions.now")));
+    using Delegate = FileVersionDelegate;
+    const auto addRow = [this](const QString &text, Delegate::RowKind kind, const QString &when) {
+        m_versionPicker->addItem(text);
+        const int row = m_versionPicker->count() - 1;
+        m_versionPicker->setItemData(row, int(kind), Delegate::KindRole);
+        m_versionPicker->setItemData(row, when, Delegate::WhenRole);
+        return row;
+    };
+    const int nowRow = addRow(core::L(changed ? QStringLiteral("inspector.versions.nowUnsaved") : QStringLiteral("inspector.versions.now")),
+                              Delegate::RowKind::Now, core::L(QStringLiteral("inspector.versions.nowWhen")));
+    m_versionPicker->setItemData(nowRow, changed, Delegate::ChangedRole);
+    m_versionPicker->setItemData(nowRow, int(m_screenDiff.file.kind), Delegate::ChangeRole);
+    m_versionPicker->setItemData(nowRow, -1, Delegate::HistoryRole);
     const QDateTime now = QDateTime::currentDateTime();
-    for (const core::FileVersion &version : std::as_const(m_history)) {
-        const core::Snapshot &snapshot = version.snapshot;
-        m_versionPicker->addItem(core::L(QStringLiteral("inspector.versions.entry"),
-                                         {{QStringLiteral("title"), snapshot.subject},
-                                          {QStringLiteral("person"), snapshot.authorName},
-                                          {QStringLiteral("when"), TimelineDelegate::friendlyTime(snapshot.when, now)}}));
+    const QLocale locale;
+    QString lastPerson;
+    for (qsizetype i = 0; i < m_history.size(); ++i) {
+        const core::Snapshot &snapshot = m_history.at(i).snapshot;
+        const QString person = snapshot.authorEmail.isEmpty() ? snapshot.authorName : snapshot.authorEmail.toLower();
+        if (person != lastPerson) {
+            lastPerson = person;
+            const int header = addRow(snapshot.authorName, Delegate::RowKind::Person, TimelineDelegate::friendlyTime(snapshot.when, now));
+            m_versionPicker->setItemData(header, snapshot.authorEmail, Delegate::EmailRole);
+            if (auto *items = qobject_cast<QStandardItemModel *>(m_versionPicker->model()))
+                items->item(header)->setFlags(Qt::NoItemFlags);
+        }
+        core::ChangeKind change = core::ChangeKind::Modified;
+        if (i + 1 < m_history.size() && m_history.at(i + 1).path != m_history.at(i).path)
+            change = core::ChangeKind::Renamed;
+        else if (i + 1 == m_history.size() && m_history.size() < kFileHistoryLimit)
+            change = core::ChangeKind::New;
+        const int row = addRow(core::SnapshotTags::shownTitle(snapshot.subject), Delegate::RowKind::Version,
+                               locale.toString(snapshot.when, QLocale::ShortFormat));
+        m_versionPicker->setItemData(row, int(change), Delegate::ChangeRole);
+        m_versionPicker->setItemData(row, int(i), Delegate::HistoryRole);
+        m_versionPicker->setItemData(row, core::L(QStringLiteral("inspector.versions.entry"),
+                                                   {{QStringLiteral("title"), snapshot.subject},
+                                                    {QStringLiteral("person"), snapshot.authorName},
+                                                    {QStringLiteral("when"), TimelineDelegate::friendlyTime(snapshot.when, now)}}),
+                                     Qt::ToolTipRole);
     }
     m_versionPicker->setCurrentIndex(0);
     updateVersionIcons();
@@ -1023,14 +1073,16 @@ void DiffView::fillVersionPicker()
 
 const core::FileVersion *DiffView::pickedVersion() const
 {
-    const int index = m_versionPicker->currentIndex() - 1;
+    const int row = m_versionPicker->currentIndex();
+    const QVariant stored = m_versionPicker->itemData(row, FileVersionDelegate::HistoryRole);
+    const int index = stored.isValid() ? stored.toInt() : -1;
     return index >= 0 && index < m_history.size() ? &m_history.at(index) : nullptr;
 }
 
 void DiffView::pickVersion(int index)
 {
     ++m_versionRequest;
-    const core::FileVersion *version = index > 0 ? pickedVersion() : nullptr;
+    const core::FileVersion *version = index >= 0 ? pickedVersion() : nullptr;
     if (!version || !m_backend) {
         m_versionActions->hide();
         presentDiff(m_screenDiff);
@@ -1103,13 +1155,44 @@ void DiffView::showCard(const QString &note)
     const QString onDisk = fileOnDisk();
     m_card->showFile(fileKindIcon(m_diff.file.path), core::kindName(m_diff.file.path), sizeSummary(m_diff), note,
                      !onDisk.isEmpty());
-    m_cardPicturePath = m_backend && m_diff.afterSize >= 0 ? onDisk : QString();
-    if (!m_cardPicturePath.isEmpty())
-        m_card->setPicture(ThumbnailService::instance().thumbnail(m_cardPicturePath, kCardPictureSide));
+    m_cardPicturePath.clear();
+    const bool pastVersion = !m_diff.objectId.isEmpty() && !m_diff.objectIdIsLastSaved;
+    if (m_diff.afterSize >= 0) {
+        if (!pastVersion && m_backend)
+            m_cardPicturePath = onDisk;
+        else if (pastVersion && (m_backend || m_pictureSource) && core::mayHaveThumbnail(m_diff.file.path))
+            loadCardVersion();
+    }
+    showCardPicture();
     releaseMedia(m_card);
     m_stack->setCurrentWidget(m_card);
     m_caption->hide();
     m_zoom->hide();
+}
+
+void DiffView::loadCardVersion()
+{
+    const QPointer<DiffView> self(this);
+    const QString object = m_diff.objectId;
+    core::IGitBackend *source = m_backend ? m_backend : m_pictureSource;
+    onFinished(this, source->extractObject(object, QFileInfo(m_diff.file.path).suffix(), [self, object](const QString &file) {
+        if (!self || file.isEmpty() || self->m_diff.objectId != object || self->m_stack->currentWidget() != self->m_card)
+            return;
+        self->m_cardPicturePath = file;
+        self->showCardPicture();
+    }), {}, [](const core::UserFacingError &) {});
+}
+
+void DiffView::showCardPicture()
+{
+    if (m_cardPicturePath.isEmpty())
+        return;
+    ThumbnailService &thumbnails = ThumbnailService::instance();
+    m_card->setPicture(thumbnails.thumbnail(m_cardPicturePath, kCardPictureSide));
+    if (!core::isUnrealAsset(m_diff.file.path))
+        return;
+    if (const QString kind = thumbnails.unrealKind(m_cardPicturePath); !kind.isEmpty())
+        m_card->setKind(unrealKindIcon(kind), core::unrealKindName(kind));
 }
 
 void DiffView::showChosenView()

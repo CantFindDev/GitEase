@@ -17,6 +17,8 @@ class IGitBackend;
 
 namespace gitease::ui {
 
+class Switch;
+
 // Combining a file two sides changed, line by line (like Fork or GitKraken): for each part both sides
 // changed, tick the lines to keep from yours and theirs; the result underneath shows the file exactly as
 // it will be saved. Parts only one side changed are already combined.
@@ -58,13 +60,13 @@ private:
     QLabel *m_before;
     QListWidget *m_yours;
     QListWidget *m_theirs;
-    QCheckBox *m_keepNothing;
+    Switch *m_keepNothing;
     QLabel *m_order;
     QPushButton *m_changeOrder;
     QPushButton *m_previous;
     QPushButton *m_next;
     QPlainTextEdit *m_result;
-    QCheckBox *m_editByHand;
+    Switch *m_editByHand;
     QPushButton *m_save;
 };
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/local/ProjectConfig.h"
 #include "core/fs/CaseMismatchScanner.h"
 #include "core/lfs/IgnoreList.h"
 #include "core/model/BringBack.h"
@@ -117,6 +118,10 @@ public:
     virtual GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<FileVersion> &)> onResult,
                                           int limit = 200) = 0;
 
+    /// Like extractFileVersion for any blob `object` (an id, or "<snapshot>:<path>"); `suffix` is
+    /// the file ending the copy gets, so readers recognise it.
+    virtual GitOperation *extractObject(const QString &object, const QString &suffix,
+                                        std::function<void(const QString &file)> onResult) = 0;
     /// Writes `pathInSnapshot` as it was in `snapshot` to a temporary file (core/fs/PreviewFiles)
     /// for a thumbnail, and hands `onResult` its path; empty when it is over 64 MB, missing, or a
     /// big file that was never downloaded (nothing is downloaded for a picture). Read-only.
@@ -312,6 +317,10 @@ public:
     /// Gives version `name` the version colour `index` for everyone (negative: chosen from its name
     /// again), saved in .gitease/config.json as a snapshot of its own.
     virtual GitOperation *saveVersionColor(const QString &name, int index) = 0;
+    /// Gives the project the name, icon and colour in `look` for everyone, saved in
+    /// .gitease/config.json as a snapshot of its own. With the picture icon, `picturePng` (when not
+    /// empty) becomes the project's picture; any other icon removes the picture.
+    virtual GitOperation *saveProjectLook(const ProjectConfig::ProjectLook &look, const QByteArray &picturePng = {}) = 0;
 
     // ---- Presence (docs/08) ----
 

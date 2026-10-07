@@ -33,8 +33,12 @@ public:
     struct Columns {
         int sizeLeft = 0, sizeRight = -1;
         int reservedLeft = 0, reservedRight = -1;
+        int modifiedLeft = 0, modifiedRight = -1;
+        int locationLeft = 0, locationRight = -1;
         bool hasSize() const { return sizeRight >= sizeLeft; }
         bool hasReserved() const { return reservedRight >= reservedLeft; }
+        bool hasModified() const { return modifiedRight >= modifiedLeft; }
+        bool hasLocation() const { return locationRight >= locationLeft; }
     };
     /// The columns of a row spanning `rowRect` in a list backed by `model` (nullptr for none). The
     /// Reserved column holds the clickable lock while the model offers reserving.
@@ -77,6 +81,8 @@ private:
     /// The thumbnail for `repoRelativePath` at `size` logical pixels from ThumbnailService, or a null
     /// pixmap while it is being made or when the file has none; the view repaints when one arrives.
     QPixmap thumbnail(const QString &repoRelativePath, int size) const;
+    /// The icon for a row without a picture: an Unreal asset's own kind once known, else its file kind.
+    QString iconFor(const QString &repoRelativePath) const;
 
     QString m_root;
     bool m_plainRows = false;

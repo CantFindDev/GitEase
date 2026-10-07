@@ -75,12 +75,73 @@ QString kindName(const QString &path)
              {{QStringLiteral("ending"), ending.toUpper()}});
 }
 
+bool isUnrealAsset(const QString &path)
+{
+    const QString ending = fileEnding(path);
+    return ending == QLatin1StringView("uasset") || ending == QLatin1StringView("umap");
+}
+
+bool mayHaveThumbnail(const QString &path)
+{
+    const FileCategory category = categoryFor(path);
+    return category == FileCategory::Picture || category == FileCategory::Video || category == FileCategory::Model
+        || isUnrealAsset(path);
+}
+
+QString unrealKindOf(const QString &assetClass)
+{
+    static const QList<std::pair<QLatin1StringView, QLatin1StringView>> byClass{
+        {QLatin1StringView("World"), QLatin1StringView("level")},
+        {QLatin1StringView("AnimBlueprint"), QLatin1StringView("animation")},
+        {QLatin1StringView("WidgetBlueprint"), QLatin1StringView("interface")},
+        {QLatin1StringView("Blueprint"), QLatin1StringView("blueprint")},
+        {QLatin1StringView("Material"), QLatin1StringView("material")},
+        {QLatin1StringView("MaterialInstanceConstant"), QLatin1StringView("material")},
+        {QLatin1StringView("MaterialFunction"), QLatin1StringView("material")},
+        {QLatin1StringView("StaticMesh"), QLatin1StringView("mesh")},
+        {QLatin1StringView("SkeletalMesh"), QLatin1StringView("mesh")},
+        {QLatin1StringView("Skeleton"), QLatin1StringView("skeleton")},
+        {QLatin1StringView("PhysicsAsset"), QLatin1StringView("skeleton")},
+        {QLatin1StringView("AnimSequence"), QLatin1StringView("animation")},
+        {QLatin1StringView("AnimMontage"), QLatin1StringView("animation")},
+        {QLatin1StringView("BlendSpace"), QLatin1StringView("animation")},
+        {QLatin1StringView("Texture2D"), QLatin1StringView("texture")},
+        {QLatin1StringView("TextureCube"), QLatin1StringView("texture")},
+        {QLatin1StringView("SoundWave"), QLatin1StringView("sound")},
+        {QLatin1StringView("SoundCue"), QLatin1StringView("sound")},
+        {QLatin1StringView("MetaSoundSource"), QLatin1StringView("sound")},
+        {QLatin1StringView("NiagaraSystem"), QLatin1StringView("effect")},
+        {QLatin1StringView("NiagaraEmitter"), QLatin1StringView("effect")},
+        {QLatin1StringView("ParticleSystem"), QLatin1StringView("effect")},
+        {QLatin1StringView("UserDefinedEnum"), QLatin1StringView("data")},
+        {QLatin1StringView("UserDefinedStruct"), QLatin1StringView("data")},
+        {QLatin1StringView("DataTable"), QLatin1StringView("data")},
+        {QLatin1StringView("DataAsset"), QLatin1StringView("data")},
+        {QLatin1StringView("CurveFloat"), QLatin1StringView("data")},
+        {QLatin1StringView("InputAction"), QLatin1StringView("input")},
+        {QLatin1StringView("InputMappingContext"), QLatin1StringView("input")},
+    };
+    for (const auto &[name, kind] : byClass) {
+        if (assetClass == name)
+            return kind;
+    }
+    if (assetClass.startsWith(QLatin1StringView("Sound")))
+        return QStringLiteral("sound");
+    if (assetClass.startsWith(QLatin1StringView("Texture")))
+        return QStringLiteral("texture");
+    return QStringLiteral("other");
+}
+
+QString unrealKindName(const QString &unrealKind)
+{
+    return L(QStringLiteral("kinds.unreal.%1").arg(unrealKind.isEmpty() ? QStringLiteral("other") : unrealKind));
+}
+
 QStringList largestWithThumbnails(const QList<std::pair<QString, qint64>> &filesWithSizes, int count)
 {
     QList<std::pair<QString, qint64>> candidates;
     for (const auto &file : filesWithSizes) {
-        const FileCategory category = categoryFor(file.first);
-        if (category == FileCategory::Picture || category == FileCategory::Video || category == FileCategory::Model)
+        if (mayHaveThumbnail(file.first))
             candidates.append(file);
     }
     const auto biggerFirst = [](const auto &a, const auto &b) {

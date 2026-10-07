@@ -17,11 +17,11 @@ public:
     /// Whether the click that just ended on `view` pressed a control drawn in a row (a lock, a
     /// Decide… button) rather than the row itself; reading it clears it.
     static bool takeControlClick(QAbstractItemView *view);
-
-protected:
     /// Marks the click now ending on the view behind `option` as one on a control in a row, so what
     /// follows a click on the row (opening the floating viewer) leaves it alone.
     static void markControlClick(const QStyleOptionViewItem &option);
+
+protected:
 
     /// How a row's background is drawn.
     enum class RowSurface {

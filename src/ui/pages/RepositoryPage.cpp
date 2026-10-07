@@ -1137,12 +1137,38 @@ void RepositoryPage::bringIn(const QString &name, const QString &shownName)
 void RepositoryPage::switchVersion(const QString &name)
 {
     const QString previous = m_state.status().isVisiting() ? QString() : m_state.status().versionName;
-    whenSucceeded(this, m_backend.switchVersion(name), [this, name, previous] {
+    showSwitching(name);
+    onFinished(this, m_backend.switchVersion(name), [this, name, previous] {
         if (previous.isEmpty())
             return;
         showUndo(core::L(QStringLiteral("project.youreNowWorkingNameUnsavedWork"), {{QStringLiteral("name"), name}, {QStringLiteral("previousVersion"), previous}}),
-                 [this, previous] { whenSucceeded(this, m_backend.switchVersion(previous), [] {}); });
+                 [this, previous] {
+                     showSwitching(previous);
+                     onFinished(this, m_backend.switchVersion(previous), [] {}, [this](const core::UserFacingError &error) {
+                         endSwitching();
+                         if (error.isError())
+                             ErrorDialog::showError(error, this);
+                     });
+                 });
+    }, [this](const core::UserFacingError &error) {
+        endSwitching();
+        if (error.isError())
+            ErrorDialog::showError(error, this);
     });
+}
+
+void RepositoryPage::showSwitching(const QString &version)
+{
+    m_timeline->beginSwitch(version);
+    m_history->beginSwitch(version);
+    m_allVersions->beginSwitch(version);
+}
+
+void RepositoryPage::endSwitching()
+{
+    m_timeline->endSwitch();
+    m_history->endSwitch();
+    m_allVersions->endSwitch();
 }
 
 void RepositoryPage::startNewVersion()

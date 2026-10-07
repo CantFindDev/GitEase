@@ -1,4 +1,5 @@
 #include "core/service/GitService.h"
+#include "core/lfs/LfsPointer.h"
 // GitService: the whole project as the File tree shows it, on this computer or online.
 
 #include "core/errors/GitErrorTranslator.h"
@@ -26,22 +27,6 @@ namespace {
 
 /// The biggest past version written out for a thumbnail (docs/ui/06 §5).
 constexpr qint64 kMaxVersionPictureBytes = 64 * 1024 * 1024;
-
-/// The object id a Git LFS pointer file names, or nothing when `content` is not a pointer.
-std::optional<QString> lfsPointerId(const QByteArray &content)
-{
-    if (content.size() > 1024 || !content.startsWith("version https://git-lfs"))
-        return std::nullopt;
-    for (const QByteArray &line : content.split('\n')) {
-        if (line.startsWith("oid sha256:")) {
-            const QString id = QString::fromLatin1(line.mid(11).trimmed());
-            if (id.size() == 64)
-                return id;
-        }
-    }
-    return std::nullopt;
-}
-
 /// Reads `git ls-tree -r -z -l` output: "<mode> <type> <object> <size>\t<path>" per entry.
 /// Submodules and anything else that is not a file are left out, and so are note files.
 QList<ProjectFile> parseTreeListing(const QByteArray &output)
@@ -259,10 +244,15 @@ GitOperation *GitService::loadFileHistory(const QString &path, std::function<voi
 GitOperation *GitService::extractFileVersion(const Snapshot &snapshot, const QString &pathInSnapshot,
                                             std::function<void(const QString &file)> onResult)
 {
+    return extractObject(snapshot.id + QLatin1Char(':') + pathInSnapshot, QFileInfo(pathInSnapshot).suffix(),
+                         std::move(onResult));
+}
+
+GitOperation *GitService::extractObject(const QString &object, const QString &suffix,
+                                        std::function<void(const QString &file)> onResult)
+{
     auto *operation = newOperation(L(QStringLiteral("operation.preparingPreview")));
     const QString root = m_state->root();
-    const QString object = snapshot.id + QLatin1Char(':') + pathInSnapshot;
-    const QString suffix = QFileInfo(pathInSnapshot).suffix();
     auto written = std::make_shared<QString>();
     const GitCommand size{{QStringLiteral("cat-file"), QStringLiteral("-s"), object}, root};
     operation->addCommand(size, [root, object, suffix, written](ScriptedGitOperation &self, const GitResult &result) {
@@ -282,7 +272,7 @@ GitOperation *GitService::extractFileVersion(const Snapshot &snapshot, const QSt
                 if (!dir.succeeded())
                     return;
                 const QString folder = QDir(root).absoluteFilePath(QString::fromUtf8(dir.standardOutput).trimmed());
-                QFile local(QDir(folder).filePath(QStringLiteral("lfs/objects/%1/%2/%3").arg(id.left(2), id.mid(2, 2), id)));
+                QFile local(lfsObjectPath(folder, id));
                 if (local.size() > kMaxVersionPictureBytes || !local.open(QIODevice::ReadOnly))
                     return;
                 *written = PreviewFiles::store(local.readAll(), suffix);

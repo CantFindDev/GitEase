@@ -248,4 +248,46 @@ QString fileKindIcon(const QString &path)
     return QStringLiteral("file");
 }
 
+QString kindColorToken(const QString &iconName)
+{
+    static const QHash<QString, QString> kinds{
+        {QStringLiteral("file-image"), QStringLiteral("picture")},
+        {QStringLiteral("file-video"), QStringLiteral("video")},
+        {QStringLiteral("file-3d"), QStringLiteral("model")},
+        {QStringLiteral("file-audio"), QStringLiteral("audio")},
+        {QStringLiteral("file-text"), QStringLiteral("text")},
+        {QStringLiteral("markdown"), QStringLiteral("text")},
+        {QStringLiteral("file-code"), QStringLiteral("code")},
+        {QStringLiteral("file-archive"), QStringLiteral("archive")},
+        {QStringLiteral("material"), QStringLiteral("unreal")},
+        {QStringLiteral("unreal-level"), QStringLiteral("unreal")},
+        {QStringLiteral("unreal-blueprint"), QStringLiteral("unreal")},
+        {QStringLiteral("unreal-data"), QStringLiteral("unreal")},
+        {QStringLiteral("unreal-input"), QStringLiteral("unreal")},
+        {QStringLiteral("unreal-effect"), QStringLiteral("unreal")},
+        {QStringLiteral("unreal-interface"), QStringLiteral("unreal")},
+    };
+    const auto kind = kinds.constFind(iconName);
+    return kind == kinds.constEnd() ? QStringLiteral("color.text.muted") : QStringLiteral("color.kind.") + *kind;
+}
+
+QString unrealKindIcon(const QString &unrealKind)
+{
+    static const QHash<QString, QString> icons{
+        {QStringLiteral("level"), QStringLiteral("unreal-level")},
+        {QStringLiteral("blueprint"), QStringLiteral("unreal-blueprint")},
+        {QStringLiteral("material"), QStringLiteral("material")},
+        {QStringLiteral("mesh"), QStringLiteral("file-3d")},
+        {QStringLiteral("skeleton"), QStringLiteral("file-3d")},
+        {QStringLiteral("animation"), QStringLiteral("file-video")},
+        {QStringLiteral("texture"), QStringLiteral("file-image")},
+        {QStringLiteral("sound"), QStringLiteral("file-audio")},
+        {QStringLiteral("effect"), QStringLiteral("unreal-effect")},
+        {QStringLiteral("interface"), QStringLiteral("unreal-interface")},
+        {QStringLiteral("data"), QStringLiteral("unreal-data")},
+        {QStringLiteral("input"), QStringLiteral("unreal-input")},
+    };
+    return icons.value(unrealKind, QStringLiteral("file"));
+}
+
 } // namespace gitease::ui

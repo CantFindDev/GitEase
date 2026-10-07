@@ -132,6 +132,68 @@ QByteArray withVersionColor(const QByteArray &json, const QString &name, int ind
     return written(object);
 }
 
+ProjectLook look(const QByteArray &json)
+{
+    const QJsonObject project = objectOf(json).value(QStringLiteral("project")).toObject();
+    ProjectLook chosen;
+    chosen.name = project.value(QStringLiteral("name")).toString().trimmed();
+    chosen.icon = project.value(QStringLiteral("icon")).toString().trimmed();
+    chosen.colorIndex = project.value(QStringLiteral("color")).isDouble() ? project.value(QStringLiteral("color")).toInt() : -1;
+    return chosen;
+}
+
+QByteArray withLook(const QByteArray &json, const ProjectLook &look)
+{
+    QJsonObject object = objectOf(json);
+    QJsonObject project;
+    if (!look.name.trimmed().isEmpty())
+        project.insert(QStringLiteral("name"), look.name.trimmed());
+    if (!look.icon.trimmed().isEmpty())
+        project.insert(QStringLiteral("icon"), look.icon.trimmed());
+    if (look.colorIndex >= 0)
+        project.insert(QStringLiteral("color"), look.colorIndex);
+    if (project.isEmpty())
+        object.remove(QStringLiteral("project"));
+    else
+        object.insert(QStringLiteral("project"), project);
+    return written(object);
+}
+
+ProjectLook shownLook(const ProjectLook &chosen, const QString &folderName, int colorCount)
+{
+    ProjectLook shown = chosen;
+    if (shown.name.isEmpty())
+        shown.name = folderName;
+    if (colorCount > 0 && (shown.colorIndex < 0 || shown.colorIndex >= colorCount)) {
+        uint hash = 0;
+        for (const QChar c : shown.name.toLower())
+            hash = hash * 31 + c.unicode();
+        shown.colorIndex = int(hash % uint(colorCount));
+    }
+    return shown;
+}
+
+QString initialsOf(const QString &name)
+{
+    QStringList words;
+    QString current;
+    for (const QChar c : name) {
+        if (c.isLetterOrNumber()) {
+            current += c;
+        } else if (!current.isEmpty()) {
+            words.append(current);
+            current.clear();
+        }
+    }
+    if (!current.isEmpty())
+        words.append(current);
+    if (words.isEmpty())
+        return QStringLiteral("?");
+    if (words.size() == 1)
+        return words.first().left(2).toUpper();
+    return (words.at(0).left(1) + words.at(1).left(1)).toUpper();
+}
+
 QString tagIdFor(const QString &name)
 {
     QString id;

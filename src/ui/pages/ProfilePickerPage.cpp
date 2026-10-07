@@ -295,14 +295,19 @@ void ProfilePickerPage::buildTiles()
                                          : kind == core::ProfileKind::GitLab ? QStringLiteral("profiles.kindGitLab")
                                                                              : QStringLiteral("profiles.kindWorkspace"));
         auto *tile = new ProfileTile(title, detail, record.name, record.email, profile.pictureOf(id), false,
-                                     [this, id] { emit editRequested(id); }, m_tiles, kindIcon);
+                                     [this, id] {
+                                         setManaging(false);
+                                         emit editRequested(id);
+                                     }, m_tiles, kindIcon);
         tile->setToolTip(id == active ? kindName + QStringLiteral(" · ") + core::L(QStringLiteral("profiles.inUse")) : kindName);
         tile->setManaging(m_managing);
         connect(tile, &QAbstractButton::clicked, this, [this, id] {
-            if (m_managing)
+            if (m_managing) {
+                setManaging(false);
                 emit editRequested(id);
-            else
+            } else {
                 emit chosen(id);
+            }
         });
         m_tileList.append(tile);
     }

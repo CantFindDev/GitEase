@@ -144,6 +144,7 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     createMenus();
     if (m_platform.usesCustomTitleBar()) {
         WindowFrame::install(this, m_platform);
+        WindowFrame::installOnDialogs(m_platform);
         setContentsMargins(1, 1, 1, 1);
     }
     showSearchingForGit();

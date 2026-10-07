@@ -140,6 +140,9 @@ private:
     const core::TimelineLane &laneAt(int index) const;
     /// How much of its colour a lane keeps, blending the old focus into the new one.
     qreal laneOpacity(int lane) const;
+    /// The lane `version` is drawn on: its own, or for a version that only marks another lane's
+    /// snapshot, that lane's name.
+    QString laneNameFor(const QString &version) const;
 
     /// Paints the canvas for the visible rectangle `visible` (canvas units) into `painter`.
     void drawCanvas(QPainter *painter, const QRectF &visible);
@@ -149,6 +152,8 @@ private:
     void drawDots(QPainter *painter, int firstRow, int lastRow, qreal dotOpacity, qreal labelOpacity);
     /// Node-style cards scaled with the canvas.
     void drawCards(QPainter *painter, int firstRow, int lastRow, qreal opacity);
+    /// Above a card two versions end on: each one's name in its colour, the lane's own first.
+    void drawVersionFlags(QPainter *painter, int row, const QFont &font);
     /// Drops everything worked out for drawing, after the timeline or the theme changed.
     void clearDrawingCaches();
 

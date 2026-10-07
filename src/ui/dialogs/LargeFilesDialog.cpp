@@ -1,5 +1,6 @@
 #include "ui/dialogs/LargeFilesDialog.h"
 #include "core/i18n/Localization.h"
+#include "ui/components/Inputs.h"
 #include "ui/theme/Theme.h"
 
 #include "core/service/GitOperation.h"
@@ -32,7 +33,7 @@ LargeFilesDialog::LargeFilesDialog(core::IGitBackend &backend, QWidget *parent)
 
     auto *types = new QVBoxLayout;
     for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
-        auto *box = new QCheckBox(type.name, this);
+        auto *box = new Switch(type.name, this);
         box->setToolTip(type.patterns.join(QLatin1String("  ")));
         auto *examples = new QLabel(type.examples, this);
         examples->setForegroundRole(QPalette::PlaceholderText);
@@ -40,7 +41,7 @@ LargeFilesDialog::LargeFilesDialog(core::IGitBackend &backend, QWidget *parent)
         examples->setContentsMargins(themeSpace(QStringLiteral("xl")), 0, 0,
                                      themeSpace(QStringLiteral("xs")));
 
-        connect(box, &QCheckBox::toggled, this, &LargeFilesDialog::updateSummary);
+        connect(box, &Switch::toggled, this, &LargeFilesDialog::updateSummary);
         m_boxes.insert(type.id, box);
         types->addWidget(box);
         types->addWidget(examples);
@@ -88,7 +89,7 @@ void LargeFilesDialog::load()
         m_available = setup.available;
         m_tracked = setup.trackedPatterns;
         for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
-            QCheckBox *box = m_boxes.value(type.id);
+            Switch *box = m_boxes.value(type.id);
             if (!box)
                 continue;
             const QSignalBlocker blocker(box);
@@ -115,7 +116,7 @@ void LargeFilesDialog::updateSummary()
     QStringList turningOn;
     QStringList turningOff;
     for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
-        const QCheckBox *box = m_boxes.value(type.id);
+        const Switch *box = m_boxes.value(type.id);
         if (!box)
             continue;
         // A type that is only partly set up (an older list, or one written by hand) still has
@@ -147,7 +148,7 @@ void LargeFilesDialog::apply()
     QStringList add;
     QStringList remove;
     for (const core::LargeFileType &type : core::LargeFileTypes::all()) {
-        const QCheckBox *box = m_boxes.value(type.id);
+        const Switch *box = m_boxes.value(type.id);
         if (!box)
             continue;
         const bool wasOn = core::LargeFileTypes::stateOf(type, m_tracked) != core::TrackingState::Off;

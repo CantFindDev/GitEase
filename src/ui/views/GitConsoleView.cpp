@@ -1,5 +1,6 @@
 #include "ui/views/GitConsoleView.h"
 #include "core/i18n/Localization.h"
+#include "ui/components/Inputs.h"
 #include "ui/theme/Theme.h"
 
 #include "core/console/AnsiText.h"
@@ -116,10 +117,10 @@ GitConsoleView::GitConsoleView(core::IGitBackend &backend, app::AppSettings &set
     auto *clear = new PillButton(core::L(QStringLiteral("consoleView.clear")), PillButton::Variant::Ghost, this);
     connect(clear, &QPushButton::clicked, m_output, &QPlainTextEdit::clear);
 
-    auto *echoToggle = new QCheckBox(core::L(QStringLiteral("consoleView.echoCommands")), this);
+    auto *echoToggle = new Switch(core::L(QStringLiteral("consoleView.echoCommands")), this);
     echoToggle->setToolTip(core::L(QStringLiteral("consoleView.echoCommandsHint")));
     echoToggle->setChecked(m_settings.echoCommands());
-    connect(echoToggle, &QCheckBox::toggled, this, [this](bool on) {
+    connect(echoToggle, &Switch::toggled, this, [this](bool on) {
         m_settings.setEchoCommands(on);
         m_lastEchoedAction.clear();
     });

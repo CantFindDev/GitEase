@@ -93,6 +93,13 @@ QIcon themeIcon(const QString &name,
 /// The registry icon for a file's kind, from its name ("file-image" for a .psd, "file" when unknown).
 QString fileKindIcon(const QString &path);
 
+/// The colour token a file-kind icon is drawn in (pictures teal, 3D orange, sound purple, Unreal red,
+/// and so on), from the icon's registry name; muted text for an icon that is not a kind.
+QString kindColorToken(const QString &iconName);
+
+/// The icon for an Unreal asset of kind `unrealKind` (core::unrealKindOf); empty kind gives "file".
+QString unrealKindIcon(const QString &unrealKind);
+
 // Shorthand for Icons::instance().pixmap(...).
 QPixmap themeIconPixmap(const QString &name, int size,
                         const QString &colorToken = QStringLiteral("color.text.primary"));

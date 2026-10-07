@@ -76,6 +76,26 @@ private slots:
         QCOMPARE(timeline.arrows[0].kind, TimelineArrow::Kind::Started);
     }
 
+    void versionsOnTheSameSnapshotAreMarkedNotLost()
+    {
+        const QList<Snapshot> snapshots{snap("m", {"a", "d"}, QStringLiteral("Brought in dev")), snap("d", {"c1"}),
+                                        snap("a", {"c1"}), snap("c1", {})};
+        const Timeline timeline = buildTimeline(snapshots, {tip("main", "m"), tip("art", "m"), tip("dev", "m")},
+                                                QStringLiteral("dev"), {}, {}, id("m"));
+        QCOMPARE(timeline.marks.size(), 2);
+        QStringList names;
+        for (const TimelineMark &mark : timeline.marks) {
+            names.append(mark.name);
+            QVERIFY(mark.row >= 0 && mark.row < timeline.rows.size());
+            QCOMPARE(timeline.lanes[timeline.rows[mark.row].lane].name, QStringLiteral("main"));
+        }
+        names.sort();
+        QCOMPARE(names, QStringList({QStringLiteral("art"), QStringLiteral("dev")}));
+        const auto dev = std::find_if(timeline.marks.cbegin(), timeline.marks.cend(),
+                                      [](const TimelineMark &mark) { return mark.name == QLatin1StringView("dev"); });
+        QVERIFY(dev->isCurrent);
+    }
+
     void straightLineIsOneLane()
     {
         const Timeline timeline = buildTimeline({snap("c3", {"c2"}), snap("c2", {"c1"}), snap("c1", {})},

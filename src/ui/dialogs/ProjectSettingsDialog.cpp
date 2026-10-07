@@ -1,3 +1,6 @@
+#include "ui/theme/Icons.h"
+#include "ui/components/Paint.h"
+#include "ui/components/ProjectBadge.h"
 #include "ui/dialogs/ProjectSettingsDialog.h"
 
 #include "core/fs/PathUtils.h"
@@ -15,6 +18,14 @@
 #include "ui/shell/RailNav.h"
 #include "ui/theme/Theme.h"
 
+#include <QSignalBlocker>
+#include <QFileDialog>
+#include <QStyledItemDelegate>
+#include <QDir>
+#include <QToolButton>
+#include <QPainter>
+#include <QListWidget>
+#include <QButtonGroup>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QHBoxLayout>
@@ -50,6 +61,58 @@ QByteArray readTopList(const QString &root)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
+/// Draws a choice in the project icon grid: its icon centred, a white outline round the chosen one.
+class ChoiceOutlineDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        const QRectF cell = QRectF(option.rect).adjusted(3, 3, -3, -3);
+        const qreal radius = Theme::instance().radius(QStringLiteral("md"));
+        if (option.state.testFlag(QStyle::State_MouseOver) && !option.state.testFlag(QStyle::State_Selected)) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(themeColor(QStringLiteral("color.bg.hover")));
+            painter->drawRoundedRect(cell, radius, radius);
+        }
+        const QSize side = option.decorationSize;
+        const QRect place(option.rect.center().x() - side.width() / 2, option.rect.center().y() - side.height() / 2, side.width(), side.height());
+        index.data(Qt::DecorationRole).value<QIcon>().paint(painter, place);
+        if (option.state.testFlag(QStyle::State_Selected)) {
+            painter->setPen(QPen(themeColor(QStringLiteral("color.text.primary")), 1.5));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRoundedRect(cell, radius, radius);
+        }
+        painter->restore();
+    }
+};
+
+/// A colour swatch: the colour in a rounded square, a white outline round it while chosen.
+QIcon swatchIcon(const QColor &colour, int side, qreal ratio)
+{
+    QIcon icon;
+    for (const bool chosen : {false, true}) {
+        QPixmap fill(QSize(side, side) * ratio);
+        fill.setDevicePixelRatio(ratio);
+        fill.fill(Qt::transparent);
+        QPainter painter(&fill);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(colour);
+        painter.drawPath(avatarShape(QRectF(4, 4, side - 8, side - 8)));
+        if (chosen) {
+            painter.setPen(QPen(themeColor(QStringLiteral("color.text.primary")), 1.5));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawPath(avatarShape(QRectF(1, 1, side - 2, side - 2)));
+        }
+        painter.end();
+        icon.addPixmap(fill, QIcon::Normal, chosen ? QIcon::On : QIcon::Off);
+    }
+    return icon;
+}
+
 } // namespace
 
 ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool advanced, Actions actions, QWidget *parent)
@@ -60,6 +123,7 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     , m_pages(new QStackedWidget(this))
 {
     setWindowTitle(core::L(QStringLiteral("projectSettings.windowTitle")));
+    buildLookPage();
 
     // ---- Files left out ----
     QVBoxLayout *leftOut = addPage(core::L(QStringLiteral("projectSettings.leftOutTitle")),
@@ -295,6 +359,170 @@ void ProjectSettingsDialog::addServer()
                     self->reloadServers();
             });
     });
+}
+
+void ProjectSettingsDialog::buildLookPage()
+{
+    using Look = core::ProjectConfig::ProjectLook;
+    QVBoxLayout *page = addPage(core::L(QStringLiteral("projectSettings.lookTitle")), core::L(QStringLiteral("projectSettings.lookIntro")),
+                                QStringLiteral("edit-file"));
+    const QString root = m_backend.state() ? m_backend.state()->root() : QString();
+    const QString folder = QFileInfo(root).fileName();
+    QFile config(QDir(root).filePath(QString(core::ProjectConfig::kPath)));
+    const Look chosen = core::ProjectConfig::look(config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray());
+    auto look = std::make_shared<Look>(chosen);
+    auto picture = std::make_shared<QByteArray>();
+    auto pictureShown = std::make_shared<QPixmap>(projectPicture(root));
+    const int padding = themeSpace(QStringLiteral("lg"));
+    const int rowGap = themeSpace(QStringLiteral("md"));
+    const int swatch = Theme::instance().size(QStringLiteral("icon.md"), 20) + 4;
+
+    auto *card = new SettingsCard(this);
+    auto *rows = new QVBoxLayout(card);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+    const auto paddedRow = [card, padding, rowGap] {
+        auto *row = new QWidget(card);
+        auto *layout = new QVBoxLayout(row);
+        layout->setContentsMargins(padding, rowGap, padding, rowGap);
+        layout->setSpacing(themeSpace(QStringLiteral("sm")));
+        return std::make_pair(row, layout);
+    };
+    const auto heading = [](const QString &text, QWidget *parent) {
+        auto *label = new QLabel(text, parent);
+        label->setFont(themeFont(QStringLiteral("md")));
+        return label;
+    };
+
+    const int badgeSide = Theme::instance().size(QStringLiteral("avatar.lg"), 32) * 2;
+    auto [nameRow, nameLayout] = paddedRow();
+    auto *nameLine = new QHBoxLayout;
+    nameLine->setSpacing(themeSpace(QStringLiteral("lg")));
+    auto *preview = new QLabel(nameRow);
+    preview->setFixedSize(badgeSide, badgeSide);
+    auto *nameWords = new QVBoxLayout;
+    nameWords->setSpacing(themeSpace(QStringLiteral("xs")));
+    nameWords->addStretch(1);
+    nameWords->addWidget(heading(core::L(QStringLiteral("projectSettings.lookName")), nameRow));
+    auto *name = new QLineEdit(chosen.name, nameRow);
+    name->setPlaceholderText(folder);
+    name->setAccessibleName(core::L(QStringLiteral("projectSettings.lookName")));
+    nameWords->addWidget(name);
+    nameWords->addStretch(1);
+    nameLine->addWidget(preview, 0, Qt::AlignVCenter);
+    nameLine->addLayout(nameWords, 1);
+    nameLayout->addLayout(nameLine);
+    rows->addWidget(nameRow);
+
+    const auto refresh = [this, preview, look, folder, badgeSide, pictureShown] {
+        const Look shown = core::ProjectConfig::shownLook(*look, folder, Theme::instance().avatarColorCount());
+        preview->setPixmap(projectBadgePixmap(shown, badgeSide, devicePixelRatioF(), *pictureShown));
+    };
+    connect(name, &QLineEdit::textChanged, this, [look, refresh](const QString &text) {
+        look->name = text.trimmed();
+        refresh();
+    });
+
+    auto *swatches = new QWidget(card);
+    auto *colours = new QHBoxLayout(swatches);
+    colours->setContentsMargins(0, 0, 0, 0);
+    colours->setSpacing(themeSpace(QStringLiteral("xs")));
+    auto *colourGroup = new QButtonGroup(swatches);
+    for (int i = 0; i < Theme::instance().avatarColorCount(); ++i) {
+        auto *button = new QToolButton(swatches);
+        button->setCheckable(true);
+        button->setFixedSize(swatch + 6, swatch + 6);
+        button->setIcon(swatchIcon(Theme::instance().avatarColor(i), swatch + 4, devicePixelRatioF()));
+        button->setIconSize(QSize(swatch + 4, swatch + 4));
+        button->setAutoRaise(true);
+        button->setStyleSheet(QStringLiteral("QToolButton { border: none; background: transparent; }"));
+        button->setChecked(chosen.colorIndex == i);
+        button->setAccessibleName(core::L(QStringLiteral("projectSettings.lookColour"), {{QStringLiteral("number"), i + 1}}));
+        colourGroup->addButton(button, i);
+        colours->addWidget(button);
+    }
+    connect(colourGroup, &QButtonGroup::idClicked, this, [look, refresh](int index) {
+        look->colorIndex = index;
+        refresh();
+    });
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.lookColourLabel")),
+                                    core::L(QStringLiteral("projectSettings.lookColourHint")), swatches));
+
+    static const char *const icons[] = {"", "folder", "file-3d", "file-image", "file-video", "file-audio", "unreal-level",
+                                        "unreal-blueprint", "material", "file-code", "file-text", "versions", "snapshot",
+                                        "sun", "server", "tag", "note", "big-file", "console", "help"};
+    auto [iconRow, iconLayout] = paddedRow();
+    iconLayout->addWidget(heading(core::L(QStringLiteral("projectSettings.lookIconLabel")), iconRow));
+    auto *iconGrid = new QListWidget(iconRow);
+    const int cell = swatch + 2 * themeSpace(QStringLiteral("md"));
+    iconGrid->setViewMode(QListView::IconMode);
+    iconGrid->setMovement(QListView::Static);
+    iconGrid->setResizeMode(QListView::Adjust);
+    iconGrid->setFrameShape(QFrame::NoFrame);
+    iconGrid->viewport()->setAutoFillBackground(false);
+    iconGrid->setIconSize(QSize(swatch, swatch));
+    iconGrid->setGridSize(QSize(cell, cell));
+    iconGrid->setUniformItemSizes(true);
+    iconGrid->setItemDelegate(new ChoiceOutlineDelegate(iconGrid));
+    iconGrid->setMouseTracking(true);
+    iconGrid->setFixedHeight(2 * cell + 4);
+    iconGrid->setAccessibleName(core::L(QStringLiteral("projectSettings.lookIcon")));
+    for (const char *icon : icons) {
+        const QString iconName = QString::fromLatin1(icon);
+        auto *item = new QListWidgetItem(iconGrid);
+        if (iconName.isEmpty()) {
+            Look letters = core::ProjectConfig::shownLook(*look, folder, Theme::instance().avatarColorCount());
+            letters.icon.clear();
+            item->setIcon(QIcon(projectBadgePixmap(letters, swatch, devicePixelRatioF())));
+            item->setToolTip(core::L(QStringLiteral("projectSettings.lookLetters")));
+        } else {
+            item->setIcon(themeIcon(iconName));
+            item->setToolTip(iconName);
+        }
+        item->setData(Qt::UserRole, iconName);
+        if (iconName == chosen.icon)
+            iconGrid->setCurrentItem(item);
+    }
+    connect(iconGrid, &QListWidget::currentItemChanged, this, [look, refresh](QListWidgetItem *item) {
+        if (!item)
+            return;
+        look->icon = item->data(Qt::UserRole).toString();
+        refresh();
+    });
+    iconLayout->addWidget(iconGrid);
+    auto *choosePicture = new PillButton(core::L(QStringLiteral("projectSettings.lookPicture")), PillButton::Variant::Secondary, iconRow);
+    choosePicture->setIconName(QStringLiteral("file-image"));
+    choosePicture->setToolTip(core::L(QStringLiteral("projectSettings.lookPictureHint")));
+    connect(choosePicture, &QPushButton::clicked, this, [this, look, picture, pictureShown, iconGrid, refresh] {
+        const QString file = QFileDialog::getOpenFileName(this, core::L(QStringLiteral("projectSettings.lookPicture")), QString(),
+                                                          core::L(QStringLiteral("projectSettings.lookPictureFilter")));
+        if (file.isEmpty())
+            return;
+        const QByteArray png = projectPictureFromFile(file);
+        if (png.isEmpty())
+            return;
+        *picture = png;
+        pictureShown->loadFromData(png, "PNG");
+        look->icon = QString(core::ProjectConfig::kPictureIcon);
+        const QSignalBlocker quiet(iconGrid);
+        iconGrid->clearSelection();
+        iconGrid->setCurrentItem(nullptr);
+        refresh();
+    });
+    iconLayout->addWidget(choosePicture, 0, Qt::AlignLeft);
+    rows->addWidget(iconRow);
+
+    auto *saveRow = new QWidget(card);
+    auto *saveLayout = new QHBoxLayout(saveRow);
+    saveLayout->setContentsMargins(padding, rowGap, padding, rowGap);
+    saveLayout->addWidget(mutedLabel(core::L(QStringLiteral("projectSettings.lookSaveHint")), QStringLiteral("sm"), saveRow), 1);
+    auto *save = new PillButton(core::L(QStringLiteral("projectSettings.lookSave")), PillButton::Variant::Primary, saveRow);
+    save->setIconName(QStringLiteral("save"));
+    connect(save, &QPushButton::clicked, this, [this, look, picture] { whenSucceeded(this, m_backend.saveProjectLook(*look, *picture), [] {}); });
+    saveLayout->addWidget(save);
+    rows->addWidget(saveRow);
+    page->addWidget(card);
+    refresh();
 }
 
 QVBoxLayout *ProjectSettingsDialog::addPage(const QString &title, const QString &intro, const QString &iconName)

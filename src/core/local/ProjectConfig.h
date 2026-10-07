@@ -35,6 +35,30 @@ QHash<QString, int> versionColors(const QByteArray &json);
 /// `json` with version `name`'s chosen colour set to `index`, or removed when `index` is negative.
 QByteArray withVersionColor(const QByteArray &json, const QString &name, int index);
 
+/// Where a project's own picture is kept, relative to the project root.
+inline constexpr QLatin1StringView kPicturePath{".gitease/project-picture.png"};
+/// The icon name that means "the project's own picture" rather than a registry icon.
+inline constexpr QLatin1StringView kPictureIcon{"@picture"};
+
+/// What the team calls the project and how it is drawn in tabs and lists.
+struct ProjectLook {
+    QString name;        ///< empty: the folder's name
+    QString icon;        ///< a registry icon name; empty: the name's initials
+    int colorIndex = -1; ///< into the avatar colours; negative: picked from the name
+
+    bool operator==(const ProjectLook &) const = default;
+};
+
+/// The project's name, icon and colour in `json`; every field empty when it never chose them.
+ProjectLook look(const QByteArray &json);
+/// `json` with the project's look set to `look`; empty fields are left out of the file.
+QByteArray withLook(const QByteArray &json, const ProjectLook &look);
+/// The look actually shown for a project in `folderName` that chose `chosen`: the folder name and
+/// a colour from the name fill whatever it left empty.
+ProjectLook shownLook(const ProjectLook &chosen, const QString &folderName, int colorCount);
+/// The one or two letters drawn for `name` when it has no icon ("Game Demo" → "GD", "unreality" → "UN").
+QString initialsOf(const QString &name);
+
 /// The id a convention or tag named `name` is written as: lower case letters, digits and
 /// dashes ("Level design" → "level-design"). Empty when nothing usable is left.
 QString tagIdFor(const QString &name);

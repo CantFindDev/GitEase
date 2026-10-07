@@ -27,6 +27,20 @@ QString kindName(const QString &path);
 /// first, from paths paired with their sizes in bytes; for a folder's grid (docs/ui/06 §8).
 QStringList largestWithThumbnails(const QList<std::pair<QString, qint64>> &filesWithSizes, int count);
 
+/// Whether `path` is an Unreal Engine package (.uasset or .umap).
+bool isUnrealAsset(const QString &path);
+
+/// Whether a file like `path` can have a picture of its own: pictures, videos, 3D models and
+/// Unreal packages (which carry the editor's thumbnail).
+bool mayHaveThumbnail(const QString &path);
+
+/// The kind of Unreal asset a class name ("World", "StaticMesh") stands for: level, blueprint,
+/// material, mesh, skeleton, animation, texture, sound, effect, interface, data, input or other.
+QString unrealKindOf(const QString &assetClass);
+
+/// The kind name of an Unreal asset of kind `unrealKind` (from unrealKindOf), e.g. "Unreal level".
+QString unrealKindName(const QString &unrealKind);
+
 /// Which viewer the Inspector shows for one loaded file (docs/ui/06 §3).
 enum class ViewerKind {
     ImageCompare, ///< two pictures compared three ways

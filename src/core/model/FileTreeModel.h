@@ -2,6 +2,7 @@
 
 #include "core/model/FileChange.h"
 
+#include <QDateTime>
 #include <QAbstractItemModel>
 #include <QHash>
 #include <QSet>
@@ -31,14 +32,19 @@ public:
         NoteCountRole,               ///< files: how many notes are about the file, 0 for none
         ReservableRole,              ///< files: the lock column offers to reserve it or give it back
         LeftOutFolderRole,           ///< a left-out row standing for a whole folder .gitignore leaves out
+        ModifiedRole,                ///< files: when the file on disk last changed (QDateTime), invalid when not known
+        GroupIconRole,               ///< a heading of a grouped list: its icon name; empty for anything else
     };
 
     // How the rows are arranged. Folders is the default; the other two are what the toggle above
     // the list offers (docs/07).
     enum class Grouping {
         Folders,  // a folder tree, one row per folder
-        Flat,     // one row per file, showing its whole path
-        ByChange, // grouped under New / Edited / Deleted / Renamed
+        Flat,       // one row per file, showing its whole path
+        ByChange,   // grouped under New / Edited / Deleted / Renamed
+        ByDate,     ///< grouped by when the file last changed: today, yesterday, this week, this month, earlier
+        BySize,     ///< grouped into big, medium and small files
+        ByReserved, ///< grouped by who reserved the file: you first, then others by name, then nobody
     };
 
     /// What files are ordered by inside their folder or group. Folders always come before files.
@@ -46,6 +52,8 @@ public:
         Name,     ///< by name (in the flat list, by the whole path)
         Size,     ///< by bytes on disk; files with no known size sort as the smallest
         Reserved, ///< not reserved, then reserved by the user, then by someone else (by name)
+        Modified, ///< by when the file last changed on disk; unknown times sort as the oldest
+        Location, ///< by the folder the file is in, then by name
     };
 
     explicit FileTreeModel(bool checkable, QObject *parent = nullptr);
@@ -82,6 +90,9 @@ public:
     /// How big each file is on disk, by path. Files left out show no size.
     void setSizes(QHash<QString, qint64> bytesByPath);
     bool hasSizes() const { return !m_sizes.isEmpty(); }
+    /// When each file last changed on disk, by path, for the Modified column and grouping by date.
+    void setModifiedTimes(QHash<QString, QDateTime> timesByPath);
+    bool hasModifiedTimes() const { return !m_modified.isEmpty(); }
     /// Whether any file in the list is reserved, so a view can give reservations their own column.
     bool hasLocks() const { return !m_lockOwners.isEmpty(); }
     /// Turns on the lock column: files stored alongside the project, and reserved ones, can be
@@ -134,6 +145,14 @@ private:
     struct Node;
 
     void rebuild();
+    /// A heading of the ByDate, BySize and ByReserved groupings: where it goes, its words, its icon.
+    struct GroupKey {
+        int order = 0;
+        QString label;
+        QString icon;
+    };
+    /// The heading `path` goes under in the current grouping (one of the three above).
+    GroupKey groupOf(const QString &path, const QDateTime &now) const;
     // The Flat and ByChange shapes, which have no folders in them.
     void rebuildWithoutFolders();
     // Whether the search box lets this file through.
@@ -167,6 +186,7 @@ private:
     QHash<QString, QString> m_lockOwners;
     QSet<QString> m_myLocks;
     QHash<QString, qint64> m_sizes;
+    QHash<QString, QDateTime> m_modified;
     QHash<QString, int> m_noteCounts;
     QSet<QString> m_unmarked;
     bool m_reservingOffered = false;

@@ -3,6 +3,7 @@
 #include "core/preview/EmbeddedPreview.h"
 #include "core/preview/FileKinds.h"
 #include "platform/IPlatform.h"
+#include "ui/preview/ModelThumbnailer.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -28,6 +29,8 @@ constexpr qint64 kRecheckMs = 2000;
 constexpr qsizetype kMaxQueued = 256;
 /// Worker threads, so thumbnails never compete with git for the whole machine.
 constexpr int kThreads = 2;
+/// 3D models bigger than this are not drawn for a thumbnail: importing one stalls the window.
+constexpr qint64 kMaxModelBytes = 48 * 1024 * 1024;
 /// Files bigger than this are not decoded by Qt for a thumbnail.
 constexpr qint64 kMaxDecodeBytes = 64 * 1024 * 1024;
 /// The disk cache's limit.
@@ -93,8 +96,24 @@ QImage systemPicture(const platform::IPlatform *platform, const QString &path, i
         .copy();
 }
 
+/// A made thumbnail, and the kind of an Unreal asset (empty for other files).
+struct Made {
+    QImage image;
+    QString unrealKind;
+};
+
+/// The kind of the Unreal asset at `path`, from its package header.
+QString unrealKindAt(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const std::optional<QString> assetClass = core::unrealAssetClass(file);
+    return core::unrealKindOf(assetClass.value_or(QString()));
+}
+
 /// Makes the thumbnail on a worker thread, reading and filling the disk cache at `diskFile`.
-QImage makeThumbnail(const QString &path, int side, const platform::IPlatform *platform, const QString &diskFile)
+QImage makeImage(const QString &path, int side, const platform::IPlatform *platform, const QString &diskFile)
 {
     if (!diskFile.isEmpty() && QFileInfo::exists(diskFile)) {
         const QImage cached(diskFile);
@@ -115,6 +134,15 @@ QImage makeThumbnail(const QString &path, int side, const platform::IPlatform *p
         image.save(diskFile, "PNG");
     }
     return image;
+}
+
+/// The thumbnail and, for an Unreal package, its kind.
+Made makeThumbnail(const QString &path, int side, const platform::IPlatform *platform, const QString &diskFile)
+{
+    Made made{makeImage(path, side, platform, diskFile), {}};
+    if (core::isUnrealAsset(path))
+        made.unrealKind = unrealKindAt(path);
+    return made;
 }
 
 } // namespace
@@ -187,19 +215,41 @@ void ThumbnailService::startNext()
                 + QString::fromLatin1(QCryptographicHash::hash((request.key + QLatin1Char('|') + QString::number(request.stamp)).toUtf8(),
                                                                QCryptographicHash::Sha1).toHex())
                 + QStringLiteral(".png");
-        auto *watcher = new QFutureWatcher<QImage>(this);
-        connect(watcher, &QFutureWatcher<QImage>::finished, this, [this, watcher, request] {
+        auto *watcher = new QFutureWatcher<Made>(this);
+        connect(watcher, &QFutureWatcher<Made>::finished, this, [this, watcher, request, diskFile] {
             --m_running;
-            m_pending.remove(request.key);
-            const QImage image = watcher->result();
+            const Made made = watcher->result();
             watcher->deleteLater();
-            m_memory.insert(request.key, new Entry{image.isNull() ? QPixmap() : QPixmap::fromImage(image), request.stamp,
-                                                   QDateTime::currentMSecsSinceEpoch()});
-            emit ready(request.path);
+            if (!made.unrealKind.isEmpty())
+                m_unrealKinds.insert(request.path, made.unrealKind);
+            const QString attempt = request.key + QLatin1Char('|') + QString::number(request.stamp);
+            if (made.image.isNull() && ModelThumbnailer::canDraw(request.path) && !m_modelsNotDrawn.contains(attempt)
+                && QFileInfo(request.path).size() <= kMaxModelBytes) {
+                ModelThumbnailer::instance().request(request.path, request.side, [this, request, diskFile, attempt](const QImage &drawn) {
+                    if (drawn.isNull()) {
+                        m_modelsNotDrawn.insert(attempt);
+                    } else if (!diskFile.isEmpty()) {
+                        QDir().mkpath(QFileInfo(diskFile).path());
+                        drawn.save(diskFile, "PNG");
+                    }
+                    finishRequest(request, drawn);
+                });
+                startNext();
+                return;
+            }
+            finishRequest(request, made.image);
             startNext();
         });
         watcher->setFuture(QtConcurrent::run(&m_pool, makeThumbnail, request.path, request.side, m_platform, diskFile));
     }
+}
+
+void ThumbnailService::finishRequest(const Request &request, const QImage &image)
+{
+    m_pending.remove(request.key);
+    m_memory.insert(request.key, new Entry{image.isNull() ? QPixmap() : QPixmap::fromImage(image), request.stamp,
+                                           QDateTime::currentMSecsSinceEpoch()});
+    emit ready(request.path);
 }
 
 void ThumbnailService::pruneDiskCache() const

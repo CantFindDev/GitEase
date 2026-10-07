@@ -60,8 +60,8 @@ Skeleton::Skeleton(Shape shape, QWidget *parent, QAbstractScrollArea *list)
     connect(m_delay, &QTimer::timeout, this, [this] {
         if (!m_loading)
             return;
-        if (m_list)
-            setGeometry(m_list->viewport()->rect());
+        if (m_follow)
+            setGeometry(m_follow->rect());
         show();
         raise();
         if (Motion::enabled())
@@ -69,9 +69,18 @@ Skeleton::Skeleton(Shape shape, QWidget *parent, QAbstractScrollArea *list)
     });
     m_breath->setInterval(kBreathFrameMs);
     connect(m_breath, &QTimer::timeout, this, QOverload<>::of(&QWidget::update));
-    if (m_list)
-        m_list->viewport()->installEventFilter(this);
+    m_follow = list ? list->viewport() : nullptr;
+    if (m_follow)
+        m_follow->installEventFilter(this);
     hide();
+}
+
+Skeleton *Skeleton::covering(Shape shape, QWidget *cover)
+{
+    auto *skeleton = new Skeleton(shape, cover);
+    skeleton->m_follow = cover;
+    cover->installEventFilter(skeleton);
+    return skeleton;
 }
 
 void Skeleton::start(const QString &what)
@@ -95,9 +104,49 @@ void Skeleton::stop()
 
 bool Skeleton::eventFilter(QObject *watched, QEvent *event)
 {
-    if (m_list && watched == m_list->viewport() && event->type() == QEvent::Resize && isVisible())
-        setGeometry(m_list->viewport()->rect());
+    if (m_follow && watched == m_follow && event->type() == QEvent::Resize && isVisible())
+        setGeometry(m_follow->rect());
     return QWidget::eventFilter(watched, event);
+}
+
+void Skeleton::paintCards(QPainter &painter)
+{
+    const Theme &theme = Theme::instance();
+    QWidget *under = m_follow ? m_follow : parentWidget();
+    painter.fillRect(rect(), under ? under->palette().color(under->backgroundRole()) : theme.color(QStringLiteral("color.bg.base")));
+    const int pad = themeSpace(QStringLiteral("sm"));
+    const qreal bar = pad;
+    const qreal radius = theme.radius(QStringLiteral("sm"));
+    const int card = theme.size(QStringLiteral("row.card"), 44);
+    if (m_shape == Shape::Graph) {
+        const qreal cardWidth = std::min<qreal>(272, width() * 0.6);
+        const qreal cardHeight = 84;
+        const qreal left = (width() - cardWidth) / 2;
+        for (qreal top = height() * 0.2; top + cardHeight < height(); top += cardHeight + 2 * pad) {
+            paintSkeleton(painter, QRectF(left, top, cardWidth, cardHeight), 0);
+            painter.setOpacity(0.8);
+            paintSkeleton(painter, QRectF(left + 2 * pad, top + 2 * pad, cardWidth * 0.6, bar), bar / 2);
+            paintSkeleton(painter, QRectF(left + 2 * pad, top + cardHeight - 3 * pad, cardWidth * 0.3, bar), bar / 2);
+            painter.setOpacity(1.0);
+        }
+        return;
+    }
+    const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
+    const int indent = avatar + 2 * pad;
+    qreal top = pad;
+    for (int group = 0; top < height(); ++group) {
+        paintSkeleton(painter, QRectF(pad, top, avatar, avatar), avatar * 0.28);
+        paintSkeleton(painter, QRectF(indent, top + (avatar - bar) / 2, width() * 0.35, bar), bar / 2);
+        top += avatar + pad;
+        for (int i = 0; i < 2 + group % 2 && top < height(); ++i, top += card + pad) {
+            paintSkeleton(painter, QRectF(pad + avatar / 2.0 - 3, top + card / 2.0 - 3, 6, 6), 1.5);
+            paintSkeleton(painter, QRectF(indent, top, width() - indent - pad, card), radius);
+            painter.setOpacity(0.8);
+            paintSkeleton(painter, QRectF(indent + pad, top + (card - bar) / 2, (width() - indent) * (0.4 + 0.1 * ((i + group) % 3)), bar), bar / 2);
+            painter.setOpacity(1.0);
+        }
+        top += pad;
+    }
 }
 
 void Skeleton::paintEvent(QPaintEvent *)
@@ -111,6 +160,10 @@ void Skeleton::paintEvent(QPaintEvent *)
     const qreal bar = pad;
     const qreal barRadius = bar / 2;
     const qreal shortBar = theme.size(QStringLiteral("column.size"), 96) / 2.0;
+    if (m_shape == Shape::Snapshots || m_shape == Shape::Graph) {
+        paintCards(painter);
+        return;
+    }
     if (m_shape == Shape::FileRows) {
         const int row = theme.size(QStringLiteral("row.file"), 32);
         const int icon = row - 2 * pad;

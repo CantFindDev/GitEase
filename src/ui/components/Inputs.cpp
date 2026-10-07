@@ -328,10 +328,22 @@ Switch::Switch(QWidget *parent)
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 }
 
+Switch::Switch(const QString &text, QWidget *parent)
+    : Switch(parent)
+{
+    setText(text);
+    setAccessibleName(text);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+}
+
 QSize Switch::sizeHint() const
 {
     const int height = Theme::instance().size(QStringLiteral("icon.sm"), 16) + 4;
-    return {height * 2 - 2, height};
+    const QSize track(height * 2 - 2, height);
+    if (text().isEmpty())
+        return track;
+    return {track.width() + themeSpace(QStringLiteral("sm")) + fittingWidth(font(), text()) + 2,
+            std::max(track.height(), fontMetrics().height())};
 }
 
 void Switch::nextCheckState()
@@ -351,7 +363,8 @@ void Switch::paintEvent(QPaintEvent *)
     const Theme &theme = Theme::instance();
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    const QSize size = sizeHint();
+    const int side = Theme::instance().size(QStringLiteral("icon.sm"), 16) + 4;
+    const QSize size(side * 2 - 2, side);
     const QRectF track(0.5, (height() - size.height()) / 2.0 + 0.5, size.width() - 1.0, size.height() - 1.0);
     const qreal on = m_knob->value();
     const QColor off = theme.color(QStringLiteral("color.bg.hover"));
@@ -359,16 +372,22 @@ void Switch::paintEvent(QPaintEvent *)
     QColor fill = Motion::mix(off, accent, on);
     if (!isEnabled())
         fill.setAlphaF(0.4f);
+    const qreal radius = std::min<qreal>(theme.radius(QStringLiteral("sm")), track.height() / 3);
     painter.setPen(QPen(theme.color(QStringLiteral("color.line.subtle")), 1.0));
     painter.setBrush(fill);
-    painter.drawRoundedRect(track, track.height() / 2, track.height() / 2);
+    painter.drawRoundedRect(track, radius, radius);
     const qreal knob = track.height() - 4;
     const qreal x = track.left() + 2 + (track.width() - knob - 4) * on;
     painter.setPen(Qt::NoPen);
     painter.setBrush(theme.color(on > 0.5 ? QStringLiteral("color.text.onAccent") : QStringLiteral("color.text.primary")));
-    painter.drawEllipse(QRectF(x, track.top() + 2, knob, knob));
+    painter.drawRoundedRect(QRectF(x, track.top() + 2, knob, knob), radius - 1, radius - 1);
+    if (!text().isEmpty()) {
+        painter.setPen(palette().color(isEnabled() ? QPalette::WindowText : QPalette::PlaceholderText));
+        const QRectF words(track.right() + themeSpace(QStringLiteral("sm")), 0, width() - track.right() - themeSpace(QStringLiteral("sm")), height());
+        painter.drawText(words, Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(text(), Qt::ElideRight, int(words.width())));
+    }
     if (hasFocus())
-        paintFocusRing(painter, track.adjusted(-2, -2, 2, 2), (track.height() + 4) / 2);
+        paintFocusRing(painter, track.adjusted(-2, -2, 2, 2), radius + 2);
 }
 
 } // namespace gitease::ui

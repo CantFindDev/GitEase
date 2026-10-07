@@ -224,7 +224,7 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     , m_fileRefs(new FileRefCompleter(m_text))
     , m_search(new SearchField(core::L(QStringLiteral("notes.searchPlaceholder")), this))
     , m_age(new QComboBox(this))
-    , m_mentionsMe(new QCheckBox(core::L(QStringLiteral("notes.mentionsMe")), this))
+    , m_mentionsMe(new Switch(core::L(QStringLiteral("notes.mentionsMe")), this))
 {
     auto *title = new QLabel(core::L(QStringLiteral("notes.viewTitle")), this);
     QFont titleFont = themeFont(QStringLiteral("title"));
@@ -291,7 +291,7 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     m_age->setToolTip(core::L(QStringLiteral("notes.age.name")));
     connect(m_age, &QComboBox::currentIndexChanged, this, &NotesView::applyFilter);
     m_mentionsMe->setToolTip(core::L(QStringLiteral("notes.mentionsMeHint")));
-    connect(m_mentionsMe, &QCheckBox::toggled, this, &NotesView::applyFilter);
+    connect(m_mentionsMe, &Switch::toggled, this, &NotesView::applyFilter);
     connect(backend.state(), &core::RepositoryState::opened, this, &NotesView::readWhoIAm);
     readWhoIAm();
     connect(m_text, &QLineEdit::returnPressed, this, &NotesView::postNote);

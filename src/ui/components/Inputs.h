@@ -107,6 +107,8 @@ class Switch final : public QAbstractButton {
     Q_OBJECT
 public:
     explicit Switch(QWidget *parent = nullptr);
+    /// A switch with `text` beside it, which also turns it on and off when clicked.
+    explicit Switch(const QString &text, QWidget *parent = nullptr);
 
     QSize sizeHint() const override;
 

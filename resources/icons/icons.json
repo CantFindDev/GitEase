@@ -370,6 +370,54 @@
     "backdrop": {
       "file": "backdrop.svg",
       "what": "what shows behind a picture: a square with two of its quarters filled, like a transparency grid"
+    },
+    "unreal-level": {
+      "file": "unreal-level.svg",
+      "what": "an Unreal level: a framed landscape"
+    },
+    "unreal-blueprint": {
+      "file": "unreal-blueprint.svg",
+      "what": "an Unreal Blueprint: boxes joined by a wire"
+    },
+    "unreal-data": {
+      "file": "unreal-data.svg",
+      "what": "Unreal data (lists of choices, tables): a grid"
+    },
+    "unreal-input": {
+      "file": "unreal-input.svg",
+      "what": "an Unreal input setting: a game controller"
+    },
+    "unreal-effect": {
+      "file": "unreal-effect.svg",
+      "what": "an Unreal particle effect: sparkles"
+    },
+    "unreal-interface": {
+      "file": "unreal-interface.svg",
+      "what": "an Unreal screen layout: a window with a picture and lines"
+    },
+    "mark-edited": {
+      "file": "mark-edited.svg",
+      "what": "the glyph inside a yellow edited mark: a pencil"
+    },
+    "mark-new": {
+      "file": "mark-new.svg",
+      "what": "the glyph inside a green new mark: a plus"
+    },
+    "mark-deleted": {
+      "file": "mark-deleted.svg",
+      "what": "the glyph inside a red deleted mark: a minus"
+    },
+    "mark-renamed": {
+      "file": "mark-renamed.svg",
+      "what": "the glyph inside a blue renamed or moved mark: an arrow"
+    },
+    "grid-view": {
+      "file": "grid-view.svg",
+      "what": "show files as picture tiles: four squares"
+    },
+    "group-by": {
+      "file": "group-by.svg",
+      "what": "how a list is grouped: stacked layers"
     }
   }
 }

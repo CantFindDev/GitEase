@@ -253,7 +253,20 @@ QStringList GraphView::versionNames() const
         if (!names.contains(lane->name))
             names.append(lane->name);
     }
+    for (const core::TimelineMark &mark : m_timeline.marks) {
+        if (!names.contains(mark.name))
+            names.append(mark.name);
+    }
     return names;
+}
+
+QString GraphView::laneNameFor(const QString &version) const
+{
+    for (const core::TimelineMark &mark : m_timeline.marks) {
+        if (mark.name == version && mark.row >= 0 && mark.row < m_timeline.rows.size())
+            return laneAt(m_timeline.rows[mark.row].lane).name;
+    }
+    return version;
 }
 
 QColor GraphView::versionColor(const QString &name) const
@@ -262,14 +275,18 @@ QColor GraphView::versionColor(const QString &name) const
         if (lane.name == name)
             return Theme::instance().versionColor(lane.colorIndex);
     }
+    for (const core::TimelineMark &mark : m_timeline.marks) {
+        if (mark.name == name)
+            return Theme::instance().versionColor(mark.colorIndex);
+    }
     return Theme::instance().color(QStringLiteral("color.text.muted"));
 }
 
 qreal GraphView::laneOpacity(int lane) const
 {
     const QString &name = laneAt(lane).name;
-    const auto under = [&name](const QString &focus) {
-        return focus.isEmpty() || name == focus ? 1.0 : 0.0;
+    const auto under = [this, &name](const QString &focus) {
+        return focus.isEmpty() || name == focus || name == laneNameFor(focus) ? 1.0 : 0.0;
     };
     return under(m_previousFocus) * (1 - m_focusBlend) + under(m_focusVersion) * m_focusBlend;
 }
@@ -297,6 +314,14 @@ void GraphView::setFocusVersion(const QString &name)
             glideTo(QPointF(card.center().x(), card.top() + height() / (3 * zoom)), zoom,
                     Motion::duration(QStringLiteral("slow")) * 2);
         }
+        return;
+    }
+    for (const core::TimelineMark &mark : std::as_const(m_timeline.marks)) {
+        if (mark.name != name || mark.row < 0)
+            continue;
+        const qreal zoom = std::exp(m_logZoom.target());
+        const QRectF card = cardRect(mark.row);
+        glideTo(QPointF(card.center().x(), card.top() + height() / (3 * zoom)), zoom, Motion::duration(QStringLiteral("slow")) * 2);
         return;
     }
 }
@@ -1128,6 +1153,7 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
         painter->drawPixmap(QRectF(0, 0, text.picture.width() / scale, text.picture.height() / scale), text.picture,
                             QRectF(text.picture.rect()));
 
+        drawVersionFlags(painter, row, smallFont);
         if (row == m_timeline.headRow) {
             painter->setPen(Qt::NoPen);
             painter->setBrush(laneColor);
@@ -1144,6 +1170,28 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
             text.picture = QPixmap();
             return true;
         });
+    }
+}
+
+void GraphView::drawVersionFlags(QPainter *painter, int row, const QFont &font)
+{
+    QList<std::pair<QString, int>> flags;
+    for (const core::TimelineMark &mark : std::as_const(m_timeline.marks)) {
+        if (mark.row == row)
+            flags.emplaceBack(mark.name, mark.colorIndex);
+    }
+    if (flags.isEmpty())
+        return;
+    const core::TimelineLane &owner = laneAt(m_timeline.rows[row].lane);
+    if (owner.fromVersion && owner.tipRow == row)
+        flags.prepend({owner.name, owner.colorIndex});
+    qreal right = kCardWidth;
+    for (auto it = flags.crbegin(); it != flags.crend(); ++it) {
+        const QSizeF chip = tagChipSize(it->first, font);
+        right -= chip.width();
+        paintTagChip(*painter, QRectF(right, -chip.height() - 4, chip.width(), chip.height()), it->first, font,
+                     Theme::instance().versionColor(it->second));
+        right -= 4;
     }
 }
 

@@ -1,6 +1,7 @@
 #include "ui/dialogs/AddServerDialog.h"
 
 #include "core/i18n/Localization.h"
+#include "ui/components/Inputs.h"
 #include "ui/dialogs/PublishDialog.h"
 #include "ui/online/Connections.h"
 #include "ui/online/HostSession.h"
@@ -27,7 +28,7 @@ AddServerDialog::AddServerDialog(Connections &connections, const QString &projec
     , m_byAddress(new QRadioButton(core::L(QStringLiteral("servers.addExisting")), this))
     , m_account(new QComboBox(this))
     , m_name(new QLineEdit(PublishDialog::repositoryNameFromFolder(projectName), this))
-    , m_private(new QCheckBox(core::L(QStringLiteral("servers.private")), this))
+    , m_private(new Switch(core::L(QStringLiteral("servers.private")), this))
     , m_address(new QLineEdit(this))
     , m_problem(new QLabel(this))
     , m_buttons(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this))

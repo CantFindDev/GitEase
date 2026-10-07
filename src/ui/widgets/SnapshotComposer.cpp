@@ -1,4 +1,5 @@
 #include "ui/widgets/TagPicker.h"
+#include "ui/components/Inputs.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/TagLook.h"
 #include "ui/widgets/SnapshotComposer.h"
@@ -70,7 +71,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     : QWidget(parent)
     , m_tag(new ChipComboBox(this))
     , m_scope(new QLineEdit(this))
-    , m_breaking(new QCheckBox(core::L(QStringLiteral("composer.breaking")), this))
+    , m_breaking(new Switch(core::L(QStringLiteral("composer.breaking")), this))
     , m_title(new QLineEdit(this))
     , m_description(new QPlainTextEdit(this))
     , m_hint(new QLabel(this))
@@ -111,7 +112,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
         if (!m_restoringDraft)
             emit draftChanged();
     });
-    connect(m_breaking, &QCheckBox::toggled, this, [this] {
+    connect(m_breaking, &Switch::toggled, this, [this] {
         if (!m_restoringDraft)
             emit draftChanged();
     });
@@ -129,7 +130,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
         else if (auto *line = qobject_cast<QLineEdit *>(field))
             connect(line, &QLineEdit::textChanged, this, &SnapshotComposer::updatePreview);
         else if (auto *box = qobject_cast<QCheckBox *>(field))
-            connect(box, &QCheckBox::toggled, this, &SnapshotComposer::updatePreview);
+            connect(box, &Switch::toggled, this, &SnapshotComposer::updatePreview);
     }
 
     m_description->setFont(themeFont(QStringLiteral("md")));

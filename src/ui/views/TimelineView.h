@@ -12,6 +12,7 @@
 
 #include <functional>
 
+class QAbstractItemView;
 class QComboBox;
 class QHBoxLayout;
 class QCheckBox;
@@ -38,6 +39,8 @@ class AppSettings;
 
 namespace gitease::ui {
 
+class Switch;
+
 class FlowLayout;
 
 class MentionCompleter;
@@ -49,6 +52,7 @@ class Avatar;
 class Chip;
 class GraphView;
 class FileRefCompleter;
+class FileListControls;
 class Skeleton;
 class PillButton;
 class SearchField;
@@ -69,6 +73,10 @@ public:
 
     // Loads lazily: only while the tab is visible, and again when something changed.
     void setActive(bool active);
+    /// Covers the snapshots with a skeleton until `version`'s have loaded (a switch started).
+    void beginSwitch(const QString &version);
+    /// Takes the skeleton away again, for a switch that did not happen.
+    void endSwitch();
 
     // Advanced mode adds what a Git user wants to see: the snapshot's short id and its refs
     // (docs/01). It also decides whether kept work can be thrown away.
@@ -158,6 +166,8 @@ private:
     void showFilePreview(const QModelIndex &index);
     void updateRestoreButton();
     void showFileContextMenu(const QPoint &position);
+    /// The right-click menu for the file under `position` in `view` (the rows or the grid).
+    void showFileContextMenuIn(QAbstractItemView *view, const QPoint &position);
     void showTimelineMenu(const QPoint &position);
     void showRowMenu(int row, const QPoint &globalPosition);
     void selectRow(int row);
@@ -196,6 +206,8 @@ private:
     QLabel *m_heading;
     QLineEdit *m_search = nullptr; // History only: finding one snapshot among hundreds
     QStackedWidget *m_stack;
+    Skeleton *m_switchCover = nullptr;
+    QString m_switchTarget; ///< the version a switch is going to; its first load ends the skeleton
     QListView *m_list;      // the history of one version: one straight line
     GraphView *m_graph = nullptr; // "All versions": the canvas, built only for that mode
     QComboBox *m_versionFocus = nullptr;  // "All versions": which version is brought forward
@@ -217,7 +229,7 @@ private:
     std::function<QString(const QString &)> m_emailFor;
     MentionCompleter *m_noteMentions = nullptr;
     SearchField *m_fileSearch;
-    SegmentedToggle *m_fileArrangement;
+    FileListControls *m_fileArrange = nullptr; ///< Group by, List / Grid and the grid for the snapshot's files
     QWidget *m_actions;
     FlowLayout *m_actionsLayout; ///< wraps onto more lines rather than widening the details pane
     QWidget *m_hereLine; ///< "Your project folder is this snapshot right now", above the buttons
@@ -237,7 +249,7 @@ private:
     bool takeWantedFile(const QList<core::FileChange> &files);
     QWidget *m_noteBox;         ///< the note being written under the snapshot's details (docs/06)
     QLineEdit *m_noteText;
-    QCheckBox *m_noteAboutFile; ///< ticked: the note is about the chosen file, not the whole snapshot
+    Switch *m_noteAboutFile; ///< ticked: the note is about the chosen file, not the whole snapshot
     QPushButton *m_notePost;
     DiffView *m_preview;
 

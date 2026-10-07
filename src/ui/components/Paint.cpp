@@ -101,8 +101,12 @@ QString stateColorToken(core::ChangeKind kind)
 void paintStatusGlyph(QPainter &painter, const QRectF &rect, core::ChangeKind kind)
 {
     const int size = int(std::min(rect.width(), rect.height()));
-    const QPixmap glyph = Icons::instance().pixmap(stateIconName(kind), size, stateColorToken(kind));
     const QRectF target(rect.center().x() - size / 2.0, rect.center().y() - size / 2.0, size, size);
+    if (kind != core::ChangeKind::LeftOut) {
+        paintChangeBadge(painter, target.adjusted(1, 1, -1, -1), kind);
+        return;
+    }
+    const QPixmap glyph = Icons::instance().pixmap(stateIconName(kind), size, stateColorToken(kind));
     painter.drawPixmap(target.toRect(), glyph);
 }
 
@@ -195,6 +199,46 @@ void paintTagChip(QPainter &painter, const QRectF &rect, const QString &text, co
     painter.setFont(font);
     painter.setPen(color);
     painter.drawText(chip, Qt::AlignCenter, text);
+    painter.restore();
+}
+
+void paintChangeBadge(QPainter &painter, const QRectF &rect, core::ChangeKind kind)
+{
+    QString state = QStringLiteral("modified");
+    QString glyph = QStringLiteral("mark-edited");
+    switch (kind) {
+    case core::ChangeKind::New:
+        state = QStringLiteral("added");
+        glyph = QStringLiteral("mark-new");
+        break;
+    case core::ChangeKind::Deleted:
+        state = QStringLiteral("deleted");
+        glyph = QStringLiteral("mark-deleted");
+        break;
+    case core::ChangeKind::Renamed:
+        state = QStringLiteral("renamed");
+        glyph = QStringLiteral("mark-renamed");
+        break;
+    case core::ChangeKind::Conflicted:
+        state = QStringLiteral("conflict");
+        glyph = QStringLiteral("warning");
+        break;
+    case core::ChangeKind::Modified:
+    case core::ChangeKind::LeftOut:
+        break;
+    }
+    const Theme &theme = Theme::instance();
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(theme.color(QStringLiteral("color.state.") + state));
+    const qreal radius = std::min<qreal>(theme.radius(QStringLiteral("sm")), rect.width() / 4);
+    painter.drawRoundedRect(rect, radius, radius);
+    const qreal inset = rect.width() * 0.18;
+    const QRectF glyphRect = rect.adjusted(inset, inset, -inset, -inset);
+    const qreal ratio = painter.device() ? painter.device()->devicePixelRatioF() : 1.0;
+    QPixmap mark = Icons::instance().pixmap(glyph, int(std::ceil(glyphRect.width() * ratio)), QStringLiteral("color.state.markInk"));
+    painter.drawPixmap(glyphRect, mark, QRectF(mark.rect()));
     painter.restore();
 }
 

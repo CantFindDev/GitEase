@@ -39,6 +39,9 @@ constexpr int kPadding = 6;
 /// Below this row width the Size column is left out, so the name keeps its room. The row is what
 /// the delegate can measure; 420 px of row is about the 640 px of workspace docs/ui/05 §1c names.
 constexpr int kSizeColumnMinRowWidth = 420;
+/// Rows narrower than these leave out the Changed and Location columns, so names keep their room.
+constexpr int kModifiedColumnMinRowWidth = 520;
+constexpr int kLocationColumnMinRowWidth = 760;
 
 core::ChangeKind kindOf(const QModelIndex &index)
 {
@@ -158,16 +161,28 @@ FileTreeDelegate::Columns FileTreeDelegate::columnsFor(const QRect &rowRect, con
         return columns;
     const Theme &theme = Theme::instance();
     const int right = rowRect.right() - kPadding - 1;
+    int edge = right;
     if (model->hasSizes() && rowRect.width() >= kSizeColumnMinRowWidth) {
         columns.sizeRight = right;
         columns.sizeLeft = right - theme.size(QStringLiteral("column.size"), 96);
+        edge = columns.sizeLeft - kPadding;
+    }
+    if (model->hasModifiedTimes() && rowRect.width() >= kModifiedColumnMinRowWidth) {
+        columns.modifiedRight = edge;
+        columns.modifiedLeft = edge - theme.size(QStringLiteral("column.modified"), 132);
+        edge = columns.modifiedLeft - kPadding;
+    }
+    if (model->grouping() != core::FileTreeModel::Grouping::Folders && rowRect.width() >= kLocationColumnMinRowWidth) {
+        columns.locationRight = edge;
+        columns.locationLeft = edge - theme.size(QStringLiteral("column.location"), 200);
+        edge = columns.locationLeft - kPadding;
     }
     if (model->reservingOffered()) {
         const int gap = themeSpace(QStringLiteral("xs"));
         const int glyph = theme.size(QStringLiteral("glyph"), 12);
         const int width = std::max(fittingWidth(themeFont(QStringLiteral("sm")), core::L(QStringLiteral("files.column.reserved"))), glyph + 2)
             + glyph + 3 * gap;
-        columns.reservedRight = columns.hasSize() ? columns.sizeLeft - kPadding : right;
+        columns.reservedRight = edge;
         columns.reservedLeft = columns.reservedRight - width;
     }
     return columns;
@@ -229,8 +244,7 @@ QPixmap FileTreeDelegate::thumbnail(const QString &repoRelativePath, int size) c
 {
     if (m_root.isEmpty())
         return {};
-    const core::FileCategory category = core::categoryFor(repoRelativePath);
-    if (category != core::FileCategory::Picture && category != core::FileCategory::Video && category != core::FileCategory::Model)
+    if (!core::mayHaveThumbnail(repoRelativePath))
         return {};
     ThumbnailService &service = ThumbnailService::instance();
     if (!m_listening) {
@@ -244,6 +258,13 @@ QPixmap FileTreeDelegate::thumbnail(const QString &repoRelativePath, int size) c
     QPixmap picture = service.thumbnail(core::PathUtils::absolutePath(m_root, repoRelativePath), int(size * ratio));
     picture.setDevicePixelRatio(ratio);
     return picture;
+}
+
+QString FileTreeDelegate::iconFor(const QString &repoRelativePath) const
+{
+    if (m_root.isEmpty() || !core::isUnrealAsset(repoRelativePath))
+        return fileKindIcon(repoRelativePath);
+    return unrealKindIcon(ThumbnailService::instance().unrealKind(core::PathUtils::absolutePath(m_root, repoRelativePath)));
 }
 
 QString FileTreeDelegate::badgeText(core::ChangeKind kind)
@@ -320,8 +341,10 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
 
     if (folder) {
         const int iconSize = theme.size(QStringLiteral("icon.sm"), 16);
+        const QString groupIcon = index.data(core::FileTreeModel::GroupIconRole).toString();
         const QPixmap folderIcon = Icons::instance().pixmap(
-            opt.state.testFlag(QStyle::State_Open) ? QStringLiteral("folder-open") : QStringLiteral("folder"),
+            !groupIcon.isEmpty() ? groupIcon
+            : opt.state.testFlag(QStyle::State_Open) ? QStringLiteral("folder-open") : QStringLiteral("folder"),
             iconSize, muted);
         painter->drawPixmap(QRect(content.left(), content.center().y() - iconSize / 2, iconSize, iconSize), folderIcon);
         content.setLeft(content.left() + iconSize + kPadding);
@@ -374,7 +397,8 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
             fitted.moveCenter(iconRect.center());
             painter->drawPixmap(fitted, picture);
         } else {
-            painter->drawPixmap(iconRect, Icons::instance().pixmap(fileKindIcon(path), iconSize, muted));
+            const QString icon = iconFor(path);
+            painter->drawPixmap(iconRect, Icons::instance().pixmap(icon, iconSize, kindColorToken(icon)));
         }
         painter->setOpacity(1.0);
         textRect.setLeft(textRect.left() + iconSize + kPadding);
@@ -405,6 +429,29 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
             }
         }
 
+        if (!conflicted && columns.hasModified()) {
+            const QRect cell(columns.modifiedLeft, content.top(), columns.modifiedRight - columns.modifiedLeft, content.height());
+            textRect.setRight(std::min(textRect.right(), cell.left() - kPadding));
+            const QDateTime changed = index.data(core::FileTreeModel::ModifiedRole).toDateTime();
+            if (changed.isValid()) {
+                painter->setFont(themeFont(QStringLiteral("sm")));
+                painter->setPen(muted);
+                painter->drawText(cell, Qt::AlignVCenter | Qt::AlignLeft,
+                                  painter->fontMetrics().elidedText(QLocale().toString(changed, QLocale::ShortFormat), Qt::ElideRight, cell.width()));
+                painter->setFont(opt.font);
+            }
+        }
+        if (!conflicted && columns.hasLocation()) {
+            const QRect cell(columns.locationLeft, content.top(), columns.locationRight - columns.locationLeft, content.height());
+            textRect.setRight(std::min(textRect.right(), cell.left() - kPadding));
+            const QString filePath = index.data(core::FileTreeModel::PathRole).toString();
+            const QString folderPath = filePath.contains(QLatin1Char('/')) ? core::PathUtils::displayPath(filePath.section(QLatin1Char('/'), 0, -2)) : QString();
+            painter->setFont(themeFont(QStringLiteral("sm")));
+            painter->setPen(muted);
+            painter->drawText(cell, Qt::AlignVCenter | Qt::AlignLeft, painter->fontMetrics().elidedText(folderPath, Qt::ElideMiddle, cell.width()));
+            painter->setFont(opt.font);
+        }
+
         const QRect lock = conflicted ? QRect() : lockRect(card, index);
         if (columns.hasReserved() && !conflicted)
             textRect.setRight(std::min(textRect.right(), columns.reservedLeft - kPadding));
@@ -418,7 +465,7 @@ void FileTreeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         // (docs/ui/01 principle 3).
         const QString normalized = QString(text).replace(QLatin1Char('\\'), QLatin1Char('/'));
         const int slash = normalized.lastIndexOf(QLatin1Char('/'));
-        const QString folderPart = slash >= 0 ? normalized.left(slash + 1) : QString();
+        const QString folderPart = slash >= 0 && !columns.hasLocation() ? normalized.left(slash + 1) : QString();
         const QString file = slash >= 0 ? normalized.mid(slash + 1) : normalized;
         const int dot = file.lastIndexOf(QLatin1Char('.'));
         const QString stem = dot > 0 ? file.left(dot) : file; // ".gitignore" keeps its whole name

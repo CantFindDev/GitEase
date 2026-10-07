@@ -30,6 +30,7 @@
 #include "ui/components/Inputs.h"
 #include "ui/components/Labels.h"
 #include "ui/components/RegionSplit.h"
+#include "ui/components/FileListControls.h"
 #include "ui/components/Skeleton.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/shell/Profile.h"
@@ -38,6 +39,7 @@
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/SnapshotComposer.h"
 
+#include <QActionGroup>
 #include <QCheckBox>
 #include <QDesktopServices>
 #include <QDir>
@@ -46,10 +48,12 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QSlider>
 #include <QTimer>
 #include <QToolButton>
 #include <QSplitter>
@@ -116,7 +120,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_renameText(new QLabel(m_renameBanner))
     , m_selectAll(new QCheckBox(core::L(QStringLiteral("changes.changedFiles")), this))
     , m_search(new SearchField(core::L(QStringLiteral("changes.searchPlaceholder")), this))
-    , m_arrangement(new SegmentedToggle(this))
+
     , m_summary(new QLabel(this))
     , m_bulkBar(new QWidget(this))
     , m_bulkText(new QLabel(m_bulkBar))
@@ -180,20 +184,6 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
         updateCounts();
     });
 
-    // Folders, one list, or grouped by what happened, side by side rather than behind a menu.
-    m_arrangement->addOption(QStringLiteral("tree-view"), core::L(QStringLiteral("changes.arrangeFolders")));
-    m_arrangement->addOption(QStringLiteral("list-view"), core::L(QStringLiteral("changes.arrangeList")));
-    m_arrangement->addOption(QStringLiteral("filter"), core::L(QStringLiteral("changes.arrangeByState")));
-    m_arrangement->setAccessibleName(core::L(QStringLiteral("changes.showAsHint")));
-    m_arrangement->setToolTip(core::L(QStringLiteral("changes.showAsHint")));
-    m_arrangement->setCurrentIndex(m_model.grouping() == core::FileTreeModel::Grouping::Flat ? 1
-                                   : m_model.grouping() == core::FileTreeModel::Grouping::ByChange ? 2 : 0);
-    connect(m_arrangement, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
-        m_model.setGrouping(index == 1 ? core::FileTreeModel::Grouping::Flat
-                            : index == 2 ? core::FileTreeModel::Grouping::ByChange
-                                         : core::FileTreeModel::Grouping::Folders);
-        updateCounts();
-    });
     m_summary->setFont(themeFont(QStringLiteral("sm")));
     m_summary->setForegroundRole(QPalette::PlaceholderText);
 
@@ -359,7 +349,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     searchRow->addWidget(m_search, 2);
     searchRow->addStretch(1);
     searchRow->addWidget(m_showLeftOut);
-    searchRow->addWidget(m_arrangement);
+    m_searchRow = searchRow;
     auto *countRow = new QHBoxLayout;
     countRow->setSpacing(themeSpace(QStringLiteral("sm")));
     countRow->addWidget(m_selectAll);
@@ -378,6 +368,16 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_columns = new FileTableHeader(m_files, m_model, left);
     m_table = FileTableHeader::framed(m_columns, m_files, left);
     leftLayout->addWidget(m_table, 1);
+    m_arrange = new FileListControls(m_files, m_table, m_model, m_settings, this);
+    m_arrange->addTo(m_searchRow);
+    leftLayout->addWidget(m_arrange->grid(), 1);
+    m_arrange->setRepositoryRoot(m_state.root());
+    connect(&m_state, &core::RepositoryState::opened, m_arrange, [this] { m_arrange->setRepositoryRoot(m_state.root()); });
+    connect(m_arrange, &FileListControls::contextMenuRequested, this, &ChangesView::showContextMenuIn);
+    connect(m_arrange, &FileListControls::arrangementChanged, this, [this] {
+        onListRebuilt();
+        updateCounts();
+    });
     leftLayout->addWidget(m_emptyState, 1);
     m_skeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_files);
 
@@ -425,6 +425,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     auto *regions = new RegionSplit(QStringLiteral("changes"), left, right, core::L(QStringLiteral("layout.viewerName")),
                                     settings, this);
     regions->watchList(m_files);
+    regions->watchList(m_arrange->grid());
     connect(m_preview, &DiffView::closeRequested, regions, &RegionSplit::dismiss);
 
     auto *layout = new QVBoxLayout(this);
@@ -591,7 +592,10 @@ void ChangesView::updateCounts()
     m_table->setVisible(listShown);
     m_emptyState->setVisible(!waiting && !leftOutShown && (total == 0 || nothingMatches));
     m_search->setEnabled(total > 0 || searching || !m_model.leftOut().isEmpty());
-    m_arrangement->setEnabled(total > 0 || searching || !m_model.leftOut().isEmpty());
+    if (m_arrange) {
+        m_arrange->setEnabled(total > 0 || searching || !m_model.leftOut().isEmpty());
+        m_arrange->setListShown(listShown);
+    }
 }
 
 void ChangesView::updateSelectionActions()
@@ -703,18 +707,23 @@ void ChangesView::updateSizes()
 {
     const QList<core::FileChange> &files = m_model.files();
     QHash<QString, qint64> sizes;
+    QHash<QString, QDateTime> changed;
     if (files.size() <= kMaxSizedFiles) {
         sizes.reserve(files.size());
+        changed.reserve(files.size());
         const QString root = m_state.root();
         for (const core::FileChange &file : files) {
             if (file.kind == core::ChangeKind::Deleted)
                 continue;
             const QFileInfo info(core::PathUtils::absolutePath(root, file.path));
-            if (info.isFile())
+            if (info.isFile()) {
                 sizes.insert(file.path, info.size());
+                changed.insert(file.path, info.lastModified());
+            }
         }
     }
     m_model.setSizes(std::move(sizes));
+    m_model.setModifiedTimes(std::move(changed));
 }
 
 void ChangesView::showDecisionFor(const QModelIndex &index, const QPoint &globalPosition)
@@ -1095,9 +1104,14 @@ void ChangesView::includeCaseRenames()
 
 void ChangesView::showContextMenu(const QPoint &position)
 {
-    const QModelIndex at = m_files->indexAt(position);
+    showContextMenuIn(m_files, position);
+}
+
+void ChangesView::showContextMenuIn(QAbstractItemView *view, const QPoint &position)
+{
+    const QModelIndex at = view->indexAt(position);
     if (at.isValid() && at.data(core::FileTreeModel::KindRole).toInt() == int(core::ChangeKind::LeftOut)) {
-        showLeftOutMenu(at.data(core::FileTreeModel::PathRole).toString(), m_files->viewport()->mapToGlobal(position));
+        showLeftOutMenu(at.data(core::FileTreeModel::PathRole).toString(), view->viewport()->mapToGlobal(position));
         return;
     }
     const QList<core::FileChange> files = selectedFiles();
@@ -1123,7 +1137,7 @@ void ChangesView::showContextMenu(const QPoint &position)
                                                         : core::L(QStringLiteral("changes.discardChangesCountFilesMore"), {{QStringLiteral("count"), files.size()}}));
     discard->setEnabled(m_runningActions == 0 && !anyConflicted);
 
-    const QModelIndex clicked = m_files->indexAt(position);
+    const QModelIndex clicked = view->indexAt(position);
     const QString clickedPath = clicked.isValid() ? clicked.data(core::FileTreeModel::PathRole).toString() : QString();
     const QString absolute = core::PathUtils::absolutePath(m_state.root(), clickedPath);
     QAction *open = menu.addAction(themeIcon(QStringLiteral("edit-file")),
@@ -1147,7 +1161,7 @@ void ChangesView::showContextMenu(const QPoint &position)
         addLeaveOutMenu(menu, clickedPath, isFolder, saved);
     }
 
-    QAction *chosen = menu.exec(m_files->viewport()->mapToGlobal(position));
+    QAction *chosen = menu.exec(view->viewport()->mapToGlobal(position));
     if (chosen == discard)
         confirmAndDiscard(files);
     else if (chosen == reveal)

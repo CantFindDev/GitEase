@@ -57,6 +57,25 @@ private slots:
         QCOMPARE(tokens.size(), SnapshotTags::defaults().size());
     }
 
+    void projectLookIsSharedAndFilledIn()
+    {
+        const QByteArray empty = "{}";
+        QCOMPARE(ProjectConfig::look(empty), ProjectConfig::ProjectLook{});
+        ProjectConfig::ProjectLook chosen{QStringLiteral("Island Game"), QStringLiteral("file-3d"), 3};
+        const QByteArray saved = ProjectConfig::withLook(ProjectConfig::withVersionColor(empty, QStringLiteral("main"), 2), chosen);
+        QCOMPARE(ProjectConfig::look(saved), chosen);
+        QCOMPARE(ProjectConfig::versionColors(saved).value(QStringLiteral("main")), 2);
+        QVERIFY(!ProjectConfig::withLook(saved, {}).contains("\"project\""));
+
+        const ProjectConfig::ProjectLook shown = ProjectConfig::shownLook({}, QStringLiteral("Unreality"), 8);
+        QCOMPARE(shown.name, QStringLiteral("Unreality"));
+        QVERIFY(shown.colorIndex >= 0 && shown.colorIndex < 8);
+        QCOMPARE(ProjectConfig::shownLook({}, QStringLiteral("Unreality"), 8).colorIndex, shown.colorIndex);
+        QCOMPARE(ProjectConfig::initialsOf(QStringLiteral("Game development demo")), QStringLiteral("GD"));
+        QCOMPARE(ProjectConfig::initialsOf(QStringLiteral("unreality")), QStringLiteral("UN"));
+        QCOMPARE(ProjectConfig::initialsOf(QStringLiteral("çağrı-gündüz")), QStringLiteral("ÇG"));
+    }
+
     void conventionsLiveInTheProjectConfig()
     {
         QCOMPARE(ProjectConfig::tagIdFor(QStringLiteral("Level design")), QStringLiteral("level-design"));

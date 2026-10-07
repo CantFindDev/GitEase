@@ -15,6 +15,8 @@ class IGitBackend;
 
 namespace gitease::ui {
 
+class Switch;
+
 // "Store big files properly": tick the kinds of file that are usually big (Photoshop, video, 3D).
 // Ticking one means the file itself is kept outside the history, so the project stays quick even
 // after hundreds of versions of a huge file. The change is saved as its own snapshot.
@@ -30,7 +32,7 @@ private:
     void setBusy(bool busy);
 
     core::IGitBackend &m_backend;
-    QHash<QString, QCheckBox *> m_boxes; // type id -> its checkbox
+    QHash<QString, Switch *> m_boxes; // type id -> its switch
     QLabel *m_intro;
     QLabel *m_problem;
     QLabel *m_summary;

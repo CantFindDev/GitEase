@@ -28,6 +28,7 @@ private slots:
     void photoshopThumbnailIsReadFromItsResource();
     void blenderPreviewIsReadFromItsBlock();
     void unrealThumbnailIsReadFromItsHeader();
+    void unrealAssetKindIsReadFromItsHeader();
 };
 
 namespace {
@@ -250,6 +251,36 @@ void TestInspector::unrealThumbnailIsReadFromItsHeader()
     QBuffer shortFile(&cut);
     QVERIFY(shortFile.open(QIODevice::ReadOnly));
     QVERIFY(!core::unrealThumbnail(shortFile));
+}
+
+void TestInspector::unrealAssetKindIsReadFromItsHeader()
+{
+    const auto named = [](const QByteArray &text) {
+        QByteArray bytes(4, '\0');
+        qToLittleEndian(qint32(text.size() + 1), bytes.data());
+        return bytes + text + '\0';
+    };
+    QByteArray package(4, '\0');
+    qToLittleEndian(quint32(0x9E2A83C1), package.data());
+    package += QByteArray(300 * 1024, 'x') + "/Script/Engine.Nope" + named("/Script/Engine.World")
+               + named("/Script/Engine.Blueprint") + QByteArray(64, '\0');
+    QBuffer file(&package);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(core::unrealAssetClass(file).value_or(QString()), QStringLiteral("World"));
+
+    QByteArray none(4, '\0');
+    qToLittleEndian(quint32(0x9E2A83C1), none.data());
+    none += QByteArray(1000, 'y');
+    QBuffer empty(&none);
+    QVERIFY(empty.open(QIODevice::ReadOnly));
+    QVERIFY(!core::unrealAssetClass(empty));
+
+    QCOMPARE(core::unrealKindOf(QStringLiteral("World")), QStringLiteral("level"));
+    QCOMPARE(core::unrealKindOf(QStringLiteral("MaterialInstanceConstant")), QStringLiteral("material"));
+    QCOMPARE(core::unrealKindOf(QStringLiteral("SoundAttenuation")), QStringLiteral("sound"));
+    QCOMPARE(core::unrealKindOf(QStringLiteral("FMODBank")), QStringLiteral("other"));
+    QVERIFY(core::mayHaveThumbnail(QStringLiteral("Content/Maps/Level.UMAP")));
+    QVERIFY(!core::mayHaveThumbnail(QStringLiteral("notes.txt")));
 }
 
 void TestInspector::folderGridTakesTheBiggestPictures()

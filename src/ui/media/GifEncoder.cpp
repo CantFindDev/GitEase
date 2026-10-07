@@ -6,7 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImageReader>
-#include <QTemporaryFile>
+#include <QTemporaryDir>
 
 #include <algorithm>
 
@@ -41,12 +41,12 @@ QByteArray write(const QList<Frame> &frames)
     if (frames.isEmpty())
         return {};
     const QSize size = frames.first().image.size();
-    // gif-h writes to a file by name: a temporary one, read back and removed.
-    QTemporaryFile file(QDir(QDir::tempPath()).filePath(QStringLiteral("gitease-gif-XXXXXX.gif")));
-    if (!file.open())
+    // gif-h writes to a file by name: one in a temporary folder, read back and removed with it.
+    const QTemporaryDir folder;
+    if (!folder.isValid())
         return {};
-    const QByteArray path = QFile::encodeName(file.fileName());
-    file.close();
+    const QString fileName = folder.filePath(QStringLiteral("picture.gif"));
+    const QByteArray path = QFile::encodeName(fileName);
     GifWriter writer{};
     if (!GifBegin(&writer, path.constData(), uint32_t(size.width()), uint32_t(size.height()), 10))
         return {};
@@ -56,7 +56,7 @@ QByteArray write(const QList<Frame> &frames)
         GifWriteFrame(&writer, rgba.constBits(), uint32_t(size.width()), uint32_t(size.height()), uint32_t(std::max(2, frame.delayMs / 10)));
     }
     GifEnd(&writer);
-    QFile written(file.fileName());
+    QFile written(fileName);
     return written.open(QIODevice::ReadOnly) ? written.readAll() : QByteArray();
 }
 

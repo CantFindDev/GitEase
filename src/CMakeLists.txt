@@ -63,6 +63,7 @@ add_library(gitease_core STATIC
     core/model/Selection.h
     core/model/Timeline.h
     core/lfs/BigFiles.h                core/lfs/BigFiles.cpp
+    core/lfs/LfsPointer.h              core/lfs/LfsPointer.cpp
     core/lfs/LargeFileTypes.h          core/lfs/LargeFileTypes.cpp
     core/lfs/IgnoreList.h              core/lfs/IgnoreList.cpp
     core/lfs/IgnoreTemplates.h         core/lfs/IgnoreTemplates.cpp
@@ -228,6 +229,7 @@ add_library(gitease_ui STATIC
     ui/widgets/DiffView.h            ui/widgets/DiffView.cpp
     ui/widgets/BinaryCard.h          ui/widgets/BinaryCard.cpp
     ui/preview/ThumbnailService.h    ui/preview/ThumbnailService.cpp
+    ui/preview/ModelThumbnailer.h    ui/preview/ModelThumbnailer.cpp
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
     ui/widgets/FileTableHeader.h     ui/widgets/FileTableHeader.cpp
     ui/widgets/NoteCardView.h        ui/widgets/NoteCardView.cpp
@@ -270,17 +272,23 @@ add_library(gitease_ui STATIC
     ui/widgets/VideoCompareView.h    ui/widgets/VideoCompareView.cpp
     ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp
+    ui/widgets/FileVersionDelegate.h ui/widgets/FileVersionDelegate.cpp
+    ui/widgets/FileTileDelegate.h    ui/widgets/FileTileDelegate.cpp
+    ui/components/FileListControls.h ui/components/FileListControls.cpp
+    ui/components/ProjectBadge.h     ui/components/ProjectBadge.cpp
 )
 target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings gitease_psd
                                  PRIVATE Qt6::Concurrent Qt6::Svg Qt6::Multimedia Qt6::MultimediaWidgets gitease_tsf gitease_gif
                                          Qt6::Quick Qt6::QuickWidgets
                                          # the 3D importer, read directly to measure a model (ModelMeasure)
                                          Qt6::Quick3DAssetImportPrivate Qt6::Quick3DAssetUtilsPrivate
-                                         Qt6::Quick3DUtilsPrivate)
+                                         Qt6::Quick3DUtilsPrivate
+                                         # off-screen drawing for 3D thumbnails (ModelThumbnailer)
+                                         Qt6::GuiPrivate)
 gitease_enable_warnings(gitease_ui)
 # The 3D viewer's scene. It is compiled in rather than read from resources/, because it is code,
 # not wording or colours: every word and colour it shows is handed to it from C++.
-qt_add_resources(gitease_ui "gitease_qml" PREFIX "/gitease" BASE ui/qml FILES ui/qml/ModelCompare.qml)
+qt_add_resources(gitease_ui "gitease_qml" PREFIX "/gitease" BASE ui/qml FILES ui/qml/ModelCompare.qml ui/qml/ModelThumbnail.qml)
 
 # ---- the application ----
 configure_file(app/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/app/version.h" @ONLY)

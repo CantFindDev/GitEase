@@ -5,10 +5,15 @@
 #include "core/errors/GitErrorTranslator.h"
 #include "core/fs/PathUtils.h"
 #include "core/fs/PreviewFiles.h"
+#include "core/lfs/LfsPointer.h"
+#include "core/preview/EmbeddedPreview.h"
+#include "core/preview/FileKinds.h"
 #include "core/parsing/DiffParser.h"
 #include "core/service/GitOperation.h"
 
+#include <QBuffer>
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 
@@ -201,6 +206,88 @@ void addNewFileSteps(ScriptedGitOperation &operation, const QString &root, const
         // viewer can offer it rendered rather than as a diff (docs/07).
         if (diff->kind != FileDiff::Kind::Image && !isMarkdownPath(diff->file.path) && !UnityMaterials::isMaterialPath(diff->file.path))
             diff->afterData.clear();
+        onResult(*diff);
+    });
+}
+
+/// How much of an Unreal package is read for its thumbnail; the picture sits in the package header.
+constexpr qint64 kUnrealHeadBytes = 16 * 1024 * 1024;
+
+/// The thumbnail inside the start of an Unreal package, or nothing.
+QByteArray unrealPicture(const QByteArray &head)
+{
+    QBuffer buffer;
+    buffer.setData(head);
+    if (!buffer.open(QIODevice::ReadOnly))
+        return {};
+    return unrealThumbnail(buffer).value_or(QByteArray());
+}
+
+/// Fills one side of an Unreal package: its real size and the start of the file. A snapshot's big
+/// file is read from the local big-file store only, so nothing is downloaded for a picture.
+void addUnrealSideSteps(ScriptedGitOperation &operation, const QString &root, const QString &revision,
+                        const QString &path, Side side, SharedDiff diff)
+{
+    const auto store = [side, diff](qint64 size, QByteArray head) {
+        (side == Side::Before ? diff->beforeSize : diff->afterSize) = size;
+        (side == Side::Before ? diff->beforeData : diff->afterData) = std::move(head);
+    };
+    if (revision.isEmpty()) {
+        operation.addAction([root, path, store](ScriptedGitOperation &) {
+            const QString absolute = PathUtils::absolutePath(root, path);
+            const QFileInfo info(absolute);
+            if (info.isFile())
+                store(info.size(), readHead(absolute, kUnrealHeadBytes));
+        });
+        return;
+    }
+    const QString object = revision + QLatin1Char(':') + path;
+    const GitCommand blob = readOnlyCommand(root, {QStringLiteral("cat-file"), QStringLiteral("blob"), object});
+    operation.addCommand(blob, [root, store](ScriptedGitOperation &op, const GitResult &result) {
+        if (!result.succeeded())
+            return;
+        const std::optional<QString> id = lfsPointerId(result.standardOutput);
+        if (!id) {
+            store(result.standardOutput.size(), result.standardOutput.left(kUnrealHeadBytes));
+            return;
+        }
+        const GitCommand gitDir = readOnlyCommand(root, {QStringLiteral("rev-parse"), QStringLiteral("--git-common-dir")});
+        op.addCommand(gitDir, [root, store, id = *id](ScriptedGitOperation &, const GitResult &dir) {
+            if (!dir.succeeded())
+                return;
+            const QString folder = QDir(root).absoluteFilePath(QString::fromUtf8(dir.standardOutput).trimmed());
+            const QString local = lfsObjectPath(folder, id);
+            const QFileInfo info(local);
+            if (info.isFile())
+                store(info.size(), readHead(local, kUnrealHeadBytes));
+        });
+    });
+}
+
+/// An Unreal package shown as its saved thumbnail, so it opens in the picture viewer with every
+/// comparison; a package with no thumbnail on either side stays a card.
+void addUnrealSteps(ScriptedGitOperation &operation, const QString &root, const Revisions &revisions,
+                    SharedDiff diff, Callback onResult)
+{
+    const bool hasBefore = diff->file.kind != ChangeKind::New && !revisions.before.isEmpty();
+    if (hasBefore) {
+        const QString beforePath = diff->file.originalPath.isEmpty() ? diff->file.path : diff->file.originalPath;
+        addUnrealSideSteps(operation, root, revisions.before, beforePath, Side::Before, diff);
+    }
+    if (diff->file.kind != ChangeKind::Deleted)
+        addUnrealSideSteps(operation, root, revisions.after, diff->file.path, Side::After, diff);
+    operation.addAction([diff, onResult](ScriptedGitOperation &) {
+        const QByteArray before = unrealPicture(diff->beforeData);
+        const QByteArray after = unrealPicture(diff->afterData);
+        diff->beforeData = before;
+        diff->afterData = after;
+        if (before.isEmpty() && after.isEmpty()) {
+            diff->kind = diff->beforeSize < 0 && diff->afterSize < 0 ? FileDiff::Kind::NoChanges : FileDiff::Kind::Binary;
+            diff->beforeData.clear();
+            diff->afterData.clear();
+        } else {
+            diff->kind = FileDiff::Kind::Image;
+        }
         onResult(*diff);
     });
 }
@@ -409,6 +496,10 @@ void addSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, co
         const bool hasBefore = file.kind != ChangeKind::New && !revisions.before.isEmpty();
         addMediaSteps(operation, repositoryRoot, revisions.before, revisions.after, media, hasBefore, diff,
                       std::move(onResult));
+        return;
+    }
+    if (isUnrealAsset(file.path)) {
+        addUnrealSteps(operation, repositoryRoot, revisions, diff, std::move(onResult));
         return;
     }
     if (file.kind == ChangeKind::New || revisions.before.isEmpty()) {

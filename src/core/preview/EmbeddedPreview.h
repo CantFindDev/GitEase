@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QString>
 
 #include <optional>
 
@@ -27,5 +28,9 @@ std::optional<RawPicture> blendThumbnail(QIODevice &file);
 /// The thumbnail the Unreal editor saves in a .uasset or .umap header, as the PNG or JPEG bytes it
 /// is stored as: the first picture behind a plausible width, height and byte count.
 std::optional<QByteArray> unrealThumbnail(QIODevice &file);
+
+/// The class of the asset a .uasset or .umap holds ("World", "Blueprint", "StaticMesh"): the first
+/// "/Script/<module>.<class>" name the package header records, which is its asset registry entry.
+std::optional<QString> unrealAssetClass(QIODevice &file);
 
 } // namespace gitease::core

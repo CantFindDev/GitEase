@@ -285,6 +285,36 @@ bool AppSettings::showLeftOut() const
     return m_settings.value(QStringLiteral("changes/showLeftOut"), false).toBool();
 }
 
+bool AppSettings::filesAsPictures() const
+{
+    return m_settings.value(QStringLiteral("studio/filesAsPictures"), false).toBool();
+}
+
+void AppSettings::setFilesAsPictures(bool pictures)
+{
+    m_settings.setValue(QStringLiteral("studio/filesAsPictures"), pictures);
+}
+
+int AppSettings::fileTileSide() const
+{
+    return m_settings.value(QStringLiteral("studio/fileTileSide"), 128).toInt();
+}
+
+void AppSettings::setFileTileSide(int side)
+{
+    m_settings.setValue(QStringLiteral("studio/fileTileSide"), side);
+}
+
+int AppSettings::fileGrouping() const
+{
+    return m_settings.value(QStringLiteral("studio/fileGrouping"), 0).toInt();
+}
+
+void AppSettings::setFileGrouping(int grouping)
+{
+    m_settings.setValue(QStringLiteral("studio/fileGrouping"), grouping);
+}
+
 void AppSettings::setShowLeftOut(bool shown)
 {
     m_settings.setValue(QStringLiteral("changes/showLeftOut"), shown);
@@ -343,13 +373,7 @@ void AppSettings::setAdvancedMode(bool advanced)
 
 bool AppSettings::destructiveActionsEnabled() const
 {
-    // Two conditions, not one: turning Advanced mode off has to take the dangerous actions with it.
-    return advancedMode() && m_settings.value(QStringLiteral("advanced/destructive"), false).toBool();
-}
-
-void AppSettings::setDestructiveActionsEnabled(bool enabled)
-{
-    m_settings.setValue(QStringLiteral("advanced/destructive"), enabled);
+    return true;
 }
 
 bool AppSettings::echoCommands() const

@@ -22,6 +22,8 @@ constexpr int kPsdThumbnailHeader = 28;
 constexpr quint32 kUnrealPackageTag = 0x9E2A83C1;
 /// How far into an Unreal package the thumbnail is looked for; it sits in the package header.
 constexpr qint64 kUnrealSearchBytes = 16 * 1024 * 1024;
+/// How much of an Unreal package is read at a time while looking for its class.
+constexpr qint64 kUnrealClassChunk = 256 * 1024;
 /// The largest side the Unreal editor saves a thumbnail at, with room to spare.
 constexpr qint32 kUnrealMaxSide = 4096;
 
@@ -151,6 +153,44 @@ std::optional<QByteArray> unrealThumbnail(QIODevice &file)
             && size <= head.size() - at)
             return head.mid(at, size);
         from = at + 1;
+    }
+}
+
+std::optional<QString> unrealAssetClass(QIODevice &file)
+{
+    QByteArray head = file.read(kUnrealClassChunk);
+    if (head.size() < 4 || qFromLittleEndian<quint32>(head.constData()) != kUnrealPackageTag)
+        return std::nullopt;
+    const QByteArray script("/Script/");
+    qsizetype from = 4;
+    while (true) {
+        const qsizetype at = head.indexOf(script, from);
+        if (at < 0 || at + 300 > head.size()) {
+            if (head.size() >= kUnrealSearchBytes || file.atEnd()) {
+                if (at < 0)
+                    return std::nullopt;
+            } else {
+                from = std::max<qsizetype>(4, head.size() - 300);
+                head += file.read(kUnrealClassChunk);
+                continue;
+            }
+        }
+        from = at + 1;
+        if (at < 4)
+            continue;
+        const qint32 length = qFromLittleEndian<qint32>(head.constData() + at - 4);
+        if (length <= qint32(script.size()) || length > 256 || at + length > head.size() || head.at(at + length - 1) != '\0')
+            continue;
+        const QByteArray name = head.mid(at, length - 1);
+        const qsizetype dot = name.lastIndexOf('.');
+        if (dot <= script.size())
+            continue;
+        const QByteArray className = name.mid(dot + 1);
+        const bool plain = !className.isEmpty() && std::all_of(className.cbegin(), className.cend(), [](char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+        });
+        if (plain)
+            return QString::fromLatin1(className);
     }
 }
 

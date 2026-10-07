@@ -25,6 +25,7 @@
 #include "ui/components/FileMenu.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/FileRefCompleter.h"
+#include "ui/components/FileListControls.h"
 #include "ui/components/Skeleton.h"
 #include "ui/components/ZoomControls.h"
 #include "ui/components/FloatingPanel.h"
@@ -124,7 +125,6 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_notesByFile(new QScrollArea(this))
     , m_notesTitle(new QLabel(this))
     , m_fileSearch(new SearchField(core::L(QStringLiteral("history.filterFiles")), this))
-    , m_fileArrangement(new SegmentedToggle(this))
     , m_actions(new QWidget(this))
     , m_actionsLayout(new FlowLayout(m_actions, themeSpace(QStringLiteral("sm"))))
     , m_hereLine(new QWidget(this))
@@ -265,16 +265,6 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         }
     });
 
-    m_fileArrangement->addOption(QStringLiteral("tree-view"), core::L(QStringLiteral("changes.arrangeFolders")));
-    m_fileArrangement->addOption(QStringLiteral("list-view"), core::L(QStringLiteral("changes.arrangeList")));
-    m_fileArrangement->addOption(QStringLiteral("filter"), core::L(QStringLiteral("changes.arrangeByState")));
-    m_fileArrangement->setAccessibleName(core::L(QStringLiteral("changes.showAsHint")));
-    connect(m_fileArrangement, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
-        m_files->setGrouping(index == 1 ? core::FileTreeModel::Grouping::Flat
-                             : index == 2 ? core::FileTreeModel::Grouping::ByChange
-                                          : core::FileTreeModel::Grouping::Folders);
-        m_fileTree->expandAll();
-    });
     connect(m_fileSearch, &SearchField::searchChanged, this, [this](const QString &text) {
         m_files->setFilter(text);
         m_fileSearch->setMatchCount(text.isEmpty() ? -1 : m_files->visibleFileCount());
@@ -302,12 +292,18 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
 
     m_fileTree->setModel(m_files);
     m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); }, &platform);
+    m_preview->setPictureSource(&m_backend);
     connect(m_preview, &DiffView::closeRequested, this, [this] {
         m_fileTree->selectionModel()->clear();
         m_selectedFilePath.clear();
         updateRestoreButton();
     });
-    m_fileTree->setItemDelegate(new FileTreeDelegate(m_fileTree));
+    auto *fileDelegate = new FileTreeDelegate(m_fileTree);
+    m_fileTree->setItemDelegate(fileDelegate);
+    if (core::RepositoryState *state = m_backend.state()) {
+        fileDelegate->setRepositoryRoot(state->root());
+        connect(state, &core::RepositoryState::opened, fileDelegate, [fileDelegate, state] { fileDelegate->setRepositoryRoot(state->root()); });
+    }
     m_fileTree->setHeaderHidden(true);
     m_fileTree->setUniformRowHeights(true);
     m_fileTree->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -337,7 +333,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_noteMentions = new MentionCompleter(m_noteText);
     m_noteRefs = new FileRefCompleter(m_noteText);
     m_filesSkeleton = new Skeleton(Skeleton::Shape::FileRows, this, m_fileTree);
-    m_noteAboutFile = new QCheckBox(m_noteBox);
+    m_noteAboutFile = new Switch(m_noteBox);
     m_noteAboutFile->setToolTip(core::L(QStringLiteral("notes.aboutFileHint")));
     m_notePost = new QPushButton(core::L(QStringLiteral("notes.post")), m_noteBox);
     m_notePost->setIcon(themeIcon(QStringLiteral("edit-file")));
@@ -397,7 +393,6 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     filesRow->addWidget(m_fileSearch, 2);
     filesRow->addWidget(m_filesLabel);
     filesRow->addStretch(1);
-    filesRow->addWidget(m_fileArrangement);
     detailsLayout->addLayout(titleRow);
     detailsLayout->addWidget(m_originalTitle);
     detailsLayout->addLayout(metaRow);
@@ -438,7 +433,18 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     detailsLayout->addWidget(m_leaveNoteRow);
     detailsLayout->addWidget(m_noteBox);
     detailsLayout->addLayout(filesRow);
-    detailsLayout->addWidget(FileTableHeader::withHeader(m_fileTree, *m_files, this), 1);
+    QWidget *fileTable = FileTableHeader::withHeader(m_fileTree, *m_files, this);
+    detailsLayout->addWidget(fileTable, 1);
+    m_fileArrange = new FileListControls(m_fileTree, fileTable, *m_files, m_settings, this);
+    m_fileArrange->addTo(filesRow);
+    detailsLayout->addWidget(m_fileArrange->grid(), 1);
+    m_fileArrange->setListShown(true);
+    if (core::RepositoryState *state = m_backend.state()) {
+        m_fileArrange->setRepositoryRoot(state->root());
+        connect(state, &core::RepositoryState::opened, m_fileArrange, [this, state] { m_fileArrange->setRepositoryRoot(state->root()); });
+    }
+    connect(m_fileArrange, &FileListControls::arrangementChanged, m_fileTree, &QTreeView::expandAll);
+    connect(m_fileArrange, &FileListControls::contextMenuRequested, this, &TimelineView::showFileContextMenuIn);
     detailsLayout->addLayout(restoreRow);
 
     auto *layout = new QVBoxLayout(this);
@@ -456,6 +462,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         auto *regions = new RegionSplit(QStringLiteral("history"), details, m_preview, core::L(QStringLiteral("layout.viewerName")),
                                         m_settings, this);
         regions->watchList(m_fileTree);
+        regions->watchList(m_fileArrange->grid());
         connect(m_preview, &DiffView::closeRequested, regions, &RegionSplit::dismiss);
         right = regions;
     }
@@ -698,6 +705,21 @@ void TimelineView::onStatusChanged()
     }
 }
 
+void TimelineView::beginSwitch(const QString &version)
+{
+    if (!m_switchCover)
+        m_switchCover = Skeleton::covering(m_mode == Mode::AllVersions ? Skeleton::Shape::Graph : Skeleton::Shape::Snapshots, m_stack);
+    m_switchTarget = version;
+    m_switchCover->start(core::L(QStringLiteral("project.loadingVersion"), {{QStringLiteral("version"), version}}));
+}
+
+void TimelineView::endSwitch()
+{
+    m_switchTarget.clear();
+    if (m_switchCover)
+        m_switchCover->stop();
+}
+
 void TimelineView::reloadIfNeeded()
 {
     if (m_active && m_needsReload && !m_loading && m_state.isOpen() && m_state.hasStatus())
@@ -708,6 +730,7 @@ void TimelineView::reload()
 {
     m_needsReload = false;
     m_loading = true;
+    const QString loading = m_state.status().isVisiting() ? QString() : m_state.status().versionName;
     QPointer<TimelineView> self(this);
     const bool allVersions = m_mode == Mode::AllVersions;
     const auto operation = m_backend.loadTimeline(allVersions, [self](const core::Timeline &timeline) {
@@ -760,12 +783,15 @@ void TimelineView::reload()
         self->selectRow(row);
     });
     onFinished(this, operation,
-        [this] {
+        [this, loading] {
             m_loading = false;
+            if (!m_switchTarget.isEmpty() && loading == m_switchTarget)
+                endSwitch();
             reloadIfNeeded(); // something changed while loading
         },
         [this](const core::UserFacingError &error) {
             m_loading = false;
+            endSwitch();
             if (error.isError()) {
                 m_emptyState->setText(QStringLiteral("%1\n%2").arg(error.title(), error.message()));
                 m_stack->setCurrentWidget(m_emptyState);
@@ -1266,7 +1292,12 @@ void TimelineView::updateRestoreButton()
 
 void TimelineView::showFileContextMenu(const QPoint &position)
 {
-    const core::FileChange *file = m_files->fileAt(m_fileTree->indexAt(position));
+    showFileContextMenuIn(m_fileTree, position);
+}
+
+void TimelineView::showFileContextMenuIn(QAbstractItemView *view, const QPoint &position)
+{
+    const core::FileChange *file = m_files->fileAt(view->indexAt(position));
     if (!file)
         return;
     QMenu menu(this);
@@ -1281,7 +1312,7 @@ void TimelineView::showFileContextMenu(const QPoint &position)
     }
     addFileOpenActions(menu, this, m_backend, m_platform, file->path);
     const core::FileChange chosen = *file;
-    QAction *picked = menu.exec(m_fileTree->viewport()->mapToGlobal(position));
+    QAction *picked = menu.exec(view->viewport()->mapToGlobal(position));
     if (restore && picked == restore)
         confirmAndRestore(chosen);
 }

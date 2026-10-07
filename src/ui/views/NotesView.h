@@ -23,6 +23,8 @@ class IGitBackend;
 
 namespace gitease::ui {
 
+class Switch;
+
 class EmptyState;
 class FileRefCompleter;
 class MentionCompleter;
@@ -97,7 +99,7 @@ private:
     FileRefCompleter *m_fileRefs;
     SearchField *m_search;
     QComboBox *m_age;
-    QCheckBox *m_mentionsMe;
+    Switch *m_mentionsMe;
     QList<NoteGroup> m_allGroups;   ///< every group, before the filter
     std::function<QString(const QString &)> m_emailFor;
     QString m_me;                   ///< the user's note userId, empty until read

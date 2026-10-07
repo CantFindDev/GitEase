@@ -20,11 +20,18 @@ void paintSkeleton(QPainter &painter, const QRectF &rect, qreal radius);
 class Skeleton final : public QWidget {
     Q_OBJECT
 public:
-    enum class Shape { FileRows, Preview };
+    enum class Shape {
+        FileRows, ///< rows of a file list, over a list
+        Preview,  ///< a picture with its details, placed in a layout
+        Snapshots, ///< people with their snapshot cards under them, covering what was there (the rail, History)
+        Graph,    ///< a column of snapshot cards on the canvas, covering it (All versions)
+    };
 
     /// A skeleton of `shape`. FileRows lies over `list`'s viewport and follows its size; Preview
     /// is placed in a layout like any widget.
     Skeleton(Shape shape, QWidget *parent, QAbstractScrollArea *list = nullptr);
+    /// A Snapshots or Graph skeleton that covers `cover` completely and follows its size.
+    static Skeleton *covering(Shape shape, QWidget *cover);
 
     /// Shows the skeleton if loading takes longer than the short wait; `what` is said once.
     void start(const QString &what);
@@ -34,11 +41,14 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    /// The Snapshots and Graph shapes, on the covered widget's own background.
+    void paintCards(QPainter &painter);
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     Shape m_shape;
     QAbstractScrollArea *m_list;
+    QWidget *m_follow = nullptr; ///< the widget whose whole area this covers
     QTimer *m_delay;
     QTimer *m_breath;
     bool m_loading = false;

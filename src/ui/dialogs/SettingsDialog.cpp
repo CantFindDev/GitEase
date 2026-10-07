@@ -206,9 +206,6 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     const int advancedSection = addSection(core::L(QStringLiteral("settings.advanced")), QString(), QStringLiteral("console"));
     auto *advanced = new Switch(this);
     addRow(advancedSection, core::L(QStringLiteral("settings.advancedMode")), core::L(QStringLiteral("settings.advancedModeHint")), advanced);
-    auto *destructive = new Switch(this);
-    addRow(advancedSection, core::L(QStringLiteral("settings.destructiveActions")), core::L(QStringLiteral("settings.destructiveActionsHint")),
-           destructive, true);
     auto *wording = choice(this);
     wording->addItem(core::L(QStringLiteral("settings.giteaseWords")), false);
     wording->addItem(core::L(QStringLiteral("settings.gitWords")), true);
@@ -223,17 +220,13 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         emit advancedModeChanged(on);
         emit wordingChanged();
     });
-    connect(destructive, &Switch::toggled, this, [this](bool on) {
-        m_settings.setDestructiveActionsEnabled(on);
-        emit advancedModeChanged(m_settings.advancedMode());
-    });
     connect(wording, &QComboBox::currentIndexChanged, this, [this, wording] {
         m_settings.setGitWording(wording->currentData().toBool());
         emit wordingChanged();
     });
     connect(echo, &Switch::toggled, this, [this](bool on) { m_settings.setEchoCommands(on); });
 
-    m_reload = [this, theme, motion, keep, space, advanced, destructive, wording, echo, tagsOn, volume, mentions, arrivals, language] {
+    m_reload = [this, theme, motion, keep, space, advanced, wording, echo, tagsOn, volume, mentions, arrivals, language] {
         const QSignalBlocker blockLanguage(language);
         const QSignalBlocker blockMentions(mentions);
         const QSignalBlocker blockArrivals(arrivals);
@@ -244,7 +237,6 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         const QSignalBlocker blockKeep(keep);
         const QSignalBlocker blockSpace(space);
         const QSignalBlocker blockAdvanced(advanced);
-        const QSignalBlocker blockDestructive(destructive);
         const QSignalBlocker blockWording(wording);
         const QSignalBlocker blockEcho(echo);
         language->setCurrentIndex(std::max(0, language->findData(m_settings.language())));
@@ -264,7 +256,6 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         }
         space->setCurrentIndex(chosenSpace);
         advanced->setChecked(m_settings.advancedMode());
-        destructive->setChecked(m_settings.destructiveActionsEnabled());
         wording->setCurrentIndex(m_settings.gitWording() ? 1 : 0);
         echo->setChecked(m_settings.echoCommands());
     };

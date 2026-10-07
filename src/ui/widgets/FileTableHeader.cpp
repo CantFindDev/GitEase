@@ -22,9 +22,10 @@ namespace gitease::ui {
 /// pointing the way the list is sorted while it is the column in use.
 class FileTableHeader::Column final : public QAbstractButton {
 public:
-    Column(const QString &nameKey, Qt::Alignment alignment, QWidget *parent)
+    Column(const QString &nameKey, Qt::Alignment alignment, QWidget *parent, const QString &iconName = {})
         : QAbstractButton(parent)
         , m_name(core::L(nameKey))
+        , m_iconName(iconName)
         , m_alignment(alignment)
     {
         setFont(themeFont(QStringLiteral("sm")));
@@ -51,7 +52,7 @@ public:
     /// The width the words and the arrow need.
     int naturalWidth() const
     {
-        return fittingWidth(font(), m_name) + arrowSize() + themeSpace(QStringLiteral("xs")) * 3;
+        return fittingWidth(font(), m_name) + arrowSize() + iconRoom() + themeSpace(QStringLiteral("xs")) * 3;
     }
 
 protected:
@@ -63,9 +64,15 @@ protected:
                                                                : QStringLiteral("color.text.muted"));
         const int gap = themeSpace(QStringLiteral("xs"));
         const int arrow = arrowSize();
-        const int textWidth = std::min(fittingWidth(font(), m_name), width() - arrow - gap * 2);
-        const int total = textWidth + gap + arrow;
-        const int left = m_alignment.testFlag(Qt::AlignRight) ? width() - total - gap : gap;
+        const int icon = iconRoom();
+        const int textWidth = std::min(fittingWidth(font(), m_name), width() - arrow - icon - gap * 2);
+        const int total = icon + textWidth + gap + arrow;
+        int left = m_alignment.testFlag(Qt::AlignRight) ? width() - total - gap : gap;
+        if (icon > 0) {
+            const int side = arrowSize();
+            painter.drawPixmap(QRect(left, (height() - side) / 2, side, side), Icons::instance().pixmap(m_iconName, side, ink));
+            left += icon;
+        }
         painter.setPen(ink);
         painter.drawText(QRect(left, 0, textWidth, height()), Qt::AlignVCenter | Qt::AlignLeft,
                          fontMetrics().elidedText(m_name, Qt::ElideRight, textWidth));
@@ -81,8 +88,11 @@ protected:
 
 private:
     int arrowSize() const { return Theme::instance().size(QStringLiteral("glyph"), 12); }
+    /// The room the column's icon takes before its name, or 0 without one.
+    int iconRoom() const { return m_iconName.isEmpty() ? 0 : arrowSize() + themeSpace(QStringLiteral("xs")); }
 
     QString m_name;
+    QString m_iconName;
     Qt::Alignment m_alignment;
     bool m_sorted = false;
     Qt::SortOrder m_order = Qt::AscendingOrder;
@@ -92,10 +102,14 @@ FileTableHeader::FileTableHeader(QTreeView *view, core::FileTreeModel &model, QW
     : QWidget(parent)
     , m_view(view)
     , m_model(model)
-    , m_name(new Column(QStringLiteral("files.column.name"), Qt::AlignLeft, this))
-    , m_size(new Column(QStringLiteral("files.column.size"), Qt::AlignRight, this))
-    , m_reserved(new Column(QStringLiteral("files.column.reserved"), Qt::AlignLeft, this))
+    , m_name(new Column(QStringLiteral("files.column.name"), Qt::AlignLeft, this, QStringLiteral("file-text")))
+    , m_size(new Column(QStringLiteral("files.column.size"), Qt::AlignRight, this, QStringLiteral("big-file")))
+    , m_reserved(new Column(QStringLiteral("files.column.reserved"), Qt::AlignLeft, this, QStringLiteral("lock")))
+    , m_modified(new Column(QStringLiteral("files.column.modified"), Qt::AlignLeft, this, QStringLiteral("history")))
+    , m_location(new Column(QStringLiteral("files.column.location"), Qt::AlignLeft, this, QStringLiteral("folder")))
 {
+    connect(m_modified, &QAbstractButton::clicked, this, [this] { sortBy(core::FileTreeModel::SortKey::Modified); });
+    connect(m_location, &QAbstractButton::clicked, this, [this] { sortBy(core::FileTreeModel::SortKey::Location); });
     setAccessibleName(core::L(QStringLiteral("files.column.header")));
     connect(m_name, &QAbstractButton::clicked, this, [this] { sortBy(core::FileTreeModel::SortKey::Name); });
     connect(m_size, &QAbstractButton::clicked, this, [this] { sortBy(core::FileTreeModel::SortKey::Size); });
@@ -185,7 +199,7 @@ void FileTableHeader::resizeEvent(QResizeEvent *event)
 void FileTableHeader::sortBy(core::FileTreeModel::SortKey key)
 {
     using Key = core::FileTreeModel::SortKey;
-    Qt::SortOrder order = key == Key::Name ? Qt::AscendingOrder : Qt::DescendingOrder;
+    Qt::SortOrder order = key == Key::Name || key == Key::Location ? Qt::AscendingOrder : Qt::DescendingOrder;
     if (key == m_model.sortKey())
         order = m_model.sortOrder() == Qt::AscendingOrder ? Qt::DescendingOrder : Qt::AscendingOrder;
     m_model.setSort(key, order);
@@ -218,6 +232,16 @@ void FileTableHeader::relayout()
         m_size->setGeometry(columns.sizeLeft, 0, columns.sizeRight - columns.sizeLeft + 1, height());
         nameRight = columns.sizeLeft - 1;
     }
+    m_modified->setVisible(columns.hasModified());
+    if (columns.hasModified()) {
+        m_modified->setGeometry(columns.modifiedLeft, 0, columns.modifiedRight - columns.modifiedLeft + 1, height());
+        nameRight = std::min(nameRight, columns.modifiedLeft - 1);
+    }
+    m_location->setVisible(columns.hasLocation());
+    if (columns.hasLocation()) {
+        m_location->setGeometry(columns.locationLeft, 0, columns.locationRight - columns.locationLeft + 1, height());
+        nameRight = std::min(nameRight, columns.locationLeft - 1);
+    }
     m_reserved->setVisible(columns.hasReserved());
     if (columns.hasReserved()) {
         m_reserved->setGeometry(columns.reservedLeft, 0, columns.reservedRight - columns.reservedLeft + 1, height());
@@ -228,11 +252,15 @@ void FileTableHeader::relayout()
 
     // A column that is no longer shown cannot be the one the list is sorted by.
     if ((m_model.sortKey() == Key::Size && !columns.hasSize() && !m_model.hasSizes())
-        || (m_model.sortKey() == Key::Reserved && !m_model.hasLocks()))
+        || (m_model.sortKey() == Key::Reserved && !m_model.hasLocks())
+        || (m_model.sortKey() == Key::Modified && !m_model.hasModifiedTimes())
+        || (m_model.sortKey() == Key::Location && !columns.hasLocation()))
         m_model.setSort(Key::Name, Qt::AscendingOrder);
     m_name->setSorted(m_model.sortKey() == Key::Name, m_model.sortOrder());
     m_size->setSorted(m_model.sortKey() == Key::Size, m_model.sortOrder());
     m_reserved->setSorted(m_model.sortKey() == Key::Reserved, m_model.sortOrder());
+    m_modified->setSorted(m_model.sortKey() == Key::Modified, m_model.sortOrder());
+    m_location->setSorted(m_model.sortKey() == Key::Location, m_model.sortOrder());
 }
 
 } // namespace gitease::ui
