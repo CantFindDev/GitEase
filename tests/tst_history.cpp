@@ -722,7 +722,8 @@ private slots:
 
         // The first shared commit started from the older settings, so main keeps its colour.
         QFile config(SharedRecords::settingsFile(m_repo->root(), QStringLiteral("config.json")));
-        QVERIFY(config.fileName().startsWith(m_service->state()->localFolder()));
+        // Read from the local copy, not the project folder (its full path can be spelt differently: /private/var, short names).
+        QVERIFY2(QFileInfo(config.fileName()).absolutePath().endsWith(QLatin1StringView("gitease/shared")), qPrintable(config.fileName()));
         QVERIFY(config.open(QIODevice::ReadOnly));
         const QByteArray json = config.readAll();
         QCOMPARE(ProjectConfig::versionColors(json).value(QStringLiteral("main")), 2);
