@@ -243,7 +243,7 @@ void GitService::addShareSteps(ScriptedGitOperation &operation, const QString &r
                              });
     }
     operation.addAction([this, root, remote, mine, theirs](ScriptedGitOperation &self) {
-        const auto upload = [this, root, remote](ScriptedGitOperation &step) {
+        const auto upload = [root, remote](ScriptedGitOperation &step) {
             step.addCommand(writeCommand(root, {QStringLiteral("push"), QStringLiteral("--quiet"), remote,
                                                 sharedRef() + QLatin1Char(':') + sharedRef()}),
                             [](ScriptedGitOperation &, const GitResult &) {}); // refused: the next check puts it together
