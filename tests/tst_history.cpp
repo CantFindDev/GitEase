@@ -371,6 +371,7 @@ private slots:
         QFile copy(SharedRecords::settingsFile(m_repo->root(), SharedRecords::sharedPathOf(path)));
         QVERIFY(copy.open(QIODevice::ReadOnly));
         QCOMPARE(copy.readAll(), QByteArray("RIFF-not-really"));
+        copy.close(); // Windows keeps an open file from being removed
 
         const auto removed = track(m_service->saveProducerTag(QString()));
         QTRY_VERIFY_WITH_TIMEOUT(removed->finished, 30000);

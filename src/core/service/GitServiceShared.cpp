@@ -204,14 +204,16 @@ void GitService::addMirrorSharedSteps(ScriptedGitOperation &operation, const QSt
             for (auto it = tree.begin(); it != tree.end();)
                 it = SharedRecords::isMirrored(it.key()) ? std::next(it) : tree.erase(it);
             QDir().mkpath(mirror);
+            // A copy that can't go yet (open in a player on Windows) is tried again on the next refresh:
+            // the marker is only written once the copy matches the shared history.
+            auto complete = std::make_shared<bool>(true);
             QDirIterator files(mirror, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
             while (files.hasNext()) {
                 const QString path = files.next();
                 const QString relative = QDir(mirror).relativeFilePath(path);
-                if (relative != QLatin1StringView(".commit") && !tree.contains(relative))
-                    QFile::remove(path);
+                if (relative != QLatin1StringView(".commit") && !tree.contains(relative) && !QFile::remove(path))
+                    *complete = false;
             }
-            auto complete = std::make_shared<bool>(true);
             for (auto it = tree.cbegin(); it != tree.cend(); ++it) {
                 const QString target = QDir(mirror).filePath(it.key());
                 step.addCommand(GitCommand{{QStringLiteral("cat-file"), QStringLiteral("blob"), it.value()}, root},
