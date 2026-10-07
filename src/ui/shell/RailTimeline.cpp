@@ -846,7 +846,7 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     connect(&m_state, &core::RepositoryState::statusChanged, this, [this] {
         const core::RepoStatus &status = m_state.status();
         const QString key = status.versionName + QLatin1Char('|') + status.headCommit + QLatin1Char('|')
-            + status.upstream + QLatin1Char('|') + QString::number(status.behindCount);
+            + status.upstream + QLatin1Char('|') + QString::number(status.behindCount) + QLatin1Char('|') + status.sharedCommit;
         refreshCounts();
         if (key != m_loadedFor)
             reload();
@@ -1021,7 +1021,7 @@ void RailTimeline::reload()
     QTimer::singleShot(kPlaceholderDelayMs + 10, viewport(), QOverload<>::of(&QWidget::update));
     const core::RepoStatus &status = m_state.status();
     m_loadedFor = status.versionName + QLatin1Char('|') + status.headCommit + QLatin1Char('|') + status.upstream
-        + QLatin1Char('|') + QString::number(status.behindCount);
+        + QLatin1Char('|') + QString::number(status.behindCount) + QLatin1Char('|') + status.sharedCommit;
     const QString loading = status.isVisiting() ? QString() : status.versionName;
     QPointer<RailTimeline> self(this);
     onFinished(this, m_backend.loadTimeline(false, [self](const core::Timeline &timeline) {

@@ -1,5 +1,7 @@
 #include "core/notes/Notes.h"
 
+#include "core/i18n/Localization.h"
+
 #include <QTest>
 #include <QTimeZone>
 
@@ -22,6 +24,8 @@ private slots:
     void mentionsFindPeopleAndEveryone();
     void pendingNotesBelongToNoSnapshotYet();
     void correctionsKeepTheirKindAndTheNewestWins();
+    void aNoteChangedOnTwoComputersKeepsTheLastChange();
+    void oldSettingsSnapshotsAreHiddenToo();
 
 private:
     static NoteFile sample();
@@ -228,6 +232,52 @@ void TestNotes::correctionsKeepTheirKindAndTheNewestWins()
     NotesBySnapshot onlyCorrections = groupNotes({{QStringLiteral(".gitease/notes/u/1.json"), first}}, {}, history);
     QCOMPARE(takeCorrections(onlyCorrections).size(), 1);
     QVERIFY(onlyCorrections.isEmpty());
+}
+
+void TestNotes::aNoteChangedOnTwoComputersKeepsTheLastChange()
+{
+    const QDateTime base(QDate(2026, 10, 7), QTime(9, 0), QTimeZone::UTC);
+    NoteFile ours = sample();
+    ours.entries.first().createdAt = base;
+    NoteEntry second = ours.entries.first();
+    second.id = QStringLiteral("e2");
+    second.text = QStringLiteral("only here");
+    NoteFile theirs = ours;
+    ours.entries.append(second);
+    theirs.entries.first().text = QStringLiteral("edited there");
+    theirs.entries.first().editedAt = base.addSecs(60);
+
+    NoteFile together = mergedNoteFile(ours, theirs);
+    QCOMPARE(together.entries.size(), 2);
+    QCOMPARE(together.entries.first().text, QStringLiteral("edited there"));
+    QCOMPARE(together.entries.at(1).text, QStringLiteral("only here"));
+
+    NoteFile deleted = ours;
+    deleted.entries.first().deleted = true;
+    deleted.entries.first().text.clear();
+    deleted.entries.first().editedAt = base.addSecs(60);
+    together = mergedNoteFile(theirs, deleted); // edited and deleted at the same moment: deleted
+    QVERIFY(together.entries.first().deleted);
+}
+
+void TestNotes::oldSettingsSnapshotsAreHiddenToo()
+{
+    QVERIFY(Localization::instance().load(QStringLiteral("en")));
+    const QDateTime when(QDate(2026, 10, 7), QTime(9, 0), QTimeZone::UTC);
+    for (const QString &title : {L(QStringLiteral("snapshotMessage.teamTags")),
+                                 L(QStringLiteral("snapshotMessage.versionColor"), {{QStringLiteral("version"), QStringLiteral("çizimler 2")}}),
+                                 L(QStringLiteral("snapshotMessage.projectLook")), L(QStringLiteral("snapshotMessage.producerTag"))}) {
+        QVERIFY2(isOldSettingsTitle(title), qPrintable(title));
+    }
+    for (const QString &title : {L(QStringLiteral("snapshotMessage.leftOutKind"), {{QStringLiteral("kind"), QStringLiteral("video")}}),
+                                 QStringLiteral("Update the tags and conventions in chapter 2")}) {
+        QVERIFY2(!isOldSettingsTitle(title), qPrintable(title));
+    }
+    Snapshot marked = snapshot(QStringLiteral("a"), L(QStringLiteral("snapshotMessage.teamTags")), when);
+    QVERIFY(!isNoteSnapshot(marked)); // the title alone is not enough: the timeline checks its files
+    markAsNoteSnapshot(marked);
+    QVERIFY(isNoteSnapshot(marked));
+    QCOMPARE(marked.subject, L(QStringLiteral("snapshotMessage.teamTags")));
 }
 
 #include "tst_notes.moc"

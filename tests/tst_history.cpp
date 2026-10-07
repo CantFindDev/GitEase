@@ -1,4 +1,7 @@
 #include "core/notes/Notes.h"
+#include "core/i18n/Localization.h"
+#include "core/local/ProjectConfig.h"
+#include "core/local/SharedRecords.h"
 #include "core/history/TimelineLayout.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitService.h"
@@ -9,6 +12,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -51,6 +55,7 @@ private slots:
         qputenv("GIT_CONFIG_GLOBAL", m_configDir.filePath(QStringLiteral("gitconfig")).toUtf8());
         qputenv("GIT_CONFIG_NOSYSTEM", "1");
         m_platform = platform::createPlatform();
+        QVERIFY2(Localization::instance().load(QStringLiteral("en")), "resources/i18n/en.json not found");
     }
 
     void init()
@@ -356,17 +361,24 @@ private slots:
         const QString userId = noteUserId(QString::fromUtf8(m_repo->git({QStringLiteral("config"), QStringLiteral("user.email")})).trimmed());
         const QString path = QStringLiteral(".gitease/tags/") + userId + QStringLiteral(".wav");
 
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
         const auto saved = track(m_service->saveProducerTag(sound));
         QTRY_VERIFY_WITH_TIMEOUT(saved->finished, 30000);
         QVERIFY2(saved->succeeded(), qPrintable(saved->error.title() + saved->error.details));
-        QCOMPARE(m_repo->git({QStringLiteral("show"), QStringLiteral("--name-only"), QStringLiteral("--format="), QStringLiteral("HEAD")}).trimmed(),
-                 path.toUtf8());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head); // no snapshot
+        QCOMPARE(sharedFiles(QStringLiteral("tags")), QStringList{SharedRecords::sharedPathOf(path)});
+        QFile copy(SharedRecords::settingsFile(m_repo->root(), SharedRecords::sharedPathOf(path)));
+        QVERIFY(copy.open(QIODevice::ReadOnly));
+        QCOMPARE(copy.readAll(), QByteArray("RIFF-not-really"));
 
         const auto removed = track(m_service->saveProducerTag(QString()));
         QTRY_VERIFY_WITH_TIMEOUT(removed->finished, 30000);
         QVERIFY(removed->succeeded());
+        QVERIFY(sharedFiles(QStringLiteral("tags")).isEmpty());
+        QVERIFY(!QFileInfo::exists(copy.fileName()));
         QVERIFY(!m_repo->exists(path));
-        QVERIFY(m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease/tags")}).trimmed().isEmpty());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
     }
 
     void restoreFileMakesANewSnapshotAndKeepsHistory()
@@ -399,21 +411,25 @@ private slots:
         QCOMPARE(restored->error.kind, UserFacingError::Kind::NotAllowed);
     }
 
-    void aNoteIsItsOwnSnapshotAndListedUnderItsTarget()
+    void aNoteMakesNoSnapshotAndIsListedUnderItsTarget()
     {
         const Timeline before = loadTimeline(false);
         const Snapshot *story = findSnapshot(before, QStringLiteral("Story edit"));
         QVERIFY(story);
         m_repo->writeFile(QStringLiteral("story.txt"), "one\ntwo\nunsaved\n");
         refresh();
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
 
         const auto added = track(m_service->addNote(*story, QStringLiteral("story.txt"), QStringLiteral("  Needs a third line  ")));
         QTRY_VERIFY_WITH_TIMEOUT(added->finished, 30000);
         QVERIFY2(added->succeeded(), qPrintable(added->error.details));
 
         const Timeline after = loadTimeline(false);
-        QVERIFY(isNoteSnapshot(after.rows.first().snapshot));
-        QVERIFY(loadFiles(after.rows.first().snapshot).isEmpty());
+        QCOMPARE(after.rows.size(), before.rows.size());
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
+        QVERIFY(m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).isEmpty());
+        QCOMPARE(m_service->state()->status().sharedCommit,
+                 QString::fromUtf8(m_repo->git({QStringLiteral("rev-parse"), QString(SharedRecords::kRef)})).trimmed());
         QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("one\ntwo\nunsaved\n"));
         QVERIFY(findFile(m_service->state()->status().files, QStringLiteral("story.txt")));
 
@@ -423,7 +439,7 @@ private slots:
         QVERIFY(loaded->succeeded());
         QCOMPARE(sources.files.size(), 1);
         QVERIFY(isNotePath(sources.files.first().first));
-        QCOMPARE(sources.addedIn.value(sources.files.first().first), after.rows.first().snapshot.id);
+        QCOMPARE(sources.files.first().second.targetCommit, story->id);
 
         QList<Snapshot> history;
         for (const TimelineRow &row : after.rows)
@@ -470,12 +486,16 @@ private slots:
 
         runOk(m_service->deleteNote(notes.first()));
         QVERIFY(notesOn(QStringLiteral("Story edit")).isEmpty());
-        QVERIFY(!m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).contains("json"));
+        QVERIFY(m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).isEmpty());
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")})).trimmed(),
+                 QStringLiteral("Merge branch 'cover-ideas'")); // none of it made a snapshot
 
         m_repo->writeFile(QStringLiteral("story.txt"), "one\ntwo\nthree\n");
         refresh();
         runOk(m_service->saveSnapshot(QStringLiteral("Third line"), {*findFile(m_service->state()->status().files, QStringLiteral("story.txt"))},
                                       QStringLiteral("Please read this one"), {QString(kEveryoneMention)}));
+        QCOMPARE(m_repo->git({QStringLiteral("show"), QStringLiteral("--name-only"), QStringLiteral("--format="), QStringLiteral("HEAD")}).trimmed(),
+                 QByteArray("story.txt"));
         notes = notesOn(QStringLiteral("Third line"));
         QCOMPARE(notes.size(), 1);
         QCOMPARE(notes.first().text, QStringLiteral("Please read this one"));
@@ -511,12 +531,16 @@ private slots:
         for (const FileChange &file : state.status().files)
             QVERIFY(!isNotePath(file.path));
 
+        QVERIFY(!m_repo->exists(QStringLiteral(".gitease"))); // it waits on this computer, not in the project
+
         runOk(m_service->saveSnapshot(QStringLiteral("Other"), {*findFile(state.status().files, QStringLiteral("other.txt"))}));
         QCOMPARE(state.pendingNotes().size(), 1);
-        QVERIFY(!m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).contains("json"));
+        QVERIFY(m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).isEmpty());
 
         runOk(m_service->saveSnapshot(QStringLiteral("Ending"), {*findFile(state.status().files, QStringLiteral("story.txt"))}));
         QVERIFY(state.pendingNotes().isEmpty());
+        QCOMPARE(m_repo->git({QStringLiteral("show"), QStringLiteral("--name-only"), QStringLiteral("--format="), QStringLiteral("HEAD")}).trimmed(),
+                 QByteArray("story.txt"));
         NoteSources sources;
         runOk(m_service->loadNotes([&sources](const NoteSources &result) { sources = result; }));
         const Timeline timeline = loadTimeline(false);
@@ -561,10 +585,10 @@ private slots:
         QVERIFY(state.status().files.isEmpty());
 
         const Snapshot tagged = *findSnapshot(loadTimeline(false), QStringLiteral("Tagged save"));
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
         runOk(m_service->setSnapshotTags(tagged, {QStringLiteral("done")}));
         QCOMPARE(tagsOf(QStringLiteral("Tagged save")).value_or(QStringList()), QStringList{QStringLiteral("done")});
-        const Timeline after = loadTimeline(false);
-        QVERIFY(isNoteSnapshot(after.rows.first().snapshot));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
 
         runOk(m_service->setSnapshotTags(tagged, {}));
         QVERIFY(tagsOf(QStringLiteral("Tagged save")).value_or(QStringList{QStringLiteral("x")}).isEmpty());
@@ -616,8 +640,8 @@ private slots:
         runOk(m_service->saveSnapshot(QStringLiteral("Noted save"), {*findFile(state.status().files, QStringLiteral("story.txt"))}, {}, {},
                                       {QStringLiteral("art")}));
         QVERIFY(state.pendingNotes().isEmpty());
-        const QByteArray tracked = m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")});
-        QVERIFY2(tracked.count('\n') >= 3, tracked.constData());
+        QCOMPARE(sharedFiles(QStringLiteral("notes")).size(), 4); // the note, two tag sets, the file note
+        QVERIFY(m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).isEmpty());
     }
 
     void theNotesFolderIsPutBackWhenChangedByHand()
@@ -627,11 +651,19 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
             QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
         };
-        const Timeline before = loadTimeline(false);
-        const Snapshot story = *findSnapshot(before, QStringLiteral("Story edit"));
-        runOk(m_service->addNote(story, {}, QStringLiteral("Saved words")));
-        const QString saved = QString::fromUtf8(m_repo->git({QStringLiteral("ls-files"), QStringLiteral(".gitease")}).trimmed());
-        QVERIFY(saved.endsWith(QLatin1StringView(".json")));
+        // A note an older GitEase saved in the snapshots.
+        NoteFile old;
+        old.author = QStringLiteral("Ada");
+        old.userId = QStringLiteral("ada");
+        old.createdAt = QDateTime::currentDateTimeUtc();
+        NoteEntry entry;
+        entry.id = QStringLiteral("e1");
+        entry.text = QStringLiteral("Saved words");
+        entry.createdAt = old.createdAt;
+        old.entries = {entry};
+        const QString saved = QStringLiteral(".gitease/notes/ada/old.json");
+        m_repo->writeFile(saved, serializeNoteFile(old));
+        m_repo->commitAll(QStringLiteral("Older note"));
         const QByteArray savedContent = m_repo->readFile(saved);
 
         m_repo->writeFile(QStringLiteral("story.txt"), "changed\n");
@@ -639,7 +671,6 @@ private slots:
         runOk(m_service->holdFileNote(QStringLiteral("story.txt"), QStringLiteral("Waiting words")));
         const RepositoryState &state = *m_service->state();
         QCOMPARE(state.pendingNotes().size(), 1);
-        const QString held = state.pendingNotes().first().notePath;
 
         m_repo->writeFile(saved, "{ \"broken\": true }");
         m_repo->writeFile(QStringLiteral(".gitease/notes/someone/made-up.json"), "{}");
@@ -647,21 +678,58 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(m_repo->readFile(saved), savedContent, 30000);
         QTRY_VERIFY_WITH_TIMEOUT(!m_repo->exists(QStringLiteral(".gitease/notes/someone/made-up.json")), 30000);
         QTRY_VERIFY_WITH_TIMEOUT(state.status().files.size() == 1, 30000);
-        QVERIFY(m_repo->exists(held));
-        QCOMPARE(state.pendingNotes().size(), 1);
+        QCOMPARE(state.pendingNotes().size(), 1); // waiting notes are on this computer, out of reach of the repair
         QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("changed\n"));
         QVERIFY(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(contents:subject)"), SafetyPoints::kRefPrefix})
                     .contains("|repair|"));
-
-        m_repo->writeFile(held, "{ \"edited\": \"by hand\" }");
-        refresh();
-        QTRY_VERIFY_WITH_TIMEOUT(!m_repo->exists(held), 30000);
-        QTRY_VERIFY_WITH_TIMEOUT(state.pendingNotes().isEmpty(), 30000);
 
         QVERIFY(QDir(m_repo->path(QStringLiteral(".gitease"))).removeRecursively());
         refresh();
         QTRY_COMPARE_WITH_TIMEOUT(m_repo->readFile(saved), savedContent, 30000);
         QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("changed\n"));
+    }
+
+    void settingsChangeWithoutASnapshotAndOldOnesAreHidden()
+    {
+        const auto runOk = [](GitOperation *operation) {
+            const auto outcome = track(operation);
+            QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+            QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        };
+        // Settings an older GitEase saved as a snapshot of their own: still read, and hidden from the timeline.
+        m_repo->writeFile(QStringLiteral(".gitease/config.json"), ProjectConfig::withVersionColor({}, QStringLiteral("main"), 2));
+        m_repo->commitAll(L(QStringLiteral("snapshotMessage.versionColor"), {{QStringLiteral("version"), QStringLiteral("main")}}));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "red\n");
+        m_repo->commitAll(L(QStringLiteral("snapshotMessage.versionColor"), {{QStringLiteral("version"), QStringLiteral("the cover")}}));
+        refresh();
+        const Timeline before = loadTimeline(false);
+        const Snapshot *older = findSnapshot(before, L(QStringLiteral("snapshotMessage.versionColor"), {{QStringLiteral("version"), QStringLiteral("main")}}));
+        QVERIFY(older);
+        QVERIFY(isNoteSnapshot(*older)); // the rail and All versions leave it out
+        QVERIFY(!isNoteSnapshot(*findSnapshot(before, QStringLiteral("Story edit"))));
+        const Snapshot *cover = findSnapshot(before, L(QStringLiteral("snapshotMessage.versionColor"), {{QStringLiteral("version"), QStringLiteral("the cover")}}));
+        QVERIFY(cover);
+        QVERIFY(!isNoteSnapshot(*cover)); // the same words, but it saved a real file
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        runOk(m_service->saveVersionColor(QStringLiteral("cover-ideas"), 4));
+        runOk(m_service->saveTagLists(std::nullopt, QList<TagDefinition>{}));
+        ProjectConfig::ProjectLook look;
+        look.name = QStringLiteral("Hikâye");
+        runOk(m_service->saveProjectLook(look));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
+        QCOMPARE(loadTimeline(false).rows.size(), before.rows.size());
+
+        // The first shared commit started from the older settings, so main keeps its colour.
+        QFile config(SharedRecords::settingsFile(m_repo->root(), QStringLiteral("config.json")));
+        QVERIFY(config.fileName().startsWith(m_service->state()->localFolder()));
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        const QByteArray json = config.readAll();
+        QCOMPARE(ProjectConfig::versionColors(json).value(QStringLiteral("main")), 2);
+        QCOMPARE(ProjectConfig::versionColors(json).value(QStringLiteral("cover-ideas")), 4);
+        QCOMPARE(ProjectConfig::look(json).name, QStringLiteral("Hikâye"));
+        QVERIFY(ProjectConfig::tags(json).has_value());
+        QCOMPARE(sharedFiles(QString()), QStringList{QStringLiteral("config.json")});
     }
 
 private:
@@ -700,6 +768,17 @@ private:
         if (!outcome->succeeded())
             QTest::qFail(qPrintable(outcome->error.details), __FILE__, __LINE__);
         return result;
+    }
+
+    /// The files under `folder` in the shared history of notes, tags and settings, sorted.
+    QStringList sharedFiles(const QString &folder) const
+    {
+        QStringList arguments{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("--name-only"), QString(SharedRecords::kRef)};
+        if (!folder.isEmpty())
+            arguments << QStringLiteral("--") << folder;
+        QStringList files = QString::fromUtf8(m_repo->git(arguments)).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        files.sort();
+        return files;
     }
 
     void refresh()

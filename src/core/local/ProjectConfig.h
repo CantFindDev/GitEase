@@ -19,6 +19,11 @@ namespace ProjectConfig {
 /// Where the file lives, relative to the project root.
 inline constexpr QLatin1StringView kPath{".gitease/config.json"};
 
+/// Two changes of the settings in `base` put together: a field only one side changed takes that
+/// side's value, objects (version colours, the look) are put together field by field the same way,
+/// and a field both sides changed differently keeps `ours`.
+QByteArray merged(const QByteArray &base, const QByteArray &ours, const QByteArray &theirs);
+
 /// The project's own conventions in `json`, in file order; nullopt while it never chose its own.
 /// Team tags of older versions read as the defaults followed by them.
 std::optional<QList<SnapshotTag>> conventions(const QByteArray &json);

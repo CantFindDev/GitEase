@@ -1,5 +1,6 @@
 #include "ui/components/ProjectBadge.h"
 
+#include "core/local/SharedRecords.h"
 #include "ui/components/Paint.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
@@ -25,7 +26,7 @@ constexpr int kPictureSide = 256;
 
 core::ProjectConfig::ProjectLook shownProjectLook(const QString &root)
 {
-    QFile file(QDir(root).filePath(QString(core::ProjectConfig::kPath)));
+    QFile file(core::SharedRecords::settingsFile(root, QStringLiteral("config.json")));
     const QByteArray json = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     return core::ProjectConfig::shownLook(core::ProjectConfig::look(json), QFileInfo(root).fileName(),
                                           Theme::instance().avatarColorCount());
@@ -34,7 +35,7 @@ core::ProjectConfig::ProjectLook shownProjectLook(const QString &root)
 QPixmap projectPicture(const QString &root)
 {
     static QHash<QString, std::pair<qint64, QPixmap>> pictures;
-    const QString file = QDir(root).filePath(QString(core::ProjectConfig::kPicturePath));
+    const QString file = core::SharedRecords::settingsFile(root, QStringLiteral("project-picture.png"));
     const QFileInfo info(file);
     if (!info.isFile())
         return {};

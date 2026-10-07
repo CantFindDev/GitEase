@@ -3,6 +3,7 @@
 #include "ui/components/ProjectBadge.h"
 #include "ui/dialogs/ProjectSettingsDialog.h"
 
+#include "core/local/SharedRecords.h"
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
 #include "core/service/GitOperation.h"
@@ -368,7 +369,7 @@ void ProjectSettingsDialog::buildLookPage()
                                 QStringLiteral("edit-file"));
     const QString root = m_backend.state() ? m_backend.state()->root() : QString();
     const QString folder = QFileInfo(root).fileName();
-    QFile config(QDir(root).filePath(QString(core::ProjectConfig::kPath)));
+    QFile config(core::SharedRecords::settingsFile(root, QStringLiteral("config.json")));
     const Look chosen = core::ProjectConfig::look(config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray());
     auto look = std::make_shared<Look>(chosen);
     auto picture = std::make_shared<QByteArray>();

@@ -191,6 +191,25 @@ private slots:
         QCOMPARE(read.scope, draft.scope);
         QCOMPARE(read.breaking, true);
     }
+
+    void settingsChangedOnTwoComputersArePutTogether()
+    {
+        const QByteArray base = ProjectConfig::withVersionColor(ProjectConfig::withLook({}, {QStringLiteral("Oyun"), {}, -1}),
+                                                                QStringLiteral("main"), 1);
+        QByteArray ours = ProjectConfig::withVersionColor(base, QStringLiteral("art"), 3);
+        ours = ProjectConfig::withLook(ours, {QStringLiteral("Bizim oyun"), {}, -1});
+        QByteArray theirs = ProjectConfig::withVersionColor(base, QStringLiteral("sound"), 5);
+        theirs = ProjectConfig::withVersionColor(theirs, QStringLiteral("main"), -1);
+        theirs = ProjectConfig::withLook(theirs, {QStringLiteral("Onların oyunu"), {}, 2});
+
+        const QByteArray together = ProjectConfig::merged(base, ours, theirs);
+        const QHash<QString, int> colours = ProjectConfig::versionColors(together);
+        QCOMPARE(colours.value(QStringLiteral("art")), 3);
+        QCOMPARE(colours.value(QStringLiteral("sound")), 5);
+        QVERIFY(!colours.contains(QStringLiteral("main"))); // they took it away, we left it alone
+        QCOMPARE(ProjectConfig::look(together).name, QStringLiteral("Bizim oyun")); // both changed it: ours
+        QCOMPARE(ProjectConfig::look(together).colorIndex, 2);                      // only they changed it
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSnapshotTags)

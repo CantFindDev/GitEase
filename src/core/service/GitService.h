@@ -168,10 +168,44 @@ public:
     GitOperation *saveIdentity(const Identity &identity, bool forAllProjects) override;
 
 private:
-    /// Rewrites .gitease/config.json with `change`, writes `files` (nullopt removes one), and saves
-    /// them as one snapshot titled `message` when anything changed; `description` names the operation.
+    /// Rewrites the project's settings (config.json) with `change`, writes `files` (project paths
+    /// under `.gitease/`; nullopt removes one), and keeps them in the shared history as one commit
+    /// titled `message` when anything changed; no snapshot. `description` names the operation.
     GitOperation *saveProjectConfig(const QString &description, std::function<QByteArray(const QByteArray &)> change,
                                     const QString &message, const QList<std::pair<QString, std::optional<QByteArray>>> &files = {});
+    /// Changes for the shared history (docs/06): (path inside it, contents; nullopt removes the file).
+    using SharedFiles = QList<std::pair<QString, std::optional<QByteArray>>>;
+    /// Writes `files` into the shared history as one commit titled `message` when anything changed
+    /// (its first commit starts from the settings in the project's last snapshot), refreshes the local
+    /// copy of the settings and shares the change online in the background. Fails the operation on error.
+    void addWriteSharedSteps(ScriptedGitOperation &operation, const QString &root, const SharedFiles &files, const QString &message);
+    /// The same, for files only known once the step runs.
+    void addWriteSharedSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<SharedFiles> files,
+                             const QString &message);
+    /// Commits `tree` (path inside the shared history to blob id) with `parents` and moves the shared
+    /// history to it from `expected` (empty: it must not exist yet), then calls `then`. `quiet`
+    /// stops silently on an error instead of failing the operation.
+    void addCommitSharedSteps(ScriptedGitOperation &operation, const QString &root, const QHash<QString, QString> &tree,
+                              const QStringList &parents, const QString &message, const QString &expected, bool quiet,
+                              std::function<void(ScriptedGitOperation &, const QString &commit)> then);
+    /// Puts the shared histories `mine` and `theirs` together file by file (SharedRecords::planMerge;
+    /// config.json key by key, a note file entry by entry), never failing the operation.
+    void addMergeSharedSteps(ScriptedGitOperation &operation, const QString &root, const QString &mine, const QString &theirs,
+                             std::function<void(ScriptedGitOperation &, const QString &commit)> then);
+    /// Puts this computer's shared history and the fetched online copy together and uploads the
+    /// result; never fails.
+    void addShareSteps(ScriptedGitOperation &operation, const QString &root);
+    /// Rewrites the local copy of the shared settings (SharedRecords::mirrorFolder) when the shared
+    /// history moved; never fails.
+    void addMirrorSharedSteps(ScriptedGitOperation &operation, const QString &root);
+    /// Reads note file `notePath` (".gitease/notes/...") from the shared history, or else from the last
+    /// snapshot (a note from before), into `content`; it stays empty when neither has it.
+    void addReadSharedFileSteps(ScriptedGitOperation &operation, const QString &root, const QString &notePath,
+                                std::shared_ptr<std::optional<QByteArray>> content);
+    /// Fetches the online shared history and shares this computer's, as a background operation,
+    /// when the project is online.
+    void shareInBackground();
+
     /// Edits (a text) or deletes (none) the user's own `note`, as editNote and deleteNote describe.
     GitOperation *changeNote(const Note &note, const std::optional<QString> &text, const QStringList &mentions);
 

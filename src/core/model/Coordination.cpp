@@ -54,7 +54,8 @@ QStringList fetchRefspecs(const QString &remote)
     return {QStringLiteral("+refs/gitease/lock/*:") + root + QStringLiteral("lock/*"),
             QStringLiteral("+refs/gitease/rewrites/*:") + root + QStringLiteral("rewrites/*"),
             QStringLiteral("+refs/gitease/renames/*:") + root + QStringLiteral("renames/*"),
-            QStringLiteral("+refs/gitease/presence/*:") + root + QStringLiteral("presence/*")};
+            QStringLiteral("+refs/gitease/presence/*:") + root + QStringLiteral("presence/*"),
+            QStringLiteral("+refs/gitease/shared/*:") + root + QStringLiteral("shared/*")};
 }
 
 QByteArray serializeLock(const HistoryLock &lock)

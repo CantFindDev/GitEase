@@ -125,6 +125,7 @@ GitOperation *GitService::checkOnline()
         const QString root = m_state->root();
         addFetchRefspecSteps(self, root);
         self.addCommand(writeCommand(root, {QStringLiteral("fetch"), QStringLiteral("--prune"), QStringLiteral("--quiet"), server()}));
+        addShareSteps(self, root);
         addReadLockSteps(self, root, std::make_shared<LockState>());
         addReadPresenceSteps(self, root);
         addFollowRenamesSteps(self, root);
@@ -474,6 +475,7 @@ void GitService::addPushSteps(ScriptedGitOperation &operation, const QString &ro
 
 void GitService::addSyncedSteps(ScriptedGitOperation &operation, const QString &root, const QString &version)
 {
+    addShareSteps(operation, root); // notes, tags and settings (docs/06); never fails the sync
     addCopyServersSteps(operation, root, version);
     addFinishSyncSteps(operation, root, version);
 }

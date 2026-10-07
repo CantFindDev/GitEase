@@ -25,7 +25,33 @@ QByteArray written(QJsonObject object)
     return QJsonDocument(object).toJson(QJsonDocument::Indented);
 }
 
+/// `ours` and `theirs` put together against `base`, as merged() describes.
+QJsonObject mergedObject(const QJsonObject &base, const QJsonObject &ours, const QJsonObject &theirs)
+{
+    QJsonObject result = ours;
+    for (auto it = theirs.constBegin(); it != theirs.constEnd(); ++it) {
+        const QJsonValue was = base.value(it.key());
+        const QJsonValue mine = ours.value(it.key());
+        if (it.value() == was || it.value() == mine)
+            continue;
+        if (mine == was)
+            result.insert(it.key(), it.value());
+        else if (mine.isObject() && it.value().isObject())
+            result.insert(it.key(), mergedObject(was.toObject(), mine.toObject(), it.value().toObject()));
+    }
+    for (auto it = base.constBegin(); it != base.constEnd(); ++it) {
+        if (!theirs.contains(it.key()) && ours.value(it.key()) == it.value())
+            result.remove(it.key()); // they removed it, we left it alone
+    }
+    return result;
+}
+
 } // namespace
+
+QByteArray merged(const QByteArray &base, const QByteArray &ours, const QByteArray &theirs)
+{
+    return written(mergedObject(objectOf(base), objectOf(ours), objectOf(theirs)));
+}
 
 std::optional<QList<SnapshotTag>> conventions(const QByteArray &json)
 {

@@ -1,5 +1,6 @@
 #include "ui/media/ProducerTagPlayer.h"
 
+#include "core/local/SharedRecords.h"
 #include "core/local/GiteaseFolder.h"
 
 #include <QAudioOutput>
@@ -53,7 +54,7 @@ QString ProducerTagPlayer::tagFile(const QList<core::PresenceRecord> &team, cons
     }
     if (root.isEmpty())
         return {};
-    const QDir folder(QDir(root).filePath(QString(core::kGiteaseFolder) + QStringLiteral("/tags")));
+    const QDir folder(core::SharedRecords::settingsFile(root, QStringLiteral("tags")));
     const QStringList found = folder.entryList({userId + QStringLiteral(".*")}, QDir::Files);
     return found.isEmpty() ? QString() : folder.filePath(found.constFirst());
 }

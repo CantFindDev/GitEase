@@ -8,6 +8,7 @@
 #include "core/i18n/Localization.h"
 #include "core/local/ActionLog.h"
 #include "core/local/GiteaseFolder.h"
+#include "core/local/SharedRecords.h"
 #include "core/log/Log.h"
 #include "core/model/FileLock.h"
 #include "core/parsing/LogParser.h"
@@ -24,6 +25,7 @@
 #include <QFutureWatcher>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -336,6 +338,15 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
             }
         });
 
+        // Where the shared history of notes, tags and settings is (docs/06): screens reload when it moves.
+        const GitCommand shared{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
+                                 QString(SharedRecords::kRef) + QStringLiteral("^{commit}")},
+                                root};
+        self.addCommand(shared, [status](ScriptedGitOperation &, const GitResult &result) {
+            if (result.succeeded())
+                status->sharedCommit = firstLine(result.standardOutput);
+        });
+
         // Bringing another version in and waiting for decisions?
         const GitCommand mergeHead{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
                                     QStringLiteral("MERGE_HEAD")},
@@ -425,6 +436,16 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
                     continue;
                 if (std::optional<NoteFile> parsed = parseNoteFile(it.value()))
                     waiting.append({it.key(), std::move(*parsed)});
+            }
+            // File notes waiting in the local folder for the next save of their file.
+            const QString held = SharedRecords::heldFolder(localFolder);
+            QDirIterator heldFiles(held, {QStringLiteral("*.json")}, QDir::Files, QDirIterator::Subdirectories);
+            while (!held.isEmpty() && heldFiles.hasNext()) {
+                const QString path = heldFiles.next();
+                QFile in(path);
+                std::optional<NoteFile> parsed = in.open(QIODevice::ReadOnly) ? parseNoteFile(in.readAll()) : std::nullopt;
+                if (parsed)
+                    waiting.append({SharedRecords::projectPathOf(QDir(held).relativeFilePath(path)), std::move(*parsed)});
             }
             status->files.removeIf([](const FileChange &file) {
                 return isNotePath(file.path) || (isGiteasePath(file.path) && file.kind != ChangeKind::Conflicted);
@@ -605,41 +626,63 @@ GitOperation *GitService::saveSnapshot(const QString &message, const QList<FileC
         if (!file.originalPath.isEmpty())
             toCommit.append(file.originalPath);
     }
-    // File notes left from Changed files go with the snapshot that saves their file (docs/06).
+    // File notes left from Changed files belong to the snapshot that saves their file (docs/06).
     QStringList waitingNotes;
     for (const Note &waiting : m_state->pendingNotes()) {
         if (toCommit.contains(waiting.file) && !waitingNotes.contains(waiting.notePath))
             waitingNotes.append(waiting.notePath);
     }
-    toCommit += waitingNotes;
     if (!toAdd.isEmpty())
         operation->addCommand(pathspecCommand(root, {QStringLiteral("add"), QStringLiteral("--all")}, toAdd));
-    if (!waitingNotes.isEmpty())
-        operation->addCommand(addOwnFilesCommand(root, waitingNotes));
 
-    // 3. Commit only those paths (and the note and the tags, when there are some); anything else
-    //    stays as it is. A note file without a target belongs to the snapshot that adds it.
-    const auto commitWith = [root, message, toCommit, tags](ScriptedGitOperation &self, const QStringList &notePaths) {
-        if (tags.isEmpty()) {
-            if (!notePaths.isEmpty())
-                self.addCommand(addOwnFilesCommand(root, notePaths));
-            addCommitSteps(self, root, message, toCommit + notePaths);
-            return;
-        }
-        addWriteNoteSteps(self, root, std::nullopt, QString(), tagsNoteText(tags), {},
-                          [root, message, toCommit, notePaths](ScriptedGitOperation &inner, const QString &path) {
-                              const QStringList written = notePaths + QStringList{path};
-                              inner.addCommand(addOwnFilesCommand(root, written));
-                              addCommitSteps(inner, root, message, toCommit + written);
-                          },
-                          QString(kTagsKind));
-    };
-    if (note.trimmed().isEmpty()) {
-        commitWith(*operation, {});
-    } else {
-        addWriteNoteSteps(*operation, root, std::nullopt, QString(), note, noteMentions,
-                          [commitWith](ScriptedGitOperation &self, const QString &path) { commitWith(self, {path}); });
+    // 3. Commit only those paths; anything else stays as it is.
+    addCommitSteps(*operation, root, message, toCommit);
+
+    // 4. The note and the tags written with the save, and the waiting file notes, go to the shared
+    //    history about the new snapshot: none of them is part of it, so none makes a snapshot of its own.
+    if (note.trimmed().isEmpty() && tags.isEmpty() && waitingNotes.isEmpty()) {
+        addStatusSteps(*operation);
+        return enqueue(operation);
     }
+    auto saved = std::make_shared<Snapshot>();
+    operation->addCommand(GitCommand{QStringList{QStringLiteral("log"), QStringLiteral("-1")} + logFormatArguments()
+                                         + QStringList{QStringLiteral("HEAD")},
+                                     root},
+                          [saved](ScriptedGitOperation &self, const GitResult &result) {
+                              const std::optional<QList<Snapshot>> read = result.succeeded() ? parseLog(result.standardOutput) : std::nullopt;
+                              if (!read || read->isEmpty())
+                                  self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+                              else
+                                  *saved = read->first();
+                          });
+    const QString localFolder = m_state->localFolder();
+    auto shared = std::make_shared<SharedFiles>();
+    operation->addAction([this, root, localFolder, saved, shared, waitingNotes, note, noteMentions, tags](ScriptedGitOperation &self) {
+        const auto keep = [shared](ScriptedGitOperation &, const QString &path, const QByteArray &json) {
+            shared->append({SharedRecords::sharedPathOf(path), json});
+        };
+        for (const QString &path : waitingNotes) {
+            QFile in(SharedRecords::heldLocation(root, localFolder, path));
+            std::optional<NoteFile> file = in.open(QIODevice::ReadOnly) ? parseNoteFile(in.readAll()) : std::nullopt;
+            if (!file)
+                continue;
+            file->targetCommit = saved->id;
+            file->targetSubject = saved->subject;
+            file->targetTime = saved->when;
+            shared->append({SharedRecords::sharedPathOf(path), serializeNoteFile(*file)});
+        }
+        if (!note.trimmed().isEmpty())
+            addWriteNoteSteps(self, root, *saved, QString(), note, noteMentions, keep);
+        if (!tags.isEmpty())
+            addWriteNoteSteps(self, root, *saved, QString(), tagsNoteText(tags), {}, keep, QString(kTagsKind));
+        self.addAction([this, root, localFolder, saved, shared, waitingNotes](ScriptedGitOperation &write) {
+            addWriteSharedSteps(write, root, shared, L(QStringLiteral("notes.snapshotTitle"), {{QStringLiteral("title"), saved->subject}}));
+            write.addAction([root, localFolder, waitingNotes](ScriptedGitOperation &) {
+                for (const QString &path : waitingNotes)
+                    QFile::remove(SharedRecords::heldLocation(root, localFolder, path));
+            });
+        });
+    });
 
     addStatusSteps(*operation);
     return enqueue(operation);
@@ -855,6 +898,30 @@ GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(cons
             self.failWith(GitErrorTranslator::unexpectedOutput(log, result));
         else
             collected->snapshots = std::move(*snapshots);
+    });
+
+    // Settings snapshots made before settings moved to the shared history (docs/06) are hidden like
+    // note snapshots, but only when they changed nothing outside `.gitease/`: a title alone could be anyone's.
+    operation->addAction([collected, root](ScriptedGitOperation &self) {
+        for (qsizetype i = 0; i < collected->snapshots.size(); ++i) {
+            const Snapshot &snapshot = collected->snapshots.at(i);
+            if (snapshot.isMerge() || isNoteSnapshot(snapshot) || !isOldSettingsTitle(snapshot.subject))
+                continue;
+            const GitCommand changed{{QStringLiteral("diff-tree"), QStringLiteral("-r"), QStringLiteral("--no-commit-id"), QStringLiteral("--name-only"),
+                                      QStringLiteral("-z"), QStringLiteral("--root"), snapshot.id},
+                                     root};
+            self.addCommand(changed, [collected, i](ScriptedGitOperation &, const GitResult &result) {
+                if (!result.succeeded())
+                    return;
+                QStringList paths;
+                for (const QByteArray &path : result.standardOutput.split('\0')) {
+                    if (!path.isEmpty())
+                        paths.append(QString::fromUtf8(path));
+                }
+                if (!paths.isEmpty() && std::all_of(paths.cbegin(), paths.cend(), [](const QString &path) { return isGiteasePath(path); }))
+                    markAsNoteSnapshot(collected->snapshots[i]);
+            });
+        }
     });
 
     // Snapshots not on any online copy yet ("not uploaded"). Only meaningful with a remote.

@@ -1,6 +1,8 @@
 #include "core/service/GitService.h"
 #include "core/local/GiteaseFolder.h"
-// GitService: notes people leave on snapshots (docs/06), stored as files under .gitease/notes/.
+#include "core/local/SharedRecords.h"
+// GitService: notes people leave on snapshots (docs/06), stored as files in the shared history
+// (GitServiceShared.cpp); notes from before it are read from .gitease/notes/ in the snapshots.
 
 #include "core/errors/UserFacingError.h"
 #include "core/fs/PathUtils.h"
@@ -119,6 +121,44 @@ GitOperation *GitService::loadNotes(std::function<void(const NoteSources &)> onR
         });
     });
 
+    // Notes in the shared history (docs/06); one changed there replaces its older copy in the snapshots.
+    auto shared = std::make_shared<QHash<QString, QString>>();
+    const GitCommand sharedList{{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QString(SharedRecords::kRef),
+                                 QStringLiteral("--"), QStringLiteral("notes")},
+                                root};
+    operation->addCommand(sharedList, [shared](ScriptedGitOperation &, const GitResult &result) {
+        if (result.succeeded())
+            *shared = SharedRecords::parseTree(result.standardOutput);
+    });
+    operation->addAction([root, shared, sources](ScriptedGitOperation &self) {
+        QStringList sharedPaths;
+        QByteArray request;
+        for (auto it = shared->cbegin(); it != shared->cend(); ++it) {
+            const QString path = SharedRecords::projectPathOf(it.key());
+            if (!isNotePath(path) || !path.endsWith(QLatin1StringView(".json")))
+                continue;
+            sharedPaths.append(path);
+            request += it.value().toLatin1() + '\n';
+        }
+        if (sharedPaths.isEmpty())
+            return;
+        GitCommand read{{QStringLiteral("cat-file"), QStringLiteral("--batch")}, root};
+        read.standardInput = request;
+        self.addCommand(read, [sharedPaths, sources](ScriptedGitOperation &, const GitResult &result) {
+            if (!result.succeeded())
+                return;
+            const QList<QByteArray> contents = splitBatch(result.standardOutput, sharedPaths.size());
+            for (qsizetype i = 0; i < contents.size(); ++i) {
+                std::optional<NoteFile> file = parseNoteFile(contents.at(i));
+                if (!file)
+                    continue;
+                const QString &path = sharedPaths.at(i);
+                sources->files.removeIf([&path](const std::pair<QString, NoteFile> &older) { return older.first == path; });
+                sources->files.append({path, std::move(*file)});
+            }
+        });
+    });
+
     operation->addAction([sources, onResult](ScriptedGitOperation &) { onResult(*sources); });
     return enqueue(operation);
 }
@@ -141,12 +181,11 @@ GitOperation *GitService::addNote(const Snapshot &target, const QString &file, c
     const QString root = m_state->root();
     addIdentityCheckSteps(*operation, root);
 
-    addWriteNoteSteps(*operation, root, target, file, text, mentions, [root, target](ScriptedGitOperation &self, const QString &path) {
-        self.addCommand(addOwnFilesCommand(root, {path}));
-        addCommitSteps(self, root,
-                       noteSnapshotMessage(L(QStringLiteral("notes.snapshotTitle"), {{QStringLiteral("title"), target.subject}})),
-                       {path});
-    });
+    addWriteNoteSteps(*operation, root, target, file, text, mentions,
+                      [this, root, target](ScriptedGitOperation &self, const QString &path, const QByteArray &json) {
+                          addWriteSharedSteps(self, root, {{SharedRecords::sharedPathOf(path), json}},
+                                              L(QStringLiteral("notes.snapshotTitle"), {{QStringLiteral("title"), target.subject}}));
+                      });
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -167,12 +206,12 @@ GitOperation *GitService::correctSnapshotTitle(const Snapshot &target, const QSt
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     addIdentityCheckSteps(*operation, root);
-    addWriteNoteSteps(*operation, root, target, QString(), title.trimmed(), {}, [root, target](ScriptedGitOperation &self, const QString &path) {
-        self.addCommand(addOwnFilesCommand(root, {path}));
-        addCommitSteps(self, root,
-                       noteSnapshotMessage(L(QStringLiteral("notes.correctionSnapshotTitle"), {{QStringLiteral("title"), target.subject}})),
-                       {path});
-    }, QString(kCorrectionKind));
+    addWriteNoteSteps(*operation, root, target, QString(), title.trimmed(), {},
+                      [this, root, target](ScriptedGitOperation &self, const QString &path, const QByteArray &json) {
+                          addWriteSharedSteps(self, root, {{SharedRecords::sharedPathOf(path), json}},
+                                              L(QStringLiteral("notes.correctionSnapshotTitle"), {{QStringLiteral("title"), target.subject}}));
+                      },
+                      QString(kCorrectionKind));
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -191,12 +230,12 @@ GitOperation *GitService::setSnapshotTags(const Snapshot &target, const QStringL
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     addIdentityCheckSteps(*operation, root);
-    addWriteNoteSteps(*operation, root, target, QString(), tagsNoteText(ids), {}, [root, target](ScriptedGitOperation &self, const QString &path) {
-        self.addCommand(addOwnFilesCommand(root, {path}));
-        addCommitSteps(self, root,
-                       noteSnapshotMessage(L(QStringLiteral("notes.tagsSnapshotTitle"), {{QStringLiteral("title"), target.subject}})),
-                       {path});
-    }, QString(kTagsKind));
+    addWriteNoteSteps(*operation, root, target, QString(), tagsNoteText(ids), {},
+                      [this, root, target](ScriptedGitOperation &self, const QString &path, const QByteArray &json) {
+                          addWriteSharedSteps(self, root, {{SharedRecords::sharedPathOf(path), json}},
+                                              L(QStringLiteral("notes.tagsSnapshotTitle"), {{QStringLiteral("title"), target.subject}}));
+                      },
+                      QString(kTagsKind));
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -214,7 +253,14 @@ GitOperation *GitService::holdFileNote(const QString &file, const QString &text,
     addIdentityCheckSteps(*operation, root);
     const QString localFolder = m_state->localFolder();
     addWriteNoteSteps(*operation, root, std::nullopt, file, text, mentions,
-                      [localFolder, root](ScriptedGitOperation &, const QString &path) { OwnFiles::remember(localFolder, root, path); });
+                      [localFolder](ScriptedGitOperation &self, const QString &path, const QByteArray &json) {
+                          // Kept on this computer until the file is saved; then it moves to the shared history.
+                          const QString held = SharedRecords::heldFile(localFolder, path);
+                          QDir().mkpath(QFileInfo(held).absolutePath());
+                          QFile out(held);
+                          if (held.isEmpty() || !out.open(QIODevice::WriteOnly) || out.write(json) != json.size())
+                              self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
+                      });
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -235,7 +281,7 @@ GitOperation *GitService::changeHeldNote(const Note &note, const std::optional<Q
     const QString root = m_state->root();
     const QString localFolder = m_state->localFolder();
     operation->addAction([root, localFolder, note, text](ScriptedGitOperation &self) {
-        const QString absolute = PathUtils::absolutePath(root, note.notePath);
+        const QString absolute = SharedRecords::heldLocation(root, localFolder, note.notePath);
         QFile in(absolute);
         std::optional<NoteFile> file = in.open(QIODevice::ReadOnly) ? parseNoteFile(in.readAll()) : std::nullopt;
         in.close();
@@ -296,11 +342,10 @@ GitOperation *GitService::changeNote(const Note &note, const std::optional<QStri
                               if (result.succeeded())
                                   *email = QString::fromUtf8(result.standardOutput).trimmed();
                           });
-    operation->addAction([root, note, text, mentions, email](ScriptedGitOperation &self) {
-        const QString path = note.notePath;
-        QFile in(PathUtils::absolutePath(root, path));
-        std::optional<NoteFile> file = in.open(QIODevice::ReadOnly) ? parseNoteFile(in.readAll()) : std::nullopt;
-        in.close();
+    auto content = std::make_shared<std::optional<QByteArray>>();
+    addReadSharedFileSteps(*operation, root, note.notePath, content);
+    operation->addAction([this, root, note, text, mentions, email, content](ScriptedGitOperation &self) {
+        std::optional<NoteFile> file = *content ? parseNoteFile(**content) : std::nullopt;
         if (!file) {
             self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
             return;
@@ -320,19 +365,9 @@ GitOperation *GitService::changeNote(const Note &note, const std::optional<QStri
                     entry.mentions = mentions;
             }
         }
-        const QString title = text ? L(QStringLiteral("notes.editedTitle")) : L(QStringLiteral("notes.deletedTitle"));
-        if (allEntriesDeleted(*changed)) {
-            self.addCommand(pathspecCommand(root, {QStringLiteral("rm"), QStringLiteral("-q")}, {path}));
-        } else {
-            QFile out(PathUtils::absolutePath(root, path));
-            if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(serializeNoteFile(*changed)) < 0) {
-                self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
-                return;
-            }
-            out.close();
-            self.addCommand(addOwnFilesCommand(root, {path}));
-        }
-        addCommitSteps(self, root, noteSnapshotMessage(title), {path});
+        // A file whose entries are all deleted stays: an older note in the snapshots would show again without it.
+        addWriteSharedSteps(self, root, {{SharedRecords::sharedPathOf(note.notePath), serializeNoteFile(*changed)}},
+                            text ? L(QStringLiteral("notes.editedTitle")) : L(QStringLiteral("notes.deletedTitle")));
     });
     addStatusSteps(*operation);
     return enqueue(operation);
@@ -342,7 +377,7 @@ namespace ServiceSteps {
 
 void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, const std::optional<Snapshot> &target,
                        const QString &file, const QString &text, const QStringList &mentions,
-                       std::function<void(ScriptedGitOperation &, const QString &path)> written,
+                       std::function<void(ScriptedGitOperation &, const QString &path, const QByteArray &json)> written,
                        const QString &kind)
 {
     auto name = std::make_shared<QString>();
@@ -377,15 +412,7 @@ void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, con
 
         const QString path = QString(kNotesFolder) + QLatin1Char('/') + note.userId + QLatin1Char('/') + noteId
             + QStringLiteral(".json");
-        const QString absolute = PathUtils::absolutePath(root, path);
-        QFile out(absolute);
-        if (!QDir().mkpath(QFileInfo(absolute).absolutePath()) || !out.open(QIODevice::WriteOnly)
-            || out.write(serializeNoteFile(note)) < 0) {
-            self.failWith(blocked(QStringLiteral("guard_noteNotWritten")));
-            return;
-        }
-        out.close();
-        written(self, path);
+        written(self, path, serializeNoteFile(note));
     });
 }
 
@@ -409,34 +436,27 @@ GitOperation *GitService::saveProducerTag(const QString &sourceFile)
                           [email](ScriptedGitOperation &, const GitResult &result) {
                               *email = firstLine(result.standardOutput);
                           });
-    operation->addAction([root, sourceFile, email](ScriptedGitOperation &self) {
-        const QString folder = QString(kGiteaseFolder) + QStringLiteral("/tags");
+    operation->addAction([this, root, sourceFile, email](ScriptedGitOperation &self) {
         const QString userId = noteUserId(*email);
-        const QDir tags(PathUtils::absolutePath(root, folder));
-        QStringList touched;
-        for (const QString &old : tags.entryList({userId + QStringLiteral(".*")}, QDir::Files)) {
-            QFile::remove(tags.filePath(old));
-            touched.append(folder + QLatin1Char('/') + old);
-        }
+        const QDir tags(SharedRecords::settingsFile(root, QStringLiteral("tags")));
+        SharedFiles files;
+        for (const QString &old : tags.entryList({userId + QStringLiteral(".*")}, QDir::Files))
+            files.append({QStringLiteral("tags/") + old, std::nullopt});
         if (!sourceFile.isEmpty()) {
-            QDir().mkpath(tags.path());
-            const QString name = userId + QLatin1Char('.') + QFileInfo(sourceFile).suffix().toLower();
-            if (!QFile::copy(sourceFile, tags.filePath(name))) {
+            QFile sound(sourceFile);
+            if (!sound.open(QIODevice::ReadOnly)) {
                 self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_producerTagNotSaved"), {}, sourceFile));
                 return;
             }
-            touched.append(folder + QLatin1Char('/') + name);
+            files.append({QStringLiteral("tags/") + userId + QLatin1Char('.') + QFileInfo(sourceFile).suffix().toLower(), sound.readAll()});
         }
-        if (touched.isEmpty()) {
+        if (files.isEmpty()) {
             self.finishEarly();
             return;
         }
-        touched.removeDuplicates();
-        self.addCommand(addOwnFilesCommand(root, touched, true));
-        addCommitSteps(self, root,
-                       L(sourceFile.isEmpty() ? QStringLiteral("snapshotMessage.producerTagRemoved")
-                                              : QStringLiteral("snapshotMessage.producerTag")),
-                       touched);
+        addWriteSharedSteps(self, root, files,
+                            L(sourceFile.isEmpty() ? QStringLiteral("snapshotMessage.producerTagRemoved")
+                                                   : QStringLiteral("snapshotMessage.producerTag")));
     });
     addStatusSteps(*operation);
     return enqueue(operation);

@@ -44,12 +44,12 @@ void addIdentityCheckSteps(ScriptedGitOperation &operation, const QString &root)
 void addCommitSteps(ScriptedGitOperation &operation, const QString &root, const QString &message,
                     const QStringList &paths);
 
-/// Reads who is saving and writes a new note file with one entry about `file` in `target` (no
-/// target: the snapshot about to be saved) tagging `mentions`, under .gitease/notes/, then calls
-/// `written` with its path.
+/// Reads who is saving and makes a new note file with one entry about `file` in `target` (no
+/// target: a file note waiting for the next save) tagging `mentions`, then calls `written` with the
+/// name it is known by (".gitease/notes/<userId>/<id>.json") and its contents. Nothing is written.
 void addWriteNoteSteps(ScriptedGitOperation &operation, const QString &root, const std::optional<Snapshot> &target,
                        const QString &file, const QString &text, const QStringList &mentions,
-                       std::function<void(ScriptedGitOperation &, const QString &path)> written,
+                       std::function<void(ScriptedGitOperation &, const QString &path, const QByteArray &json)> written,
                        const QString &kind = {});
 
 // Commits everything that is staged (used to finish bringing in another version). `environment`

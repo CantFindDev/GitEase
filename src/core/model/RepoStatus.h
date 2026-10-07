@@ -36,6 +36,7 @@ struct RepoStatus {
     bool replaying = false;      // syncing: putting unpublished snapshots after the online ones; waiting
                                  // for decisions. versionName is the version being replayed.
     QString remoteUrl;           // the online copy ("origin"); empty if the project isn't online
+    QString sharedCommit;        // the shared history of notes, tags and settings (docs/06); empty while there is none
 
     bool hasUpstream() const { return !upstream.isEmpty(); }
     bool hasOnlineCopy() const { return !remoteUrl.isEmpty(); }

@@ -79,6 +79,7 @@ add_library(gitease_core STATIC
     core/local/ConsoleHistory.h        core/local/ConsoleHistory.cpp
     core/local/ProjectConfig.h         core/local/ProjectConfig.cpp
     core/local/GiteaseFolder.h         core/local/GiteaseFolder.cpp
+    core/local/SharedRecords.h         core/local/SharedRecords.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
     core/parsing/LockParser.h          core/parsing/LockParser.cpp
     core/parsing/LogParser.h           core/parsing/LogParser.cpp
@@ -118,6 +119,7 @@ add_library(gitease_core STATIC
     core/service/GitServicePersonal.cpp
     core/service/GitServiceCoordination.cpp
     core/service/GitServiceNotes.cpp
+    core/service/GitServiceShared.cpp
     core/service/GitServiceFiles.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
     core/console/AnsiText.h            core/console/AnsiText.cpp

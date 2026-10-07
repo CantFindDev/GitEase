@@ -8,6 +8,7 @@
 #include "core/lfs/IgnoreList.h"
 #include "core/lfs/IgnoreTemplates.h"
 #include "core/local/ProjectConfig.h"
+#include "core/local/SharedRecords.h"
 #include "core/model/SnapshotTags.h"
 #include "core/service/GitOperation.h"
 #include "core/service/RepositoryState.h"
@@ -445,53 +446,14 @@ GitOperation *GitService::saveProjectConfig(const QString &description, std::fun
 
     auto *operation = newOperation(description);
     const QString root = m_state->root();
-    const QString path = QString(ProjectConfig::kPath);
     addIdentityCheckSteps(*operation, root);
-    operation->addAction([root, path, change](ScriptedGitOperation &self) {
-        QFile file(PathUtils::absolutePath(root, path));
-        QByteArray before;
-        if (file.open(QIODevice::ReadOnly)) {
-            before = file.readAll();
-            file.close();
-        }
-        QDir().mkpath(QFileInfo(file.fileName()).path());
-        const QByteArray after = change(before);
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(after) < 0)
-            self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_teamTagsNotSaved"), {}, file.errorString()));
-    });
-    QStringList paths{path};
-    for (const auto &[extra, content] : files) {
-        paths.append(extra);
-        operation->addAction([root, extra, content](ScriptedGitOperation &self) {
-            const QString absolute = PathUtils::absolutePath(root, extra);
-            if (!content) {
-                QFile::remove(absolute);
-                return;
-            }
-            QDir().mkpath(QFileInfo(absolute).path());
-            QFile file(absolute);
-            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(*content) < 0)
-                self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_teamTagsNotSaved"), {}, file.errorString()));
-        });
-    }
-    operation->addCommand(addOwnFilesCommand(root, {path}));
-    for (const auto &[extra, content] : files) {
-        if (content)
-            operation->addCommand(addOwnFilesCommand(root, {extra}));
-        else
-            operation->addCommand(literalPathCommand(root, {QStringLiteral("rm"), QStringLiteral("--cached"), QStringLiteral("--quiet"),
-                                                            QStringLiteral("--ignore-unmatch")}, extra));
-    }
-    auto hasChange = std::make_shared<bool>(false);
-    QStringList diffArguments{QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("--quiet"), QStringLiteral("--")};
-    diffArguments += paths;
-    const GitCommand staged = writeCommand(root, diffArguments);
-    operation->addCommand(staged, [hasChange](ScriptedGitOperation &, const GitResult &result) {
-        *hasChange = result.started && !result.crashed && result.exitCode == 1;
-    });
-    operation->addAction([root, paths, hasChange, message](ScriptedGitOperation &self) {
-        if (*hasChange)
-            addCommitSteps(self, root, message, paths);
+    operation->addAction([this, root, change, message, files](ScriptedGitOperation &self) {
+        QFile file(SharedRecords::settingsFile(root, QStringLiteral("config.json")));
+        const QByteArray before = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        SharedFiles changed{{QStringLiteral("config.json"), change(before)}};
+        for (const auto &[extra, content] : files)
+            changed.append({SharedRecords::sharedPathOf(extra), content});
+        addWriteSharedSteps(self, root, changed, message);
     });
     addStatusSteps(*operation);
     return enqueue(operation);

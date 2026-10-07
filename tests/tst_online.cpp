@@ -1,4 +1,7 @@
+#include "core/local/ProjectConfig.h"
+#include "core/local/SharedRecords.h"
 #include "core/model/Coordination.h"
+#include "core/notes/Notes.h"
 #include "core/model/Servers.h"
 #include "core/github/DeviceFlow.h"
 #include "core/github/GitHub.h"
@@ -7,6 +10,7 @@
 #include "core/process/CredentialChannel.h"
 #include "core/process/GitCredentials.h"
 #include "core/service/GitService.h"
+#include "core/service/OperationQueue.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
 #include "support/OperationTracker.h"
@@ -981,6 +985,58 @@ private slots:
         QVERIFY(!QFileInfo::exists(keptPath));
         QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"),
                                                QStringLiteral("refs/heads")})).trimmed().count(QLatin1Char('\n')) == 0);
+    }
+
+    void syncSharesNotesAndSettingsWithoutSnapshots()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        const QByteArray published = onlineHead();
+        const Snapshot first = loadHistory().rows.first().snapshot;
+        QTemporaryDir otherDir;
+        const QString otherRoot = QDir(otherDir.path()).filePath(QStringLiteral("ikinci"));
+        GitService other(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        runOk(other.cloneProject(m_onlineUrl, otherRoot));
+        for (const QStringList &setting : {QStringList{QStringLiteral("user.name"), QStringLiteral("Mert")},
+                                           QStringList{QStringLiteral("user.email"), QStringLiteral("mert@example.com")}}) {
+            QProcess config;
+            config.setWorkingDirectory(otherRoot);
+            config.start(TempRepo::gitPath(), QStringList{QStringLiteral("config")} + setting);
+            QVERIFY(config.waitForFinished(30000));
+        }
+        runOk(other.openRepository(otherRoot));
+
+        // Both change notes and settings at the same time: this computer can't reach the server meanwhile.
+        m_repo->git({QStringLiteral("remote"), QStringLiteral("set-url"), QStringLiteral("origin"), m_repo->path(QStringLiteral("../nowhere.git"))});
+        runOk(m_service->addNote(first, {}, QStringLiteral("From Ada")));
+        runOk(m_service->saveVersionColor(QStringLiteral("main"), 2));
+        QTRY_VERIFY_WITH_TIMEOUT(!m_service->queue()->isBusy(), 30000);
+        m_repo->git({QStringLiteral("remote"), QStringLiteral("set-url"), QStringLiteral("origin"), m_onlineUrl});
+        runOk(other.addNote(first, {}, QStringLiteral("From Mert")));
+        runOk(other.saveVersionColor(QStringLiteral("art"), 5));
+        QTRY_VERIFY_WITH_TIMEOUT(!other.queue()->isBusy(), 30000);
+        QVERIFY(!m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QString(SharedRecords::kRef)}).isEmpty());
+
+        runOk(m_service->sync());
+        runOk(other.checkOnline());
+        for (GitService *service : {m_service.get(), &other}) {
+            NoteSources sources;
+            runOk(service->loadNotes([&sources](const NoteSources &result) { sources = result; }));
+            QStringList texts;
+            for (const Note &note : groupNotes(sources.files, sources.addedIn, {first}).value(first.id))
+                texts.append(note.text);
+            texts.sort();
+            QCOMPARE(texts, (QStringList{QStringLiteral("From Ada"), QStringLiteral("From Mert")}));
+            QFile config(SharedRecords::settingsFile(service->state()->root(), QStringLiteral("config.json")));
+            QVERIFY(config.open(QIODevice::ReadOnly));
+            const QHash<QString, int> colours = ProjectConfig::versionColors(config.readAll());
+            QCOMPARE(colours.value(QStringLiteral("main")), 2);
+            QCOMPARE(colours.value(QStringLiteral("art")), 5);
+        }
+        QVERIFY(!m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("rev-list"), QStringLiteral("--merges"),
+                              QString(SharedRecords::kRef)}).trimmed().isEmpty()); // put together, not one side lost
+        QCOMPARE(onlineHead(), published); // no snapshot for any of it
+        QCOMPARE(head(), published);
+        QCOMPARE(loadHistory().rows.size(), 1);
     }
 
     void syncFollowsAVersionRenamedForEveryone()

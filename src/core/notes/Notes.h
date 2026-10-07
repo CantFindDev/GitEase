@@ -118,6 +118,10 @@ QByteArray serializeNoteFile(const NoteFile &file);
 std::optional<NoteFile> withEntryChanged(NoteFile file, const QString &entryId, const std::optional<QString> &text,
                                          const QDateTime &now);
 
+/// Two changes of the same note file put together (its writer on two computers): every entry of
+/// either, and for an entry both have, the one changed last; a deletion wins a tie.
+NoteFile mergedNoteFile(const NoteFile &ours, const NoteFile &theirs);
+
 /// Whether every entry of `file` is deleted, so the file itself can go (docs/06).
 bool allEntriesDeleted(const NoteFile &file);
 
@@ -126,6 +130,13 @@ QString noteSnapshotMessage(const QString &title);
 
 /// Whether a snapshot only carries a note, so the timeline shows the note under its target instead.
 bool isNoteSnapshot(const Snapshot &snapshot);
+
+/// Whether `subject` is the title older GitEase gave the settings snapshots it made before settings
+/// moved to the shared history (team tags, a version's colour, the project's look, a sound tag).
+/// A snapshot with such a title that changed only `.gitease/` is hidden like a note snapshot.
+bool isOldSettingsTitle(const QString &subject);
+/// Marks `snapshot` as one the timeline hides, as noteSnapshotMessage does for new ones.
+void markAsNoteSnapshot(Snapshot &snapshot);
 
 /// Takes the note snapshots (notes, corrected titles, tags) out of `snapshots` for the All versions
 /// graph: whatever pointed at one (a later snapshot's parent, a version, where the folder is) points

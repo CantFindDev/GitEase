@@ -1,9 +1,13 @@
 #include "core/notes/Notes.h"
 
+#include "core/i18n/Localization.h"
+
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -22,6 +26,20 @@ QDateTime readTime(const QJsonValue &value)
 QJsonValue writeTime(const QDateTime &time)
 {
     return time.isValid() ? QJsonValue(time.toUTC().toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null);
+}
+
+/// What older GitEase called the settings snapshots it made, as one pattern; {version} matches any name.
+QRegularExpression buildSettingsTitles()
+{
+    const QString name = QStringLiteral("VERSIONNAMEPLACEHOLDER");
+    const QVariantMap anyVersion{{QStringLiteral("version"), name}};
+    QStringList titles;
+    for (const char *key : {"snapshotMessage.teamTags", "snapshotMessage.projectLook", "snapshotMessage.producerTag",
+                            "snapshotMessage.producerTagRemoved", "snapshotMessage.versionColor"}) {
+        titles.append(QRegularExpression::escape(L(QString::fromLatin1(key), anyVersion))
+                          .replace(name, QStringLiteral(".+")));
+    }
+    return QRegularExpression(QStringLiteral("^(?:") + titles.join(QLatin1Char('|')) + QStringLiteral(")$"));
 }
 
 } // namespace
@@ -190,9 +208,49 @@ QString noteSnapshotMessage(const QString &title)
     return title + QStringLiteral("\n\n") + kNoteMarker;
 }
 
+NoteFile mergedNoteFile(const NoteFile &ours, const NoteFile &theirs)
+{
+    NoteFile result = ours;
+    const auto changedAt = [](const NoteEntry &entry) { return entry.editedAt.isValid() ? entry.editedAt : entry.createdAt; };
+    for (const NoteEntry &other : theirs.entries) {
+        const auto mine = std::find_if(result.entries.begin(), result.entries.end(),
+                                       [&other](const NoteEntry &entry) { return entry.id == other.id; });
+        if (mine == result.entries.end()) {
+            result.entries.append(other);
+            continue;
+        }
+        const QDateTime mineAt = changedAt(*mine);
+        const QDateTime otherAt = changedAt(other);
+        if (otherAt > mineAt || (otherAt == mineAt && other.deleted && !mine->deleted))
+            *mine = other;
+    }
+    return result;
+}
+
 bool isNoteSnapshot(const Snapshot &snapshot)
 {
     return snapshot.description.trimmed().endsWith(kNoteMarker);
+}
+
+bool isOldSettingsTitle(const QString &subject)
+{
+    // Built again only when the wording changes (it may be read after the first snapshots are shown).
+    static QMutex guard;
+    static QString builtFor;
+    static QRegularExpression titles;
+    const QMutexLocker locked(&guard);
+    const QString probe = L(QStringLiteral("snapshotMessage.teamTags"));
+    if (probe != builtFor) {
+        builtFor = probe;
+        titles = buildSettingsTitles();
+    }
+    return titles.match(subject).hasMatch();
+}
+
+void markAsNoteSnapshot(Snapshot &snapshot)
+{
+    if (!isNoteSnapshot(snapshot))
+        snapshot.description = noteSnapshotMessage(snapshot.description.trimmed());
 }
 
 void hideNoteSnapshots(QList<Snapshot> &snapshots, QList<VersionTip> &versions, QList<VersionTip> &onlineTips, QString &headId)

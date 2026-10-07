@@ -1,5 +1,6 @@
 #include "ui/components/PanelSurface.h"
 #include "ui/pages/RepositoryPage.h"
+#include "core/local/SharedRecords.h"
 #include "core/process/GitCredentials.h"
 #include "core/i18n/Localization.h"
 #include "app/settings/AppSettings.h"
@@ -727,7 +728,7 @@ void RepositoryPage::loadTagLists()
 {
     if (!m_state.isOpen())
         return;
-    QFile config(QDir(m_state.root()).filePath(QString(core::ProjectConfig::kPath)));
+    QFile config(core::SharedRecords::settingsFile(m_state.root(), QStringLiteral("config.json")));
     const QByteArray project = config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray();
     const QByteArray central = m_settings.centralTagLists();
     const QList<core::SnapshotTag> conventions = core::ProjectConfig::conventions(project)
@@ -841,7 +842,7 @@ void RepositoryPage::onStatusChanged()
     }
     updateClashNotice();
     const core::RepoStatus &status = m_state.status();
-    const QString key = QStringLiteral("%1|%2|%3").arg(status.versionName, status.headCommit).arg(status.detached);
+    const QString key = QStringLiteral("%1|%2|%3|%4").arg(status.versionName, status.headCommit).arg(status.detached).arg(status.sharedCommit);
     loadServers();
     if (m_state.isOpen() && m_state.hasStatus() && key != m_versionsLoadedFor) {
         m_versionsLoadedFor = key;
@@ -1248,7 +1249,7 @@ void RepositoryPage::addVersionColorMenu(QMenu &menu, const QString &name)
     colour->setToolTipsVisible(true);
     colour->menuAction()->setToolTip(core::L(QStringLiteral("project.versionColorHint")));
     const int chosen = core::ProjectConfig::versionColors([this] {
-        QFile config(QDir(m_state.root()).filePath(QString(core::ProjectConfig::kPath)));
+        QFile config(core::SharedRecords::settingsFile(m_state.root(), QStringLiteral("config.json")));
         return config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray();
     }()).value(name, -1);
     QAction *automatic = colour->addAction(core::L(QStringLiteral("project.versionColorAuto")));
