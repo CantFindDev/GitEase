@@ -66,6 +66,14 @@ public:
         seekLocked(ms);
     }
 
+    /// While resting the stream gives no sound at all, so an output that keeps reading after it
+    /// was told to stop never plays the song again.
+    void setResting(bool resting)
+    {
+        const QMutexLocker lock(&m_mutex);
+        m_resting = resting;
+    }
+
     bool isSequential() const override { return true; }
 
     /// One second of sound is always ready: it is made when read, until the song has played out.
@@ -78,6 +86,8 @@ protected:
     qint64 readData(char *data, qint64 maxSize) override
     {
         const QMutexLocker lock(&m_mutex);
+        if (m_resting)
+            return 0;
         const qint64 frameBytes = qint64(m_channels) * (m_float ? qint64(sizeof(float)) : qint64(sizeof(short)));
         const qint64 frames = maxSize / frameBytes;
         const qint64 endFrame = frameAt(m_length + kTailSeconds);
@@ -144,6 +154,7 @@ private:
     qsizetype m_next = 0;
     qint64 m_frame = 0;
     bool m_finished = false;
+    bool m_resting = true;
 };
 
 PianoPlayer::PianoPlayer(QObject *parent)
@@ -207,10 +218,21 @@ void PianoPlayer::play()
 {
     if (!available())
         return;
-    if (m_sink->state() == QAudio::SuspendedState)
+    if (isPlaying())
+        return;
+    const bool paused = !m_atRest && m_sink->state() == QAudio::SuspendedState;
+    m_atRest = false;
+    m_stream->setResting(false);
+    if (paused) {
         m_sink->resume();
-    else if (m_sink->state() != QAudio::ActiveState)
+    } else {
+        // From a stop, a seek or the end: a fresh start, so its processed time counts from m_startMs.
+        if (m_sink->state() != QAudio::StoppedState) {
+            m_sink->reset();
+            m_sink->stop();
+        }
         m_sink->start(m_stream);
+    }
     m_clock->start();
 }
 
@@ -229,12 +251,12 @@ void PianoPlayer::stop()
 
 bool PianoPlayer::isPlaying() const
 {
-    return m_sink && m_sink->state() == QAudio::ActiveState;
+    return !m_atRest && m_sink && m_sink->state() == QAudio::ActiveState;
 }
 
 qint64 PianoPlayer::position() const
 {
-    if (!m_sink || m_sink->state() == QAudio::StoppedState)
+    if (!m_sink || m_atRest || m_sink->state() == QAudio::StoppedState)
         return m_startMs;
     return std::min(duration(), m_startMs + m_sink->processedUSecs() / 1000);
 }
@@ -247,15 +269,21 @@ qint64 PianoPlayer::duration() const
 void PianoPlayer::setPosition(qint64 ms)
 {
     const bool playing = isPlaying();
-    if (m_sink)
+    if (m_sink) {
+        m_sink->reset(); // drop what is buffered rather than wait for it to play out
         m_sink->stop();
+    }
     m_startMs = std::clamp<qint64>(ms, 0, duration());
     if (m_stream)
         m_stream->jumpTo(m_startMs);
-    if (playing)
+    if (playing) {
         m_sink->start(m_stream);
-    else
+    } else {
+        m_atRest = true;
+        if (m_stream)
+            m_stream->setResting(true);
         m_clock->stop();
+    }
     emit positionChanged(m_startMs);
 }
 
@@ -268,8 +296,13 @@ void PianoPlayer::setVolume(float volume)
 
 void PianoPlayer::finish()
 {
-    if (m_sink)
+    m_atRest = true;
+    if (m_stream)
+        m_stream->setResting(true);
+    if (m_sink) {
+        m_sink->reset();
         m_sink->stop();
+    }
     m_clock->stop();
     m_startMs = 0;
     if (m_stream)

@@ -52,6 +52,9 @@ private:
     qint64 m_startMs = 0;  ///< where the sink started, so its processed time maps onto the song
     float m_volume = 0.8f;
     bool m_tried = false;  ///< the bank and output were looked for (once)
+    /// Stopped or finished, whatever state the audio output reports: some outputs (macOS) don't
+    /// always stop when told, so the playhead and "playing" never rely on it alone.
+    bool m_atRest = true;
 };
 
 } // namespace gitease::ui
