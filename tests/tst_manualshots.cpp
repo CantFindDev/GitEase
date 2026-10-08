@@ -12,6 +12,8 @@
 #include "support/TempRepo.h"
 #include "ui/ThemeController.h"
 #include "ui/components/PopupPanel.h"
+#include "ui/components/RegionSplit.h"
+#include "ui/dialogs/ActionEditorDialog.h"
 #include "ui/dialogs/BringInDialog.h"
 #include "ui/dialogs/LineUpDialog.h"
 #include "ui/dialogs/RunActionDialog.h"
@@ -26,7 +28,9 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/views/ChangesView.h"
+#include "ui/views/ActionsView.h"
 #include "ui/views/HelpView.h"
+#include "ui/widgets/DiffView.h"
 #include "ui/widgets/NoticeBar.h"
 #include "ui/widgets/SnapshotComposer.h"
 
@@ -41,6 +45,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QTreeView>
 
 using namespace gitease;
@@ -101,7 +106,7 @@ private slots:
         ui::Profile::install(settings, connections, &helpers);
         GitService service(GitExecutable{test::TempRepo::gitPath(), m_platform.get()});
         ui::RepositoryPage page(service, *m_platform, connections.gitHub(), settings);
-        page.resize(1180, 740);
+        page.resize(1320, 820);
         page.setAttribute(Qt::WA_DontShowOnScreen);
         page.show();
         // The person at this computer is Ada.
@@ -151,12 +156,20 @@ private slots:
         QVERIFY(nav && timeline && changes);
 
         // The whole window, with a text file chosen.
+        // Most pictures float the Content Viewer, so the screen they are about has the room; it is pinned
+        // only where the file itself is the point.
         nav->setCurrentIndex(0);
-        pick(changes, QStringLiteral("chapters/chapter-1.md"));
+        viewer(false);
         save(&page, QStringLiteral("window"));
 
-        // Changed files with a picture compared.
+        // The viewer on its own with a picture compared, then Changed files with the room to itself.
+        viewer(true);
         pick(changes, QStringLiteral("art/cover.png"));
+        for (ui::DiffView *preview : changes->findChildren<ui::DiffView *>()) {
+            if (preview->isVisible())
+                save(preview, QStringLiteral("viewer"));
+        }
+        viewer(false);
         save(changes, QStringLiteral("changed-files"));
 
         // Writing a snapshot's title.
@@ -247,8 +260,10 @@ private slots:
         runOk(service.bringInVersion(QStringLiteral("new-ending")));
         nav->setCurrentIndex(0);
         QTest::qWait(800);
+        viewer(true);
         pick(changes, QStringLiteral("notes/outline.txt"));
         save(&page, QStringLiteral("same-file"));
+        viewer(false);
         runOk(service.cancelDecisions());
 
         // Help: what an error means.
@@ -273,12 +288,34 @@ private slots:
         Action tagAll;
         tagAll.name = QStringLiteral("Mark every version");
         tagAll.variables = {{QStringLiteral("mark"), ActionVariable::Kind::Ask, QStringLiteral("Name the mark"), {}, QStringLiteral("review")}};
-        tagAll.steps = {{QStringLiteral("tag {mark}-{item}-{today} {item}"), QStringLiteral("versions"), {}, ActionStep::When::Always, false},
+        tagAll.steps = {{QStringLiteral("tag {mark}-{index}-{today} {item}"), QStringLiteral("branches"), {}, ActionStep::When::Always, false},
                         {QStringLiteral("push {server} --tags"), {}, {}, ActionStep::When::IfPreviousWorked, false}};
         runOk(service.saveAction(tagAll));
         nav->setCurrentIndex(9);
         QTest::qWait(800);
         save(&page, QStringLiteral("actions"));
+        {
+            Action saved;
+            for (const Action &one : Actions::readAll(root)) {
+                if (one.name == tagAll.name)
+                    saved = one;
+            }
+            ui::ActionEditorDialog editor(saved, &page);
+            editor.setAttribute(Qt::WA_DontShowOnScreen);
+            editor.show();
+            QTest::qWait(300);
+            save(&editor, QStringLiteral("action-edit"));
+            // Run it as a person would: Run, then the window's own Run button.
+            auto *actionsView = page.findChild<ui::ActionsView *>();
+            QVERIFY(actionsView);
+            QTimer::singleShot(600, [] {
+                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                    dialog->accept();
+            });
+            actionsView->run(saved.id);
+            QTest::qWait(4000);
+            save(actionsView, QStringLiteral("action-log"));
+        }
         {
             ui::RunActionDialog dialog(tagAll, &page);
             dialog.setAttribute(Qt::WA_DontShowOnScreen);
@@ -364,6 +401,20 @@ private:
     }
 
     void refresh(GitService &service) { runOk(service.refreshStatus()); }
+
+    /// Pins the Content Viewer beside the screen, or lets it float (hidden until a file is clicked).
+    static void viewer(bool pinned)
+    {
+        ui::RegionLayouts::instance().setViewerPinned(pinned);
+        QTest::qWait(300);
+        if (!pinned) {
+            for (QWidget *top : QApplication::topLevelWidgets()) {
+                for (ui::RegionSplit *regions : top->findChildren<ui::RegionSplit *>())
+                    regions->dismiss(); // closed, as a click elsewhere would
+            }
+            QTest::qWait(300);
+        }
+    }
 
     /// Closes one-time notices (like "GitEase now keeps your own copy…"), which a person would have read.
     static void dismissNotices(QWidget &page)

@@ -153,7 +153,7 @@ void ActionEditorDialog::rebuild()
     }
 
     // Names a step can repeat over: the lists, GitEase's own lists, and results kept before it.
-    QStringList lists{QString(), QStringLiteral("versions"), QStringLiteral("changedFiles")};
+    QStringList lists{QString(), QStringLiteral("versions"), QStringLiteral("branches"), QStringLiteral("changedFiles")};
     for (const core::ActionVariable &variable : std::as_const(m_action.variables)) {
         if (variable.kind == core::ActionVariable::Kind::List && !variable.name.isEmpty())
             lists.append(variable.name);

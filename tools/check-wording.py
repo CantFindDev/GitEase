@@ -115,7 +115,7 @@ def keys_used():
 
 
 # Keys that carry notes or a version rather than something shown on screen.
-NOT_WORDING = {"_note", "_schemaVersion"}
+NOT_WORDING = {"_note", "_schemaVersion", "_language"}
 
 
 def flatten(obj, prefix=""):

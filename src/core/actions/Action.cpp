@@ -74,9 +74,10 @@ std::optional<QStringList> words(const QString &command)
 
 const QStringList &builtInNames()
 {
-    static const QStringList names{QStringLiteral("version"), QStringLiteral("versions"), QStringLiteral("changedFiles"),
-                                   QStringLiteral("today"),   QStringLiteral("me"),       QStringLiteral("email"),
-                                   QStringLiteral("server"),  QStringLiteral("snapshot")};
+    static const QStringList names{QStringLiteral("version"), QStringLiteral("versions"), QStringLiteral("branch"),
+                                   QStringLiteral("branches"), QStringLiteral("changedFiles"), QStringLiteral("today"),
+                                   QStringLiteral("me"),       QStringLiteral("email"),        QStringLiteral("server"),
+                                   QStringLiteral("snapshot")};
     return names;
 }
 

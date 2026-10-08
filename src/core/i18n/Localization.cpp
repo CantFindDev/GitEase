@@ -2,9 +2,13 @@
 
 #include "core/resources/ResourcePaths.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileSystemWatcher>
 #include <QJsonDocument>
+#include <QRegularExpression>
+
+#include <algorithm>
 
 namespace gitease::core {
 namespace {
@@ -31,6 +35,33 @@ Localization &Localization::instance()
 {
     static Localization shared;
     return shared;
+}
+
+QList<Localization::Language> Localization::availableLanguages()
+{
+    // "tr.json" or "pt-BR.json"; not "_keys.json" or the "en.git.json" overlays.
+    static const QRegularExpression plain(QStringLiteral("^([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)\\.json$"));
+    QList<Language> languages;
+    const QDir folder(ResourcePaths::file(QStringLiteral("i18n")));
+    for (const QString &fileName : folder.entryList({QStringLiteral("*.json")}, QDir::Files)) {
+        const QRegularExpressionMatch match = plain.match(fileName);
+        if (!match.hasMatch())
+            continue;
+        Language one{match.captured(1), match.captured(1)};
+        QFile file(folder.filePath(fileName));
+        if (file.open(QIODevice::ReadOnly)) {
+            const QString name = QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("_language")).toString();
+            if (!name.isEmpty())
+                one.name = name;
+        }
+        languages.append(one);
+    }
+    std::sort(languages.begin(), languages.end(), [](const Language &a, const Language &b) {
+        if ((a.code == QLatin1StringView("en")) != (b.code == QLatin1StringView("en")))
+            return a.code == QLatin1StringView("en");
+        return QString::localeAwareCompare(a.name, b.name) < 0;
+    });
+    return languages;
 }
 
 bool Localization::load(const QString &language, bool gitWording)

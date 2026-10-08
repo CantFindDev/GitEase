@@ -231,12 +231,51 @@
           "title": "The Git console"
         },
         {
-          "id": "actions",
-          "title": "Actions"
-        },
-        {
           "id": "settings",
           "title": "Settings"
+        }
+      ]
+    },
+    {
+      "id": "actions",
+      "title": "Actions",
+      "icon": "action",
+      "topics": [
+        {
+          "id": "what-is-an-action",
+          "title": "What an action is"
+        },
+        {
+          "id": "your-first-action",
+          "title": "Your first action"
+        },
+        {
+          "id": "values",
+          "title": "Values"
+        },
+        {
+          "id": "repeating",
+          "title": "Repeating a step"
+        },
+        {
+          "id": "keeping-output",
+          "title": "Using one step's output"
+        },
+        {
+          "id": "only-if",
+          "title": "Only if… and Keep going"
+        },
+        {
+          "id": "running-safely",
+          "title": "Running an action safely"
+        },
+        {
+          "id": "recipes",
+          "title": "Recipes"
+        },
+        {
+          "id": "mistakes",
+          "title": "When something is wrong"
         }
       ]
     },

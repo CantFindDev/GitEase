@@ -81,8 +81,8 @@ namespace Actions {
 /// Every value by name; a single value is a list of one.
 using Values = QHash<QString, QStringList>;
 
-/// The values GitEase fills in by itself, by name: version, versions, changedFiles, today, me, email,
-/// server, snapshot. A step repeating over a list also has item and index.
+/// The values GitEase fills in by itself, by name: version and versions (shared names), branch and branches
+/// (this computer's copies, gitease/<you>/<version>), changedFiles, today, me, email, server, snapshot. A step repeating over a list also has item and index.
 const QStringList &builtInNames();
 
 /// Whether `name` can name a variable or a kept result: a letter, then letters, digits or "_".

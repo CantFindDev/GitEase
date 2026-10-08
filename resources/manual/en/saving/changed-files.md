@@ -4,9 +4,9 @@
 deleted since your last snapshot, with a coloured mark: **new** green, **edited** yellow, **deleted** red,
 **moved** blue.
 
-![Changed files, with a picture compared before and now.](images/changed-files.png)
+![Changed files: three changed files, all ticked to be saved.](images/changed-files.png)
 
-*Changed files, with a picture compared before and now.*
+*Changed files: three changed files, all ticked to be saved.*
 
 ## Looking at a change
 

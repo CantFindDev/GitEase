@@ -101,15 +101,25 @@ GitOperation *GitService::runAction(const Action &action, const QHash<QString, Q
                                   run->values.insert(name, {firstLine(result.standardOutput)});
                               });
     }
-    operation->addCommand(GitCommand{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname:short)"), QStringLiteral("refs/heads")}, root},
+    // Versions by their shared names (what the server calls them), and this computer's copy of each
+    // (gitease/<you>/<version>), which is what a command pointing at one here needs.
+    run->values.insert(QStringLiteral("branch"), {status.branch});
+    operation->addCommand(GitCommand{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)"), QStringLiteral("refs/heads")}, root},
                           [this, run](ScriptedGitOperation &, const GitResult &result) {
                               QStringList versions;
-                              for (const QString &branch : Actions::outputItems(result.standardOutput)) {
+                              QStringList branches;
+                              const QStringList refs = Actions::outputItems(result.standardOutput);
+                              for (const QString &ref : refs) {
+                                  const QString branch = ref.mid(int(QStringLiteral("refs/heads/").size()));
                                   const QString version = versionOfBranch(branch);
-                                  if (!version.isEmpty() && !versions.contains(version))
-                                      versions.append(version);
+                                  if (version.isEmpty() || versions.contains(version))
+                                      continue;
+                                  const QString own = localBranch(version);
+                                  versions.append(version);
+                                  branches.append(refs.contains(QStringLiteral("refs/heads/") + own) ? own : branch);
                               }
                               run->values.insert(QStringLiteral("versions"), versions);
+                              run->values.insert(QStringLiteral("branches"), branches);
                           });
 
     // The person's own: asked for, picked, or a fixed list.
@@ -201,8 +211,14 @@ void GitService::addActionStepSteps(ScriptedGitOperation &operation, const QStri
                 // A step that only runs when this one fails is the plan for it: carry on to it.
                 const bool handled = index + 1 < run->action.steps.size()
                     && run->action.steps.at(index + 1).when == ActionStep::When::IfPreviousFailed;
-                if (!step.keepGoing && !handled)
-                    next.failWith(command, result);
+                if (!step.keepGoing && !handled) {
+                    // Which step, which command and git's own words, rather than a general message.
+                    const QString said = QString::fromUtf8(output.output).trimmed().section(QLatin1Char('\n'), -1).trimmed();
+                    next.failWith(blocked(QStringLiteral("guard_actionCommandFailed"),
+                                          {{QStringLiteral("step"), index + 1},
+                                           {QStringLiteral("command"), CommandSafety::joinCommandLine(arguments)},
+                                           {QStringLiteral("said"), said}}));
+                }
             });
         }
         self.addAction([this, root, run, index, kept, worked, step](ScriptedGitOperation &next) {

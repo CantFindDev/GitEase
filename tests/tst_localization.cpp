@@ -30,6 +30,7 @@ private slots:
     void missingKeyIsReportedAndShown();
     void missingKeyCanBeBlank();
     void brokenFileIsIgnored();
+    void listsEveryLanguageFile();
     void reportsWhenNothingLoaded();
     void shippedEnglishFileLoads();
     void shippedGitWordingOverlayReads();
@@ -168,6 +169,28 @@ void TestLocalization::brokenFileIsIgnored()
     QVERIFY(loc().load(QStringLiteral("tr")));
     QCOMPARE(loc().language(), QStringLiteral("en"));
     QCOMPARE(loc().text(QStringLiteral("a")), QStringLiteral("English A"));
+}
+
+void TestLocalization::listsEveryLanguageFile()
+{
+    writeFile(QStringLiteral("en.json"), "{\"_language\":\"English\",\"a\":\"A\"}");
+    writeFile(QStringLiteral("tr.json"), "{\"_language\":\"T\\u00fcrk\\u00e7e\"}");
+    writeFile(QStringLiteral("de.json"), "{\"_language\":\"Deutsch\"}");
+    writeFile(QStringLiteral("pt-BR.json"), "{\"_language\":\"Portugu\\u00eas\"}");
+    writeFile(QStringLiteral("nl.json"), "{}");
+    writeFile(QStringLiteral("en.git.json"), "{}");
+    writeFile(QStringLiteral("_keys.json"), "{}");
+    // A new language is one more file: English first, then by name, the code when it has none.
+    const QList<Localization::Language> languages = Localization::availableLanguages();
+    QStringList seen;
+    for (const Localization::Language &one : languages)
+        seen.append(one.code + QLatin1Char('=') + one.name);
+    QCOMPARE(seen.size(), 5);
+    QCOMPARE(seen.first(), QStringLiteral("en=English"));
+    for (const QString &one : {QStringLiteral("de=Deutsch"), QStringLiteral("nl=nl"), QString::fromUtf8("pt-BR=Portugu\xc3\xaas"),
+                               QString::fromUtf8("tr=T\xc3\xbcrk\xc3\xa7" "e")})
+        QVERIFY2(seen.contains(one), qPrintable(seen.join(QLatin1Char(' '))));
+    QVERIFY(seen.indexOf(QStringLiteral("de=Deutsch")) < seen.indexOf(QString::fromUtf8("tr=T\xc3\xbcrk\xc3\xa7" "e")));
 }
 
 void TestLocalization::reportsWhenNothingLoaded()

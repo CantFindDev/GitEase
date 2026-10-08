@@ -107,8 +107,8 @@ private slots:
         Action action;
         action.name = QStringLiteral("Tag every version");
         action.variables = {{QStringLiteral("prefix"), ActionVariable::Kind::Ask, {}, {}, QStringLiteral("old")}};
-        action.steps = {{QStringLiteral("for-each-ref --format=%(refname:short) refs/heads"), {}, QStringLiteral("branches"), ActionStep::When::Always, false},
-                        {QStringLiteral("tag {prefix}-{index} {item}"), QStringLiteral("branches"), {}, ActionStep::When::Always, false},
+        action.steps = {{QStringLiteral("for-each-ref --format=%(refname:short) refs/heads"), {}, QStringLiteral("heads"), ActionStep::When::Always, false},
+                        {QStringLiteral("tag {prefix}-{index} {item}"), QStringLiteral("heads"), {}, ActionStep::When::Always, false},
                         {QStringLiteral("rev-parse --verify nothing-here"), {}, {}, ActionStep::When::Always, false},
                         {QStringLiteral("tag after-failure"), {}, {}, ActionStep::When::IfPreviousFailed, false},
                         {QStringLiteral("tag not-made"), {}, {}, ActionStep::When::IfPreviousFailed, false}}; // the one before worked
@@ -134,6 +134,26 @@ private slots:
 
         runOk(service.deleteAction(saved.first().id));
         QVERIFY(Actions::readAll(repo.root()).isEmpty());
+    }
+
+    void branchesPointAtThisComputersCopies()
+    {
+        test::TempRepo repo(QStringLiteral("dallar"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "a\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.git({QStringLiteral("branch"), QStringLiteral("art")});
+        GitService service(GitExecutable{test::TempRepo::gitPath(), m_platform.get()});
+        runOk(service.openRepository(repo.root()));
+        Action action;
+        action.id = QStringLiteral("b");
+        action.name = QStringLiteral("Mark the copies");
+        action.steps = {{QStringLiteral("tag mark-{index} {item}"), QStringLiteral("branches"), {}, ActionStep::When::Always, false},
+                        {QStringLiteral("tag here {branch}"), {}, {}, ActionStep::When::Always, false}};
+        runOk(service.runAction(action, {}, {}));
+        const QString tags = QString::fromUtf8(repo.git({QStringLiteral("tag")}));
+        QVERIFY(tags.contains(QStringLiteral("mark-1")));
+        QVERIFY(tags.contains(QStringLiteral("here")));
     }
 
     void aFailingStepStopsTheRest()

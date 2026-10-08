@@ -1,4 +1,5 @@
 {
+  "_language": "English",
   "_note": "Every sentence GitEase shows, in English. Edit and save; a debug build picks it up straight away. Keys are <screen>.<component>.<element>. Placeholders are named, like {host}, so a translation may reorder them. See docs/09.",
   "_schemaVersion": 1,
   "common": {
@@ -1386,7 +1387,7 @@
       "removeValue": "Remove this value",
       "stepsLabel": "Steps",
       "addStep": "Add a step",
-      "builtIns": "GitEase fills in {version}, {versions}, {changedFiles}, {today}, {me}, {email}, {server} and {snapshot}. A step that repeats also has {item} and {index}, and a kept output can be used by the steps after it.",
+      "builtIns": "GitEase fills in {version} and {versions} (names as the server knows them), {branch} and {branches} (your copies on this computer, for commands that point at a version here), {changedFiles}, {today}, {me}, {email}, {server} and {snapshot}. A step that repeats also has {item} and {index}, and a kept output can be used by the steps after it.",
       "commandPlaceholder": "fetch --prune {server}",
       "forEach": "Repeat for",
       "keepAs": "Keep as",
@@ -2493,6 +2494,11 @@
       "title": "Step {step} of the action could not run",
       "message": "{problem}",
       "suggestion": "Nothing after it was run. Edit the action, or check the values you gave it."
+    },
+    "guard_actionCommandFailed": {
+      "title": "Step {step} of the action failed",
+      "message": "git {command}\n{said}",
+      "suggestion": "Nothing after it was run. Check the command, or let the step keep going if a failure there is fine."
     }
   },
   "iconGallery": {

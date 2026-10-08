@@ -44,7 +44,7 @@ private slots:
 
         const QString shots = qEnvironmentVariable("GITEASE_SHOTS");
         if (!shots.isEmpty()) {
-            view.showTopic(QStringLiteral("advanced/actions"));
+            view.showTopic(QStringLiteral("actions/what-is-an-action"));
             QTest::qWait(50);
             view.grab().save(QDir(shots).filePath(QStringLiteral("manual.png")));
             view.showTopic(QStringLiteral("start/the-window"));

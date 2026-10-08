@@ -2,7 +2,7 @@
 
 The **Content Viewer** shows the file you picked — in Changed files, a snapshot, the File tree or Put aside.
 
-![The Content Viewer comparing a picture side by side.](images/changed-files.png)
+![The Content Viewer comparing a picture side by side.](images/viewer.png)
 
 *The Content Viewer comparing a picture side by side.*
 

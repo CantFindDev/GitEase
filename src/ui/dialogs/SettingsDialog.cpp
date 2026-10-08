@@ -86,14 +86,17 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     addRow(look, core::L(QStringLiteral("settings.animations")), core::L(QStringLiteral("settings.animationsHint")), motion);
 
     auto *language = choice(this);
-    language->addItem(QStringLiteral("English"), QStringLiteral("en"));
-    language->addItem(QStringLiteral("Türkçe"), QStringLiteral("tr"));
+    QString languageWords;
+    for (const core::Localization::Language &one : core::Localization::availableLanguages()) {
+        language->addItem(one.name, one.code);
+        languageWords += QLatin1Char(' ') + one.name;
+    }
     connect(language, &QComboBox::currentIndexChanged, this, [this, language] {
         m_settings.setLanguage(language->currentData().toString());
         emit wordingChanged();
     });
     addRow(look, core::L(QStringLiteral("settings.language")), core::L(QStringLiteral("settings.languageHint")), language);
-    m_rows.last().words += QStringLiteral(" English Türkçe");
+    m_rows.last().words += languageWords;
 
     const int profiles = addSection(core::L(QStringLiteral("profiles.settingsGroup")), core::L(QStringLiteral("profiles.settingsHint")),
                                     QStringLiteral("account"));

@@ -26,6 +26,15 @@ public:
     // The one instance the whole program shares. Usable before load(), where it returns key paths.
     static Localization &instance();
 
+    // A language GitEase has wording for: its code ("tr") and its name in itself ("Türkçe").
+    struct Language {
+        QString code;
+        QString name;
+    };
+    // Every language with a file in resources/i18n/, English first, then by name. The name is the
+    // file's "_language" (the code when it has none), so adding a language adds a file and no code.
+    static QList<Language> availableLanguages();
+
     // Loads `language` (e.g. "tr") with English underneath it, from the resource folder.
     // `gitWording` lays the "original Git words" set on top (docs/01). Returns false only when even
     // English couldn't be read, which means the resource folder is missing or broken.
