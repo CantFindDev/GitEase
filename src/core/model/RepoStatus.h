@@ -33,6 +33,7 @@ struct RepoStatus {
     QString visitReturnVersion;  // visiting an old snapshot: the version "Return to latest" goes back to
     QString pendingBringBack;    // bringing back put-aside work that clashed: the entry's ref
     QString syncVersion;         // a sync of this version is in progress (waiting for decisions)
+    QString lineUpPending;       // lining versions up, waiting for decisions: what is left (LineUpPlan::toText)
     bool replaying = false;      // syncing: putting unpublished snapshots after the online ones; waiting
                                  // for decisions. versionName is the version being replayed.
     QString remoteUrl;           // the online copy ("origin"); empty if the project isn't online

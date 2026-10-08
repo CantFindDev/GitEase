@@ -96,6 +96,7 @@ VersionPicker::VersionPicker(QWidget *parent)
     , m_list(new QListWidget(m_popup))
     , m_newVersion(new PillButton(core::L(QStringLiteral("rail.version.footerNew")), PillButton::Variant::Ghost, m_popup))
     , m_bringIn(new PillButton(core::L(QStringLiteral("rail.version.footerBringIn")), PillButton::Variant::Ghost, m_popup))
+    , m_lineUp(new PillButton(core::L(QStringLiteral("rail.version.footerLineUp")), PillButton::Variant::Ghost, m_popup))
     , m_more(new PillButton(core::L(QStringLiteral("rail.version.footerMore")), PillButton::Variant::Ghost, m_popup))
 {
     setAttribute(Qt::WA_Hover);
@@ -112,8 +113,10 @@ VersionPicker::VersionPicker(QWidget *parent)
     m_popup->contentLayout()->addWidget(m_list);
     m_newVersion->setIconName(QStringLiteral("new-version"));
     m_bringIn->setIconName(QStringLiteral("bring-in"));
+    m_lineUp->setIconName(QStringLiteral("line-up"));
+    m_lineUp->setToolTip(core::L(QStringLiteral("rail.version.footerLineUpTip")));
     m_more->setIconName(QStringLiteral("more"));
-    for (PillButton *button : {m_newVersion, m_bringIn, m_more}) {
+    for (PillButton *button : {m_newVersion, m_bringIn, m_lineUp, m_more}) {
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         m_popup->footerLayout()->addWidget(button);
     }
@@ -145,6 +148,10 @@ VersionPicker::VersionPicker(QWidget *parent)
     connect(m_bringIn, &QPushButton::clicked, this, [this] {
         if (m_bringInMenu)
             m_bringInMenu->popup(m_bringIn->mapToGlobal(QPoint(0, m_bringIn->height())));
+    });
+    connect(m_lineUp, &QPushButton::clicked, this, [this] {
+        m_popup->hide();
+        emit lineUpRequested();
     });
     connect(m_more, &QPushButton::clicked, this, [this] {
         if (m_moreMenu)
@@ -198,6 +205,11 @@ QSize VersionPicker::sizeHint() const
     const int height = std::max(Theme::instance().size(QStringLiteral("row.picker"), 32),
                                 label + QFontMetrics(name).height() + 2 * themeSpace(QStringLiteral("xs")) + 2);
     return {200, height};
+}
+
+void VersionPicker::setLineUpEnabled(bool enabled)
+{
+    m_lineUp->setEnabled(enabled);
 }
 
 void VersionPicker::closePopup()

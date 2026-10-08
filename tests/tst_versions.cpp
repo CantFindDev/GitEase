@@ -360,6 +360,26 @@ private slots:
         QCOMPARE(lastTitle(), QStringLiteral("Brought in feature"));
     }
 
+    void lineUpWithoutAServer()
+    {
+        for (const QString &version : {QStringLiteral("art"), QStringLiteral("dev")}) {
+            m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), version, copyOf(QStringLiteral("main"))});
+            m_repo->writeFile(version + QStringLiteral(".txt"), "x\n");
+            m_repo->commitAll(QStringLiteral("Work on ") + version);
+        }
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), copyOf(QStringLiteral("main"))});
+        refresh();
+
+        QCOMPARE(runExpectingError(m_service->lineUpVersions({QStringLiteral("main")}, true)).kind, UserFacingError::Kind::NotAllowed);
+        runOk(m_service->lineUpVersions({QStringLiteral("art"), QStringLiteral("dev")}, true));
+        QVERIFY(!state().needsDecisions());
+        // Versions made with another tool became this person's copies on the way.
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("rev-parse"), copyOf(QStringLiteral("art"))})).trimmed(), head());
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("rev-parse"), copyOf(QStringLiteral("dev"))})).trimmed(), head());
+        QVERIFY(m_repo->exists(QStringLiteral("art.txt")));
+        QVERIFY(m_repo->exists(QStringLiteral("dev.txt")));
+    }
+
     void bringInWayRules()
     {
         QCOMPARE(core::chooseBringInWay(3, 0, 0, 0), BringInWay::MoveAhead);

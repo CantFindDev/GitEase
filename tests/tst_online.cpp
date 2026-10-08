@@ -1,3 +1,4 @@
+#include "core/model/LineUp.h"
 #include "core/local/ProjectConfig.h"
 #include "core/local/SharedRecords.h"
 #include "core/model/Coordination.h"
@@ -1475,6 +1476,118 @@ private slots:
         runOk(m_service->sync());
         QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("refs/remotes/origin/cover-ideas")}).trimmed(), head());
         QCOMPARE(state().upstream, QStringLiteral("origin/cover-ideas"));
+    }
+
+    // ---- Lining versions up ----
+
+    void syncLineUpPutsEveryVersionOnOneSnapshotAndUploadsThem()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        for (const QString &version : {QStringLiteral("art"), QStringLiteral("dev")}) {
+            runOk(m_service->createVersion(version));
+            m_repo->writeFile(version + QStringLiteral(".txt"), version.toUtf8() + "\n");
+            m_repo->commitAll(QStringLiteral("Work on ") + version);
+            refresh();
+            runOk(m_service->sync());
+            runOk(m_service->switchVersion(QStringLiteral("main")));
+        }
+        m_repo->writeFile(QStringLiteral("main.txt"), "main\n");
+        m_repo->commitAll(QStringLiteral("Work on main"));
+        m_repo->writeFile(QStringLiteral("story.txt"), "unsaved while lining up\n");
+        refresh();
+
+        runOk(m_service->lineUpVersions({QStringLiteral("art"), QStringLiteral("dev")}, true));
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(state().lineUpPending.isEmpty());
+        for (const QString &version : {QStringLiteral("art"), QStringLiteral("dev")}) {
+            QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), copyOf(version)}).trimmed(), head());
+            QCOMPARE(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("rev-parse"), version}).trimmed(), head());
+        }
+        QCOMPARE(onlineHead(), head());
+        for (const char *file : {"art.txt", "dev.txt", "main.txt"})
+            QVERIFY(m_repo->exists(QString::fromLatin1(file)));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("unsaved while lining up\n"));
+        // art and dev were uploaded, so they are joined; main's own snapshot went on top of art's.
+        QCOMPARE(m_repo->git({QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("--merges"), QStringLiteral("HEAD")}).trimmed(),
+                 QByteArray("1"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
+    }
+
+    void syncLineUpWaitsForDecisionsThenCarriesOn()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        runOk(m_service->createVersion(QStringLiteral("art")));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nart's line two\nline three\n");
+        m_repo->commitAll(QStringLiteral("Art's line"));
+        refresh();
+        runOk(m_service->sync());
+        runOk(m_service->switchVersion(QStringLiteral("main")));
+        runOk(m_service->createVersion(QStringLiteral("dev")));
+        m_repo->writeFile(QStringLiteral("dev.txt"), "dev\n");
+        m_repo->commitAll(QStringLiteral("Dev work"));
+        refresh();
+        runOk(m_service->switchVersion(QStringLiteral("main")));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmain's line two\nline three\n");
+        m_repo->commitAll(QStringLiteral("Main's line"));
+        refresh();
+
+        runOk(m_service->lineUpVersions({QStringLiteral("art"), QStringLiteral("dev")}, true));
+        QVERIFY(state().hasConflicts());
+        QCOMPARE(state().bringInVersion, QStringLiteral("art"));
+        QVERIFY(!state().lineUpPending.isEmpty());
+
+        runOk(m_service->resolveConflict(QStringLiteral("story.txt"), ConflictChoice::Mine));
+        runOk(m_service->finishDecisions());
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(state().lineUpPending.isEmpty());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nmain's line two\nline three\n"));
+        QVERIFY(m_repo->exists(QStringLiteral("dev.txt")));
+        for (const QString &version : {QStringLiteral("art"), QStringLiteral("dev")}) {
+            QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), copyOf(version)}).trimmed(), head());
+            QCOMPARE(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("rev-parse"), version}).trimmed(), head());
+        }
+        QCOMPARE(onlineHead(), head());
+    }
+
+    void syncLineUpCancelledKeepsWhatWasDone()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        runOk(m_service->createVersion(QStringLiteral("art")));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nart's line two\nline three\n");
+        m_repo->commitAll(QStringLiteral("Art's line"));
+        refresh();
+        runOk(m_service->sync());
+        runOk(m_service->switchVersion(QStringLiteral("main")));
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmain's line two\nline three\n");
+        m_repo->commitAll(QStringLiteral("Main's line"));
+        m_repo->writeFile(QStringLiteral("notes.txt"), "unsaved\n");
+        refresh();
+        const QByteArray before = head();
+
+        runOk(m_service->lineUpVersions({QStringLiteral("art")}, true));
+        QVERIFY(state().hasConflicts());
+        runOk(m_service->cancelDecisions());
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(state().lineUpPending.isEmpty());
+        QVERIFY(state().bringInVersion.isEmpty());
+        QCOMPARE(head(), before);
+        QCOMPARE(m_repo->readFile(QStringLiteral("notes.txt")), QByteArray("unsaved\n"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
+    }
+
+    void lineUpPlanOrder()
+    {
+        const QSet<QString> refs{QStringLiteral("refs/heads/me/main"), QStringLiteral("refs/heads/me/art"), QStringLiteral("refs/remotes/origin/main"),
+                                 QStringLiteral("refs/remotes/origin/art"), QStringLiteral("refs/remotes/origin/dev")};
+        const auto branch = [](const QString &version) { return QStringLiteral("me/") + version; };
+        const LineUpPlan plan = planLineUp({QStringLiteral("dev"), QStringLiteral("art"), QStringLiteral("main"), QStringLiteral("gone")},
+                                           QStringLiteral("main"), refs, branch, QStringLiteral("origin"), true);
+        QCOMPARE(plan.versions, QStringList({QStringLiteral("main"), QStringLiteral("dev"), QStringLiteral("art"), QStringLiteral("gone")}));
+        QCOMPARE(plan.refs, QStringList({QStringLiteral("refs/remotes/origin/main"), QStringLiteral("refs/remotes/origin/dev"),
+                                         QStringLiteral("refs/heads/me/art"), QStringLiteral("refs/remotes/origin/art")}));
+        QCOMPARE(plan.names, QStringList({QStringLiteral("main"), QStringLiteral("dev"), QStringLiteral("art"), QStringLiteral("art")}));
+        QCOMPARE(LineUpPlan::fromText(plan.toText()), plan);
+        QVERIFY(LineUpPlan::fromText(QStringLiteral("not json")).isEmpty());
     }
 
 private:

@@ -2,6 +2,7 @@
 
 #include "core/errors/UserFacingError.h"
 #include "core/model/Coordination.h"
+#include "core/model/LineUp.h"
 #include "core/local/GiteaseFolder.h"
 #include "core/process/GitProcess.h"
 #include "core/service/IGitBackend.h"
@@ -91,6 +92,7 @@ public:
     GitOperation *previewBringIn(const QString &version,
                                  std::function<void(const BringInPreview &)> onResult) override;
     GitOperation *bringInVersion(const QString &version) override;
+    GitOperation *lineUpVersions(const QStringList &versions, bool upload) override;
 
     GitOperation *resolveConflict(const QString &path, ConflictChoice choice) override;
     GitOperation *loadConflict(const QString &path, std::function<void(const ConflictFile &)> onResult) override;
@@ -267,6 +269,19 @@ private:
     /// unexpected leaves Join, the way that changes nothing already there.
     static void addChooseBringInWaySteps(ScriptedGitOperation &operation, const QString &root, const QString &ref,
                                          std::shared_ptr<BringInWay> way);
+    /// Brings `ref` into the current version `current` the way chooseBringInWay picks, its join titled
+    /// `message` and its decisions naming `shown`; unsaved work is put aside as `putAsideReason` first,
+    /// unless that is empty. Leaves `*waiting` true when files wait for decisions;
+    /// a failure undoes it, gives the unsaved work back and fails the operation.
+    void addBringInRefSteps(ScriptedGitOperation &operation, const QString &root, const QString &ref,
+                            std::shared_ptr<QString> shown, std::shared_ptr<QString> message, const QString &current,
+                            std::shared_ptr<bool> waiting, const QString &putAsideReason = QString());
+    /// Lining up (GitServiceLineUp.cpp): brings in the plan's next ref, or once none is left moves the
+    /// versions, uploads them and gives the unsaved work back. Keeps what is left in gitease.lineuppending.
+    void addLineUpNextSteps(ScriptedGitOperation &operation, const QString &root, const QString &current,
+                            std::shared_ptr<LineUpPlan> plan);
+    void addLineUpDoneSteps(ScriptedGitOperation &operation, const QString &root, const QString &current,
+                            const LineUpPlan &plan);
     void addServerLabelSteps(ScriptedGitOperation &operation, const QString &root, const Servers::BringInSource &source,
                              std::shared_ptr<QString> shown);
     /// Reads the project's servers into `servers`.

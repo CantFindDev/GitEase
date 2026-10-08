@@ -174,6 +174,8 @@ protected:
     void showVersionMenu(const QString &name, const QPoint &globalPosition);
     /// Brings `name` (a version, or "<remote>:<version>" from another server, shown as `shownName`) in.
     void bringIn(const QString &name, const QString &shownName = {});
+    /// Opens the line-up window with `ticked` switched on and lines the chosen versions up.
+    void lineUp(const QStringList &ticked = {});
 
     app::AppSettings &m_settings;
     core::IGitBackend &m_backend;

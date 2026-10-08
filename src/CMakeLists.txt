@@ -39,6 +39,7 @@ add_library(gitease_core STATIC
     core/model/ProjectFiles.h
     core/model/Identity.h
     core/model/BringIn.h
+    core/model/LineUp.h                core/model/LineUp.cpp
     core/model/BringBack.h             core/model/BringBack.cpp
     core/model/PutAsideEntry.h
     core/model/VersionNames.h          core/model/VersionNames.cpp
@@ -108,6 +109,7 @@ add_library(gitease_core STATIC
     core/service/GitService.h          core/service/GitService.cpp
     core/service/GitServicePutAside.cpp
     core/service/GitServiceVersions.cpp
+    core/service/GitServiceLineUp.cpp
     core/service/GitServiceOnline.cpp
     core/service/GitServiceConflicts.cpp
     core/service/GitServiceConsole.cpp
@@ -187,6 +189,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/BigFileOfferDialog.h  ui/dialogs/BigFileOfferDialog.cpp
     ui/dialogs/BringBackDialog.h     ui/dialogs/BringBackDialog.cpp
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
+    ui/dialogs/LineUpDialog.h        ui/dialogs/LineUpDialog.cpp
     ui/dialogs/CloneDialog.h         ui/dialogs/CloneDialog.cpp
     ui/dialogs/ConnectServerDialog.h ui/dialogs/ConnectServerDialog.cpp
     ui/dialogs/AddServerDialog.h     ui/dialogs/AddServerDialog.cpp

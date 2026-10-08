@@ -124,6 +124,9 @@ signals:
     void syncRequested();
     /// showSnapshotFile's file is not among the snapshot's changed files.
     void fileNotInSnapshot(const QString &path);
+    /// "Line up with …" was chosen on a snapshot of `version`; the page opens the line-up window
+    /// with it switched on.
+    void lineUpRequested(const QStringList &versions);
 
 private:
     struct RowAction {

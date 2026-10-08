@@ -137,6 +137,7 @@
     "deleteVersionMenu": "Delete \"{version}\"…",
     "switchToVersionMenu": "Switch to \"{version}\"",
     "bringInVersionMenu": "Bring \"{version}\" into \"{version2}\"…",
+    "lineUpWithMenu": "Line up \"{version}\" with \"{version2}\"…",
     "deleteVersionQuestion": "Delete version?",
     "editFilesSaveSnapshot": "Edit files, then save a snapshot",
     "everySnapshotSaved": "Every snapshot you saved",
@@ -547,6 +548,8 @@
     "bHistoryB": "<b>History</b>",
     "bringBack": "Bring back",
     "bringVersionIntoVersionMore": "Bring \"{version}\" into \"{version2}\"…",
+    "lineUpWithMore": "Line up \"{version}\" with \"{version2}\"…",
+    "lineUpWithHint": "Give \"{version}\" and \"{version2}\" the same timeline: everything from both, on one snapshot",
     "changedFile": "1 changed file",
     "clickSnapshotSeeWhatChanged": "Click a snapshot to see what changed in it",
     "copySnapshotsVersionIntoVersionYoull": "Copy the snapshots of \"{version}\" into \"{version2}\". You'll see what comes in first.",
@@ -685,6 +688,7 @@
     "keptWhileBigFilesMovedOwn": "kept while big files were moved to their own storage",
     "keptWhileUndoingSnapshot": "kept while a snapshot was undone",
     "keptWhileBringingAnotherVersion": "kept while bringing in another version",
+    "keptWhileLiningUpVersions": "kept while lining up versions",
     "keptWhileBringingOtherWorkBack": "kept while bringing other work back",
     "keptWhileSyncing": "kept while syncing",
     "putAsideBy": "put aside by you",
@@ -1301,6 +1305,24 @@
     "versionSimplyMovesAheadNoExtra": "Your version simply moves ahead; no extra snapshot is needed.",
     "yourSnapshotsGoAfterNoExtra": "Your snapshots that aren't uploaded yet go after the ones coming in, so no extra snapshot is needed. If both versions changed the same file, you'll choose what to keep."
   },
+  "lineUp": {
+    "window": "Line up versions",
+    "intro": "Every version you switch on ends on the same snapshot as \"{version}\", holding everything each of them has. Your unsaved work is kept safe while this happens.",
+    "currentHint": "You're working on this one; everything comes here first",
+    "onlyOnlineHint": "Only online so far",
+    "notInCurrentHint": {
+      "one": "1 snapshot that \"{version}\" doesn't have yet",
+      "other": "{count} snapshots that \"{version}\" doesn't have yet"
+    },
+    "alreadyInHint": "Everything in it is already in \"{version}\"",
+    "howItWorks": "Snapshots only on this computer go on top; where that isn't possible, GitEase saves one \"Brought in\" snapshot. If two versions changed the same file, you'll choose what to keep.",
+    "thenUploaded": "Then they are all uploaded together, so everyone sees the same timeline.",
+    "stayHere": "This project isn't online, so they are lined up on this computer.",
+    "button": {
+      "one": "Line up {count} version",
+      "other": "Line up {count} versions"
+    }
+  },
   "versionName": {
     "calledName": "It will be called \"{name}\"."
   },
@@ -1458,6 +1480,7 @@
     "bringingBack": "Bringing work back",
     "undoingBringBack": "Putting the work back aside",
     "bringingIn": "Bringing in \"{version}\"",
+    "liningUp": "Lining up versions",
     "checkingBigFileSetup": "Checking how big files are stored",
     "checkingLeaveOut": "Checking what this leaves out",
     "fixingWording": "Fixing the wording",
@@ -2157,6 +2180,15 @@
       "message": "You're looking at an old snapshot, and this change has to be saved as a new snapshot.",
       "suggestion": "Choose \"Return to latest\", then set up big files again."
     },
+    "guard_returnBeforeLiningUp": {
+      "title": "Return to the latest snapshot first",
+      "message": "Versions are lined up with the one you're working on, and you're looking at an old snapshot.",
+      "suggestion": "Choose \"Return to latest\" first."
+    },
+    "guard_lineUpNeedsAnother": {
+      "title": "Pick another version",
+      "message": "Choose at least one version besides the one you're working on."
+    },
     "guard_returnBeforeBringingIn": {
       "title": "Return to the latest snapshot first",
       "message": "You're looking at an old snapshot.",
@@ -2446,6 +2478,8 @@
       "tagNotOnline": "not online yet",
       "footerNew": "Start a new version…",
       "footerBringIn": "Bring in changes from…",
+      "footerLineUp": "Line up versions…",
+      "footerLineUpTip": "Pick several versions and give them all the same timeline",
       "footerMore": "Rename, remove…"
     },
     "search": {

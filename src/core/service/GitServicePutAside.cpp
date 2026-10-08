@@ -31,8 +31,9 @@ using namespace ServiceSteps;
 bool isAutomaticReason(const QString &reason)
 {
     return reason == QLatin1StringView("switch") || reason == QLatin1StringView("visit")
-           || reason == QLatin1StringView("bring-in") || reason == QLatin1StringView("sync")
-           || reason == QLatin1StringView("big-files") || reason == QLatin1StringView("reverse");
+           || reason == QLatin1StringView("bring-in") || reason == QLatin1StringView("line-up")
+           || reason == QLatin1StringView("sync") || reason == QLatin1StringView("big-files")
+           || reason == QLatin1StringView("reverse");
 }
 
 /// Measures every safety copy into `sizes`, newest first. Never fails the operation: what can't be
@@ -335,7 +336,7 @@ void GitService::addAutoBringBackSteps(ScriptedGitOperation &operation, const QS
                 continue;
             const bool sameBase = entry.baseId == *head;
             // These leave the version pointing at different snapshots than the work was taken from.
-            const bool followsNewSnapshots = entry.reason == QLatin1StringView("bring-in")
+            const bool followsNewSnapshots = entry.reason == QLatin1StringView("bring-in") || entry.reason == QLatin1StringView("line-up")
                                              || entry.reason == QLatin1StringView("sync")
                                              || entry.reason == QLatin1StringView("big-files")
                                              || entry.reason == QLatin1StringView("reverse");

@@ -20,6 +20,7 @@
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BigFileOfferDialog.h"
 #include "ui/dialogs/BringInDialog.h"
+#include "ui/dialogs/LineUpDialog.h"
 #include "ui/dialogs/ConnectServerDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/LargeFilesDialog.h"
@@ -157,6 +158,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_versionPicker->setMenus(m_bringInMenu, m_moreMenu);
     connect(m_versionPicker, &VersionPicker::versionPicked, this, &RepositoryPage::onVersionPicked);
     connect(m_versionPicker, &VersionPicker::newVersionRequested, this, &RepositoryPage::startNewVersion);
+    connect(m_versionPicker, &VersionPicker::lineUpRequested, this, [this] { lineUp(); });
     connect(m_versionPicker, &VersionPicker::versionMenuRequested, this, &RepositoryPage::showVersionMenu);
     connect(m_bringInMenu, &QMenu::aboutToShow, this, &RepositoryPage::rebuildBringInMenu);
     m_moreMenu->setToolTipsVisible(true);
@@ -416,6 +418,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_tabBar->setCurrentIndex(HistoryTab);
     });
     connect(m_history, &TimelineView::syncRequested, this, &RepositoryPage::onSyncClicked);
+    connect(m_allVersions, &TimelineView::lineUpRequested, this, &RepositoryPage::lineUp);
     connect(m_history, &TimelineView::fileNotInSnapshot, this, [this](const QString &path) {
         m_tabBar->setCurrentIndex(FilesTab);
         m_files->reveal(path);
@@ -1015,6 +1018,7 @@ void RepositoryPage::rebuildVersionPicker()
     const bool deciding = status.needsDecisions();
     m_versionPicker->setEnabled(!deciding);
     m_versionPicker->setFooterEnabled(!deciding, !deciding && !status.isVisiting() && names.size() > 1, !deciding);
+    m_versionPicker->setLineUpEnabled(!deciding && !status.isVisiting() && names.size() > 1);
     updateVersionHint();
 }
 
@@ -1133,6 +1137,16 @@ void RepositoryPage::bringIn(const QString &name, const QString &shownName)
     BringInDialog dialog(m_backend, name, current, this, shownName);
     if (dialog.exec() == QDialog::Accepted)
         whenSucceeded(this, m_backend.bringInVersion(name), [] {});
+}
+
+void RepositoryPage::lineUp(const QStringList &ticked)
+{
+    const core::RepoStatus &status = m_state.status();
+    if (status.isVisiting() || status.versionName.isEmpty())
+        return;
+    LineUpDialog dialog(m_versions, status.versionName, ticked, status.hasOnlineCopy(), this);
+    if (dialog.exec() == QDialog::Accepted)
+        whenSucceeded(this, m_backend.lineUpVersions(dialog.chosen(), true), [] {});
 }
 
 void RepositoryPage::switchVersion(const QString &name)
@@ -1302,6 +1316,10 @@ void RepositoryPage::showVersionMenu(const QString &name, const QPoint &globalPo
         if (isLocal && !current.isEmpty()) {
             QAction *bringInAction = menu.addAction(themeIcon(QStringLiteral("bring-in")), core::L(QStringLiteral("project.bringInVersionMenu"), {{QStringLiteral("version"), name}, {QStringLiteral("version2"), current}}));
             connect(bringInAction, &QAction::triggered, this, [&then, this, name] { then = [this, name] { bringIn(name); }; });
+        }
+        if (!current.isEmpty()) {
+            QAction *lineUpAction = menu.addAction(themeIcon(QStringLiteral("line-up")), core::L(QStringLiteral("project.lineUpWithMenu"), {{QStringLiteral("version"), name}, {QStringLiteral("version2"), current}}));
+            connect(lineUpAction, &QAction::triggered, this, [&then, this, name] { then = [this, name] { lineUp({name}); }; });
         }
         menu.addSeparator();
     }

@@ -373,6 +373,8 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
                     status->pendingBringBack = value;
                 else if (key == QLatin1StringView("gitease.syncpending"))
                     status->syncVersion = value;
+                else if (key == QLatin1StringView("gitease.lineuppending"))
+                    status->lineUpPending = value;
             }
         });
 

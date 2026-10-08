@@ -1488,6 +1488,10 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
                             core::L(QStringLiteral("history.copySnapshotsVersionIntoVersionYoull"), {{QStringLiteral("version"), version}, {QStringLiteral("version2"), currentVersion}}),
                             [this, version] { bringIn(version); },
                             QStringLiteral("bring-in")});
+            actions.append({core::L(QStringLiteral("history.lineUpWithMore"), {{QStringLiteral("version"), version}, {QStringLiteral("version2"), currentVersion}}),
+                            core::L(QStringLiteral("history.lineUpWithHint"), {{QStringLiteral("version"), version}, {QStringLiteral("version2"), currentVersion}}),
+                            [this, version] { emit lineUpRequested({version}); },
+                            QStringLiteral("line-up")});
         }
     }
     return actions;

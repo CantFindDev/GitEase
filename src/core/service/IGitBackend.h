@@ -205,6 +205,11 @@ public:
     // Moves the current version ahead when possible (no extra snapshot); otherwise makes one
     // "brought in" snapshot. Files both sides changed wait for decisions (status().needsDecisions()).
     virtual GitOperation *bringInVersion(const QString &version) = 0;
+    /// Lines `versions` up with the current one (docs/03): brings everything each of them has into the
+    /// current version, then moves them all to that snapshot and, with `upload` on an online project,
+    /// uploads them together (never forced). Files both sides changed wait for decisions; Finish
+    /// carries on with the rest (status().lineUpPending).
+    virtual GitOperation *lineUpVersions(const QStringList &versions, bool upload) = 0;
 
     // ---- Files two sides changed ----
 

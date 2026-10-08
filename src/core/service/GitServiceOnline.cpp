@@ -542,6 +542,11 @@ void GitService::addReplayDoneSteps(ScriptedGitOperation &operation, const QStri
     if (m_state->status().bringInVersion.isEmpty())
         return; // replaying started outside GitEase: nothing of ours to tidy
     addUnsetConfigSteps(operation, root, QStringLiteral("bringinversion"));
+    const LineUpPlan lineUp = LineUpPlan::fromText(m_state->status().lineUpPending);
+    if (!lineUp.isEmpty()) {
+        addLineUpNextSteps(operation, root, version, std::make_shared<LineUpPlan>(lineUp)); // carry on lining up
+        return;
+    }
     addAutoBringBackSteps(operation, root, version, true);
 }
 

@@ -38,6 +38,8 @@ public:
     void setMenus(QMenu *bringIn, QMenu *more);
     // Whether starting a version and bringing changes in are possible right now.
     void setFooterEnabled(bool newVersion, bool bringIn, bool more);
+    /// Whether lining versions up is possible right now (another version to line up with).
+    void setLineUpEnabled(bool enabled);
     /// Opens the list of versions under the picker, as a click or the V shortcut does.
     void openPopup();
     /// Closes the list of versions, e.g. before an action chosen from a row's menu opens a window.
@@ -49,6 +51,8 @@ public:
 signals:
     void versionPicked(const QString &name);
     void newVersionRequested();
+    /// "Line up versions…" was chosen; the page opens the window that picks them.
+    void lineUpRequested();
     /// A row was right-clicked; the page shows that version's menu at `globalPosition`.
     void versionMenuRequested(const QString &name, const QPoint &globalPosition);
 
@@ -70,6 +74,7 @@ private:
     QListWidget *m_list;
     PillButton *m_newVersion;
     PillButton *m_bringIn;
+    PillButton *m_lineUp;
     PillButton *m_more;
     QMenu *m_bringInMenu = nullptr;
     QMenu *m_moreMenu = nullptr;

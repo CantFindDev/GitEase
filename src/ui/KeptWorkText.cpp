@@ -32,6 +32,8 @@ QString reason(const core::PutAsideEntry &entry)
         return core::L(QStringLiteral("keptWork.keptWhenReturnedLatestSnapshot"));
     if (key == QLatin1StringView("bring-in"))
         return core::L(QStringLiteral("keptWork.keptWhileBringingAnotherVersion"));
+    if (key == QLatin1StringView("line-up"))
+        return core::L(QStringLiteral("keptWork.keptWhileLiningUpVersions"));
     if (key == QLatin1StringView("bring-back"))
         return core::L(QStringLiteral("keptWork.keptWhileBringingOtherWorkBack"));
     if (key == QLatin1StringView("manual"))

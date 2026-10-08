@@ -70,6 +70,7 @@
       "file": "bring-in.svg",
       "what": "bringing another version's work into this one"
     },
+    "line-up": {"file": "line-up.svg", "what": "lining several versions up on one snapshot"},
     "switch-to": {
       "file": "switch-to.svg",
       "what": "switching to another version"
