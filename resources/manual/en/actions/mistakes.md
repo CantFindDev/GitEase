@@ -37,6 +37,7 @@ An action runs Git without a window to type in, so a few things are refused:
 | **Step 2 of the action could not run** — *{versions} holds several items, so it has to stand on its own* | A list, or a kept output with no line or several, inside a longer word | Repeat the step over it and use `{item}` ([Repeating a step](topic:actions/repeating)) |
 | **Step 2 of the action could not run** — *uses {files}, which isn't known there* | The step that keeps `files` was skipped | Give both steps the same *Only if…* ([Using one step's output](topic:actions/keeping-output)) |
 | **Step 2 of the action failed** — the command and Git's last line | Git refused the command | Read Git's line; let the step **Keep going** if that failure is fine, or add a plan B ([Only if… and Keep going](topic:actions/only-if)) |
+| **Step 2 of the action was not run** — *with its values filled in it became …* | A value only known while running (a kept output, a file name) made the command riskier than the Run window showed | Write that option into the step itself, so the Run window warns about it ([Running an action safely](topic:actions/running-safely)) |
 | **Two people changed the same file** | Files are waiting for your decision | Decide or cancel, then run again |
 
 A common one: *"Failed to resolve 'main'"* from a `tag`, `log` or `diff` step that uses `{version}` or

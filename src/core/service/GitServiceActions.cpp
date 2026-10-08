@@ -24,6 +24,7 @@ using namespace ServiceSteps;
 struct GitService::ActionRun {
     Action action;
     Actions::Values values;
+    QList<CommandSafety::Assessment> shown; ///< each step's risk as the Run window showed it, with the answers in
     bool previousWorked = true;
     std::function<void(const ActionOutput &)> onOutput;
 };
@@ -123,21 +124,14 @@ GitOperation *GitService::runAction(const Action &action, const QHash<QString, Q
                           });
 
     // The person's own: asked for, picked, or a fixed list.
-    for (const ActionVariable &variable : action.variables) {
-        switch (variable.kind) {
-        case ActionVariable::Kind::List:
-            run->values.insert(variable.name, variable.values);
-            break;
-        case ActionVariable::Kind::Ask:
-        case ActionVariable::Kind::Choice:
-            run->values.insert(variable.name, {answers.value(variable.name, variable.defaultValue)});
-            break;
-        }
-    }
+    const Actions::Values known = Actions::knownValues(action, answers);
+    for (auto it = known.cbegin(); it != known.cend(); ++it)
+        run->values.insert(it.key(), it.value());
 
-    // Anything that changes the project gets a safety copy first, like the Git console (docs/05).
-    const QList<CommandSafety::Assessment> risks = Actions::risks(action);
-    const bool onlyLooks = std::all_of(risks.cbegin(), risks.cend(),
+    // Anything that changes the project gets a safety copy first, like the Git console (docs/05). The risks
+    // are the ones the Run window showed with these answers; no command may go beyond its step's.
+    run->shown = Actions::risks(action, known);
+    const bool onlyLooks = std::all_of(run->shown.cbegin(), run->shown.cend(),
                                        [](const CommandSafety::Assessment &one) { return one.risk == CommandSafety::Risk::ReadOnly; });
     if (!onlyLooks && status.hasFirstSnapshot()) {
         addCreateBackupSteps(*operation, root, QStringLiteral("action"), currentVersionForKeeping());
@@ -179,6 +173,19 @@ void GitService::addActionStepSteps(ScriptedGitOperation &operation, const QStri
                                   {{QStringLiteral("step"), index + 1},
                                    {QStringLiteral("problem"), L(QStringLiteral("actions.problem.") + problem.key, problem.params)}}));
             return;
+        }
+        // A value filled in while it runs (a kept output, a file name, a version) must not make a command
+        // riskier than the Run window said: "-D" kept from one step turning "branch {x} old" into a deletion.
+        const CommandSafety::Risk allowed = run->shown.value(index).risk;
+        for (const QStringList &arguments : *commands) {
+            const CommandSafety::Assessment risk = CommandSafety::assess(arguments);
+            if (risk.risk > allowed || risk.risk == CommandSafety::Risk::Blocked) {
+                self.failWith(blocked(QStringLiteral("guard_actionValueRaisedRisk"),
+                                      {{QStringLiteral("step"), index + 1},
+                                       {QStringLiteral("command"), CommandSafety::joinCommandLine(arguments)},
+                                       {QStringLiteral("why"), risk.explanation}}));
+                return;
+            }
         }
         if (commands->isEmpty()) {
             ActionOutput skipped;

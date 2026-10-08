@@ -2495,6 +2495,11 @@
       "message": "{problem}",
       "suggestion": "Nothing after it was run. Edit the action, or check the values you gave it."
     },
+    "guard_actionValueRaisedRisk": {
+      "title": "Step {step} of the action was not run",
+      "message": "With its values filled in it became \"git {command}\", which the Run window didn't warn about. {why}",
+      "suggestion": "Nothing from this step on was run. If the action should do this, write it into the step itself, so the Run window says so before anything runs."
+    },
     "guard_actionCommandFailed": {
       "title": "Step {step} of the action failed",
       "message": "git {command}\n{said}",

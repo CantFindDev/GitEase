@@ -95,8 +95,14 @@ QStringList namesUsed(const QString &command);
 /// command GitEase can't run here, a name used twice or not known where it is used.
 QList<ActionProblem> check(const Action &action);
 
-/// How risky each step's command is (CommandSafety), by step; {names} count as plain words.
-QList<CommandSafety::Assessment> risks(const Action &action);
+/// The values known before the action runs: its fixed lists, and `answers` (or the value's starting
+/// answer) for every value it asks for. GitEase's own values and kept outputs come only while it runs.
+Values knownValues(const Action &action, const QHash<QString, QString> &answers);
+
+/// How risky each step's command is (CommandSafety), by step, with `known` filled in as it will run
+/// (an answer stays one word, a list standing alone gives one word per item); any other {name} counts
+/// as a plain word.
+QList<CommandSafety::Assessment> risks(const Action &action, const Values &known = {});
 
 /// The git arguments `step` runs with `values`: one list per run (one per item when it repeats).
 /// A {name} standing alone takes every item of a list as its own argument; inside a word it must be

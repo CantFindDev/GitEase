@@ -37,6 +37,7 @@ QString RunActionDialog::describeStep(const core::ActionStep &step)
 
 RunActionDialog::RunActionDialog(const core::Action &action, QWidget *parent)
     : QDialog(parent)
+    , m_action(action)
 {
     setWindowTitle(core::L(QStringLiteral("actions.run.window"), {{QStringLiteral("name"), action.name}}));
     auto *layout = new QVBoxLayout(this);
@@ -53,21 +54,12 @@ RunActionDialog::RunActionDialog(const core::Action &action, QWidget *parent)
     auto *stepRows = new QVBoxLayout(steps);
     stepRows->setContentsMargins(themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")),
                                  themeSpace(QStringLiteral("md")), themeSpace(QStringLiteral("sm")));
-    const QList<core::CommandSafety::Assessment> risks = core::Actions::risks(action);
-    QStringList dangers;
-    bool changes = false;
     for (int i = 0; i < action.steps.size(); ++i) {
         auto *line = new QLabel(QStringLiteral("%1.  %2").arg(i + 1).arg(describeStep(action.steps.at(i))), steps);
         line->setFont(themeMonoFont(QStringLiteral("sm")));
         line->setWordWrap(true);
         line->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        const core::CommandSafety::Risk risk = risks.value(i).risk;
-        if (risk == core::CommandSafety::Risk::Dangerous) {
-            line->setStyleSheet(QStringLiteral("color: %1;").arg(themeColor(QStringLiteral("color.state.deleted")).name()));
-            dangers.append(core::L(QStringLiteral("actions.run.dangerLine"),
-                                   {{QStringLiteral("step"), i + 1}, {QStringLiteral("why"), risks.value(i).explanation}}));
-        }
-        changes = changes || risk != core::CommandSafety::Risk::ReadOnly;
+        m_stepLines.append(line);
         stepRows->addWidget(line);
     }
     auto *scroll = new QScrollArea(this);
@@ -76,14 +68,11 @@ RunActionDialog::RunActionDialog(const core::Action &action, QWidget *parent)
     scroll->setFrameShape(QFrame::NoFrame);
     layout->addWidget(scroll, 1);
 
-    // Anything that can lose work is said out loud; the person may still go ahead.
-    if (!dangers.isEmpty()) {
-        auto *warning = new NoticeBar(NoticeBar::Tone::Warning, this);
-        warning->setText(core::L(QStringLiteral("actions.run.dangerous")) + QLatin1Char('\n') + dangers.join(QLatin1Char('\n')));
-        layout->addWidget(warning);
-    } else if (changes) {
-        layout->addWidget(mutedLabel(core::L(QStringLiteral("actions.run.changes")), QStringLiteral("sm"), this));
-    }
+    // Anything that can lose work is said out loud; the person may still go ahead (showRisks).
+    m_warning = new NoticeBar(NoticeBar::Tone::Warning, this);
+    layout->addWidget(m_warning);
+    m_changes = mutedLabel(core::L(QStringLiteral("actions.run.changes")), QStringLiteral("sm"), this);
+    layout->addWidget(m_changes);
 
     // The values it asks for.
     QList<core::ActionVariable> asked;
@@ -102,12 +91,14 @@ RunActionDialog::RunActionDialog(const core::Action &action, QWidget *parent)
             if (variable.kind == core::ActionVariable::Kind::Choice) {
                 auto *pick = new QComboBox;
                 pick->addItems(variable.values);
+                connect(pick, &QComboBox::currentIndexChanged, this, &RunActionDialog::showRisks);
                 m_picked.insert(variable.name, pick);
                 field = pick;
             } else {
                 auto *edit = new QLineEdit;
                 edit->setText(variable.defaultValue);
                 edit->setMinimumWidth(220);
+                connect(edit, &QLineEdit::textChanged, this, &RunActionDialog::showRisks);
                 m_asked.insert(variable.name, edit);
                 field = edit;
             }
@@ -117,16 +108,35 @@ RunActionDialog::RunActionDialog(const core::Action &action, QWidget *parent)
     }
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
-    auto *run = new PillButton(core::L(QStringLiteral("actions.run.button")),
-                               dangers.isEmpty() ? PillButton::Variant::Primary : PillButton::Variant::Danger, this);
-    run->setIconName(QStringLiteral("action"));
-    buttons->addButton(run, QDialogButtonBox::AcceptRole);
+    m_run = new PillButton(core::L(QStringLiteral("actions.run.button")), PillButton::Variant::Primary, this);
+    m_run->setIconName(QStringLiteral("action"));
+    buttons->addButton(m_run, QDialogButtonBox::AcceptRole);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     layout->addWidget(buttons);
-    if (dangers.isEmpty())
-        run->setDefault(true);
+    showRisks();
     resize(620, 460);
+}
+
+void RunActionDialog::showRisks()
+{
+    const QList<core::CommandSafety::Assessment> risks = core::Actions::risks(m_action, core::Actions::knownValues(m_action, answers()));
+    QStringList dangers;
+    bool changes = false;
+    for (int i = 0; i < m_stepLines.size(); ++i) {
+        const core::CommandSafety::Assessment &risk = risks.value(i);
+        const bool risky = risk.risk == core::CommandSafety::Risk::Dangerous || risk.risk == core::CommandSafety::Risk::Blocked;
+        m_stepLines.at(i)->setStyleSheet(
+            risky ? QStringLiteral("color: %1;").arg(themeColor(QStringLiteral("color.state.deleted")).name()) : QString());
+        if (risky)
+            dangers.append(core::L(QStringLiteral("actions.run.dangerLine"), {{QStringLiteral("step"), i + 1}, {QStringLiteral("why"), risk.explanation}}));
+        changes = changes || risk.risk != core::CommandSafety::Risk::ReadOnly;
+    }
+    m_warning->setText(core::L(QStringLiteral("actions.run.dangerous")) + QLatin1Char('\n') + dangers.join(QLatin1Char('\n')));
+    m_warning->setVisible(!dangers.isEmpty());
+    m_changes->setVisible(dangers.isEmpty() && changes);
+    m_run->setVariant(dangers.isEmpty() ? PillButton::Variant::Primary : PillButton::Variant::Danger);
+    m_run->setDefault(dangers.isEmpty());
 }
 
 QHash<QString, QString> RunActionDialog::answers() const

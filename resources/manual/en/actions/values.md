@@ -67,8 +67,10 @@ word). Then each `{value}` is filled in. Two rules follow:
 | `add {changedFiles}` | nothing changed | `add` (no files at all) |
 | `stash push -m {why}` | `before the big change` (typed in) | `stash` `push` `-m` `before the big change` — still **one** word |
 
-What someone types into an *Asked when it runs* box always stays one word, spaces and all; it can't add options
-of its own to the command.
+What someone types into an *Asked when it runs* box always stays one word, spaces and all. That word can still
+be an option — `-D` in `branch {how} old` turns making a version into deleting one — so the Run window checks
+the commands with your answers filled in, and turns red as you type one that makes a step riskier
+([Running an action safely](topic:actions/running-safely)).
 
 **2. Inside a longer word, a value must be a single item.**
 

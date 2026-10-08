@@ -21,7 +21,18 @@ An action runs real Git commands, so GitEase puts the same safety net under it a
 
 *The Run window: its commands, and the value it asks for.*
 
+The warning is worked out with **your answers filled in**, and changes as you type: answering `-D` where
+`branch {how} old` asks for `{how}` turns the window red, because that deletes a version.
+
 Nothing has run yet: **Cancel** closes the window and nothing happened.
+
+## While it runs: no surprises
+
+Some values are only known once the action runs: GitEase's own (`{changedFiles}`, `{branches}`…) and kept
+outputs. If one of them would make a command riskier than the Run window said — a kept `-D`, a file named
+`--force` — GitEase doesn't run it. The action stops before that step with *"Step 2 of the action was not
+run"*, showing the command it would have become and why. If the action really should do that, write it into
+the step itself, so the Run window warns about it before anything runs.
 
 ## While it runs: the safety backup
 

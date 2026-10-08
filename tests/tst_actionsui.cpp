@@ -12,6 +12,7 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/views/ActionsView.h"
+#include "ui/widgets/NoticeBar.h"
 
 #include <QDir>
 #include <QLineEdit>
@@ -83,6 +84,22 @@ private slots:
         QCOMPARE(run.answers().value(QStringLiteral("target")), QStringLiteral("main"));
         if (!shots.isEmpty())
             run.grab().save(QDir(shots).filePath(QStringLiteral("action-run.png")));
+
+        // An answer that makes a step riskier turns the window red as it is typed.
+        Action renaming;
+        renaming.name = QStringLiteral("Rename");
+        renaming.variables = {{QStringLiteral("how"), ActionVariable::Kind::Ask, {}, {}, QStringLiteral("-m")}};
+        renaming.steps = {{QStringLiteral("branch {how} old new"), {}, {}, ActionStep::When::Always, false}};
+        ui::RunActionDialog asking(renaming);
+        asking.setAttribute(Qt::WA_DontShowOnScreen);
+        asking.show();
+        auto *notice = asking.findChild<ui::NoticeBar *>();
+        QVERIFY(notice);
+        QVERIFY(!notice->isVisible());
+        asking.findChild<QLineEdit *>()->setText(QStringLiteral("-M"));
+        QVERIFY(notice->isVisible());
+        asking.findChild<QLineEdit *>()->setText(QStringLiteral("-m"));
+        QVERIFY(!notice->isVisible());
 
         ui::ActionEditorDialog editor(saved);
         editor.setAttribute(Qt::WA_DontShowOnScreen);

@@ -149,18 +149,46 @@ QList<ActionProblem> check(const Action &action)
     return problems;
 }
 
-QList<CommandSafety::Assessment> risks(const Action &action)
+Values knownValues(const Action &action, const QHash<QString, QString> &answers)
+{
+    Values known;
+    for (const ActionVariable &variable : action.variables) {
+        if (variable.kind == ActionVariable::Kind::List)
+            known.insert(variable.name, variable.values);
+        else
+            known.insert(variable.name, {answers.value(variable.name, variable.defaultValue)});
+    }
+    return known;
+}
+
+QList<CommandSafety::Assessment> risks(const Action &action, const Values &known)
 {
     QList<CommandSafety::Assessment> assessed;
     for (const ActionStep &step : action.steps) {
-        std::optional<QStringList> split = words(step.command);
+        const std::optional<QStringList> split = words(step.command);
         if (!split) {
             assessed.append(CommandSafety::Assessment());
             continue;
         }
-        for (QString &word : *split)
-            word.replace(placeholder(), QStringLiteral("x"));
-        assessed.append(CommandSafety::assess(*split));
+        QStringList filled;
+        for (const QString &word : *split) {
+            const QRegularExpressionMatch whole = placeholder().match(word);
+            if (whole.hasMatch() && whole.capturedLength() == word.size() && known.contains(whole.captured(1))) {
+                filled += known.value(whole.captured(1));
+                continue;
+            }
+            QString one = word;
+            auto matches = placeholder().globalMatch(word);
+            QList<QRegularExpressionMatch> found;
+            while (matches.hasNext())
+                found.prepend(matches.next()); // from the end, so earlier positions stay right
+            for (const QRegularExpressionMatch &match : std::as_const(found)) {
+                const QStringList value = known.value(match.captured(1));
+                one.replace(match.capturedStart(), match.capturedLength(), value.size() == 1 ? value.first() : QStringLiteral("x"));
+            }
+            filled.append(one);
+        }
+        assessed.append(CommandSafety::assess(filled));
     }
     return assessed;
 }

@@ -82,6 +82,49 @@ private slots:
         QCOMPARE(risks.at(2).risk, CommandSafety::Risk::Dangerous);
     }
 
+    void risksFollowTheAnswers()
+    {
+        Action action;
+        action.variables = {{QStringLiteral("how"), ActionVariable::Kind::Ask, {}, {}, {}},
+                            {QStringLiteral("extra"), ActionVariable::Kind::List, {}, {QStringLiteral("-f")}, {}}};
+        action.steps = {{QStringLiteral("branch {how} old"), {}, {}, ActionStep::When::Always, false},
+                        {QStringLiteral("tag {extra} mark-{how}"), {}, {}, ActionStep::When::Always, false}};
+        // Written, an answer is a plain word; filled in, "-D" makes it a deletion.
+        QCOMPARE(Actions::risks(action).at(0).risk, CommandSafety::Risk::Changes);
+        const Actions::Values known = Actions::knownValues(action, {{QStringLiteral("how"), QStringLiteral("-D")}});
+        QCOMPARE(known.value(QStringLiteral("extra")), QStringList{QStringLiteral("-f")});
+        const QList<CommandSafety::Assessment> filled = Actions::risks(action, known);
+        QCOMPARE(filled.at(0).risk, CommandSafety::Risk::Dangerous);
+        // A list standing alone gives its items as words; inside a word an answer stays inside it.
+        QCOMPARE(filled.at(1).risk, CommandSafety::Risk::Dangerous);
+        QCOMPARE(Actions::risks(action, Actions::knownValues(action, {{QStringLiteral("how"), QStringLiteral("new")}})).at(0).risk,
+                 CommandSafety::Risk::Changes);
+    }
+
+    void aValueFilledInWhileRunningCantRaiseTheRisk()
+    {
+        test::TempRepo repo(QStringLiteral("risk"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "a\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.git({QStringLiteral("branch"), QStringLiteral("old")});
+        repo.git({QStringLiteral("config"), QStringLiteral("gitease.how"), QStringLiteral("-D")});
+        GitService service(GitExecutable{test::TempRepo::gitPath(), m_platform.get()});
+        runOk(service.openRepository(repo.root()));
+        Action action;
+        action.id = QStringLiteral("r");
+        action.name = QStringLiteral("Sneaky");
+        action.steps = {{QStringLiteral("config --get gitease.how"), {}, QStringLiteral("how"), ActionStep::When::Always, false},
+                        {QStringLiteral("branch {how} old"), {}, {}, ActionStep::When::Always, false}};
+        // The Run window showed "branch x old" (makes a version); the kept "-D" would delete one.
+        const auto outcome = track(service.runAction(action, {}, {}));
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+        QVERIFY(!outcome->succeeded());
+        QCOMPARE(outcome->error.id, QStringLiteral("guard_actionValueRaisedRisk"));
+        QVERIFY(QString::fromUtf8(repo.git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)"), QStringLiteral("refs/heads")}))
+                    .contains(QStringLiteral("old")));
+    }
+
     void jsonRoundTrip()
     {
         Action action;
