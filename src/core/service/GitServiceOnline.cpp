@@ -503,8 +503,7 @@ void GitService::addContinueReplaySteps(ScriptedGitOperation &operation, const Q
     GitCommand next = writeCommand(root, {QStringLiteral("rebase"), QStringLiteral("--continue")});
     operation.addCommand(next, [this, root, version, syncPending, next](ScriptedGitOperation &self, const GitResult &result) {
         if (result.succeeded()) {
-            if (syncPending)
-                addPushSteps(self, root, version, true);
+            addReplayDoneSteps(self, root, version, syncPending);
             return;
         }
         self.addCommand(unmergedFilesCommand(root), [this, root, version, syncPending, next, result](ScriptedGitOperation &step,
@@ -521,8 +520,7 @@ void GitService::addContinueReplaySteps(ScriptedGitOperation &operation, const Q
                 const GitCommand skip = writeCommand(root, {QStringLiteral("rebase"), QStringLiteral("--skip")});
                 probe.addCommand(skip, [this, root, version, syncPending, skip](ScriptedGitOperation &last, const GitResult &skipped) {
                     if (skipped.succeeded()) {
-                        if (syncPending)
-                            addPushSteps(last, root, version, true);
+                        addReplayDoneSteps(last, root, version, syncPending);
                         return;
                     }
                     last.addCommand(unmergedFilesCommand(root), [skip, skipped](ScriptedGitOperation &op, const GitResult &list2) {
@@ -533,6 +531,18 @@ void GitService::addContinueReplaySteps(ScriptedGitOperation &operation, const Q
             });
         });
     });
+}
+
+void GitService::addReplayDoneSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool syncPending)
+{
+    if (syncPending) {
+        addPushSteps(operation, root, version, true);
+        return;
+    }
+    if (m_state->status().bringInVersion.isEmpty())
+        return; // replaying started outside GitEase: nothing of ours to tidy
+    addUnsetConfigSteps(operation, root, QStringLiteral("bringinversion"));
+    addAutoBringBackSteps(operation, root, version, true);
 }
 
 } // namespace gitease::core

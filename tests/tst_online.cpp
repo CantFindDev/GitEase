@@ -872,6 +872,7 @@ private slots:
         m_repo->writeFile(QStringLiteral("main.txt"), "main\n");
         m_repo->commitAll(QStringLiteral("Main"));
         refresh();
+        runOk(m_service->sync()); // uploaded first, so bringing in has to join
         runOk(m_service->bringInVersion(QStringLiteral("side")));
         runOk(m_service->sync());
         QCOMPARE(refusedWith(m_service->fixOnlineSnapshotWording(first, QStringLiteral("Chapter one"), QStringLiteral("typo"))),

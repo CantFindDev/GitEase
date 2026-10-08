@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QPointer>
 
+#include <memory>
 #include <optional>
 
 namespace gitease::core {
@@ -262,6 +263,10 @@ private:
     /// fetched first); fails the operation when that server hasn't got it.
     QString addBringInSourceSteps(ScriptedGitOperation &operation, const QString &root, const QString &source);
     /// Puts "<server's label>'s <version>" into `shown`, for the snapshot and the decisions screen.
+    /// Works out how `ref` comes into the current version (chooseBringInWay) into `way`; anything
+    /// unexpected leaves Join, the way that changes nothing already there.
+    static void addChooseBringInWaySteps(ScriptedGitOperation &operation, const QString &root, const QString &ref,
+                                         std::shared_ptr<BringInWay> way);
     void addServerLabelSteps(ScriptedGitOperation &operation, const QString &root, const Servers::BringInSource &source,
                              std::shared_ptr<QString> shown);
     /// Reads the project's servers into `servers`.
@@ -354,6 +359,9 @@ private:
                           const UserFacingError &error);
     void addContinueReplaySteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
                                 bool syncPending);
+    /// Once every replayed snapshot is in: a sync uploads, a bring-in that put snapshots on top tidies up
+    /// and gives the unsaved work back.
+    void addReplayDoneSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool syncPending);
 
     // Writes the shared list of big file kinds (.gitattributes) and saves it as its own snapshot.
     // Does nothing at all when the file already says exactly this.

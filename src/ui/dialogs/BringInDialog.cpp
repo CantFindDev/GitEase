@@ -54,8 +54,9 @@ BringInDialog::BringInDialog(core::IGitBackend &backend, const QString &source, 
         const QString files = preview.files.size() == 1 ? core::L(QStringLiteral("bringIn.file")) : core::L(QStringLiteral("bringIn.countFiles"), {{QStringLiteral("count"), preview.files.size()}});
         QString summary = core::L(QStringLiteral("bringIn.snapshotChangingFilesCome"), {{QStringLiteral("snapshot"), snapshots}, {QStringLiteral("files"), files}});
         summary += QLatin1Char(' ');
-        summary += preview.fastForward ? core::L(QStringLiteral("bringIn.versionSimplyMovesAheadNoExtra"))
-                                       : core::L(QStringLiteral("bringIn.giteaseSavesOneBroughtSnapshotBoth"));
+        summary += preview.fastForward                         ? core::L(QStringLiteral("bringIn.versionSimplyMovesAheadNoExtra"))
+                 : preview.way == core::BringInWay::PutOnTop ? core::L(QStringLiteral("bringIn.yourSnapshotsGoAfterNoExtra"))
+                                                             : core::L(QStringLiteral("bringIn.giteaseSavesOneBroughtSnapshotBoth"));
         self->m_summary->setText(summary);
         const QDateTime now = QDateTime::currentDateTime();
         for (const core::Snapshot &snapshot : preview.snapshots) {

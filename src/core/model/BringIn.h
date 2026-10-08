@@ -8,6 +8,24 @@
 
 namespace gitease::core {
 
+// How another version comes into the current one.
+enum class BringInWay {
+    MoveAhead, // the current version has nothing of its own since they split: it simply moves ahead
+    PutOnTop,  // its own snapshots are on this computer only: they go after the incoming ones
+    Join,      // some of its own snapshots are uploaded or in another version: one "Brought in" snapshot
+};
+
+/// Which way bringing in works, from what each side has of its own since they split (`incoming`,
+/// `own`), how many of the current version's own are nowhere else yet, neither online nor in another
+/// version (`ownUnshared`), and how many of them joined versions themselves (`ownJoins`). Putting
+/// snapshots on top makes new copies of them, which is only safe while nobody else has them.
+inline BringInWay chooseBringInWay(int incoming, int own, int ownUnshared, int ownJoins)
+{
+    if (incoming == 0 || own == 0)
+        return BringInWay::MoveAhead;
+    return ownUnshared == own && ownJoins == 0 ? BringInWay::PutOnTop : BringInWay::Join;
+}
+
 // What bringing another version into the current one would do.
 struct BringInPreview {
     QString version;
@@ -15,6 +33,7 @@ struct BringInPreview {
     QList<FileChange> files;    // files they changed
     bool alreadyIncluded = false; // nothing new to bring in
     bool fastForward = false;     // the current version simply moves ahead; no extra snapshot is made
+    BringInWay way = BringInWay::Join;
 };
 
 // What to keep for a file that both sides changed.

@@ -1298,7 +1298,8 @@
     "lookingWhatComeMore": "Looking at what would come in…",
     "snapshot": "1 snapshot",
     "snapshotChangingFilesCome": "{snapshot} changing {files} will come in.",
-    "versionSimplyMovesAheadNoExtra": "Your version simply moves ahead; no extra snapshot is needed."
+    "versionSimplyMovesAheadNoExtra": "Your version simply moves ahead; no extra snapshot is needed.",
+    "yourSnapshotsGoAfterNoExtra": "Your snapshots that aren't uploaded yet go after the ones coming in, so no extra snapshot is needed. If both versions changed the same file, you'll choose what to keep."
   },
   "versionName": {
     "calledName": "It will be called \"{name}\"."

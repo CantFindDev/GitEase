@@ -292,7 +292,37 @@ private slots:
         QVERIFY(m_repo->git({QStringLiteral("log"), QStringLiteral("--merges"), QStringLiteral("--oneline")}).isEmpty());
     }
 
-    void bringInWhenBothMovedMakesOneSnapshot()
+    void bringInPutsSnapshotsNobodyHasOnTop()
+    {
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), QStringLiteral("feature")});
+        m_repo->writeFile(QStringLiteral("feature.txt"), "new feature\n");
+        m_repo->commitAll(QStringLiteral("Feature work"));
+        const QString featureTip = head();
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), copyOf(QStringLiteral("main"))});
+        m_repo->writeFile(QStringLiteral("main.txt"), "main work\n");
+        m_repo->commitAll(QStringLiteral("Main work"));
+        const QString before = head();
+        m_repo->writeFile(QStringLiteral("story.txt"), "unsaved while bringing in\n");
+        refresh();
+
+        BringInPreview preview;
+        runOk(m_service->previewBringIn(QStringLiteral("feature"), [&](const BringInPreview &result) { preview = result; }));
+        QCOMPARE(preview.way, BringInWay::PutOnTop);
+
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(state().bringInVersion.isEmpty());
+        QCOMPARE(lastTitle(), QStringLiteral("Main work"));
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD~1")})).trimmed(), featureTip);
+        QVERIFY(m_repo->git({QStringLiteral("log"), QStringLiteral("--merges"), QStringLiteral("--oneline")}).isEmpty());
+        QVERIFY(m_repo->exists(QStringLiteral("feature.txt")));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("unsaved while bringing in\n"));
+        // What was there before is kept, just in case.
+        QVERIFY(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QStringLiteral("refs/gitease/before-bring-in/")})
+                    .contains(before.toUtf8()));
+    }
+
+    void bringInJoinsWhenYourSnapshotsAreUploaded()
     {
         m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), QStringLiteral("feature")});
         m_repo->writeFile(QStringLiteral("feature.txt"), "new feature\n");
@@ -300,20 +330,93 @@ private slots:
         m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), copyOf(QStringLiteral("main"))});
         m_repo->writeFile(QStringLiteral("main.txt"), "main work\n");
         m_repo->commitAll(QStringLiteral("Main work"));
+        markUploaded();
         m_repo->writeFile(QStringLiteral("story.txt"), "unsaved while bringing in\n");
         refresh();
 
+        BringInPreview preview;
+        runOk(m_service->previewBringIn(QStringLiteral("feature"), [&](const BringInPreview &result) { preview = result; }));
+        QCOMPARE(preview.way, BringInWay::Join);
+
         runOk(m_service->bringInVersion(QStringLiteral("feature")));
         QVERIFY(!state().needsDecisions());
-        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")})).trimmed(),
-                 QStringLiteral("Brought in feature"));
+        QCOMPARE(lastTitle(), QStringLiteral("Brought in feature"));
         QVERIFY(m_repo->exists(QStringLiteral("feature.txt")));
         QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("unsaved while bringing in\n"));
+    }
+
+    void bringInJoinsWhenAnotherVersionHasYourSnapshots()
+    {
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"), QStringLiteral("feature")});
+        m_repo->writeFile(QStringLiteral("feature.txt"), "new feature\n");
+        m_repo->commitAll(QStringLiteral("Feature work"));
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), copyOf(QStringLiteral("main"))});
+        m_repo->writeFile(QStringLiteral("main.txt"), "main work\n");
+        m_repo->commitAll(QStringLiteral("Main work"));
+        m_repo->git({QStringLiteral("branch"), QStringLiteral("ideas")}); // "ideas" starts from Main work
+        refresh();
+
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        QCOMPARE(lastTitle(), QStringLiteral("Brought in feature"));
+    }
+
+    void bringInWayRules()
+    {
+        QCOMPARE(core::chooseBringInWay(3, 0, 0, 0), BringInWay::MoveAhead);
+        QCOMPARE(core::chooseBringInWay(0, 2, 2, 0), BringInWay::MoveAhead); // nothing new comes in
+        QCOMPARE(core::chooseBringInWay(3, 2, 2, 0), BringInWay::PutOnTop);
+        QCOMPARE(core::chooseBringInWay(3, 2, 1, 0), BringInWay::Join);      // one of them is uploaded
+        QCOMPARE(core::chooseBringInWay(3, 2, 2, 1), BringInWay::Join);      // one of them joined versions
+    }
+
+    void decidingWhilePuttingSnapshotsOnTop()
+    {
+        makeConflictingVersions();
+        m_repo->writeFile(QStringLiteral("notes.txt"), "unsaved note\n");
+        refresh();
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        QVERIFY(state().replaying);
+        QVERIFY(state().hasConflicts());
+        QCOMPARE(state().bringInVersion, QStringLiteral("feature"));
+        QCOMPARE(state().versionName, QStringLiteral("main"));
+
+        // "Yours" is still your own edit while it is put on top.
+        runOk(m_service->resolveConflict(QStringLiteral("story.txt"), ConflictChoice::Mine));
+        runOk(m_service->resolveConflict(QStringLiteral("art/cover.psd"), ConflictChoice::Theirs));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nmain's line two\nline three\n"));
+        runOk(m_service->finishDecisions());
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(!state().replaying);
+        QVERIFY(state().bringInVersion.isEmpty());
+        QCOMPARE(state().versionName, QStringLiteral("main"));
+        QCOMPARE(lastTitle(), QStringLiteral("Main edits"));
+        QVERIFY(m_repo->git({QStringLiteral("log"), QStringLiteral("--merges"), QStringLiteral("--oneline")}).isEmpty());
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/cover.psd")), QByteArray("8BPS\0\1feature", 13));
+        QCOMPARE(m_repo->readFile(QStringLiteral("notes.txt")), QByteArray("unsaved note\n"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
+    }
+
+    void cancelPuttingSnapshotsOnTop()
+    {
+        makeConflictingVersions();
+        m_repo->writeFile(QStringLiteral("notes.txt"), "unsaved note\n");
+        refresh();
+        const QString before = head();
+
+        runOk(m_service->bringInVersion(QStringLiteral("feature")));
+        QVERIFY(state().replaying);
+        runOk(m_service->cancelDecisions());
+        QVERIFY(!state().needsDecisions());
+        QVERIFY(state().bringInVersion.isEmpty());
+        QCOMPARE(head(), before);
+        QCOMPARE(m_repo->readFile(QStringLiteral("notes.txt")), QByteArray("unsaved note\n"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
     }
 
     void decidingAboutFilesBothSidesChanged()
     {
         makeConflictingVersions();
+        markUploaded();
         runOk(m_service->bringInVersion(QStringLiteral("feature")));
         QVERIFY(state().merging);
         QVERIFY(state().hasConflicts());
@@ -351,6 +454,7 @@ private slots:
     void keepMineAndEditedByHand()
     {
         makeConflictingVersions();
+        markUploaded();
         runOk(m_service->bringInVersion(QStringLiteral("feature")));
         runOk(m_service->resolveConflict(QStringLiteral("art/cover.psd"), ConflictChoice::Mine));
         QCOMPARE(m_repo->readFile(QStringLiteral("art/cover.psd")), QByteArray("8BPS\0\1main", 10));
@@ -367,6 +471,7 @@ private slots:
     void cancelBringingIn()
     {
         makeConflictingVersions();
+        markUploaded();
         m_repo->writeFile(QStringLiteral("notes.txt"), "unsaved note\n");
         refresh();
         const QString before = head();
@@ -744,6 +849,18 @@ private:
     }
 
     void refresh() { runOk(m_service->refreshStatus()); }
+
+    /// As if the current snapshot were uploaded: a bring-in can no longer put it on top.
+    void markUploaded()
+    {
+        m_repo->git({QStringLiteral("update-ref"), QStringLiteral("refs/remotes/origin/main"), QStringLiteral("HEAD")});
+        refresh();
+    }
+
+    QString lastTitle() const
+    {
+        return QString::fromUtf8(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")})).trimmed();
+    }
 
     void runOk(GitOperation *operation)
     {

@@ -16,6 +16,7 @@
 #include "core/service/RepositoryState.h"
 #include "core/service/ServiceSteps.h"
 
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -387,6 +388,46 @@ QString GitService::addBringInSourceSteps(ScriptedGitOperation &operation, const
     return ref;
 }
 
+void GitService::addChooseBringInWaySteps(ScriptedGitOperation &operation, const QString &root, const QString &ref,
+                                          std::shared_ptr<BringInWay> way)
+{
+    *way = BringInWay::Join;
+    const auto count = [](const GitResult &result) { return QString::fromLatin1(result.standardOutput).trimmed().toInt(); };
+    const GitCommand sides{{QStringLiteral("rev-list"), QStringLiteral("--left-right"), QStringLiteral("--count"),
+                            ref + QStringLiteral("...HEAD")}, root};
+    operation.addCommand(sides, [root, ref, way, count](ScriptedGitOperation &self, const GitResult &result) {
+        const QList<QByteArray> fields = result.standardOutput.simplified().split(' ');
+        if (!result.succeeded() || fields.size() != 2)
+            return;
+        const int incoming = fields.at(0).toInt();
+        const int own = fields.at(1).toInt();
+        if (chooseBringInWay(incoming, own, 0, 0) == BringInWay::MoveAhead) {
+            *way = BringInWay::MoveAhead;
+            return;
+        }
+        // Own snapshots online, or in any other version on this computer, are not this version's alone.
+        self.addCommand(GitCommand{{QStringLiteral("symbolic-ref"), QStringLiteral("-q"), QStringLiteral("HEAD")}, root},
+                        [root, ref, way, count, incoming, own](ScriptedGitOperation &step, const GitResult &head) {
+            if (!head.succeeded())
+                return;
+            const GitCommand unshared{{QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("HEAD"), QStringLiteral("--not"), ref,
+                                       QStringLiteral("--remotes"), QStringLiteral("--exclude=") + firstLine(head.standardOutput),
+                                       QStringLiteral("--glob=refs/heads")}, root};
+            step.addCommand(unshared, [root, ref, way, count, incoming, own](ScriptedGitOperation &next, const GitResult &mine) {
+                if (!mine.succeeded())
+                    return;
+                const int ownUnshared = count(mine);
+                const GitCommand joins{{QStringLiteral("rev-list"), QStringLiteral("--merges"), QStringLiteral("--count"),
+                                        ref + QStringLiteral("..HEAD")}, root};
+                next.addCommand(joins, [way, count, incoming, own, ownUnshared](ScriptedGitOperation &, const GitResult &merges) {
+                    if (merges.succeeded())
+                        *way = chooseBringInWay(incoming, own, ownUnshared, count(merges));
+                });
+            });
+        });
+    });
+}
+
 void GitService::addServerLabelSteps(ScriptedGitOperation &operation, const QString &root, const Servers::BringInSource &source,
                                      std::shared_ptr<QString> shown)
 {
@@ -430,6 +471,9 @@ GitOperation *GitService::previewBringIn(const QString &version, std::function<v
 
     operation->addCommand(GitCommand{{QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"), QStringLiteral("HEAD"), ref}, root},
                           [preview](ScriptedGitOperation &, const GitResult &result) { preview->fastForward = result.succeeded(); });
+    auto way = std::make_shared<BringInWay>(BringInWay::Join);
+    addChooseBringInWaySteps(*operation, root, ref, way);
+    operation->addAction([preview, way](ScriptedGitOperation &) { preview->way = *way; });
     operation->addCommand(GitCommand{{QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"), ref, QStringLiteral("HEAD")}, root},
                           [preview](ScriptedGitOperation &, const GitResult &result) { preview->alreadyIncluded = result.succeeded(); });
 
@@ -461,27 +505,60 @@ GitOperation *GitService::bringInVersion(const QString &version)
     if (!source.remote.isEmpty())
         addServerLabelSteps(*operation, root, source, shown);
 
-    // Moving straight ahead needs no new snapshot (and no name); otherwise one "brought in" snapshot is made.
-    operation->addCommand(GitCommand{{QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"), QStringLiteral("HEAD"), ref}, root},
-                          [root](ScriptedGitOperation &self, const GitResult &result) {
-                              if (!result.succeeded())
-                                  addIdentityCheckSteps(self, root);
-                          });
+    // Moving straight ahead needs no new snapshot (and no name). Snapshots of your own that nobody else
+    // has yet go after the incoming ones, like Sync does; otherwise one "brought in" snapshot is made.
+    auto way = std::make_shared<BringInWay>(BringInWay::Join);
+    addChooseBringInWaySteps(*operation, root, ref, way);
+    operation->addAction([root, way](ScriptedGitOperation &self) {
+        if (*way != BringInWay::MoveAhead)
+            addIdentityCheckSteps(self, root);
+    });
 
     SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("bring-in"), current);
-    operation->addAction([this, root, ref, current, shown](ScriptedGitOperation &step) {
+    auto waiting = std::make_shared<bool>(false);
+    operation->addAction([this, root, ref, current, shown, way, waiting](ScriptedGitOperation &step) {
         addSetConfigSteps(step, root, QStringLiteral("bringinversion"), *shown);
+
+        if (*way == BringInWay::PutOnTop) {
+            // Keep a pointer to exactly what was there before, just in case.
+            const QString backupRef = QStringLiteral("refs/gitease/before-bring-in/%1-%2")
+                                          .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")), current);
+            step.addCommand(writeCommand(root, {QStringLiteral("update-ref"), backupRef, QStringLiteral("HEAD")}));
+            const GitCommand replay = writeCommand(root, {QStringLiteral("-c"), QStringLiteral("rebase.autoStash=false"),
+                                                          QStringLiteral("-c"), QStringLiteral("rebase.updateRefs=false"),
+                                                          QStringLiteral("rebase"), ref});
+            step.addCommand(replay, [this, root, current, replay, waiting](ScriptedGitOperation &self, const GitResult &result) {
+                if (result.succeeded())
+                    return;
+                const GitCommand unmerged{{QStringLiteral("ls-files"), QStringLiteral("-u"), QStringLiteral("-z")}, root};
+                self.addCommand(unmerged, [this, root, current, replay, result, waiting](ScriptedGitOperation &next, const GitResult &list) {
+                    if (list.succeeded() && !list.standardOutput.isEmpty()) {
+                        *waiting = true; // files to decide about: the UI takes over, Finish replays the rest
+                        return;
+                    }
+                    const UserFacingError error = GitErrorTranslator::translate(replay, result);
+                    next.addCommand(writeCommand(root, {QStringLiteral("rebase"), QStringLiteral("--abort")}),
+                                    [](ScriptedGitOperation &, const GitResult &) {});
+                    addUnsetConfigSteps(next, root, QStringLiteral("bringinversion"));
+                    addAutoBringBackSteps(next, root, current, false);
+                    next.addAction([error](ScriptedGitOperation &last) { last.failWith(error); });
+                });
+            });
+            return;
+        }
 
         GitCommand merge = writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--ff"), QStringLiteral("--no-edit"),
                                                QStringLiteral("-m"), L(QStringLiteral("snapshotMessage.broughtInVersion"), {{QStringLiteral("version"), *shown}}), ref});
         merge.extraEnvironment.insert(QStringLiteral("GIT_MERGE_AUTOEDIT"), QStringLiteral("no"));
-        step.addCommand(merge, [this, root, current, merge](ScriptedGitOperation &self, const GitResult &result) {
+        step.addCommand(merge, [this, root, current, merge, waiting](ScriptedGitOperation &self, const GitResult &result) {
             if (result.succeeded())
                 return;
             const GitCommand unmerged{{QStringLiteral("ls-files"), QStringLiteral("-u"), QStringLiteral("-z")}, root};
-            self.addCommand(unmerged, [this, root, current, merge, result](ScriptedGitOperation &next, const GitResult &listResult) {
-                if (listResult.succeeded() && !listResult.standardOutput.isEmpty())
-                    return; // files to decide about: the UI takes over from here
+            self.addCommand(unmerged, [this, root, current, merge, result, waiting](ScriptedGitOperation &next, const GitResult &listResult) {
+                if (listResult.succeeded() && !listResult.standardOutput.isEmpty()) {
+                    *waiting = true; // files to decide about: the UI takes over from here
+                    return;
+                }
                 const UserFacingError error = GitErrorTranslator::translate(merge, result);
                 addUnsetConfigSteps(next, root, QStringLiteral("bringinversion"));
                 addAutoBringBackSteps(next, root, current, false);
@@ -491,15 +568,12 @@ GitOperation *GitService::bringInVersion(const QString &version)
     });
 
     // Finished without needing decisions: tidy up and give the unsaved work back.
-    operation->addCommand(GitCommand{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
-                                      QStringLiteral("MERGE_HEAD")},
-                                     root},
-                          [this, root, current](ScriptedGitOperation &self, const GitResult &result) {
-                              if (result.succeeded())
-                                  return; // still waiting for decisions
-                              addUnsetConfigSteps(self, root, QStringLiteral("bringinversion"));
-                              addAutoBringBackSteps(self, root, current, true);
-                          });
+    operation->addAction([this, root, current, waiting](ScriptedGitOperation &self) {
+        if (*waiting)
+            return;
+        addUnsetConfigSteps(self, root, QStringLiteral("bringinversion"));
+        addAutoBringBackSteps(self, root, current, true);
+    });
     addStatusSteps(*operation);
     return enqueue(operation);
 }
@@ -720,6 +794,7 @@ GitOperation *GitService::cancelDecisions()
         operation->addCommand(writeCommand(root, {status.replaying ? QStringLiteral("rebase") : QStringLiteral("merge"),
                                                   QStringLiteral("--abort")}));
         addUnsetConfigSteps(*operation, root, QStringLiteral("syncpending"));
+        addUnsetConfigSteps(*operation, root, QStringLiteral("bringinversion"));
         addAutoBringBackSteps(*operation, root, status.versionName, true);
     } else if (status.merging) {
         operation->addCommand(writeCommand(root, {QStringLiteral("merge"), QStringLiteral("--abort")}));
