@@ -65,6 +65,21 @@ struct NotePerson {
 /// The kind of a note entry that corrects its snapshot's title instead of saying something about it.
 inline constexpr QLatin1StringView kCorrectionKind{"correction"};
 
+/// Where a note's message tags someone, for drawing it: "@everyone" / "@all", a person by the name they
+/// save under (which may have spaces), or any other "@word".
+struct MentionSpan {
+    qsizetype start = 0;  ///< the "@"
+    qsizetype length = 0; ///< up to the end of the name, "@" included
+    QString name;         ///< the person's name as `names` has it; empty for everyone and for an unknown word
+    bool everyone = false;
+
+    bool operator==(const MentionSpan &) const = default;
+};
+
+/// Every tag in `text`, in order. An "@" right after a letter or digit (an email address) isn't one;
+/// the longest of `names` that follows it wins, compared without case, and must end the word.
+QList<MentionSpan> mentionSpans(const QString &text, const QStringList &names);
+
 /// What "@everyone" (or "@all") is stored as in a note's mentions.
 inline constexpr QLatin1StringView kEveryoneMention{"everyone"};
 

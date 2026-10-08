@@ -140,6 +140,8 @@ private slots:
         runOk(service.setSnapshotTags(hero, {QStringLiteral("in-review")}));
         runOk(service.setSnapshotTags(latest, {QStringLiteral("done")}));
         runOk(service.addNote(harbour, QString(), QStringLiteral("Love the fog here. Can we keep the last line for the trailer?")));
+        runOk(service.addNote(harbour, QString(), QStringLiteral("@Lin Chen can the cover match this mood? @everyone review by Friday"),
+                              {noteUserId(QStringLiteral("lin@moonlit.example")), QString(kEveryoneMention)}));
 
         // Work in progress.
         write(root, QStringLiteral("chapters/chapter-1.md"), chapter(3));

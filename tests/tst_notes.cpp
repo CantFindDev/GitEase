@@ -22,6 +22,7 @@ private slots:
     void aReplayedTargetIsFoundByTitleAndTime();
     void anEntryIsEditedOrDeletedInPlace();
     void mentionsFindPeopleAndEveryone();
+    void mentionSpansCoverWholeNames();
     void pendingNotesBelongToNoSnapshotYet();
     void correctionsKeepTheirKindAndTheNewestWins();
     void aNoteChangedOnTwoComputersKeepsTheLastChange();
@@ -160,6 +161,23 @@ void TestNotes::anEntryIsEditedOrDeletedInPlace()
 
     QVERIFY(!withEntryChanged(*deleted, QStringLiteral("e1"), QStringLiteral("again"), now).has_value());
     QVERIFY(!withEntryChanged(sample(), QStringLiteral("nope"), QStringLiteral("x"), now).has_value());
+}
+
+void TestNotes::mentionSpansCoverWholeNames()
+{
+    const QString text = QStringLiteral("@everyone look, @ada moreno and @Ada fixed it. Mail ada@x.org, ping @lin.");
+    const QList<MentionSpan> spans = mentionSpans(text, {QStringLiteral("Ada"), QStringLiteral("Ada Moreno")});
+    QCOMPARE(spans.size(), 4);
+    QVERIFY(spans.at(0).everyone);
+    QCOMPARE(text.mid(spans.at(0).start, spans.at(0).length), QStringLiteral("@everyone"));
+    // The longest name wins, compared without case; the name keeps its own spelling.
+    QCOMPARE(text.mid(spans.at(1).start, spans.at(1).length), QStringLiteral("@ada moreno"));
+    QCOMPARE(spans.at(1).name, QStringLiteral("Ada Moreno"));
+    QCOMPARE(spans.at(2).name, QStringLiteral("Ada"));
+    // An email address isn't a tag; an unknown "@word" is, without its full stop.
+    QCOMPARE(text.mid(spans.at(3).start, spans.at(3).length), QStringLiteral("@lin"));
+    QVERIFY(spans.at(3).name.isEmpty() && !spans.at(3).everyone);
+    QVERIFY(mentionSpans(QStringLiteral("@ alone, @@"), {}).isEmpty());
 }
 
 void TestNotes::mentionsFindPeopleAndEveryone()

@@ -173,7 +173,9 @@
     "notGotYet": 0.55,
     "titleButtonRest": 0.22,
     "pictureShade": 0.8,
-    "cropShade": 0.7
+    "cropShade": 0.7,
+    "mentionFill": 0.28,
+    "mentionFillMe": 0.45
   },
   "space": {
     "xs": 4,

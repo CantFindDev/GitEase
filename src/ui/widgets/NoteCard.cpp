@@ -2,7 +2,9 @@
 
 #include "core/i18n/Localization.h"
 #include "core/notes/NoteRefs.h"
+#include "core/model/People.h"
 #include "ui/components/Paint.h"
+#include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/TimelineDelegate.h"
 
@@ -11,6 +13,7 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QTextLayout>
 #include <QUrl>
@@ -52,39 +55,128 @@ std::function<bool(const QString &)> &fileExists()
     return exists;
 }
 
-/// The message laid out `width` wide in `font`: every "@tag" in the accent colour, every "#file"
-/// reference a link in it, or struck through when the file is gone.
+/// Everyone who saves in the project, by lower-case name: their email, for their avatar colour.
+QHash<QString, QString> &peopleByName()
+{
+    static QHash<QString, QString> people;
+    return people;
+}
+
+/// The text format property holding a tag's fill colour; a fragment with it is drawn on a rounded box.
+constexpr int kMentionFill = QTextFormat::UserProperty + 1;
+
+/// The colour of a tag: everyone's in the accent, a known person's in their avatar colour.
+QColor mentionColor(const core::MentionSpan &span)
+{
+    const Theme &theme = Theme::instance();
+    if (span.everyone || span.name.isEmpty())
+        return theme.color(QStringLiteral("color.accent.base"));
+    const QString email = peopleByName().value(span.name.toLower());
+    return theme.avatarColor(core::People::avatarIndex(email, span.name, theme.avatarColorCount()));
+}
+
+/// Adds the plain words of a message at `cursor` in `plain`, every tag in it as a tinted run (kMentionFill)
+/// that doesn't break across lines, with a narrow space either side so its box has room. A tag of everyone
+/// or of the person using GitEase is tinted more strongly.
+void insertWords(QTextCursor &cursor, const QString &words, const QTextCharFormat &plain)
+{
+    const Theme &theme = Theme::instance();
+    const QColor primary = theme.color(QStringLiteral("color.text.primary"));
+    qsizetype from = 0;
+    for (const core::MentionSpan &span : core::mentionSpans(words, peopleByName().keys())) {
+        cursor.insertText(words.mid(from, span.start - from), plain);
+        const QColor color = mentionColor(span);
+        QColor fill = color;
+        const bool me = span.everyone
+            || (!span.name.isEmpty() && !myUserId().isEmpty() && core::noteUserId(peopleByName().value(span.name.toLower())) == myUserId());
+        fill.setAlphaF(theme.alpha(me ? QStringLiteral("alpha.mentionFillMe") : QStringLiteral("alpha.mentionFill"), 0.28));
+        QTextCharFormat tag = plain;
+        tag.setForeground(Motion::mix(color, primary, 0.45));
+        tag.setFontWeight(QFont::DemiBold);
+        tag.setProperty(kMentionFill, fill);
+        QString shown = words.mid(span.start, span.length);
+        shown.replace(QLatin1Char(' '), QChar(0x00A0));
+        cursor.insertText(QChar(0x202F) + shown + QChar(0x202F), tag);
+        from = span.start + span.length;
+    }
+    cursor.insertText(words.mid(from), plain);
+}
+
+/// The message laid out `width` wide in `font`: every "@tag" on a tinted rounded box (drawn by
+/// paintMentions), every "#file" reference a link in the accent colour, or struck through when the file is gone.
 void layOut(QTextDocument &document, const QString &text, const QFont &font, int width)
 {
-    static const QRegularExpression tag(QStringLiteral("(^|[^\\w])(@[\\w.-]+)"), QRegularExpression::UseUnicodePropertiesOption);
-    const QString primary = Theme::instance().color(QStringLiteral("color.text.primary")).name();
-    const QString accent = Theme::instance().color(QStringLiteral("color.accent.text")).name();
-    const QString muted = Theme::instance().color(QStringLiteral("color.text.muted")).name();
-    QString html;
-    for (const core::NoteRun &run : core::parseNoteText(text)) {
-        if (!run.isFile) {
-            QString words = run.text.toHtmlEscaped();
-            words.replace(tag, QStringLiteral("\\1<span style=\"color:%1\">\\2</span>").arg(accent));
-            html += words;
-            continue;
-        }
-        const QString name = (QLatin1Char('#') + run.text.section(QLatin1Char('/'), -1)).toHtmlEscaped();
-        if (fileExists() && !fileExists()(run.text)) {
-            html += QStringLiteral("<span style=\"color:%1; text-decoration:line-through\">%2</span>").arg(muted, name);
-            continue;
-        }
-        html += QStringLiteral("<a href=\"%1\" style=\"color:%2; text-decoration:none\"><b>%3</b></a>")
-                    .arg(QString::fromLatin1(QUrl::toPercentEncoding(run.text)), accent, name);
-    }
-    html.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
+    const Theme &theme = Theme::instance();
+    const QColor primary = theme.color(QStringLiteral("color.text.primary"));
+    const QColor accent = theme.color(QStringLiteral("color.accent.text"));
+    const QColor muted = theme.color(QStringLiteral("color.text.muted"));
     document.setDocumentMargin(0);
     document.setDefaultFont(font);
-    document.setDefaultStyleSheet(QStringLiteral("body { color: %1; }").arg(primary));
-    document.setHtml(QStringLiteral("<body>") + html + QStringLiteral("</body>"));
+    QTextCursor cursor(&document);
+    QTextCharFormat plain;
+    plain.setForeground(primary);
+    for (const core::NoteRun &run : core::parseNoteText(text)) {
+        if (!run.isFile) {
+            insertWords(cursor, run.text, plain);
+            continue;
+        }
+        const QString name = QLatin1Char('#') + run.text.section(QLatin1Char('/'), -1);
+        QTextCharFormat file = plain;
+        if (fileExists() && !fileExists()(run.text)) {
+            file.setForeground(muted);
+            file.setFontStrikeOut(true);
+        } else {
+            file.setForeground(accent);
+            file.setFontWeight(QFont::Bold);
+            file.setAnchor(true);
+            file.setAnchorHref(QString::fromLatin1(QUrl::toPercentEncoding(run.text)));
+        }
+        cursor.insertText(name, file);
+    }
     document.setTextWidth(width);
 }
 
+/// Draws the rounded box behind every tag of a document laid out by layOut, line by line where one wraps.
+void paintMentions(QPainter &painter, const QTextDocument &document)
+{
+    const qreal radius = themeRadius(QStringLiteral("sm"));
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        const QTextLayout *layout = block.layout();
+        const QPointF blockAt = document.documentLayout()->blockBoundingRect(block).topLeft();
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            if (!fragment.isValid() || !fragment.charFormat().hasProperty(kMentionFill))
+                continue;
+            painter.setBrush(fragment.charFormat().property(kMentionFill).value<QColor>());
+            const int start = fragment.position() - block.position();
+            const int end = start + fragment.length();
+            for (int i = 0; i < layout->lineCount(); ++i) {
+                const QTextLine line = layout->lineAt(i);
+                const int from = std::max(start, line.textStart());
+                const int to = std::min(end, line.textStart() + line.textLength());
+                if (from >= to)
+                    continue;
+                const qreal left = line.cursorToX(from);
+                const qreal right = line.cursorToX(to);
+                painter.drawRoundedRect(QRectF(blockAt + QPointF(left, line.y()), QSizeF(right - left, line.height())), radius, radius);
+            }
+        }
+    }
+    painter.restore();
+}
+
 } // namespace
+
+void rememberPeople(const QList<std::pair<QString, QString>> &namesAndEmails)
+{
+    for (const auto &[name, email] : namesAndEmails) {
+        if (!name.trimmed().isEmpty())
+            peopleByName().insert(name.trimmed().toLower(), email);
+    }
+}
 
 void setFileExists(std::function<bool(const QString &)> exists)
 {
@@ -211,6 +303,7 @@ void paint(QPainter &painter, const QRect &card, const core::Note &note, const Q
     QTextDocument document;
     layOut(document, note.text, body, textWidth(card.width()));
     painter.translate(inner.left(), inner.top() + header + style.padding);
+    paintMentions(painter, document);
     QAbstractTextDocumentLayout::PaintContext context;
     context.clip = QRectF(0, 0, textWidth(card.width()), inner.bottom() - inner.top() - header);
     document.documentLayout()->draw(&painter, context);

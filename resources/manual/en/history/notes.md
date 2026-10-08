@@ -12,7 +12,8 @@ chat, under the snapshot they are about.
 ## Mentions
 
 Type **@** and a name to mention someone, or **@everyone**. They are told when their GitEase next checks
-online. Type **#** to point at a file; clicking it opens that file.
+online. In the note, a mention sits on a small coloured box: a person in the colour of their picture,
+**@everyone** in blue, a little brighter when it means you. Type **#** to point at a file; clicking it opens that file.
 
 ## Editing and deleting
 

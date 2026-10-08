@@ -83,6 +83,8 @@
     "alpha.titleButtonRest": "number",
     "alpha.pictureShade": "number",
     "alpha.cropShade": "number",
+    "alpha.mentionFill": "number",
+    "alpha.mentionFillMe": "number",
     "space.xs": "number",
     "space.sm": "number",
     "space.md": "number",

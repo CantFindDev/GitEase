@@ -167,6 +167,48 @@ QStringList mentionsIn(const QString &text, const QList<NotePerson> &people)
     return found;
 }
 
+QList<MentionSpan> mentionSpans(const QString &text, const QStringList &names)
+{
+    QStringList byLength = names;
+    std::sort(byLength.begin(), byLength.end(), [](const QString &a, const QString &b) { return a.size() > b.size(); });
+    const auto endsWord = [&text](qsizetype at) { return at >= text.size() || !text.at(at).isLetterOrNumber(); };
+    const auto wordChar = [](QChar c) { return c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char('.') || c == QLatin1Char('-'); };
+    QList<MentionSpan> spans;
+    for (qsizetype at = text.indexOf(QLatin1Char('@')); at >= 0; at = text.indexOf(QLatin1Char('@'), at + 1)) {
+        if (at > 0 && text.at(at - 1).isLetterOrNumber())
+            continue;
+        const QStringView rest = QStringView(text).mid(at + 1);
+        MentionSpan span;
+        span.start = at;
+        for (const QLatin1StringView everyone : {QLatin1StringView("everyone"), QLatin1StringView("all")}) {
+            if (span.length == 0 && rest.startsWith(everyone, Qt::CaseInsensitive) && endsWord(at + 1 + everyone.size())) {
+                span.length = 1 + everyone.size();
+                span.everyone = true;
+            }
+        }
+        for (const QString &name : std::as_const(byLength)) {
+            if (span.length == 0 && !name.isEmpty() && rest.startsWith(name, Qt::CaseInsensitive) && endsWord(at + 1 + name.size())) {
+                span.length = 1 + name.size();
+                span.name = name;
+            }
+        }
+        if (span.length == 0) {
+            qsizetype end = at + 1;
+            while (end < text.size() && wordChar(text.at(end)))
+                ++end;
+            // A trailing full stop ends the sentence, not the name.
+            while (end > at + 1 && (text.at(end - 1) == QLatin1Char('.') || text.at(end - 1) == QLatin1Char('-')))
+                --end;
+            span.length = end - at;
+        }
+        if (span.length > 1) {
+            spans.append(span);
+            at += span.length - 1;
+        }
+    }
+    return spans;
+}
+
 QHash<QString, QList<Note>> notesByFile(const NotesBySnapshot &grouped)
 {
     QHash<QString, QList<Note>> byFile;

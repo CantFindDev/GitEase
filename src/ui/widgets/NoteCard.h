@@ -32,6 +32,10 @@ void setMyUserId(const QString &userId);
 /// Whether `note` tags the person using GitEase.
 bool tagsMe(const core::Note &note);
 
+/// Remembers who saves in the project (name, email), so "@Ada Moreno" in a message is drawn as one tag in
+/// Ada's avatar colour. People are added, never forgotten; a name nobody has is drawn in the accent colour.
+void rememberPeople(const QList<std::pair<QString, QString>> &namesAndEmails);
+
 /// Tells the cards whether a file is in the project, so a reference to one that is gone is drawn
 /// struck through and does nothing; unset, every file counts as present.
 void setFileExists(std::function<bool(const QString &)> exists);

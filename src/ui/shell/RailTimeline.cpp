@@ -1038,10 +1038,14 @@ void RailTimeline::reload()
                 return;
             QList<core::Snapshot> snapshots;
             snapshots.reserve(self->m_history.rows.size());
+            QList<std::pair<QString, QString>> people;
             for (const core::TimelineRow &row : std::as_const(self->m_history.rows)) {
-                if (!row.isKept)
+                if (!row.isKept) {
                     snapshots.append(row.snapshot);
+                    people.emplaceBack(row.snapshot.authorName, row.snapshot.authorEmail);
+                }
             }
+            NoteCard::rememberPeople(people); // "@Ada Moreno" drawn as one tag in Ada's colour
             self->m_notes = core::groupNotes(sources.files, sources.addedIn, snapshots);
             self->m_state.setCorrections(core::takeCorrections(self->m_notes));
             self->m_state.setTagSets(core::takeTagSets(self->m_notes));
