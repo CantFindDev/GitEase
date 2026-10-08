@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -165,8 +166,16 @@ void addBackupCommitSteps(ScriptedGitOperation &operation, const QString &reposi
         }
         state->indexPath = state->tempDir->filePath(QStringLiteral("index"));
         const QString realIndex = QDir(repositoryRoot).absoluteFilePath(firstLine(result.standardOutput));
-        if (QFile::exists(realIndex))
-            QFile::copy(realIndex, state->indexPath); // best effort: without it git simply hashes more
+        if (QFile::exists(realIndex) && QFile::copy(realIndex, state->indexPath)) {
+            // The copy keeps the index's own time. Git trusts a file's size and time only when they are
+            // older than the index; with a fresh time a file edited in the same second at the same
+            // size would look unchanged, and the backup would keep the old content (best effort:
+            // without the copy git simply hashes more).
+            QFile copy(state->indexPath);
+            if (!copy.open(QIODevice::ReadWrite)
+                || !copy.setFileTime(QFileInfo(realIndex).lastModified(), QFileDevice::FileModificationTime))
+                QFile::remove(state->indexPath);
+        }
 
         // 3. Record the whole project folder into the temporary index and turn it into a tree.
         op.addCommand(command(repositoryRoot, {QStringLiteral("add"), QStringLiteral("--all")}, state->indexPath));

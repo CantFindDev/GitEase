@@ -9,6 +9,7 @@
 #include "support/OperationTracker.h"
 #include "support/TempRepo.h"
 
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QRandomGenerator>
@@ -370,6 +371,38 @@ private slots:
         QVERIFY(!repo.exists(QStringLiteral("staged.txt")));
         QVERIFY(!repo.exists(QStringLiteral("loose.txt")));
         QVERIFY(m_service->state()->status().files.isEmpty());
+    }
+
+    void aBackupKeepsAnEditOfTheSameSizeInTheSameSecond()
+    {
+        // Git trusts a file's size and time unless they are as new as its index. The backup copies the
+        // index; the copy must keep the index's time, or this edit looks unchanged and is not kept.
+        TempRepo repo;
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("a.txt"), "saved\n");
+        // A whole second, so the time can be given back exactly below.
+        const QDateTime saved = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch() - 5);
+        {
+            QFile file(repo.path(QStringLiteral("a.txt")));
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QVERIFY(file.setFileTime(saved, QFileDevice::FileModificationTime));
+        }
+        repo.commitAll(QStringLiteral("first"));
+        open(repo.root());
+        const QString index = repo.path(QStringLiteral(".git/index"));
+        repo.writeFile(QStringLiteral("a.txt"), "three\n"); // the same size as "saved\n"
+        // The same time as git noted for the saved file, and an index just as new: only git's check of
+        // entries as new as the index notices the edit.
+        for (const QString &path : {repo.path(QStringLiteral("a.txt")), index}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QVERIFY(file.setFileTime(saved, QFileDevice::FileModificationTime));
+        }
+
+        runOk(m_service->discardChanges(refresh().files));
+        const QStringList backups = refsUnder(repo, SafetyPoints::kRefPrefix);
+        QCOMPARE(backups.size(), 1);
+        QCOMPARE(repo.git({QStringLiteral("show"), backups.first() + QStringLiteral(":a.txt")}), QByteArray("three\n"));
     }
 
     void oldSafetyBackupsBeyondTheCountAreForgottenButPutAsideWorkStays()
