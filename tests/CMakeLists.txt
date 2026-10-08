@@ -61,6 +61,7 @@ gitease_add_test(tst_timelinelayout  SOURCES tst_timelinelayout.cpp  LIBRARIES g
 gitease_add_test(tst_history         SOURCES tst_history.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_snapshots       SOURCES tst_snapshots.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_versions        SOURCES tst_versions.cpp        LIBRARIES gitease_core)
+gitease_add_test(tst_actions         SOURCES tst_actions.cpp         LIBRARIES gitease_core)
 set_tests_properties(tst_versions PROPERTIES TIMEOUT 300) # dozens of real repositories, each a few seconds on Windows
 gitease_add_test(tst_online          SOURCES tst_online.cpp          LIBRARIES gitease_core Qt6::Concurrent)
 set_tests_properties(tst_online PROPERTIES TIMEOUT 300) # a local "online" copy per test, about 150 s on Windows
@@ -72,5 +73,6 @@ gitease_add_test(tst_bundled         SOURCES tst_bundled.cpp         LIBRARIES g
 gitease_add_test(tst_profiles        SOURCES tst_profiles.cpp        LIBRARIES gitease_ui)
 gitease_add_test(tst_lineupdialog    SOURCES tst_lineupdialog.cpp    LIBRARIES gitease_ui)
 gitease_add_test(tst_fileselection   SOURCES tst_fileselection.cpp   LIBRARIES gitease_ui)
+gitease_add_test(tst_actionsui       SOURCES tst_actionsui.cpp       LIBRARIES gitease_ui)
 gitease_add_test(tst_bigproject      SOURCES tst_bigproject.cpp      LIBRARIES gitease_ui)
 set_tests_properties(tst_bigproject PROPERTIES RUN_SERIAL TRUE TIMEOUT 300) # times the interface thread: alone, so nothing else skews it

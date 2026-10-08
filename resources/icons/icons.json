@@ -71,6 +71,8 @@
       "what": "bringing another version's work into this one"
     },
     "line-up": {"file": "line-up.svg", "what": "lining several versions up on one snapshot"},
+    "action": {"file": "action.svg", "what": "an action: a saved chain of git commands"},
+    "chevron-up": {"file": "chevron-up.svg", "what": "move up, or close a list that opens upwards"},
     "switch-to": {
       "file": "switch-to.svg",
       "what": "switching to another version"

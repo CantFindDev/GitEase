@@ -152,7 +152,8 @@ void FileTreeModel::setReservingOffered(bool offered)
 
 bool FileTreeModel::isReservable(const QString &path) const
 {
-    return m_reservingOffered && (m_storedSeparately.contains(path) || m_lockOwners.contains(path));
+    // Any file: the lock server records any path, and saving refuses files others reserved (docs/08).
+    return m_reservingOffered && !path.isEmpty();
 }
 
 bool FileTreeModel::isTickable(const QString &path) const

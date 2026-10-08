@@ -95,8 +95,8 @@ public:
     bool hasModifiedTimes() const { return !m_modified.isEmpty(); }
     /// Whether any file in the list is reserved, so a view can give reservations their own column.
     bool hasLocks() const { return !m_lockOwners.isEmpty(); }
-    /// Turns on the lock column: files stored alongside the project, and reserved ones, can be
-    /// reserved or given back from their row. Only a project with an online copy offers it.
+    /// Turns on the lock column: every file can be reserved or given back from its row and its
+    /// right-click menu. Only a project with an online copy offers it.
     void setReservingOffered(bool offered);
     bool reservingOffered() const { return m_reservingOffered; }
     /// Whether `path` can be reserved or given back from its row (ReservableRole).

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/actions/Action.h"
 #include "core/local/ProjectConfig.h"
 #include "core/fs/CaseMismatchScanner.h"
 #include "core/lfs/IgnoreList.h"
@@ -397,6 +398,18 @@ public:
     virtual GitOperation *runConsoleCommand(const QStringList &arguments, bool lookOnly,
                                             std::function<void(const GitResult &)> onResult,
                                             std::function<void(const QString &backupRef)> onBackup = {}) = 0;
+
+    // ---- Actions (docs/15) ----
+
+    /// Saves `action` into the shared history (a new one when its id is new); the team gets it by Sync.
+    virtual GitOperation *saveAction(const Action &action) = 0;
+    /// Removes the action `id` from the shared history.
+    virtual GitOperation *deleteAction(const QString &id) = 0;
+    /// Runs `action` with `answers` for the values it asks for: a safety backup first unless every command
+    /// only looks, then each step in order. `onOutput` hears about every command as it ends. A failing
+    /// step stops the action unless it keeps going.
+    virtual GitOperation *runAction(const Action &action, const QHash<QString, QString> &answers,
+                                    std::function<void(const ActionOutput &)> onOutput) = 0;
 
     // ---- Identity ----
 

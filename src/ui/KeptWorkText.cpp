@@ -42,6 +42,8 @@ QString reason(const core::PutAsideEntry &entry)
         return core::L(QStringLiteral("keptWork.takenBeforeDiscardingChanges"));
     if (key == QLatin1StringView("restore"))
         return core::L(QStringLiteral("keptWork.takenBeforeRestoringFile"));
+    if (key == QLatin1StringView("action"))
+        return core::L(QStringLiteral("keptWork.takenBeforeRunningAction"));
     if (key == QLatin1StringView("console"))
         return core::L(QStringLiteral("keptWork.takenBeforeRunningGitCommand"));
     if (key == QLatin1StringView("sync"))

@@ -110,6 +110,7 @@ add_library(gitease_core STATIC
     core/service/GitServicePutAside.cpp
     core/service/GitServiceVersions.cpp
     core/service/GitServiceLineUp.cpp
+    core/service/GitServiceActions.cpp
     core/service/GitServiceOnline.cpp
     core/service/GitServiceConflicts.cpp
     core/service/GitServiceConsole.cpp
@@ -124,6 +125,7 @@ add_library(gitease_core STATIC
     core/service/GitServiceShared.cpp
     core/service/GitServiceFiles.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
+    core/actions/Action.h              core/actions/Action.cpp
     core/console/AnsiText.h            core/console/AnsiText.cpp
     core/service/ServiceSteps.h        core/service/ServiceSteps.cpp
 )
@@ -190,6 +192,8 @@ add_library(gitease_ui STATIC
     ui/dialogs/BringBackDialog.h     ui/dialogs/BringBackDialog.cpp
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
     ui/dialogs/LineUpDialog.h        ui/dialogs/LineUpDialog.cpp
+    ui/dialogs/RunActionDialog.h     ui/dialogs/RunActionDialog.cpp
+    ui/dialogs/ActionEditorDialog.h  ui/dialogs/ActionEditorDialog.cpp
     ui/dialogs/CloneDialog.h         ui/dialogs/CloneDialog.cpp
     ui/dialogs/ConnectServerDialog.h ui/dialogs/ConnectServerDialog.cpp
     ui/dialogs/AddServerDialog.h     ui/dialogs/AddServerDialog.cpp
@@ -212,6 +216,7 @@ add_library(gitease_ui STATIC
     ui/widgets/BigTabBar.h           ui/widgets/BigTabBar.cpp
     ui/views/ChangesView.h           ui/views/ChangesView.cpp
     ui/views/ErrorLibraryView.h      ui/views/ErrorLibraryView.cpp
+    ui/views/ActionsView.h        ui/views/ActionsView.cpp
     ui/views/GitConsoleView.h        ui/views/GitConsoleView.cpp
     ui/views/HelpView.h              ui/views/HelpView.cpp
     ui/views/ActionLogView.h         ui/views/ActionLogView.cpp

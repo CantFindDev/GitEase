@@ -93,6 +93,10 @@ public:
                                  std::function<void(const BringInPreview &)> onResult) override;
     GitOperation *bringInVersion(const QString &version) override;
     GitOperation *lineUpVersions(const QStringList &versions, bool upload) override;
+    GitOperation *saveAction(const Action &action) override;
+    GitOperation *deleteAction(const QString &id) override;
+    GitOperation *runAction(const Action &action, const QHash<QString, QString> &answers,
+                            std::function<void(const ActionOutput &)> onOutput) override;
 
     GitOperation *resolveConflict(const QString &path, ConflictChoice choice) override;
     GitOperation *loadConflict(const QString &path, std::function<void(const ConflictFile &)> onResult) override;
@@ -280,6 +284,9 @@ private:
     /// versions, uploads them and gives the unsaved work back. Keeps what is left in gitease.lineuppending.
     void addLineUpNextSteps(ScriptedGitOperation &operation, const QString &root, const QString &current,
                             std::shared_ptr<LineUpPlan> plan);
+    /// Runs step `index` of a running action and then the rest (GitServiceActions.cpp).
+    struct ActionRun;
+    void addActionStepSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<ActionRun> run, int index);
     void addLineUpDoneSteps(ScriptedGitOperation &operation, const QString &root, const QString &current,
                             const LineUpPlan &plan);
     void addServerLabelSteps(ScriptedGitOperation &operation, const QString &root, const Servers::BringInSource &source,

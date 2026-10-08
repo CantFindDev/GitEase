@@ -45,6 +45,7 @@
 #include "ui/shell/StudioSelection.h"
 #include "ui/views/ProjectFilesView.h"
 #include "ui/views/PutAsideView.h"
+#include "ui/views/ActionsView.h"
 #include "ui/views/GitConsoleView.h"
 #include "ui/views/HelpView.h"
 #include "ui/views/ReservedFilesView.h"
@@ -145,6 +146,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     , m_selection(new StudioSelection(this))
     , m_reserved(new ReservedFilesView(backend, platform, m_screens))
     , m_console(new GitConsoleView(backend, settings, m_screens))
+    , m_actionsView(new ActionsView(backend, m_screens))
 {
     // The project's name lives on its tab and its folder in the tab's tooltip; the rail footer opens
     // the folder. Nothing that used to be in the header is gone, only moved (docs/ui/03 §3).
@@ -338,6 +340,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->addTab(core::L(QStringLiteral("project.notes")), core::L(QStringLiteral("project.notesHint")), QStringLiteral("edit-file"));
     m_tabBar->addTab(core::L(QStringLiteral("project.reserved")), core::L(QStringLiteral("project.reservedHint")), QStringLiteral("lock"));
     m_tabBar->addTab(core::L(QStringLiteral("project.console")), core::L(QStringLiteral("project.consoleHint")), QStringLiteral("console"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.actions")), core::L(QStringLiteral("project.actionsHint")), QStringLiteral("action"));
     m_tabBar->setShortcutId(ReservedTab, QStringLiteral("sectionReserved"));
     m_tabBar->setShortcutId(HelpTab, QStringLiteral("sectionHelp"));
     m_tabBar->setShortcutId(ConsoleTab, QStringLiteral("sectionConsole"));
@@ -345,7 +348,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     for (QWidget *screen : {static_cast<QWidget *>(m_changes), static_cast<QWidget *>(m_history),
                             static_cast<QWidget *>(m_allVersions), static_cast<QWidget *>(m_putAside),
                             static_cast<QWidget *>(m_help), static_cast<QWidget *>(m_files), static_cast<QWidget *>(m_notes),
-                            static_cast<QWidget *>(m_reserved), static_cast<QWidget *>(m_console)}) {
+                            static_cast<QWidget *>(m_reserved), static_cast<QWidget *>(m_console),
+                            static_cast<QWidget *>(m_actionsView)}) {
         screen->setMinimumSize(320, 200);
         m_screens->addWidget(screen);
     }
@@ -505,6 +509,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     railLayout->addWidget(m_tabBar);
     QWidget *console = m_tabBar->takeCard(ConsoleTab);
     railLayout->addWidget(console);
+    QWidget *actionsCard = m_tabBar->takeCard(ActionsTab);
+    railLayout->addWidget(actionsCard);
     auto *presence = new PresenceButton(rail);
     presence->setTeam(m_state.presence());
     connect(&m_state, &core::RepositoryState::presenceChanged, presence, [this, presence] { presence->setTeam(m_state.presence()); });
@@ -521,7 +527,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     QWidget::setTabOrder(checkNow, m_timeline);
     QWidget::setTabOrder(m_timeline, m_tabBar);
     QWidget::setTabOrder(m_tabBar, console);
-    QWidget::setTabOrder(console, presence);
+    QWidget::setTabOrder(console, actionsCard);
+    QWidget::setTabOrder(actionsCard, presence);
     footer->addWidget(legend);
     footer->addWidget(showFolder);
     railLayout->addLayout(footer);
@@ -1775,11 +1782,31 @@ void RepositoryPage::followFileRef(const QString &path, const QString &snapshotI
     m_files->reveal(path);
 }
 
+void RepositoryPage::fillActionsMenu(QMenu &menu)
+{
+    for (const core::Action &action : m_actionsView->actions()) {
+        QAction *item = menu.addAction(themeIcon(QStringLiteral("action")), action.name);
+        item->setToolTip(action.description);
+        const QString id = action.id;
+        connect(item, &QAction::triggered, this, [this, id] {
+            m_tabBar->setCurrentIndex(ActionsTab); // its output shows there
+            m_actionsView->run(id);
+        });
+    }
+    if (!m_actionsView->actions().isEmpty())
+        menu.addSeparator();
+    connect(menu.addAction(themeIcon(QStringLiteral("add")), core::L(QStringLiteral("menu.newActionMore"))), &QAction::triggered, this, [this] {
+        m_tabBar->setCurrentIndex(ActionsTab);
+        m_actionsView->newAction();
+    });
+}
+
 void RepositoryPage::setConsoleAvailable(bool available)
 {
     m_consoleAvailable = available;
     m_tabBar->setCardVisible(ConsoleTab, available);
-    if (!available && m_tabBar->currentIndex() == ConsoleTab)
+    m_tabBar->setCardVisible(ActionsTab, available); // actions run raw git commands: Advanced mode only
+    if (!available && (m_tabBar->currentIndex() == ConsoleTab || m_tabBar->currentIndex() == ActionsTab))
         m_tabBar->setCurrentIndex(ChangesTab);
 }
 

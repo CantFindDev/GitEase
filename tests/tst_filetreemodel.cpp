@@ -280,7 +280,7 @@ private slots:
         QCOMPARE(model.checkedCount(), 6);
     }
 
-    void onlyStoredAlongsideOrReservedFilesCanBeReservedFromTheirRow()
+    void anyFileCanBeReservedOnceTheProjectIsOnline()
     {
         FileTreeModel model(false);
         model.setFiles(sampleFiles());
@@ -292,7 +292,7 @@ private slots:
         model.setReservingOffered(true);
         QVERIFY(hero.data(Role::ReservableRole).toBool());
         QVERIFY(model.isReservable(QStringLiteral("README.md")));
-        QVERIFY(!model.isReservable(QStringLiteral("chapters/chapter-1.txt")));
+        QVERIFY(model.isReservable(QStringLiteral("chapters/chapter-1.txt"))); // not a big file: still reservable
         QVERIFY(model.index(0, 0).data(Role::IsFolderRole).toBool());
         QVERIFY(!model.index(0, 0).data(Role::ReservableRole).toBool());
     }

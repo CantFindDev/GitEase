@@ -142,6 +142,7 @@ private:
     QAction *m_downloadAction = nullptr;
     QAction *m_closeAction = nullptr;
     QAction *m_projectSettingsAction = nullptr; ///< File (macOS: application menu) → Project settings…
+    QMenu *m_actionsMenu = nullptr;
     QAction *m_refreshAction = nullptr;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_layoutMenu = nullptr;

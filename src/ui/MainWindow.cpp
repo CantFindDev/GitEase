@@ -247,6 +247,13 @@ void MainWindow::createMenus()
                                                   QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab), this,
                                                   [this] { stepThroughProjects(-1); });
 
+    // The project in front's actions (docs/15); Advanced mode only, like the Git console.
+    m_actionsMenu = topMenu(core::L(QStringLiteral("menu.actionsMenu")));
+    connect(m_actionsMenu, &QMenu::aboutToShow, this, [this] {
+        m_actionsMenu->clear();
+        if (RepositoryPage *page = m_projects ? m_projects->currentPage() : nullptr)
+            page->fillActionsMenu(*m_actionsMenu);
+    });
     QMenu *helpMenu = topMenu(core::L(QStringLiteral("menu.helpMenu")));
     // Somewhere to send a person when something went wrong: the log is the first thing worth
     // looking at, and it is no use if nobody can find it (docs/10).
@@ -322,6 +329,7 @@ void MainWindow::updateActions()
     m_recentMenu->setEnabled(haveGit);
     m_closeAction->setEnabled(repoOpen);
     m_projectSettingsAction->setEnabled(repoOpen);
+    m_actionsMenu->menuAction()->setVisible(repoOpen && m_settings.advancedMode());
     m_refreshAction->setEnabled(repoOpen);
     m_layoutMenu->setEnabled(repoOpen);
 
@@ -722,6 +730,7 @@ void MainWindow::showSettings()
     connect(&dialog, &SettingsDialog::advancedModeChanged, this, [this](bool advanced) {
         if (m_projects)
             m_projects->setAdvancedMode(advanced);
+        updateActions(); // the Actions menu comes and goes with Advanced mode
     });
     dialog.exec();
     if (m_projects)

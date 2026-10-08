@@ -48,6 +48,7 @@ class SegmentedToggle;
 class ChangesView;
 class HostSession;
 class GitConsoleView;
+class ActionsView;
 class HelpView;
 class NoticeBar;
 class StudioSelection;
@@ -74,6 +75,8 @@ public:
     void setAdvancedMode(bool advanced);
     /// The project's own settings: what it leaves out, big files, tags and conventions, sound tag.
     void openProjectSettings(bool servers = false);
+    /// The main menu's Actions menu (docs/15): one entry per action of this project, then "New action…".
+    void fillActionsMenu(QMenu &menu);
     /// Reads the project's servers again when its address or the server in use changed, and shows the
     /// switcher above Versions once there are two or more (docs/14).
     void loadServers();
@@ -99,7 +102,7 @@ private:
 public:
 
 private:
-    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, ReservedTab, ConsoleTab };
+    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, ReservedTab, ConsoleTab, ActionsTab };
 
     /// Shows or hides the Git console section with Advanced mode; hidden, it is gone, not greyed.
     void setConsoleAvailable(bool available);
@@ -249,6 +252,7 @@ protected:
     StudioSelection *m_selection; ///< what is picked in this tab, shared by its screens (docs/ui/03 §4)
     ReservedFilesView *m_reserved; ///< every reservation in the project (docs/ui/05 §7)
     GitConsoleView *m_console;     ///< Advanced mode only
+    ActionsView *m_actionsView;    ///< Advanced mode only (docs/15)
     bool m_consoleAvailable = false;
     QPushButton *m_undoButton = nullptr; ///< the undo bar's Undo, which Ctrl+Z presses
     SearchField *m_railSearch = nullptr;
