@@ -4,12 +4,12 @@ Click a snapshot in the timeline. The workspace shows:
 
 - its **title**, **who** saved it and **when**, its **description**;
 - its **files** — what it added, changed, moved or deleted — with the same list controls as Changed files;
-- its **notes**, and a box to add one;
+- **Add note**, and **View N notes** when it has some, which opens them in [Notes](topic:history/notes);
 - buttons for what you can do with it.
 
-![A snapshot with its note, its file and what you can do with it.](images/snapshot.png)
+![A snapshot with its file, its notes button and what you can do with it.](images/snapshot.png)
 
-*A snapshot with its note, its file and what you can do with it.*
+*A snapshot with its file, its notes button and what you can do with it.*
 
 Click a file to see exactly what changed in it in the [Content Viewer](topic:viewing/content-viewer).
 

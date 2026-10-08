@@ -22,19 +22,21 @@ team through Sync separately from your files.
 
 ## Where notes show
 
-![A note under the snapshot it is about.](images/snapshot.png)
+Notes are read in the **Notes** screen, so the timeline and the snapshot's page stay tidy. A snapshot with
+notes shows the note mark and how many on its card in the timeline, and **View 2 notes** beside **Add note**
+on its page. Either one opens Notes with only that snapshot's notes; **Show all notes** goes back to all of
+them. A file with notes shows the note mark on its row.
 
-*A note under the snapshot it is about.*
+![One snapshot's notes on their own, with the way back to all of them.](images/notes-one.png)
 
-Under their snapshot in the timeline (click the note mark to open them), in the snapshot's page, on a file's
-row, and in the **Notes** screen.
+*One snapshot's notes on their own, with the way back to all of them.*
 
 ## Every note in one place
 
 **Notes** at the bottom of the rail (Ctrl+7) lists every note on this version, grouped by snapshot, newest
 first. Search them by words, person, file or snapshot title, pick how far back to look, or turn on
 **Mentions me** to see only the notes that tag you. Choose a snapshot's heading or one of its notes to write
-another there.
+another there. **Only this snapshot** (or right-click a note) narrows the list to that note's snapshot.
 
 ![The Notes screen: every note, grouped by snapshot.](images/notes.png)
 

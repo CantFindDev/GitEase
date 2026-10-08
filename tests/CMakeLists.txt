@@ -75,6 +75,7 @@ gitease_add_test(tst_profiles        SOURCES tst_profiles.cpp        LIBRARIES g
 gitease_add_test(tst_lineupdialog    SOURCES tst_lineupdialog.cpp    LIBRARIES gitease_ui)
 gitease_add_test(tst_fileselection   SOURCES tst_fileselection.cpp   LIBRARIES gitease_ui)
 gitease_add_test(tst_actionsui       SOURCES tst_actionsui.cpp       LIBRARIES gitease_ui)
+gitease_add_test(tst_notesview       SOURCES tst_notesview.cpp       LIBRARIES gitease_ui)
 gitease_add_test(tst_manualview      SOURCES tst_manualview.cpp      LIBRARIES gitease_ui)
 gitease_add_test(tst_manualshots     SOURCES tst_manualshots.cpp     LIBRARIES gitease_ui)
 gitease_add_test(tst_bigproject      SOURCES tst_bigproject.cpp      LIBRARIES gitease_ui)

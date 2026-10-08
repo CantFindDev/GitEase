@@ -254,6 +254,7 @@ protected:
     GitConsoleView *m_console;     ///< Advanced mode only
     ActionsView *m_actionsView;    ///< Advanced mode only (docs/15)
     bool m_consoleAvailable = false;
+    bool m_notesScoped = false; ///< Notes is being opened on one snapshot's notes, not all of them
     QPushButton *m_undoButton = nullptr; ///< the undo bar's Undo, which Ctrl+Z presses
     SearchField *m_railSearch = nullptr;
     QWidget *m_rail = nullptr;      ///< the rail, one of the three regions F6 moves between

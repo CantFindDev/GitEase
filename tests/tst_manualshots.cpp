@@ -193,6 +193,10 @@ private slots:
         nav->setCurrentIndex(6);
         QTest::qWait(800);
         save(&page, QStringLiteral("notes"));
+        // One snapshot's notes, as its note mark in the rail opens them.
+        emit timeline->notesRequested(harbour.id);
+        QTest::qWait(500);
+        save(&page, QStringLiteral("notes-one"));
 
         // A snapshot with its notes.
         nav->setCurrentIndex(1);

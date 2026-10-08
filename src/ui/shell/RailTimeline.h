@@ -182,6 +182,8 @@ signals:
     void incomingChosen(const gitease::core::Snapshot &snapshot);
     /// A note was picked: the Notes view shows it among all the others.
     void noteChosen(const QString &snapshotId, int noteIndex);
+    /// A snapshot's note mark was clicked (or Right pressed on it): Notes shows that snapshot's notes alone.
+    void notesRequested(const QString &snapshotId);
     /// Notes were read again (after a note was added, or the history moved).
     void notesChanged();
     // How many snapshots the search left, for the search box's count.
@@ -215,10 +217,6 @@ private:
     void refreshCounts();
     /// Says which row the person picked.
     void announce(const QModelIndex &index);
-    /// Lists a snapshot's notes under it, or folds them away again.
-    void toggleNotes(const QString &snapshotId);
-    /// Folds the open notes away once another row than their snapshot or its notes is chosen.
-    void foldNotesUnlessOn(const QModelIndex &index);
     /// The snapshot a rail row is, when it is one with notes; null otherwise.
     const core::TimelineRow *snapshotWithNotes(const QModelIndex &index) const;
     // Selects `row` quietly.
@@ -231,7 +229,6 @@ private:
     bool m_showPutAside = false;
     QString m_filter;
     core::NotesBySnapshot m_notes;    ///< notes grouped under the history they were loaded with
-    QString m_notesOpenFor;           ///< the snapshot whose notes are listed, only while it is chosen
     bool m_loading = false;
     bool m_reloadAgain = false;
     bool m_quiet = false;

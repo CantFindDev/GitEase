@@ -282,7 +282,7 @@ QString RailModel::accessibleText(int row) const
     if (entry->notUploaded)
         text += QStringLiteral(", ") + core::L(QStringLiteral("rail.notUploaded"));
     if (rail->noteCount > 0) {
-        text += QStringLiteral(", ") + core::Ln(rail->notesOpen ? QStringLiteral("rail.note.countShown") : QStringLiteral("rail.note.countHidden"),
+        text += QStringLiteral(", ") + core::Ln(QStringLiteral("rail.note.countHidden"),
                                                rail->noteCount, {{QStringLiteral("count"), rail->noteCount}});
     }
     return text;
@@ -555,15 +555,11 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
         text.setRight(slot.left() - themeSpace(QStringLiteral("xs")));
     }
     if (!kept && rail->noteCount > 0) {
-        // Not chosen, the card only says it has notes; chosen, the same place opens them.
+        // The note mark and how many; clicking it opens them in Notes, on their own (docs/06).
         const QRect toggle = noteToggleRect(option.rect, notUploaded);
         const int glyph = theme.size(QStringLiteral("glyph"), 12);
-        const QString glyphName = !style.selected ? QStringLiteral("note")
-            : rail->notesOpen                     ? QStringLiteral("chevron-down")
-                                                  : QStringLiteral("chevron-right");
         painter->drawPixmap(QRect(toggle.left(), toggle.center().y() - glyph / 2, glyph, glyph),
-                            Icons::instance().pixmap(glyphName, glyph,
-                                                     style.selected ? QStringLiteral("color.text.muted") : QStringLiteral("color.state.note")));
+                            Icons::instance().pixmap(QStringLiteral("note"), glyph, QStringLiteral("color.state.note")));
         painter->setFont(small);
         painter->setPen(token("color.text.muted"));
         painter->drawText(toggle.adjusted(glyph + themeSpace(QStringLiteral("xs")), 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter,
@@ -810,7 +806,6 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     viewport()->setAutoFillBackground(false);
     setAccessibleName(core::L(QStringLiteral("rail.name")));
     connect(selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &index) {
-        foldNotesUnlessOn(index);
         if (!m_quiet)
             announce(index);
     });
@@ -907,7 +902,7 @@ void RailTimeline::refreshCounts()
     m_model->setCorrections(m_state.corrections());
     m_model->setTags(m_state.tagSets(), m_state.tagDefinitions());
     m_model->setContent(shown, int(status.shownFiles().size()), decide, m_showPutAside && m_filter.isEmpty(),
-                        m_notes, m_notesOpenFor);
+                        m_notes, QString()); // notes open in Notes, not under their snapshot
     emit matchCountChanged(matches);
     if (!incomingId.isEmpty())
         selectQuietly(m_model->rowForIncoming(incomingId));
@@ -1153,27 +1148,6 @@ QList<NoteGroup> RailTimeline::noteGroups() const
     return groups;
 }
 
-void RailTimeline::toggleNotes(const QString &snapshotId)
-{
-    m_notesOpenFor = m_notesOpenFor == snapshotId ? QString() : snapshotId;
-    refreshCounts();
-}
-
-void RailTimeline::foldNotesUnlessOn(const QModelIndex &index)
-{
-    if (m_notesOpenFor.isEmpty())
-        return;
-    const core::RailRow *rail = m_model->railRow(index.row());
-    const core::TimelineRow *entry = m_model->timelineRow(index.row());
-    const bool onIt = rail && entry && !entry->isKept && entry->snapshot.id == m_notesOpenFor
-        && (rail->kind == core::RailRow::Kind::Snapshot || rail->kind == core::RailRow::Kind::Note);
-    if (onIt)
-        return;
-    m_notesOpenFor.clear();
-    // The rows are rebuilt after this selection change has finished, not in the middle of it.
-    QTimer::singleShot(0, this, [this] { refreshCounts(); });
-}
-
 void RailTimeline::mouseReleaseEvent(QMouseEvent *event)
 {
     const QModelIndex index = indexAt(event->pos());
@@ -1201,7 +1175,7 @@ void RailTimeline::mouseReleaseEvent(QMouseEvent *event)
         }
         if (const core::TimelineRow *entry = snapshotWithNotes(index);
             entry && RailDelegate::noteToggleRect(visualRect(index), entry->notUploaded).contains(event->pos())) {
-            toggleNotes(entry->snapshot.id);
+            emit notesRequested(entry->snapshot.id);
             event->accept();
             return;
         }
@@ -1211,13 +1185,10 @@ void RailTimeline::mouseReleaseEvent(QMouseEvent *event)
 
 void RailTimeline::keyPressEvent(QKeyEvent *event)
 {
-    if (const core::TimelineRow *entry = snapshotWithNotes(currentIndex())) {
-        const bool open = m_notesOpenFor == entry->snapshot.id;
-        if ((event->key() == Qt::Key_Left && open) || (event->key() == Qt::Key_Right && !open)) {
-            toggleNotes(entry->snapshot.id);
-            event->accept();
-            return;
-        }
+    if (const core::TimelineRow *entry = snapshotWithNotes(currentIndex()); entry && event->key() == Qt::Key_Right) {
+        emit notesRequested(entry->snapshot.id);
+        event->accept();
+        return;
     }
     QListView::keyPressEvent(event);
 }

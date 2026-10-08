@@ -449,6 +449,17 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
             return shown.id.isEmpty() ? m_timeline->latestSnapshot() : shown;
         });
     }
+    // A snapshot's notes on their own: from its note mark in the rail or "View N notes" on its page.
+    const auto openSnapshotNotes = [this](const QString &snapshotId) {
+        m_notes->setGroups(m_timeline->noteGroups(), [this](const QString &userId) { return m_timeline->emailForUserId(userId); });
+        m_notes->setPeople(m_timeline->people());
+        m_notesScoped = true;
+        m_tabBar->setCurrentIndex(NotesTab);
+        m_notesScoped = false;
+        m_notes->showSnapshotNotes(snapshotId);
+    };
+    connect(m_timeline, &RailTimeline::notesRequested, this, openSnapshotNotes);
+    connect(m_history, &TimelineView::notesRequested, this, openSnapshotNotes);
     connect(m_timeline, &RailTimeline::noteChosen, this, [this](const QString &snapshotId, int noteIndex) {
         m_notes->setGroups(m_timeline->noteGroups(), [this](const QString &userId) { return m_timeline->emailForUserId(userId); });
         m_notes->setPeople(m_timeline->people());
@@ -880,6 +891,8 @@ void RepositoryPage::showTab(int index)
     else if (index != HistoryTab && index != NotesTab)
         m_timeline->clearChoice();
     m_timeline->setShowPutAside(index == PutAsideTab);
+    if (index == NotesTab && !m_notesScoped)
+        m_notes->showAllNotes(); // Notes in the rail's foot (or Ctrl+7) is every note
     m_screens->setCurrentIndex(index);
     // The timelines and the file tree load only while they are on screen.
     m_history->setActive(index == HistoryTab);

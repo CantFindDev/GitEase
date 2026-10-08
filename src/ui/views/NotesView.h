@@ -51,6 +51,10 @@ public:
     void setGroups(const QList<NoteGroup> &groups, std::function<QString(const QString &)> emailFor);
     /// Scrolls to and highlights one note, and makes its snapshot the one a new note goes on.
     void showNote(const QString &snapshotId, int noteIndex);
+    /// Shows only the notes on one snapshot, under a bar naming it with "Show all notes" (docs/06).
+    void showSnapshotNotes(const QString &snapshotId);
+    /// Shows every note again.
+    void showAllNotes();
     /// Who a note can tag with "@", offered while writing one.
     void setPeople(const QList<core::NotePerson> &people);
     /// Where the "#" file list comes from: the files to offer first, then every project file.
@@ -100,6 +104,10 @@ private:
     SearchField *m_search;
     QComboBox *m_age;
     Switch *m_mentionsMe;
+    QWidget *m_scopeBar;            ///< "Notes on “title”" and Show all notes, while one snapshot is shown
+    QLabel *m_scopeTitle;
+    QPushButton *m_onlyThis;        ///< shows only the chosen group's snapshot
+    QString m_scope;                ///< the snapshot whose notes are shown alone; empty for all
     QList<NoteGroup> m_allGroups;   ///< every group, before the filter
     std::function<QString(const QString &)> m_emailFor;
     QString m_me;                   ///< the user's note userId, empty until read

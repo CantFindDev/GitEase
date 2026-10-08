@@ -127,6 +127,8 @@ signals:
     /// "Line up with …" was chosen on a snapshot of `version`; the page opens the line-up window
     /// with it switched on.
     void lineUpRequested(const QStringList &versions);
+    /// "View N notes" was pressed on a snapshot: Notes shows its notes on their own.
+    void notesRequested(const QString &snapshotId);
 
 private:
     struct RowAction {
@@ -227,8 +229,6 @@ private:
     QWidget *m_descriptionCard;
     QLabel *m_description;
     QLabel *m_facts;
-    QScrollArea *m_notesByFile; ///< the snapshot's notes grouped by file as cards, scrolling past a few (docs/06)
-    QLabel *m_notesTitle;       ///< "Notes" and how many, over them
     std::function<QString(const QString &)> m_emailFor;
     MentionCompleter *m_noteMentions = nullptr;
     SearchField *m_fileSearch;
@@ -243,6 +243,7 @@ private:
     QPushButton *m_restore;
     QWidget *m_leaveNoteRow;    ///< the single [Add note] button under the details (owner feedback 2026-10-01)
     PillButton *m_leaveNote;    ///< opens the note box; reads "Edit note (draft)" while a draft waits
+    PillButton *m_viewNotes = nullptr; ///< "View 2 notes": the snapshot's notes on their own in Notes
     QString m_noteFor;          ///< the snapshot the note box belongs to; another one empties it
     bool m_noteOpen = false;
     FileRefCompleter *m_noteRefs = nullptr;

@@ -7,6 +7,7 @@
 #include "core/service/IGitBackend.h"
 #include "ui/OperationFeedback.h"
 #include "core/service/RepositoryState.h"
+#include "ui/components/Buttons.h"
 #include "ui/components/Inputs.h"
 #include "ui/components/MentionCompleter.h"
 #include "core/model/Identity.h"
@@ -225,6 +226,9 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     , m_search(new SearchField(core::L(QStringLiteral("notes.searchPlaceholder")), this))
     , m_age(new QComboBox(this))
     , m_mentionsMe(new Switch(core::L(QStringLiteral("notes.mentionsMe")), this))
+    , m_scopeBar(new QWidget(this))
+    , m_scopeTitle(new QLabel(m_scopeBar))
+    , m_onlyThis(new QPushButton(core::L(QStringLiteral("notes.onlyThis")), this))
 {
     auto *title = new QLabel(core::L(QStringLiteral("notes.viewTitle")), this);
     QFont titleFont = themeFont(QStringLiteral("title"));
@@ -250,7 +254,7 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
             return;
         m_list->setCurrentIndex(index);
         QMenu menu(this);
-        for (QPushButton *button : {m_showSnapshot, m_edit, m_delete}) {
+        for (QPushButton *button : {m_onlyThis, m_showSnapshot, m_edit, m_delete}) {
             if (button->isHidden())
                 continue;
             QAction *action = menu.addAction(button->text());
@@ -301,6 +305,31 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
             emit snapshotRequested(group->snapshot);
     });
 
+    // One snapshot's notes on their own: which one, and the way back to all of them.
+    m_onlyThis->setIcon(themeIcon(QStringLiteral("snapshot")));
+    m_onlyThis->setToolTip(core::L(QStringLiteral("notes.onlyThisHint")));
+    connect(m_onlyThis, &QPushButton::clicked, this, [this] {
+        if (const NoteGroup *group = m_model->groupAt(m_list->currentIndex().row()))
+            showSnapshotNotes(group->snapshot.id);
+    });
+    auto *showAll = new PillButton(core::L(QStringLiteral("notes.showAll")), PillButton::Variant::Secondary, m_scopeBar);
+    showAll->setIconName(QStringLiteral("close"));
+    connect(showAll, &QPushButton::clicked, this, &NotesView::showAllNotes);
+    QFont scopeFont = themeFont(QStringLiteral("md"));
+    scopeFont.setBold(true);
+    m_scopeTitle->setFont(scopeFont);
+    m_scopeTitle->setTextFormat(Qt::PlainText);
+    auto *scopeRow = new QHBoxLayout(m_scopeBar);
+    scopeRow->setContentsMargins(0, 0, 0, 0);
+    scopeRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    auto *scopeIcon = new QLabel(m_scopeBar);
+    scopeIcon->setPixmap(themeIconPixmap(QStringLiteral("snapshot"), Theme::instance().size(QStringLiteral("glyph"), 12),
+                                         QStringLiteral("color.state.note")));
+    scopeRow->addWidget(scopeIcon);
+    scopeRow->addWidget(m_scopeTitle, 1);
+    scopeRow->addWidget(showAll);
+    m_scopeBar->hide();
+
     auto *header = new QHBoxLayout;
     header->addWidget(title);
     header->addWidget(m_count, 1, Qt::AlignBottom);
@@ -316,12 +345,14 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     box->addWidget(m_cancelEdit);
     box->addWidget(m_edit);
     box->addWidget(m_delete);
+    box->addWidget(m_onlyThis);
     box->addWidget(m_showSnapshot);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     layout->setSpacing(themeSpace(QStringLiteral("sm")));
     layout->addLayout(header);
     layout->addLayout(filters);
+    layout->addWidget(m_scopeBar);
     layout->addWidget(m_stack, 1);
     layout->addWidget(m_target);
     layout->addLayout(box);
@@ -355,6 +386,8 @@ void NotesView::applyFilter()
     const bool onlyMine = m_mentionsMe->isChecked();
     QList<NoteGroup> shown;
     for (const NoteGroup &group : std::as_const(m_allGroups)) {
+        if (!m_scope.isEmpty() && group.snapshot.id != m_scope)
+            continue;
         NoteGroup kept = group;
         kept.notes.removeIf([&](const core::Note &note) {
             const bool matches = text.isEmpty() || note.text.contains(text, Qt::CaseInsensitive)
@@ -376,7 +409,29 @@ void NotesView::applyFilter()
         m_empty->setText(core::L(QStringLiteral("notes.emptyTitle")), core::L(QStringLiteral("notes.emptyBody")));
     m_stack->setCurrentWidget(m_model->isEmpty() ? static_cast<QWidget *>(m_empty) : m_list);
     m_count->setText(core::Ln(QStringLiteral("notes.countAll"), m_model->noteCount(), {{QStringLiteral("count"), m_model->noteCount()}}));
+    const auto scoped = std::find_if(m_allGroups.cbegin(), m_allGroups.cend(), [this](const NoteGroup &group) { return group.snapshot.id == m_scope; });
+    m_scopeBar->setVisible(!m_scope.isEmpty());
+    if (!m_scope.isEmpty())
+        m_scopeTitle->setText(core::L(QStringLiteral("notes.scopeTitle"),
+                                      {{QStringLiteral("title"), scoped != m_allGroups.cend() ? scoped->snapshot.subject : QString()}}));
     updateTarget();
+}
+
+void NotesView::showSnapshotNotes(const QString &snapshotId)
+{
+    m_scope = snapshotId;
+    applyFilter();
+    showNote(snapshotId, 0);
+}
+
+void NotesView::showAllNotes()
+{
+    if (m_scope.isEmpty())
+        return;
+    const QString was = m_scope;
+    m_scope.clear();
+    applyFilter();
+    showNote(was, 0); // keep the place: the snapshot just looked at, among all the others
 }
 
 void NotesView::readWhoIAm()
@@ -453,6 +508,8 @@ void NotesView::updateTarget()
     const NoteGroup *group = m_model->groupAt(m_list->currentIndex().row());
     m_text->setEnabled(group != nullptr || m_editing.has_value());
     m_showSnapshot->setEnabled(group != nullptr);
+    m_onlyThis->setVisible(m_scope.isEmpty());
+    m_onlyThis->setEnabled(group != nullptr);
     const bool mine = myChosenNote() != nullptr && !m_editing;
     m_edit->setVisible(mine);
     m_delete->setVisible(mine);

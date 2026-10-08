@@ -640,10 +640,11 @@
     },
     "notesHeading": "Notes",
     "notesOnSnapshot": "About the snapshot as a whole",
-    "notesCount": {
-      "one": "1 note",
-      "other": "{count} notes"
-    }
+    "viewNotes": {
+      "one": "View 1 note",
+      "other": "View {count} notes"
+    },
+    "viewNotesHint": "Opens this snapshot's notes in Notes, where you can read, answer and search them"
   },
   "historyRow": {
     "countHAgo": "{count} h ago",
@@ -2657,17 +2658,13 @@
       "accessible": "Note from {author}, {time}: {text}",
       "onFile": "on {file}",
       "edited": "(edited)",
-      "countShown": {
-        "one": "{count} note, expanded",
-        "other": "{count} notes, expanded"
-      },
       "countHidden": {
-        "one": "{count} note, collapsed",
-        "other": "{count} notes, collapsed"
+        "one": "{count} note",
+        "other": "{count} notes"
       },
       "countTip": {
-        "one": "{count} note. Choose this snapshot to read it.",
-        "other": "{count} notes. Choose this snapshot to read them."
+        "one": "{count} note. Click the note mark to read it in Notes.",
+        "other": "{count} notes. Click the note mark to read them in Notes."
       }
     }
   },
@@ -2726,7 +2723,11 @@
     "mentionsMe": "Mentions me",
     "mentionsMeHint": "Only notes that tag you, by name or with @everyone",
     "nothingMatches": "No note matches this",
-    "tagsYou": "@ you"
+    "tagsYou": "@ you",
+    "onlyThis": "Only this snapshot",
+    "onlyThisHint": "Show only the notes on the chosen note's snapshot",
+    "scopeTitle": "Notes on \u201c{title}\u201d",
+    "showAll": "Show all notes"
   },
   "files": {
     "title": "File tree",
