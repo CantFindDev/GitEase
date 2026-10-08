@@ -1516,7 +1516,11 @@ void TimelineView::rebuildActionButtons(int row)
     }
     // One line per kind: the snapshot's own actions, then its wording; notes have their row below.
     QList<RowAction> actions = actionsForRow(row);
-    std::stable_partition(actions.begin(), actions.end(), [](const RowAction &action) { return action.line == RowAction::Line::Snapshot; });
+    // Within a line, a red button (it changes what others have) sits at the right end.
+    std::stable_sort(actions.begin(), actions.end(), [](const RowAction &a, const RowAction &b) {
+        const auto rank = [](const RowAction &one) { return std::pair(int(one.line), one.weight == RowAction::Weight::Danger); };
+        return rank(a) < rank(b);
+    });
     bool brokeLine = false;
     for (const RowAction &action : std::as_const(actions)) {
         if (action.line == RowAction::Line::Wording && !brokeLine && m_actionsLayout->count() > 0) {
