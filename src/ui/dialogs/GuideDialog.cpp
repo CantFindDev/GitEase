@@ -2,9 +2,9 @@
 
 #include "core/i18n/Localization.h"
 #include "ui/theme/Theme.h"
+#include "ui/views/ManualView.h"
 
 #include <QDialogButtonBox>
-#include <QTextBrowser>
 #include <QVBoxLayout>
 
 namespace gitease::ui {
@@ -13,12 +13,10 @@ GuideDialog::GuideDialog(QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle(core::L(QStringLiteral("welcome.guide")));
-    setMinimumSize(720, 620);
+    setMinimumSize(980, 680);
 
-    auto *guide = new QTextBrowser(this);
-    guide->setOpenExternalLinks(true);
-    guide->setHtml(core::L(QStringLiteral("help.guide")));
-    guide->setFrameShape(QFrame::NoFrame);
+    // The same documentation as Help, before any project is open.
+    auto *guide = new ManualView(this);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

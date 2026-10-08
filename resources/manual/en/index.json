@@ -1,0 +1,274 @@
+{
+  "_note": "The manual in Help → Documentation. Each topic is <category>/<id>.md beside this file; link to one as (topic:<category>/<id>). Another language gets its own folder; missing pages fall back to English.",
+  "categories": [
+    {
+      "id": "start",
+      "title": "Getting started",
+      "icon": "help",
+      "topics": [
+        {
+          "id": "welcome",
+          "title": "Welcome to GitEase"
+        },
+        {
+          "id": "open-project",
+          "title": "Opening or downloading a project"
+        },
+        {
+          "id": "name-and-sign-in",
+          "title": "Your name and signing in"
+        },
+        {
+          "id": "the-window",
+          "title": "The window at a glance"
+        },
+        {
+          "id": "shortcuts",
+          "title": "Keyboard shortcuts"
+        }
+      ]
+    },
+    {
+      "id": "saving",
+      "title": "Saving your work",
+      "icon": "save",
+      "topics": [
+        {
+          "id": "changed-files",
+          "title": "Changed files"
+        },
+        {
+          "id": "saving-a-snapshot",
+          "title": "Saving a snapshot"
+        },
+        {
+          "id": "tags-and-conventions",
+          "title": "Conventions and tags"
+        },
+        {
+          "id": "picking-files",
+          "title": "Picking several files"
+        },
+        {
+          "id": "discarding",
+          "title": "Discarding changes"
+        },
+        {
+          "id": "put-aside",
+          "title": "Putting work aside"
+        },
+        {
+          "id": "leaving-files-out",
+          "title": "Leaving files out"
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "title": "History",
+      "icon": "history",
+      "topics": [
+        {
+          "id": "the-timeline",
+          "title": "The timeline"
+        },
+        {
+          "id": "looking-at-a-snapshot",
+          "title": "Looking at a snapshot"
+        },
+        {
+          "id": "going-back",
+          "title": "Going back to an old snapshot"
+        },
+        {
+          "id": "undoing-a-snapshot",
+          "title": "Undoing a snapshot"
+        },
+        {
+          "id": "fixing-wording",
+          "title": "Fixing a title"
+        },
+        {
+          "id": "restoring-a-file",
+          "title": "Restoring a file"
+        },
+        {
+          "id": "notes",
+          "title": "Notes and mentions"
+        }
+      ]
+    },
+    {
+      "id": "versions",
+      "title": "Versions",
+      "icon": "versions",
+      "topics": [
+        {
+          "id": "what-is-a-version",
+          "title": "What a version is"
+        },
+        {
+          "id": "working-with-versions",
+          "title": "Working with versions"
+        },
+        {
+          "id": "bringing-in",
+          "title": "Bringing changes in"
+        },
+        {
+          "id": "lining-up",
+          "title": "Lining versions up"
+        },
+        {
+          "id": "all-versions",
+          "title": "All versions"
+        }
+      ]
+    },
+    {
+      "id": "team",
+      "title": "Working with your team",
+      "icon": "sync",
+      "topics": [
+        {
+          "id": "publishing",
+          "title": "Sharing a project"
+        },
+        {
+          "id": "sync",
+          "title": "Sync"
+        },
+        {
+          "id": "same-file-changed",
+          "title": "When two people change the same file"
+        },
+        {
+          "id": "presence-and-profiles",
+          "title": "Who is working on what"
+        },
+        {
+          "id": "reserving",
+          "title": "Reserving files"
+        },
+        {
+          "id": "several-servers",
+          "title": "Several servers"
+        }
+      ]
+    },
+    {
+      "id": "big-files",
+      "title": "Big files",
+      "icon": "big-file",
+      "topics": [
+        {
+          "id": "big-files",
+          "title": "Big files"
+        },
+        {
+          "id": "too-big-to-upload",
+          "title": "When a file is too big to upload"
+        }
+      ]
+    },
+    {
+      "id": "safety",
+      "title": "Keeping work safe",
+      "icon": "put-aside",
+      "topics": [
+        {
+          "id": "nothing-is-lost",
+          "title": "Nothing is ever lost"
+        },
+        {
+          "id": "backups",
+          "title": "Safety backups"
+        },
+        {
+          "id": "forgetting-kept-work",
+          "title": "Forgetting kept work"
+        }
+      ]
+    },
+    {
+      "id": "viewing",
+      "title": "Looking at files",
+      "icon": "eye",
+      "topics": [
+        {
+          "id": "content-viewer",
+          "title": "The Content Viewer"
+        },
+        {
+          "id": "file-types",
+          "title": "What each kind of file shows"
+        },
+        {
+          "id": "editing-here",
+          "title": "Editing a file here"
+        },
+        {
+          "id": "file-tree",
+          "title": "The File tree"
+        }
+      ]
+    },
+    {
+      "id": "advanced",
+      "title": "Advanced",
+      "icon": "console",
+      "topics": [
+        {
+          "id": "advanced-mode",
+          "title": "Advanced mode"
+        },
+        {
+          "id": "git-words",
+          "title": "Git's own words"
+        },
+        {
+          "id": "git-console",
+          "title": "The Git console"
+        },
+        {
+          "id": "actions",
+          "title": "Actions"
+        },
+        {
+          "id": "settings",
+          "title": "Settings"
+        }
+      ]
+    },
+    {
+      "id": "troubleshooting",
+      "title": "When something goes wrong",
+      "icon": "warning",
+      "topics": [
+        {
+          "id": "error-codes",
+          "title": "Messages and their codes"
+        },
+        {
+          "id": "common-problems",
+          "title": "Common problems"
+        },
+        {
+          "id": "the-log",
+          "title": "What GitEase did"
+        }
+      ]
+    },
+    {
+      "id": "dictionary",
+      "title": "Git dictionary",
+      "icon": "info",
+      "topics": [
+        {
+          "id": "words",
+          "title": "GitEase words and Git words"
+        }
+      ]
+    }
+  ]
+}

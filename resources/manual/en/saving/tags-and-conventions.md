@@ -1,0 +1,19 @@
+# Conventions and tags
+
+## Conventions
+
+A **convention** is a short word in front of a title that says what kind of change it is: `feat` (something
+new), `fix`, `docs`, `art`, `refactor` and so on. Pick it from the dropdown before the title; it shows in its
+own colour in the timeline. In Advanced mode you can also say **which part** it touches and mark that it
+**breaks something others use**.
+
+## Tags
+
+**Tags** are labels like "In review", "Approved" or "Final" that you put on a snapshot **after** saving it.
+Click the small **+** on a snapshot's card to add or remove them; a snapshot can have several. Changing tags
+makes no snapshot and is shared with your team by Sync.
+
+## Your team's lists
+
+**Project settings → Tags and conventions** edits the project's lists: names, colours, which ones exist.
+The project starts from your all-projects list in **Settings**; once a project changes its own, it keeps it.

@@ -126,6 +126,7 @@ add_library(gitease_core STATIC
     core/service/GitServiceFiles.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
     core/actions/Action.h              core/actions/Action.cpp
+    core/manual/Manual.h               core/manual/Manual.cpp
     core/console/AnsiText.h            core/console/AnsiText.cpp
     core/service/ServiceSteps.h        core/service/ServiceSteps.cpp
 )
@@ -217,6 +218,7 @@ add_library(gitease_ui STATIC
     ui/views/ChangesView.h           ui/views/ChangesView.cpp
     ui/views/ErrorLibraryView.h      ui/views/ErrorLibraryView.cpp
     ui/views/ActionsView.h        ui/views/ActionsView.cpp
+    ui/views/ManualView.h         ui/views/ManualView.cpp
     ui/views/GitConsoleView.h        ui/views/GitConsoleView.cpp
     ui/views/HelpView.h              ui/views/HelpView.cpp
     ui/views/ActionLogView.h         ui/views/ActionLogView.cpp

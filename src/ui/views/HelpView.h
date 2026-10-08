@@ -11,6 +11,7 @@ class RepositoryState;
 namespace gitease::ui {
 
 class ErrorLibraryView;
+class ManualView;
 class SegmentedToggle;
 
 /// The Help section: a plain-language guide and the searchable list of every problem GitEase can
@@ -23,11 +24,14 @@ public:
 
     /// Shows the error list with `query` filled in (e.g. a code from an error message).
     void showError(const QString &query);
+    /// Opens the manual at the topic `id` ("team/sync").
+    void showTopic(const QString &id);
 
 private:
     SegmentedToggle *m_switch;
     QStackedWidget *m_pages;
     ErrorLibraryView *m_errors;
+    ManualView *m_manual;
 };
 
 } // namespace gitease::ui
