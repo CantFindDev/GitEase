@@ -2993,6 +2993,7 @@
       "sectionReserved": "Reserved files",
       "sectionHelp": "Help",
       "sectionConsole": "Git console (Advanced mode)",
+      "sectionNotes": "Notes",
       "nextRegion": "Move to the next region (the rail, the workspace, the viewer)",
       "previousRegion": "Move to the previous region",
       "search": "Search",

@@ -17,6 +17,7 @@ const QList<Entry> &all()
         {QStringLiteral("sectionReserved"), QKeySequence(Qt::CTRL | Qt::Key_4), S::Project, {}},
         {QStringLiteral("sectionHelp"), QKeySequence(Qt::CTRL | Qt::Key_5), S::Project, {}},
         {QStringLiteral("sectionConsole"), QKeySequence(Qt::CTRL | Qt::Key_6), S::Project, {}},
+        {QStringLiteral("sectionNotes"), QKeySequence(Qt::CTRL | Qt::Key_7), S::Project, {}},
         {QStringLiteral("nextRegion"), QKeySequence(Qt::Key_F6), S::Project, {}},
         {QStringLiteral("previousRegion"), QKeySequence(Qt::SHIFT | Qt::Key_F6), S::Project, {}},
         {QStringLiteral("search"), QKeySequence(Qt::Key_Slash), S::Project, {}},

@@ -14,7 +14,7 @@ The panel on the left (or right — see **View → Layout**) is the **rail**. Fr
 - **Timeline / All versions / File tree** — the switch that picks what the rail and the middle show.
 - **Changed files** — the card at the top of the timeline: what you changed since your last snapshot.
 - **The timeline** — every snapshot of this version, newest first, grouped by who made them.
-- **Put aside, Help, Reserved files** — and, in Advanced mode, **Git console** and **Actions**.
+- **Put aside, Help, Notes, Reserved files** — and, in Advanced mode, **Git console** and **Actions**.
 - **Your picture** — your profile and status, the legend of marks (i) and a button that opens the project folder.
 
 ## The workspace

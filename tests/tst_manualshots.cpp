@@ -189,6 +189,11 @@ private slots:
         // The rail: version, Sync, what came in, tags and notes.
         save(timeline->parentWidget(), QStringLiteral("rail"));
 
+        // Every note, from the rail's foot.
+        nav->setCurrentIndex(6);
+        QTest::qWait(800);
+        save(&page, QStringLiteral("notes"));
+
         // A snapshot with its notes.
         nav->setCurrentIndex(1);
         QTest::qWait(300);

@@ -344,6 +344,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->setShortcutId(ReservedTab, QStringLiteral("sectionReserved"));
     m_tabBar->setShortcutId(HelpTab, QStringLiteral("sectionHelp"));
     m_tabBar->setShortcutId(ConsoleTab, QStringLiteral("sectionConsole"));
+    m_tabBar->setShortcutId(NotesTab, QStringLiteral("sectionNotes"));
     // One screen at a time, in the order of the Tab enum; the rail chooses which (docs/07).
     for (QWidget *screen : {static_cast<QWidget *>(m_changes), static_cast<QWidget *>(m_history),
                             static_cast<QWidget *>(m_allVersions), static_cast<QWidget *>(m_putAside),
@@ -359,7 +360,6 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->setCardVisible(HistoryTab, false);
     m_tabBar->setCardVisible(AllVersionsTab, false);
     m_tabBar->setCardVisible(FilesTab, false);
-    m_tabBar->setCardVisible(NotesTab, false);
     m_tabBar->setCompact(true);
     m_history->setListVisible(false); // the rail is the list; the History panel shows the chosen snapshot
     const UndoPresenter undo = [this](const QString &message, std::function<void()> action) { showUndo(message, std::move(action)); };
@@ -1824,6 +1824,7 @@ void RepositoryPage::addShortcuts()
     section(QStringLiteral("sectionReserved"), ReservedTab);
     section(QStringLiteral("sectionHelp"), HelpTab);
     section(QStringLiteral("sectionConsole"), ConsoleTab);
+    section(QStringLiteral("sectionNotes"), NotesTab);
     Shortcuts::add(this, QStringLiteral("search"), Qt::WindowShortcut, [this] {
         if (m_tabBar->currentIndex() == ChangesTab && m_changes->focusSearch())
             return;

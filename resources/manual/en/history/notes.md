@@ -28,3 +28,14 @@ team through Sync separately from your files.
 
 Under their snapshot in the timeline (click the note mark to open them), in the snapshot's page, on a file's
 row, and in the **Notes** screen.
+
+## Every note in one place
+
+**Notes** at the bottom of the rail (Ctrl+7) lists every note on this version, grouped by snapshot, newest
+first. Search them by words, person, file or snapshot title, pick how far back to look, or turn on
+**Mentions me** to see only the notes that tag you. Choose a snapshot's heading or one of its notes to write
+another there.
+
+![The Notes screen: every note, grouped by snapshot.](images/notes.png)
+
+*The Notes screen: every note, grouped by snapshot.*
