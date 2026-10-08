@@ -996,6 +996,8 @@ void TimelineView::showSnapshot(const QModelIndex &index)
         m_showingKept = true;
         m_kept = row->kept;
         m_snapshot = {};
+        if (m_showTags)
+            m_showTags(); // the strip follows the row now shown, not the one before
         Header header;
         header.title = KeptWorkText::title(m_kept);
         header.kept = true;
@@ -1036,6 +1038,8 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     const bool sameSnapshot = !m_showingKept && row->snapshot.id == m_snapshot.id;
     m_showingKept = false;
     m_snapshot = row->snapshot;
+    if (m_showTags)
+        m_showTags(); // the strip follows the snapshot now shown, not the one before
 
     const core::Timeline &timeline = m_model->timeline();
     const QString version = row->lane >= 0 && row->lane < timeline.lanes.size() ? timeline.lanes.at(row->lane).name : QString();

@@ -6,6 +6,10 @@ action"…) and, while Put aside is open, in the timeline where they were taken.
 
 ## Getting files back
 
+![Kept work in Put aside, with its files and Bring back.](images/put-aside.png)
+
+*Kept work in Put aside, with its files and Bring back.*
+
 Open the backup, tick the files you want and press **Bring back**. GitEase puts them into your project folder
 as changes; nothing is overwritten without asking.
 

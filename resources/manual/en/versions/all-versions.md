@@ -3,6 +3,10 @@
 **All versions** (Ctrl+2) shows every version as a graph: a coloured lane per version, a card per snapshot,
 arrows where a version started and where its work was brought in.
 
+![All versions: "main" in blue, "new-ending" in green, a teammate's snapshot not got yet dashed.](images/all-versions.png)
+
+*All versions: "main" in blue, "new-ending" in green, a teammate's snapshot not got yet dashed.*
+
 ## Moving around
 
 Drag to move, scroll to zoom (around the pointer), pinch on a touchpad; arrow keys move, + and − zoom, Home

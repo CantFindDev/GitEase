@@ -1,5 +1,7 @@
 #include "core/manual/Manual.h"
+#include "core/resources/ResourcePaths.h"
 
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
 #include <QTest>
@@ -19,6 +21,7 @@ private slots:
         for (const ManualTopic &topic : Manual::allTopics(categories))
             ids.insert(topic.id);
         static const QRegularExpression link(QStringLiteral("\\(topic:([^)]+)\\)"));
+        static const QRegularExpression picture(QStringLiteral("\\]\\((images/[^)]+)\\)"));
         for (const ManualTopic &topic : Manual::allTopics(categories)) {
             const QString text = Manual::text(QStringLiteral("en"), topic);
             QVERIFY2(text.startsWith(QStringLiteral("# ")), qPrintable(topic.id));
@@ -26,6 +29,13 @@ private slots:
             while (matches.hasNext()) {
                 const QString target = matches.next().captured(1);
                 QVERIFY2(ids.contains(target), qPrintable(topic.id + QStringLiteral(" → ") + target));
+            }
+            auto pictures = picture.globalMatch(text);
+            while (pictures.hasNext()) {
+                const QString file = pictures.next().captured(1);
+                QVERIFY2(!ResourcePaths::file(QStringLiteral("manual/en/") + file).isEmpty()
+                             && QFileInfo::exists(ResourcePaths::file(QStringLiteral("manual/en/") + file)),
+                         qPrintable(topic.id + QStringLiteral(" → ") + file));
             }
         }
     }

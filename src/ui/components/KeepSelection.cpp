@@ -12,24 +12,31 @@ namespace gitease::ui {
 
 void keepSelectionAcrossRebuilds(QAbstractItemView *view, core::FileTreeModel *model)
 {
+    // Kept as the pick changes, not read while a rebuild is announced: the model may already be changing.
     auto picked = std::make_shared<QStringList>();
-    QObject::connect(model, &QAbstractItemModel::modelAboutToBeReset, view, [view, picked] {
-        picked->clear();
-        if (!view->selectionModel())
+    auto rebuilding = std::make_shared<bool>(false);
+    const auto remember = [view, picked, rebuilding] {
+        if (*rebuilding || !view->selectionModel())
             return;
+        picked->clear();
         for (const QModelIndex &index : view->selectionModel()->selectedRows())
             picked->append(index.data(core::FileTreeModel::PathRole).toString());
-    });
-    QObject::connect(model, &QAbstractItemModel::modelReset, view, [view, model, picked] {
+    };
+    if (view->selectionModel())
+        QObject::connect(view->selectionModel(), &QItemSelectionModel::selectionChanged, view, remember);
+    QObject::connect(model, &QAbstractItemModel::modelAboutToBeReset, view, [rebuilding] { *rebuilding = true; });
+    QObject::connect(model, &QAbstractItemModel::modelReset, view, [view, model, picked, rebuilding, remember] {
         QItemSelectionModel *selection = view->selectionModel();
-        if (!selection || picked->size() < 2)
-            return; // one row: the view's own handler already put the current one back
-        for (const QString &path : std::as_const(*picked)) {
-            const QModelIndex index = model->indexForPath(path);
-            if (index.isValid() && !selection->isSelected(index))
-                selection->select(index, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        const QStringList wanted = *picked;
+        if (selection && wanted.size() >= 2) { // one row: the view's own handler already put the current one back
+            for (const QString &path : wanted) {
+                const QModelIndex index = model->indexForPath(path);
+                if (index.isValid() && !selection->isSelected(index))
+                    selection->select(index, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+            }
         }
-        picked->clear();
+        *rebuilding = false;
+        remember();
     });
 }
 

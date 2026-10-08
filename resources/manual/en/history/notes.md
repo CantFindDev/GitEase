@@ -21,5 +21,9 @@ team through Sync separately from your files.
 
 ## Where notes show
 
+![A note under the snapshot it is about.](images/snapshot.png)
+
+*A note under the snapshot it is about.*
+
 Under their snapshot in the timeline (click the note mark to open them), in the snapshot's page, on a file's
 row, and in the **Notes** screen.

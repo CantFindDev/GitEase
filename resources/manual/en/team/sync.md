@@ -16,6 +16,10 @@ never forces an upload and never rewrites what others already have.
 
 ## Checking without syncing
 
+![A teammate's snapshot waiting to come in, and Sync saying what it will do.](images/rail.png)
+
+*A teammate's snapshot waiting to come in, and Sync saying what it will do.*
+
 Every few minutes, and when you come back to the window, GitEase quietly checks online. New snapshots appear
 faded in the timeline, and a mark says which of your files someone else changed too. **Check now** (F) checks
 straight away.

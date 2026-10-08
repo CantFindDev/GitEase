@@ -4,6 +4,10 @@ An **action** is a chain of Git commands saved under a name — "Get everything 
 version" — that anyone on the project can run with one click. Actions are in Advanced mode: the **Actions**
 screen in the rail and the **Actions** menu in the main menu.
 
+![The Actions screen with two actions.](images/actions.png)
+
+*The Actions screen with two actions.*
+
 ## Making one
 
 **New action**, then:
@@ -31,6 +35,10 @@ GitEase fills in `{version}`, `{versions}`, `{changedFiles}`, `{today}`, `{me}`,
 | 3 | `tag {mark}-{today}` | always, `mark` asked when it runs |
 
 ## Running one
+
+![Running an action: its commands, and the value it asks for.](images/action-run.png)
+
+*Running an action: its commands, and the value it asks for.*
 
 **Run** (or Actions → its name) shows every command in order and asks for its values. If any command can
 throw work away or change what others have, it says which, and the button turns red — you can still go ahead.

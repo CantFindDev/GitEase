@@ -2,6 +2,10 @@
 
 Everything is in the **version picker** at the top of the rail (press V).
 
+![The version picker.](images/version-picker.png)
+
+*The version picker.*
+
 ## Start a new version
 
 **Start a new version…** (or N). It starts from the snapshot you are on, and your unsaved work comes along. A

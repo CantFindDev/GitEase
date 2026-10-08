@@ -3,6 +3,10 @@
 When you and someone else (or two versions) changed the same file, GitEase never decides for you. A notice
 says how many files need a decision, and they are listed in Changed files.
 
+![Both versions changed the same line: choose what to keep, then Finish.](images/same-file.png)
+
+*Both versions changed the same line: choose what to keep, then Finish.*
+
 ## For each file
 
 Pick the file; the Content Viewer shows both sides. Choose:

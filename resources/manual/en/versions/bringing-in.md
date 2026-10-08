@@ -8,6 +8,10 @@
 Version picker → **Bring in changes from…** → pick the version (or right-click it → **Bring … into …**). A
 window says how many snapshots and files will come in, and how:
 
+![Bringing "new-ending" into "main": what comes in, and how.](images/bring-in.png)
+
+*Bringing "new-ending" into "main": what comes in, and how.*
+
 - **Your version simply moves ahead** — when you have nothing new of your own. No extra snapshot.
 - **Your snapshots go after the ones coming in** — when your new snapshots exist only on your computer. The
   history stays one straight line, with no extra snapshot.

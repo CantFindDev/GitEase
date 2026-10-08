@@ -387,13 +387,15 @@ void FileTreeModel::setFiles(QList<FileChange> files)
     const bool samePaths = files.size() == m_files.size()
         && std::equal(files.cbegin(), files.cend(), m_files.cbegin(),
                       [](const FileChange &a, const FileChange &b) { return a.path == b.path; });
-    m_files = std::move(files);
     if (samePaths) {
         // Same rows, different details: update in place so expansion and selection stay put.
+        m_files = std::move(files);
         updateCounts(m_root.get());
         emitChangedRecursively(m_root.get());
     } else {
+        // The old rows stay readable until the reset starts: views read them as it is announced.
         beginResetModel();
+        m_files = std::move(files);
         rebuild();
         endResetModel();
     }
@@ -405,9 +407,9 @@ void FileTreeModel::setLeftOut(QList<FileChange> entries, QSet<QString> folders)
     std::sort(entries.begin(), entries.end(), [](const FileChange &a, const FileChange &b) { return a.path < b.path; });
     if (entries == m_leftOut && folders == m_leftOutFolders)
         return;
+    beginResetModel();
     m_leftOut = std::move(entries);
     m_leftOutFolders = std::move(folders);
-    beginResetModel();
     rebuild();
     endResetModel();
 }

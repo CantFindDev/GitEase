@@ -9,6 +9,10 @@ A **snapshot** keeps the files you ticked exactly as they are now, with a title 
 3. Add more in the description if it helps (optional).
 4. Press **Save snapshot** (Ctrl+Enter).
 
+![The title is written; Save is ready.](images/composer.png)
+
+*The title is written; Save is ready.*
+
 The arrow beside the button has **Save and sync**, which saves and then shares it straight away. GitEase
 remembers which you used last.
 

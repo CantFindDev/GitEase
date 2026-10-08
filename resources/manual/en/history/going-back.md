@@ -8,6 +8,10 @@ look around. Nothing is changed or lost: your newest work stays where it was.
 Pick a snapshot and press **Go back to this snapshot**. A notice at the top says you went back in time. Your
 unsaved work is put aside automatically and comes back when you return.
 
+![Looking back at the first snapshot: Return to latest is one click away.](images/going-back.png)
+
+*Looking back at the first snapshot: Return to latest is one click away.*
+
 ## Returning
 
 Press **Return to latest** in the notice. You are back on the newest snapshot of your version, with your

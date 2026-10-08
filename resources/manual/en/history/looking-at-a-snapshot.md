@@ -7,6 +7,10 @@ Click a snapshot in the timeline. The workspace shows:
 - its **notes**, and a box to add one;
 - buttons for what you can do with it.
 
+![A snapshot with its note, its file and what you can do with it.](images/snapshot.png)
+
+*A snapshot with its note, its file and what you can do with it.*
+
 Click a file to see exactly what changed in it in the [Content Viewer](topic:viewing/content-viewer).
 
 ## What you can do

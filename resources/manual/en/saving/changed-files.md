@@ -4,6 +4,10 @@
 deleted since your last snapshot, with a coloured mark: **new** green, **edited** yellow, **deleted** red,
 **moved** blue.
 
+![Changed files, with a picture compared before and now.](images/changed-files.png)
+
+*Changed files, with a picture compared before and now.*
+
 ## Looking at a change
 
 Click a file to see it in the [Content Viewer](topic:viewing/content-viewer): for text, the lines that

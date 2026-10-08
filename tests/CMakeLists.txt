@@ -76,5 +76,6 @@ gitease_add_test(tst_lineupdialog    SOURCES tst_lineupdialog.cpp    LIBRARIES g
 gitease_add_test(tst_fileselection   SOURCES tst_fileselection.cpp   LIBRARIES gitease_ui)
 gitease_add_test(tst_actionsui       SOURCES tst_actionsui.cpp       LIBRARIES gitease_ui)
 gitease_add_test(tst_manualview      SOURCES tst_manualview.cpp      LIBRARIES gitease_ui)
+gitease_add_test(tst_manualshots     SOURCES tst_manualshots.cpp     LIBRARIES gitease_ui)
 gitease_add_test(tst_bigproject      SOURCES tst_bigproject.cpp      LIBRARIES gitease_ui)
 set_tests_properties(tst_bigproject PROPERTIES RUN_SERIAL TRUE TIMEOUT 300) # times the interface thread: alone, so nothing else skews it

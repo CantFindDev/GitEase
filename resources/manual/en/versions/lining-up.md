@@ -9,6 +9,10 @@ Version picker → **Line up versions…** (or right-click a version → **Line 
 a snapshot in All versions). Switch on the versions to line up; the one you are on is always included. The
 button says how many.
 
+![Lining up "main" and "new-ending".](images/line-up.png)
+
+*Lining up "main" and "new-ending".*
+
 ## What happens
 
 1. GitEase gets the latest of every version from the server.

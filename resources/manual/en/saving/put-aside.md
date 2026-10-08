@@ -10,6 +10,10 @@ In Changed files press **Put aside** (or S). All changed files go into a put-asi
 
 ## Bring it back
 
+![Work put aside, ready to bring back.](images/put-aside.png)
+
+*Work put aside, ready to bring back.*
+
 Open **Put aside** in the rail. Each entry shows its files; tick the ones you want and press **Bring back**,
 or bring back everything. If you changed the same files meanwhile, GitEase asks per file: **Keep mine**,
 **Use the put-aside version** (after keeping a safety copy of yours), or **Keep both**.

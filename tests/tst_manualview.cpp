@@ -47,6 +47,9 @@ private slots:
             view.showTopic(QStringLiteral("advanced/actions"));
             QTest::qWait(50);
             view.grab().save(QDir(shots).filePath(QStringLiteral("manual.png")));
+            view.showTopic(QStringLiteral("start/the-window"));
+            QTest::qWait(100);
+            view.grab().save(QDir(shots).filePath(QStringLiteral("manual-picture.png")));
             view.showTopic(QStringLiteral("start/shortcuts"));
             QTest::qWait(50);
             view.grab().save(QDir(shots).filePath(QStringLiteral("manual-table.png")));

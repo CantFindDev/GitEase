@@ -3,6 +3,10 @@
 The **timeline** in the rail lists every snapshot of the version you are on, newest first, as cards grouped by
 who made them and when.
 
+![The rail: a teammate's snapshot waiting to come in (dashed), tags, a note count and "You are here".](images/rail.png)
+
+*The rail: a teammate's snapshot waiting to come in (dashed), tags, a note count and "You are here".*
+
 ## What a card shows
 
 - The **title**, with its convention word in colour (like `fix:`).

@@ -70,12 +70,19 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(rowFor(list, QStringLiteral("file5.txt")).isValid(), 20000);
         QTest::qWait(500);
         pickWithKeys(list);
-        QCOMPARE(pickedPaths(list), QStringList({QStringLiteral("file1.txt"), QStringLiteral("file3.txt"), QStringLiteral("file4.txt"),
-                                                 QStringLiteral("file5.txt")}));
+        QCOMPARE(pickedPaths(list).join(QLatin1Char(' ')), QStringLiteral("file1.txt file3.txt file4.txt file5.txt"));
 
         service.refreshStatus();
         QTest::qWait(1500);
         QCOMPARE(pickedPaths(list).size(), 4);
+
+        // A file that isn't changed any more leaves the list: the rest stay picked (this used to read
+        // rows that were already gone).
+        repo.writeFile(QStringLiteral("file0.txt"), "first\n");
+        service.refreshStatus();
+        QTRY_VERIFY_WITH_TIMEOUT(!rowFor(list, QStringLiteral("file0.txt")).isValid(), 20000);
+        QTest::qWait(500);
+        QCOMPARE(pickedPaths(list).join(QLatin1Char(' ')), QStringLiteral("file1.txt file3.txt file4.txt file5.txt"));
 
         auto *nav = page.findChild<ui::RailNav *>();
         QVERIFY(nav);

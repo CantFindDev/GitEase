@@ -1,5 +1,9 @@
 # The window at a glance
 
+![A project open in GitEase: the rail on the left, Changed files in the middle, the Content Viewer on the right.](images/window.png)
+
+*A project open in GitEase: the rail on the left, Changed files in the middle, the Content Viewer on the right.*
+
 ## The rail
 
 The panel on the left (or right — see **View → Layout**) is the **rail**. From top to bottom:

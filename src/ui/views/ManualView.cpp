@@ -1,6 +1,7 @@
 #include "ui/views/ManualView.h"
 
 #include "core/i18n/Localization.h"
+#include "core/resources/ResourcePaths.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Inputs.h"
 #include "ui/theme/Icons.h"
@@ -10,6 +11,8 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPainter>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QTextBrowser>
 #include <QTextDocument>
@@ -38,13 +41,74 @@ QString pageStyle()
         .arg(line);
 }
 
+/// A manual page: Markdown whose pictures (images/<name>.png beside the pages) are scaled to the width
+/// there is, kept sharp on high-density screens, and drawn with a thin outline like a card.
+class ManualPage final : public QTextBrowser {
+public:
+    using QTextBrowser::QTextBrowser;
+
+    /// Pictures are looked for in `language`'s folder first, then in English.
+    void setLanguage(const QString &language) { m_language = language; }
+    /// Shows `markdown`, reading its pictures again at the current width.
+    void showMarkdown(const QString &markdown)
+    {
+        m_markdown = markdown;
+        m_shownWidth = viewport()->width();
+        document()->clear();
+        setMarkdown(markdown);
+    }
+
+protected:
+    QVariant loadResource(int type, const QUrl &name) override
+    {
+        if (type != QTextDocument::ImageResource || name.scheme() == QLatin1StringView("http") || name.scheme() == QLatin1StringView("https"))
+            return QTextBrowser::loadResource(type, name);
+        QImage image;
+        for (const QString &language : {m_language, QStringLiteral("en")}) {
+            const QString path = core::ResourcePaths::file(QStringLiteral("manual/%1/%2").arg(language, name.path()));
+            if (!path.isEmpty() && image.load(path))
+                break;
+        }
+        if (image.isNull())
+            return {};
+        // At most the width there is, never larger than the picture was taken (it is taken at 1.5×).
+        const qreal ratio = devicePixelRatioF();
+        const int room = std::max(200, viewport()->width() - 2 * int(document()->documentMargin()) - 24);
+        const int logical = std::min(room, int(image.width() / 1.5));
+        QImage scaled = image.scaledToWidth(int(logical * ratio), Qt::SmoothTransformation);
+        scaled.setDevicePixelRatio(ratio);
+        QPainter painter(&scaled);
+        painter.setPen(QPen(themeColor(QStringLiteral("color.line.subtle")), ratio));
+        painter.drawRect(QRectF(scaled.rect()).adjusted(ratio / 2, ratio / 2, -ratio / 2, -ratio / 2));
+        painter.end();
+        return scaled;
+    }
+
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QTextBrowser::resizeEvent(event);
+        // Pictures follow the width; reading them again only when it really changed.
+        if (!m_markdown.isEmpty() && m_markdown.contains(QLatin1StringView("](images/"))
+            && std::abs(viewport()->width() - m_shownWidth) > 24) {
+            const int scroll = verticalScrollBar()->value();
+            showMarkdown(m_markdown);
+            verticalScrollBar()->setValue(scroll);
+        }
+    }
+
+private:
+    QString m_language = QStringLiteral("en");
+    QString m_markdown;
+    int m_shownWidth = 0;
+};
+
 } // namespace
 
 ManualView::ManualView(QWidget *parent)
     : QWidget(parent)
     , m_search(new SearchField(core::L(QStringLiteral("manual.search")), this))
     , m_list(new QTreeWidget(this))
-    , m_page(new QTextBrowser(this))
+    , m_page(new ManualPage(this))
     , m_where(new QLabel(this))
     , m_previous(new PillButton(core::L(QStringLiteral("manual.previous")), PillButton::Variant::Ghost, this))
     , m_next(new PillButton(core::L(QStringLiteral("manual.next")), PillButton::Variant::Ghost, this))
@@ -113,7 +177,7 @@ ManualView::ManualView(QWidget *parent)
     connect(&Theme::instance(), &Theme::changed, this, [this] {
         m_page->document()->setDefaultStyleSheet(pageStyle());
         if (!m_current.isEmpty())
-            showTopic(m_current);
+            static_cast<ManualPage *>(m_page)->showMarkdown(m_texts.value(m_current));
     });
     reload();
 }
@@ -121,6 +185,7 @@ ManualView::ManualView(QWidget *parent)
 void ManualView::reload()
 {
     const QString language = core::Localization::instance().language();
+    static_cast<ManualPage *>(m_page)->setLanguage(language);
     m_categories = core::Manual::load(language);
     m_texts.clear();
     for (const core::ManualTopic &topic : core::Manual::allTopics(m_categories))
@@ -175,7 +240,7 @@ bool ManualView::showTopic(const QString &id)
         return false;
     if (id != m_current) {
         m_current = id;
-        m_page->setMarkdown(m_texts.value(id));
+        static_cast<ManualPage *>(m_page)->showMarkdown(m_texts.value(id));
         m_page->verticalScrollBar()->setValue(0);
     }
     for (const core::ManualCategory &category : std::as_const(m_categories)) {
