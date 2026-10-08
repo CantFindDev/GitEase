@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QStyledItemDelegate>
 #include <QScrollBar>
 #include <QTextBrowser>
 #include <QTextDocument>
@@ -24,6 +25,75 @@ namespace gitease::ui {
 namespace {
 
 constexpr int kTopicRole = Qt::UserRole + 1;
+constexpr int kIconRole = Qt::UserRole + 2;
+
+/// The contents as a table of contents: a category is its icon and its name in bold, with a little
+/// room above it; its topics sit under the name (not under the icon) in the regular weight and a
+/// quieter colour, the chosen one on a soft card.
+class ContentsDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    /// Where a topic's words start: past a category's icon and the gap after it.
+    static int textIndent()
+    {
+        return themeSpace(QStringLiteral("sm")) + Theme::instance().size(QStringLiteral("icon.sm"), 16) + themeSpace(QStringLiteral("sm"));
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        const bool category = !index.parent().isValid();
+        const QFontMetrics metrics(themeFont(category ? QStringLiteral("md") : QStringLiteral("sm")));
+        const int padding = themeSpace(QStringLiteral("xs"));
+        const int above = category && index.row() > 0 ? themeSpace(QStringLiteral("md")) : 0;
+        return {option.rect.width(), metrics.height() + 2 * padding + above};
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        const Theme &theme = Theme::instance();
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        const bool category = !index.parent().isValid();
+        QRect rect = option.rect;
+        if (category && index.row() > 0)
+            rect.setTop(rect.top() + themeSpace(QStringLiteral("md")));
+        const int left = rect.left() + themeSpace(QStringLiteral("sm"));
+        const QString text = index.data(Qt::DisplayRole).toString();
+
+        if (category) {
+            const int icon = theme.size(QStringLiteral("icon.sm"), 16);
+            painter->drawPixmap(QRect(left, rect.center().y() - icon / 2, icon, icon),
+                                themeIconPixmap(index.data(kIconRole).toString(), icon, QStringLiteral("color.text.muted")));
+            QFont font = themeFont(QStringLiteral("md"));
+            font.setWeight(QFont::DemiBold);
+            painter->setFont(font);
+            painter->setPen(theme.color(QStringLiteral("color.text.primary")));
+            const QRect words(rect.left() + textIndent(), rect.top(), rect.right() - rect.left() - textIndent(), rect.height());
+            painter->drawText(words, Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(font).elidedText(text, Qt::ElideRight, words.width()));
+            painter->restore();
+            return;
+        }
+
+        const bool chosen = option.state.testFlag(QStyle::State_Selected);
+        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+        const QRect card = rect.adjusted(textIndent() - themeSpace(QStringLiteral("sm")), 1, -themeSpace(QStringLiteral("xs")), -1);
+        if (chosen || hovered) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(theme.color(chosen ? QStringLiteral("color.bg.cardHover") : QStringLiteral("color.bg.hover")));
+            const qreal corner = theme.radius(QStringLiteral("sm"));
+            painter->drawRoundedRect(QRectF(card), corner, corner);
+        }
+        QFont font = themeFont(QStringLiteral("sm"));
+        font.setWeight(chosen ? QFont::Medium : QFont::Normal);
+        painter->setFont(font);
+        painter->setPen(theme.color(chosen || hovered ? QStringLiteral("color.text.primary") : QStringLiteral("color.text.muted")));
+        const QRect words(rect.left() + textIndent(), rect.top(), rect.right() - rect.left() - textIndent() - themeSpace(QStringLiteral("sm")),
+                          rect.height());
+        painter->drawText(words, Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(font).elidedText(text, Qt::ElideRight, words.width()));
+        painter->restore();
+    }
+};
 
 /// How a page reads: headings from the type scale, tables with lines between cells.
 QString pageStyle()
@@ -115,17 +185,17 @@ ManualView::ManualView(QWidget *parent)
 {
     m_list->setHeaderHidden(true);
     m_list->setFrameShape(QFrame::NoFrame);
-    m_list->setRootIsDecorated(true);
-    m_list->setIndentation(themeSpace(QStringLiteral("md")));
+    // A table of contents: no arrows or steps of indentation; the delegate lines topics up under their category's name.
+    m_list->setRootIsDecorated(false);
+    m_list->setIndentation(0);
+    m_list->setItemDelegate(new ContentsDelegate(m_list));
+    m_list->setMouseTracking(true);
+    m_list->setUniformRowHeights(false);
     m_list->setAccessibleName(core::L(QStringLiteral("manual.contents")));
     m_list->viewport()->setAutoFillBackground(false);
     connect(m_list, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
         if (item && !item->data(0, kTopicRole).toString().isEmpty())
             showTopic(item->data(0, kTopicRole).toString());
-    });
-    connect(m_list, &QTreeWidget::itemClicked, this, [](QTreeWidgetItem *item) {
-        if (item && item->childCount() > 0)
-            item->setExpanded(!item->isExpanded());
     });
     connect(m_search, &SearchField::searchChanged, this, &ManualView::fillList);
 
@@ -208,7 +278,6 @@ void ManualView::fillList(const QString &query)
     const QList<core::ManualTopic> found = core::Manual::search(m_categories, m_texts, query);
     m_list->blockSignals(true);
     m_list->clear();
-    const int icon = Theme::instance().size(QStringLiteral("icon.sm"), 16);
     for (const core::ManualCategory &category : std::as_const(m_categories)) {
         QTreeWidgetItem *group = nullptr;
         for (const core::ManualTopic &topic : found) {
@@ -216,10 +285,7 @@ void ManualView::fillList(const QString &query)
                 continue;
             if (!group) {
                 group = new QTreeWidgetItem(m_list, {category.title});
-                group->setIcon(0, QIcon(themeIconPixmap(category.icon, icon, QStringLiteral("color.text.muted"))));
-                QFont bold = group->font(0);
-                bold.setBold(true);
-                group->setFont(0, bold);
+                group->setData(0, kIconRole, category.icon);
                 group->setFlags(Qt::ItemIsEnabled);
             }
             auto *item = new QTreeWidgetItem(group, {topic.title});
