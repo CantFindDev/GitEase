@@ -1,5 +1,6 @@
 #include "ui/views/ProjectFilesView.h"
 #include "platform/IPlatform.h"
+#include "ui/components/KeepSelection.h"
 #include "ui/components/FileListControls.h"
 #include "ui/components/Skeleton.h"
 
@@ -139,8 +140,10 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     m_tree->setUniformRowHeights(true);
     m_tree->setFrameShape(QFrame::NoFrame);
     m_tree->setMouseTracking(true);
+    m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection); // Ctrl (Cmd on macOS) and Shift pick several
     m_tree->setAccessibleName(core::L(QStringLiteral("files.title")));
     connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this, &ProjectFilesView::showPreview);
+    keepSelectionAcrossRebuilds(m_tree, m_model);
     connect(m_delegate, &FileTreeDelegate::reserveRequested, this, &ProjectFilesView::reserveOrGiveBack);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QWidget::customContextMenuRequested, this, &ProjectFilesView::showContextMenu);
@@ -431,8 +434,29 @@ void ProjectFilesView::showContextMenuIn(QAbstractItemView *view, const QPoint &
     } else {
         addFileOpenActions(menu, this, m_backend, m_platform, path);
         menu.addSeparator();
-        addReserveAction(menu, core::lockFor(m_state.locks(), path), m_model->isReservable(path), true,
-                         [this, path] { reserveOrGiveBack(path); });
+        // With several files picked, reserving (or giving back) takes every picked file in the same state.
+        const core::FileLock *lock = core::lockFor(m_state.locks(), path);
+        const bool givingBack = lock && lock->mine;
+        QStringList alike;
+        for (const QModelIndex &picked : view->selectionModel()->selectedRows()) {
+            const QString other = picked.data(core::FileTreeModel::PathRole).toString();
+            if (picked.data(core::FileTreeModel::IsFolderRole).toBool() || !m_model->isReservable(other))
+                continue;
+            const core::FileLock *otherLock = core::lockFor(m_state.locks(), other);
+            if (givingBack ? (otherLock && otherLock->mine) : !otherLock)
+                alike.append(other);
+        }
+        if (!alike.contains(path) || alike.size() < 2) {
+            addReserveAction(menu, lock, m_model->isReservable(path), true, [this, path] { reserveOrGiveBack(path); });
+        } else {
+            QAction *all = menu.addAction(themeIcon(givingBack ? QStringLiteral("unlock") : QStringLiteral("lock")),
+                                          core::L(givingBack ? QStringLiteral("changes.giveBackCount") : QStringLiteral("changes.reserveCount"),
+                                                  {{QStringLiteral("count"), alike.size()}}));
+            connect(all, &QAction::triggered, this, [this, alike] {
+                for (const QString &one : alike)
+                    reserveOrGiveBack(one);
+            });
+        }
     }
     menu.exec(view->viewport()->mapToGlobal(position));
 }

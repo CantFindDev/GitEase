@@ -369,6 +369,17 @@ void RegionSplit::placeFloat()
     m_float->setGeometry(total - extent, 0, extent, height());
 }
 
+RegionSplit::~RegionSplit()
+{
+    // The lists are deleted with the children, after m_lists is gone; their "destroyed" handler would
+    // then write into freed memory.
+    for (QAbstractItemView *list : std::as_const(m_lists)) {
+        list->removeEventFilter(this);
+        disconnect(list, nullptr, this, nullptr);
+    }
+    m_lists.clear();
+}
+
 void RegionSplit::watchList(QAbstractItemView *list)
 {
     m_lists.append(list);

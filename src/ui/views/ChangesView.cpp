@@ -25,6 +25,7 @@
 #include "ui/dialogs/TextEditorDialog.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "app/settings/AppSettings.h"
+#include "ui/components/KeepSelection.h"
 #include "ui/components/FileMenu.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Inputs.h"
@@ -441,6 +442,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(&m_state, &core::RepositoryState::caseMismatchesChanged, this, &ChangesView::updateWarnings);
     connect(&m_model, &core::FileTreeModel::checkedCountChanged, this, &ChangesView::updateCounts);
     connect(&m_model, &QAbstractItemModel::modelReset, this, &ChangesView::onListRebuilt);
+    keepSelectionAcrossRebuilds(m_files, &m_model);
     connect(&m_state, &core::RepositoryState::locksChanged, this, &ChangesView::updateReserveBar);
     onOpened();
     m_showLeftOut->setChecked(m_settings.showLeftOut());

@@ -60,6 +60,8 @@ public:
     /// `screen` names the arrangement in the settings ("changes", "history", ...).
     RegionSplit(const QString &screen, QWidget *fixedRegion, QWidget *movableRegion, const QString &movableName,
                 app::AppSettings &settings, QWidget *parent = nullptr);
+    /// Lets go of the watched lists first: they are its children and outlive its members while it is torn down.
+    ~RegionSplit() override;
 
     core::RegionSlot slot() const { return m_arrangement.slot; }
     /// Moves the movable region to `slot` with the default split, remembers it and tells the

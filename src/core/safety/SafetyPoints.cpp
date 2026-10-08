@@ -91,7 +91,9 @@ QString makeMessage(PutAsideEntry::Kind kind, const QString &reason, const QStri
 
 QStringList listArguments()
 {
-    return {QStringLiteral("for-each-ref"), QStringLiteral("--sort=-creatordate"),
+    // Newest first. Times are whole seconds, so ties go by the name, which carries milliseconds;
+    // otherwise keeping only the newest backups could drop the newest of two made in one second.
+    return {QStringLiteral("for-each-ref"), QStringLiteral("--sort=-refname"), QStringLiteral("--sort=-creatordate"),
             QStringLiteral("--format=%(refname)%00%(objectname)%00%(creatordate:unix)%00%(parent)%00%(contents:subject)"),
             kAsidePrefix, kRefPrefix};
 }

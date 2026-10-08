@@ -240,6 +240,7 @@ add_library(gitease_ui STATIC
     ui/widgets/NoteCardView.h        ui/widgets/NoteCardView.cpp
     ui/widgets/GraphView.h           ui/widgets/GraphView.cpp
     ui/components/FileMenu.h         ui/components/FileMenu.cpp
+    ui/components/KeepSelection.h    ui/components/KeepSelection.cpp
     ui/components/FloatingPanel.h    ui/components/FloatingPanel.cpp
     ui/components/Paint.h            ui/components/Paint.cpp
     ui/components/FlowLayout.h       ui/components/FlowLayout.cpp
