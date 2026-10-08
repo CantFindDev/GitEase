@@ -18,6 +18,19 @@ FlowLayout::~FlowLayout()
         delete item;
 }
 
+namespace {
+/// The property marking addLineBreak's empty widget.
+constexpr char kLineBreak[] = "flowLineBreak";
+} // namespace
+
+void FlowLayout::addLineBreak()
+{
+    auto *mark = new QWidget(parentWidget());
+    mark->setProperty(kLineBreak, true);
+    mark->setFixedSize(0, 0);
+    addWidget(mark);
+}
+
 void FlowLayout::addItem(QLayoutItem *item)
 {
     m_items.append(item);
@@ -86,6 +99,14 @@ int FlowLayout::arrange(const QRect &rect, bool testOnly) const
         // and measuring them as absent would size the row to nothing.
         if (item->widget() && item->widget()->isHidden())
             continue;
+        if (item->widget() && item->widget()->property(kLineBreak).toBool()) {
+            if (lineHeight > 0) {
+                x = area.x();
+                y += lineHeight + m_spacing;
+                lineHeight = 0;
+            }
+            continue;
+        }
         const QSize hint = item->sizeHint();
         if (x + hint.width() > area.right() + 1 && lineHeight > 0) {
             x = area.x();

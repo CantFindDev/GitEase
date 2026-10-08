@@ -138,6 +138,8 @@ private:
         QString icon; // the logical icon name shown on the button
         /// Bring back is the one thing a put-aside entry is looked at for; Forget cannot be undone.
         enum class Weight { Normal, Primary, Danger } weight = Weight::Normal;
+        /// Which line of buttons it sits on: what to do with the snapshot, then changing its wording.
+        enum class Line { Snapshot, Wording } line = Line::Snapshot;
     };
 
     /// What the header over the files says about the chosen snapshot, kept work or online snapshot

@@ -13,6 +13,9 @@ public:
     explicit FlowLayout(QWidget *parent, int spacing);
     ~FlowLayout() override;
 
+    /// Ends the current line: what is added next starts on a new one, even when it would fit.
+    void addLineBreak();
+
     void addItem(QLayoutItem *item) override;
     int count() const override;
     QLayoutItem *itemAt(int index) const override;

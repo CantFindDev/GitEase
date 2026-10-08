@@ -1403,7 +1403,7 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
                                                                                    core::L(QStringLiteral("history.fixOnlineWordingReason"))),
                                           [] {});
                         },
-                        QStringLiteral("rename"), RowAction::Weight::Danger});
+                        QStringLiteral("rename"), RowAction::Weight::Danger, RowAction::Line::Wording});
     }
     if (m_mode == Mode::CurrentVersion && !row->notUploaded && status.hasOnlineCopy()) {
         actions.append({core::L(QStringLiteral("history.correctTitleMore")), core::L(QStringLiteral("history.correctTitleHint")),
@@ -1417,7 +1417,7 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
                             if (ok && !title.isEmpty() && title != current)
                                 whenSucceeded(this, m_backend.correctSnapshotTitle(snapshot, title), [] {});
                         },
-                        QStringLiteral("rename")});
+                        QStringLiteral("rename"), RowAction::Weight::Normal, RowAction::Line::Wording});
     }
     actions.append({core::L(QStringLiteral("history.startNewVersionHereMore")),
                     core::L(QStringLiteral("history.trySomethingDifferentStartingSnapshotVersion")),
@@ -1514,7 +1514,15 @@ void TimelineView::rebuildActionButtons(int row)
         m_actions->hide();
         return;
     }
-    for (const RowAction &action : actionsForRow(row)) {
+    // One line per kind: the snapshot's own actions, then its wording; notes have their row below.
+    QList<RowAction> actions = actionsForRow(row);
+    std::stable_partition(actions.begin(), actions.end(), [](const RowAction &action) { return action.line == RowAction::Line::Snapshot; });
+    bool brokeLine = false;
+    for (const RowAction &action : std::as_const(actions)) {
+        if (action.line == RowAction::Line::Wording && !brokeLine && m_actionsLayout->count() > 0) {
+            m_actionsLayout->addLineBreak();
+            brokeLine = true;
+        }
         const PillButton::Variant variant = action.weight == RowAction::Weight::Primary  ? PillButton::Variant::Primary
                                             : action.weight == RowAction::Weight::Danger ? PillButton::Variant::Danger
                                                                                          : PillButton::Variant::Secondary;
