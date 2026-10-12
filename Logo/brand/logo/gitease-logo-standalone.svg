@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 20 256 256" width="256" height="256" role="img">
+<title>GitEase</title>
+<g id="Background"><g id="Background_Standalone"><g id="TileSt_Blue"></g>
+</g>
+</g>
+<g id="Capybara"><g id="CapybaraHeadItem"><g id="Item_Sprout"><path fill="none" stroke="#3DBB62" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M128 84 V56"/><ellipse fill="#3DBB62" cx="112" cy="50" rx="16" ry="9" transform="rotate(25 112 50)"/><ellipse fill="#6EE08A" cx="145" cy="44" rx="17" ry="9.5" transform="rotate(-30 145 44)"/></g>
+</g>
+<g id="CapybaraEars"><ellipse id="Ear1" fill="#D9A066" cx="76" cy="86" rx="11" ry="12"/><circle id="Ear1_Inner" fill="#B97C45" cx="76" cy="87" r="5"/><ellipse id="Ear2" fill="#D9A066" cx="180" cy="86" rx="11" ry="12"/><circle id="Ear2_Inner" fill="#B97C45" cx="180" cy="87" r="5"/></g>
+<g id="CapybaraBody"><path id="Body_Fur" fill="#D9A066" d="M58 222 V128 A48 48 0 0 1 106 80 H150 A48 48 0 0 1 198 128 V222 Z"/><g id="Body_Blush"><ellipse fill="#F4978E" cx="78" cy="146" rx="10" ry="6"/><ellipse fill="#F4978E" cx="178" cy="146" rx="10" ry="6"/></g>
+</g>
+<g id="CapybaraNose"><path id="CapybaraNoseShade" fill="#EDC597" d="M90 222 V162 A30 30 0 0 1 120 132 H136 A30 30 0 0 1 166 162 V222 Z"/><g id="CapybaraNosePad"><rect fill="#4A2E1F" x="108" y="144" width="40" height="16" rx="8"/></g>
+<g id="CapybaraMouth"><g id="Mouth_Neutral"><path fill="none" stroke="#4A2E1F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M128 160 V170"/></g>
+</g>
+</g>
+<g id="CapybaraEyes"><g id="Eyes_Calm"><path fill="none" stroke="#4A2E1F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M78 122 q9 8 18 0"/><path fill="none" stroke="#4A2E1F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M160 122 q9 8 18 0"/></g>
+</g>
+</g>
+<g id="Water"><g id="Water_Standalone"><g id="WaterSt_Blue"><path fill="#5AAEF5" d="M24 206 q20.8 -14.4 41.6 0 t41.6 0 t41.6 0 t41.6 0 t41.6 0 V226 A20 20 0 0 1 212 246 H44 A20 20 0 0 1 24 226 Z"/><path fill="#8CC8FA" d="M24 232 q20.8 14.4 41.6 0 t41.6 0 t41.6 0 t41.6 0 t41.6 0 V226 A20 20 0 0 1 212 246 H44 A20 20 0 0 1 24 226 Z"/></g>
+</g>
+</g>
+
+</svg>
