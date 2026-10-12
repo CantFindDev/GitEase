@@ -19,6 +19,7 @@
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BringInDialog.h"
 #include "ui/dialogs/FixWordingDialog.h"
+#include "ui/dialogs/RewindVersion.h"
 #include "ui/dialogs/VersionNameDialog.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/models/TimelineModel.h"
@@ -1385,7 +1386,27 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
                         },
                         QStringLiteral("undo")});
     }
-    if (m_mode == Mode::CurrentVersion && !row->notUploaded && status.hasOnlineCopy() && m_settings.destructiveActionsEnabled()
+    // Offered only while every later snapshot is on this computer alone: the nearest later one
+    // says so for all of them (docs/05).
+    const core::TimelineRow *later = nullptr;
+    for (int above = rowIndex - 1; above >= 0 && !later; --above) {
+        const core::TimelineRow *candidate = m_model->rowAt(above);
+        if (candidate && !candidate->isKept && !candidate->notGotYet)
+            later = candidate;
+    }
+    if (m_mode == Mode::CurrentVersion && !currentVersion.isEmpty() && later && (later->notUploaded || !status.hasOnlineCopy())) {
+        actions.append({core::L(QStringLiteral("history.rewindMore")), core::L(QStringLiteral("history.rewindHint")),
+                        [this, snapshot, currentVersion] { confirmAndRewind(this, m_backend, snapshot, currentVersion, m_undo); },
+                        QStringLiteral("history")});
+    }
+    // What others already have changes only in Advanced mode, behind a warning (docs/05).
+    if (m_mode == Mode::CurrentVersion && !currentVersion.isEmpty() && later && !later->notUploaded && status.hasOnlineCopy()
+        && m_settings.advancedMode()) {
+        actions.append({core::L(QStringLiteral("history.rewindOnlineMore")), core::L(QStringLiteral("history.rewindOnlineHint")),
+                        [this, snapshot, currentVersion] { confirmAndRewindForEveryone(this, m_backend, snapshot, currentVersion, m_undo); },
+                        QStringLiteral("history"), RowAction::Weight::Danger});
+    }
+    if (m_mode == Mode::CurrentVersion && !row->notUploaded && status.hasOnlineCopy() && m_settings.advancedMode()
         && !currentVersion.isEmpty()) {
         actions.append({core::L(QStringLiteral("history.fixOnlineWordingMore")), core::L(QStringLiteral("history.fixOnlineWordingHint")),
                         [this, snapshot, currentVersion] {

@@ -943,6 +943,200 @@ private slots:
                  QStringLiteral("Chapter three"));
     }
 
+    void syncRewindingForEveryoneMovesTheOnlineVersionAndTeammatesFollow()
+    {
+        m_repo->writeFile(QStringLiteral("a.txt"), "a\n");
+        m_repo->commitAll(QStringLiteral("Chapter one"));
+        m_repo->writeFile(QStringLiteral("b.txt"), "b\n");
+        m_repo->commitAll(QStringLiteral("Chapter two"));
+        m_repo->writeFile(QStringLiteral("c.txt"), "c\n");
+        m_repo->commitAll(QStringLiteral("Chapter three"));
+        refresh();
+        runOk(m_service->publishProject(m_onlineUrl));
+
+        // Two more computers: one with a snapshot of its own on top, one with nothing of its own.
+        QTemporaryDir otherDir;
+        const auto download = [this, &otherDir](GitService &computer, const QString &folder) {
+            const QString root = QDir(otherDir.path()).filePath(folder);
+            runOk(computer.cloneProject(m_onlineUrl, root));
+            for (const QStringList &setting : {QStringList{QStringLiteral("user.name"), QStringLiteral("Mert")},
+                                               QStringList{QStringLiteral("user.email"), QStringLiteral("mert@example.com")}}) {
+                QProcess config;
+                config.setWorkingDirectory(root);
+                config.start(TempRepo::gitPath(), QStringList{QStringLiteral("config")} + setting);
+                config.waitForFinished(30000);
+            }
+            runOk(computer.openRepository(root));
+            return root;
+        };
+        const auto gitIn = [](const QString &root, const QStringList &arguments) {
+            QProcess git;
+            git.setWorkingDirectory(root);
+            git.start(TempRepo::gitPath(), arguments);
+            git.waitForFinished(30000);
+            return QString::fromUtf8(git.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        };
+        GitService busy(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        const QString busyRoot = download(busy, QStringLiteral("ikinci bilgisayar"));
+        QFile extra(QDir(busyRoot).filePath(QStringLiteral("d.txt")));
+        QVERIFY(extra.open(QIODevice::WriteOnly));
+        extra.write("d\n");
+        extra.close();
+        runOk(busy.refreshStatus());
+        runOk(busy.saveSnapshot(QStringLiteral("Chapter four"), busy.state()->status().files));
+        GitService idle(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        const QString idleRoot = download(idle, QStringLiteral("üçüncü bilgisayar"));
+
+        Snapshot target;
+        runOk(m_service->loadTimeline(false, [&target](const Timeline &timeline) {
+            for (const TimelineRow &row : timeline.rows) {
+                if (row.snapshot.subject == QLatin1StringView("Chapter one"))
+                    target = row.snapshot;
+            }
+        }));
+        QVERIFY(!target.id.isEmpty());
+        const QByteArray before = head();
+        m_repo->writeFile(QStringLiteral("c.txt"), "unsaved\n");
+        refresh();
+
+        // Someone else holds the lock: refused, nothing moved, the unsaved change is still there.
+        pushLock(QStringLiteral("Mert"), QDateTime::currentDateTimeUtc().addSecs(600));
+        const auto refused = track(m_service->rewindOnlineVersion(target, QStringLiteral("wrong turn")));
+        QTRY_VERIFY_WITH_TIMEOUT(refused->finished, 60000);
+        QCOMPARE(refused->error.id, QStringLiteral("guard_historyLocked"));
+        QCOMPARE(onlineHead(), before);
+        QCOMPARE(head(), before);
+        QCOMPARE(m_repo->readFile(QStringLiteral("c.txt")), QByteArray("unsaved\n"));
+
+        pushLock(QStringLiteral("Mert"), QDateTime::currentDateTimeUtc().addSecs(-60));
+        QString was, now;
+        runOk(m_service->rewindOnlineVersion(target, QStringLiteral("wrong turn"), [&](const QString &b, const QString &a) { was = b; now = a; }));
+        QCOMPARE(was.toLatin1(), before);
+        QCOMPARE(head(), target.id.toLatin1());
+        QCOMPARE(onlineHead(), target.id.toLatin1());
+        QVERIFY(!m_repo->exists(QStringLiteral("b.txt")));
+        QVERIFY(!m_repo->exists(QStringLiteral("c.txt")));
+        QCOMPARE(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QStringLiteral("refs/gitease/before-rewind/")}).trimmed(), before);
+        QVERIFY(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/lock")}).trimmed().isEmpty());
+        QVERIFY(!m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/rewrites")}).trimmed().isEmpty());
+
+        // The computer with nothing of its own follows: its copy and its files move back.
+        runOk(idle.sync());
+        QCOMPARE(gitIn(idleRoot, {QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")}), QStringList{QStringLiteral("Chapter one")});
+        QVERIFY(!QFile::exists(QDir(idleRoot).filePath(QStringLiteral("b.txt"))));
+        QVERIFY(gitIn(idleRoot, {QStringLiteral("status"), QStringLiteral("--porcelain")}).isEmpty());
+        QCOMPARE(onlineHead(), target.id.toLatin1());
+
+        // The one with its own snapshot keeps it, after the snapshot everyone was rewound to.
+        runOk(busy.sync());
+        QCOMPARE(gitIn(busyRoot, {QStringLiteral("log"), QStringLiteral("-2"), QStringLiteral("--format=%s")}),
+                 (QStringList{QStringLiteral("Chapter four"), QStringLiteral("Chapter one")}));
+        QCOMPARE(QString::fromUtf8(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("log"), QStringLiteral("-2"), QStringLiteral("--format=%s"),
+                                                QStringLiteral("main")})).split(QLatin1Char('\n'), Qt::SkipEmptyParts),
+                 (QStringList{QStringLiteral("Chapter four"), QStringLiteral("Chapter one")}));
+    }
+
+    void syncRewindingForEveryoneNeedsThisCopyToMatchTheOnlineOne()
+    {
+        m_repo->writeFile(QStringLiteral("a.txt"), "a\n");
+        m_repo->commitAll(QStringLiteral("Chapter one"));
+        m_repo->writeFile(QStringLiteral("b.txt"), "b\n");
+        m_repo->commitAll(QStringLiteral("Chapter two"));
+        refresh();
+        runOk(m_service->publishProject(m_onlineUrl));
+        Snapshot target;
+        runOk(m_service->loadTimeline(false, [&target](const Timeline &timeline) {
+            for (const TimelineRow &row : timeline.rows) {
+                if (row.snapshot.subject == QLatin1StringView("Chapter one"))
+                    target = row.snapshot;
+            }
+        }));
+        const QByteArray online = onlineHead();
+        m_repo->writeFile(QStringLiteral("c.txt"), "c\n");
+        m_repo->commitAll(QStringLiteral("Chapter three"));
+        refresh();
+        const QByteArray before = head();
+
+        const auto refused = track(m_service->rewindOnlineVersion(target, QStringLiteral("wrong turn")));
+        QTRY_VERIFY_WITH_TIMEOUT(refused->finished, 60000);
+        QCOMPARE(refused->error.id, QStringLiteral("guard_syncBeforeRewindingOnline"));
+        QCOMPARE(head(), before);
+        QCOMPARE(onlineHead(), online);
+    }
+
+    void syncMineFirstAndReplacingTheOnlineVersion_data()
+    {
+        QTest::addColumn<bool>("keepOnlineSnapshots");
+        QTest::newRow("mine first") << true;
+        QTest::newRow("replace") << false;
+    }
+
+    void syncMineFirstAndReplacingTheOnlineVersion()
+    {
+        QFETCH(bool, keepOnlineSnapshots);
+        m_repo->writeFile(QStringLiteral("a.txt"), "a\n");
+        m_repo->commitAll(QStringLiteral("Chapter one"));
+        refresh();
+        runOk(m_service->publishProject(m_onlineUrl));
+
+        // Nothing online that this computer lacks: refused, an ordinary Sync is the way.
+        const auto pointless = track(m_service->overwriteOnlineVersion(keepOnlineSnapshots, QStringLiteral("test")));
+        QTRY_VERIFY_WITH_TIMEOUT(pointless->finished, 60000);
+        QCOMPARE(pointless->error.id, QStringLiteral("guard_nothingOnlineToOverwrite"));
+
+        // A teammate uploads a snapshot; this computer saves one of its own without syncing.
+        QTemporaryDir otherDir;
+        const QString otherRoot = QDir(otherDir.path()).filePath(QStringLiteral("ikinci bilgisayar"));
+        GitService other(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        runOk(other.cloneProject(m_onlineUrl, otherRoot));
+        const auto gitThere = [&otherRoot](const QStringList &arguments) {
+            QProcess git;
+            git.setWorkingDirectory(otherRoot);
+            git.start(TempRepo::gitPath(), arguments);
+            git.waitForFinished(30000);
+            return QString::fromUtf8(git.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        };
+        gitThere({QStringLiteral("config"), QStringLiteral("user.name"), QStringLiteral("Mert")});
+        gitThere({QStringLiteral("config"), QStringLiteral("user.email"), QStringLiteral("mert@example.com")});
+        runOk(other.openRepository(otherRoot));
+        QFile theirs(QDir(otherRoot).filePath(QStringLiteral("theirs.txt")));
+        QVERIFY(theirs.open(QIODevice::WriteOnly));
+        theirs.write("t\n");
+        theirs.close();
+        runOk(other.refreshStatus());
+        runOk(other.saveSnapshot(QStringLiteral("Theirs"), other.state()->status().files));
+        runOk(other.sync());
+        const QByteArray onlineBefore = onlineHead();
+
+        m_repo->writeFile(QStringLiteral("mine.txt"), "m\n");
+        m_repo->commitAll(QStringLiteral("Mine"));
+        m_repo->writeFile(QStringLiteral("unsaved.txt"), "keep me\n");
+        refresh();
+        const QByteArray mine = head();
+
+        runOk(m_service->overwriteOnlineVersion(keepOnlineSnapshots, QStringLiteral("test")));
+        QCOMPARE(head(), onlineHead());
+        QCOMPARE(m_repo->readFile(QStringLiteral("unsaved.txt")), QByteArray("keep me\n"));
+        QCOMPARE(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QStringLiteral("refs/gitease/before-overwrite/")}).trimmed(), onlineBefore);
+        QVERIFY(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/lock")}).trimmed().isEmpty());
+        if (keepOnlineSnapshots) {
+            QCOMPARE(subjectOf(QStringLiteral("HEAD")), QStringLiteral("Theirs"));
+            QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD~1")}).trimmed(), mine);
+            QCOMPARE(m_repo->readFile(QStringLiteral("theirs.txt")), QByteArray("t\n"));
+        } else {
+            QCOMPARE(head(), mine);
+            QVERIFY(!m_repo->exists(QStringLiteral("theirs.txt")));
+        }
+
+        // The teammate follows on their next Sync and ends on exactly what is online.
+        runOk(other.sync());
+        QCOMPARE(gitThere({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).value(0).toLatin1(), onlineHead());
+        QCOMPARE(onlineHead(), head());
+        QVERIFY(gitThere({QStringLiteral("status"), QStringLiteral("--porcelain")}).isEmpty());
+        QCOMPARE(QFile::exists(QDir(otherRoot).filePath(QStringLiteral("theirs.txt"))), keepOnlineSnapshots);
+        QVERIFY(QFile::exists(QDir(otherRoot).filePath(QStringLiteral("mine.txt"))));
+    }
+
     void syncShowsWhoOfTheTeamIsOnline()
     {
         runOk(m_service->publishProject(m_onlineUrl));

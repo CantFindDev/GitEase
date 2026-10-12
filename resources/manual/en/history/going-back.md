@@ -21,3 +21,6 @@ unsaved work.
 
 If you want to continue from there, press **Keep working from here…**: GitEase starts a **new version** at that
 snapshot (saving while looking back always needs one, so your newest work is never overwritten).
+
+To continue on the **same** version instead, press **Rewind to here…**: see
+[Rewinding a version](topic:history/rewinding).

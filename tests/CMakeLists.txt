@@ -59,6 +59,7 @@ gitease_add_test(tst_filetreemodel   SOURCES tst_filetreemodel.cpp   LIBRARIES g
 gitease_add_test(tst_logparser       SOURCES tst_logparser.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_timelinelayout  SOURCES tst_timelinelayout.cpp  LIBRARIES gitease_core)
 gitease_add_test(tst_history         SOURCES tst_history.cpp         LIBRARIES gitease_core)
+set_tests_properties(tst_history PROPERTIES TIMEOUT 300) # a real repository per test; over two minutes when the other tests run beside it
 gitease_add_test(tst_snapshots       SOURCES tst_snapshots.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_versions        SOURCES tst_versions.cpp        LIBRARIES gitease_core)
 gitease_add_test(tst_actions         SOURCES tst_actions.cpp         LIBRARIES gitease_core)

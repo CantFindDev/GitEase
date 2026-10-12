@@ -156,24 +156,41 @@ void GitService::addRepairSteps(ScriptedGitOperation &operation, const QString &
             if (record.version != version || applied->contains(record.id))
                 continue;
             const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
-            const GitCommand contains{{QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"), record.oldTip, QStringLiteral("HEAD")}, root};
-            self.addCommand(contains, [root, branch, version, record, stamp, onFail](ScriptedGitOperation &step, const GitResult &result) {
-                if (result.succeeded()) {
-                    step.addCommand(writeCommand(root, {QStringLiteral("update-ref"),
-                                                        QStringLiteral("refs/gitease/before-repair/%1-%2").arg(stamp, version),
-                                                        QStringLiteral("HEAD")}));
+            // What this copy shares with the old history. When the new history has that too (this
+            // copy never got what was rewritten), there is nothing to repair.
+            const GitCommand shares{{QStringLiteral("merge-base"), QStringLiteral("HEAD"), record.oldTip}, root};
+            self.addCommand(shares, [root, branch, version, record, stamp, onFail](ScriptedGitOperation &step, const GitResult &result) {
+                const QString shared = result.succeeded() ? firstLine(result.standardOutput) : QString();
+                step.addCommand(writeCommand(root, {QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--add"),
+                                                    QStringLiteral("gitease.rewriteapplied"), record.id}));
+                if (shared.isEmpty())
+                    return;
+                const GitCommand kept{{QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"), shared, record.newTip}, root};
+                step.addCommand(kept, [root, branch, version, record, stamp, shared, onFail](ScriptedGitOperation &act, const GitResult &answer) {
+                    if (answer.exitCode != 1)
+                        return;
+                    act.addCommand(writeCommand(root, {QStringLiteral("update-ref"),
+                                                       QStringLiteral("refs/gitease/before-repair/%1-%2").arg(stamp, version),
+                                                       QStringLiteral("HEAD")}));
                     const GitCommand same{{QStringLiteral("rev-parse"), QStringLiteral("HEAD")}, root};
-                    step.addCommand(same, [root, branch, record, onFail](ScriptedGitOperation &next, const GitResult &head) {
-                        if (firstLine(head.standardOutput) == record.oldTip) {
-                            next.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("refs/heads/") + branch,
-                                                                record.newTip, record.oldTip}));
-                            next.addCommand(writeCommand(root, {QStringLiteral("reset"), QStringLiteral("-q"), QStringLiteral("--mixed")}),
-                                            [](ScriptedGitOperation &, const GitResult &) {});
+                    act.addCommand(same, [root, branch, record, shared, onFail](ScriptedGitOperation &next, const GitResult &head) {
+                        if (firstLine(head.standardOutput) == shared) {
+                            // Nothing of this person's own: the copy and its files move to the new tip.
+                            // A changed file in the way leaves the files alone and moves only the copy.
+                            const GitCommand move = writeCommand(root, {QStringLiteral("reset"), QStringLiteral("--keep"), QStringLiteral("-q"), record.newTip});
+                            next.addCommand(move, [root, branch, record, shared](ScriptedGitOperation &last, const GitResult &moved) {
+                                if (moved.succeeded())
+                                    return;
+                                last.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("refs/heads/") + branch,
+                                                                    record.newTip, shared}));
+                                last.addCommand(writeCommand(root, {QStringLiteral("reset"), QStringLiteral("-q"), QStringLiteral("--mixed")}),
+                                                [](ScriptedGitOperation &, const GitResult &) {});
+                            });
                             return;
                         }
                         const GitCommand replay = writeCommand(root, {QStringLiteral("-c"), QStringLiteral("rebase.autoStash=false"),
                                                                       QStringLiteral("rebase"), QStringLiteral("--onto"), record.newTip,
-                                                                      record.oldTip, branch});
+                                                                      shared, branch});
                         next.addCommand(replay, [root, onFail](ScriptedGitOperation &last, const GitResult &answer) {
                             if (answer.succeeded())
                                 return;
@@ -182,9 +199,7 @@ void GitService::addRepairSteps(ScriptedGitOperation &operation, const QString &
                             onFail(last, blocked(QStringLiteral("guard_repairFailed")));
                         });
                     });
-                }
-                step.addCommand(writeCommand(root, {QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--add"),
-                                                    QStringLiteral("gitease.rewriteapplied"), record.id}));
+                });
             });
         }
     });

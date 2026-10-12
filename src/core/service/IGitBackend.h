@@ -193,6 +193,20 @@ public:
     /// Saves a new snapshot that takes `snapshot`'s changes back out, never changing it (docs/05: the
     /// Undo for what is already online). Unsaved work is put aside and comes back after.
     virtual GitOperation *reverseSnapshot(const Snapshot &snapshot) = 0;
+    /// Makes `snapshot` the latest one of the version being worked on (while visiting: the version
+    /// the visit started from), on this computer only (docs/05). Refused when a later snapshot is on
+    /// any server. Unsaved work is put aside and stays there; a pointer keeps the old tip under
+    /// `refs/gitease/before-rewind/`. `onDone` gets the version's tip before and after, for Undo.
+    virtual GitOperation *rewindVersion(const Snapshot &snapshot,
+                                        std::function<void(const QString &before, const QString &after)> onDone = {}) = 0;
+    /// Makes `snapshot` the latest one of the version being worked on for everyone (docs/05, Advanced
+    /// mode): under the history lock, with a rewrite record other computers follow, uploaded with
+    /// --force-with-lease. Refused until this copy matches the online one. `onDone` as rewindVersion.
+    virtual GitOperation *rewindOnlineVersion(const Snapshot &snapshot, const QString &reason,
+                                              std::function<void(const QString &before, const QString &after)> onDone = {}) = 0;
+    /// Puts `version` back on `originalTip` if it still ends on `rewoundTo`, and brings back the
+    /// work the rewind put aside.
+    virtual GitOperation *undoRewind(const QString &version, const QString &rewoundTo, const QString &originalTip) = 0;
     /// Renames `snapshot`, which is already online, for everyone (docs/03, Case B; Advanced mode with
     /// destructive actions): under the history lock, with a rewrite record other computers repair from.
     virtual GitOperation *fixOnlineSnapshotWording(const Snapshot &snapshot, const QString &message, const QString &reason) = 0;
@@ -265,6 +279,13 @@ public:
     // unpublished snapshots brought versions together) and uploads. Never overwrites anyone.
     // Files both sides changed wait for decisions; finishDecisions() then continues the sync.
     virtual GitOperation *sync() = 0;
+    /// Makes the online copy of the version being worked on follow this computer's (Advanced mode,
+    /// docs/03): with `keepOnlineSnapshots` the snapshots only the online copy has are made again
+    /// after this computer's ("Sync, mine first"), without they leave the version ("Replace the
+    /// online version"). Under the history lock, with a rewrite record, --force-with-lease, and the
+    /// online tip kept under `refs/gitease/before-overwrite/`. Refused when the online copy has
+    /// nothing this computer lacks.
+    virtual GitOperation *overwriteOnlineVersion(bool keepOnlineSnapshots, const QString &reason) = 0;
     /// The version being worked on was removed online: forgets that it was online and syncs, which
     /// uploads it again (docs/03, orphaned copies).
     virtual GitOperation *uploadVersionAgain() = 0;

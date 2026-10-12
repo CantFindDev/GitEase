@@ -85,6 +85,10 @@
           "title": "Undoing a snapshot"
         },
         {
+          "id": "rewinding",
+          "title": "Rewinding a version"
+        },
+        {
           "id": "fixing-wording",
           "title": "Fixing a title"
         },
@@ -229,6 +233,10 @@
         {
           "id": "git-console",
           "title": "The Git console"
+        },
+        {
+          "id": "changing-online",
+          "title": "Changing what is online"
         },
         {
           "id": "settings",

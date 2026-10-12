@@ -87,6 +87,11 @@ public:
                                      std::function<void(const QString &before, const QString &after)> onDone = {}) override;
     GitOperation *undoFixWording(const QString &version, const QString &rewrittenTip, const QString &originalTip) override;
     GitOperation *reverseSnapshot(const Snapshot &snapshot) override;
+    GitOperation *rewindVersion(const Snapshot &snapshot,
+                                std::function<void(const QString &before, const QString &after)> onDone = {}) override;
+    GitOperation *undoRewind(const QString &version, const QString &rewoundTo, const QString &originalTip) override;
+    GitOperation *rewindOnlineVersion(const Snapshot &snapshot, const QString &reason,
+                                      std::function<void(const QString &before, const QString &after)> onDone = {}) override;
     GitOperation *fixOnlineSnapshotWording(const Snapshot &snapshot, const QString &message, const QString &reason) override;
 
     GitOperation *previewBringIn(const QString &version,
@@ -137,6 +142,7 @@ public:
     GitOperation *publishProject(const QString &url) override;
     GitOperation *checkOnline() override;
     GitOperation *sync() override;
+    GitOperation *overwriteOnlineVersion(bool keepOnlineSnapshots, const QString &reason) override;
     GitOperation *uploadVersionAgain() override;
     GitOperation *loadTidyCandidates(std::function<void(const QStringList &)> onResult) override;
     GitOperation *forgetCopies(const QStringList &versions) override;
@@ -312,6 +318,12 @@ private:
     /// reading it from git only when no copy of that exact sound is kept yet; never fails.
     void addReadSoundSteps(ScriptedGitOperation &operation, const QString &root, const QString &commit,
                            std::shared_ptr<QList<PresenceRecord>> records, qsizetype at);
+    /// Takes the history lock for `version` (docs/13) in `name`'s name, saying `reason`, and gives the
+    /// commit holding it in `lockCommit`; fails when someone else holds it or got there first.
+    void addTakeLockSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, const QString &reason,
+                          std::shared_ptr<QString> name, std::shared_ptr<QString> lockCommit);
+    /// Removes rewrite records older than `Coordination::kRecordDays` from the online copy; never fails.
+    void addForgetOldRewritesSteps(ScriptedGitOperation &operation, const QString &root);
     /// Gives the history lock back online if it is still the one in `lockCommit`; never fails.
     void addReleaseLockSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QString> lockCommit);
     /// Puts this computer's copy of `version` onto rewritten online history (docs/13): for each new

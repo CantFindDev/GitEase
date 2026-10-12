@@ -5,3 +5,6 @@ earlier snapshot stays in the history — nothing is rewritten — so it is safe
 
 If later snapshots changed the same files, GitEase may ask you what to keep, file by file. See
 [When two people change the same file](topic:team/same-file-changed).
+
+To take snapshots out of the timeline altogether while they are not online yet, see
+[Rewinding a version](topic:history/rewinding).

@@ -350,6 +350,107 @@ private slots:
         QVERIFY(!m_repo->exists(QStringLiteral(".git/REVERT_HEAD")));
     }
 
+    void rewindingMakesAnOlderSnapshotTheLatestAndUndoPutsEverythingBack()
+    {
+        m_repo->writeFile(QStringLiteral("cover.txt"), "blue\n");
+        m_repo->commitAll(QStringLiteral("Blue cover"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "red\n");
+        m_repo->commitAll(QStringLiteral("Red cover"));
+        m_repo->writeFile(QStringLiteral("other.txt"), "x\n");
+        m_repo->commitAll(QStringLiteral("Other"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "unsaved green\n");
+        refresh();
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed();
+
+        const Snapshot blue = *findSnapshot(loadTimeline(false), QStringLiteral("Blue cover"));
+        QString before, after;
+        const auto rewound = track(m_service->rewindVersion(blue, [&](const QString &b, const QString &a) { before = b; after = a; }));
+        QTRY_VERIFY_WITH_TIMEOUT(rewound->finished, 30000);
+        QVERIFY2(rewound->succeeded(), qPrintable(rewound->error.title() + rewound->error.details));
+
+        QCOMPARE(before.toLatin1(), head);
+        QCOMPARE(after, blue.id);
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed(), blue.id.toLatin1());
+        QVERIFY(m_repo->git({QStringLiteral("symbolic-ref"), QStringLiteral("--short"), QStringLiteral("HEAD")}).trimmed().endsWith("main"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("cover.txt")), QByteArray("blue\n"));
+        QVERIFY(!m_repo->exists(QStringLiteral("other.txt")));
+        QVERIFY(m_repo->git({QStringLiteral("status"), QStringLiteral("--porcelain")}).trimmed().isEmpty());
+        QCOMPARE(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QStringLiteral("refs/gitease/before-rewind/")}).trimmed(), head);
+
+        const auto undone = track(m_service->undoRewind(QStringLiteral("main"), after, before));
+        QTRY_VERIFY_WITH_TIMEOUT(undone->finished, 30000);
+        QVERIFY2(undone->succeeded(), qPrintable(undone->error.title() + undone->error.details));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed(), head);
+        QCOMPARE(m_repo->readFile(QStringLiteral("cover.txt")), QByteArray("unsaved green\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("other.txt")), QByteArray("x\n"));
+    }
+
+    void undoingARewindIsRefusedOnceSomethingWasSavedSince()
+    {
+        m_repo->writeFile(QStringLiteral("cover.txt"), "blue\n");
+        m_repo->commitAll(QStringLiteral("Blue cover"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "red\n");
+        m_repo->commitAll(QStringLiteral("Red cover"));
+        refresh();
+        const Snapshot blue = *findSnapshot(loadTimeline(false), QStringLiteral("Blue cover"));
+        QString before, after;
+        const auto rewound = track(m_service->rewindVersion(blue, [&](const QString &b, const QString &a) { before = b; after = a; }));
+        QTRY_VERIFY_WITH_TIMEOUT(rewound->finished, 30000);
+        QVERIFY2(rewound->succeeded(), qPrintable(rewound->error.title() + rewound->error.details));
+
+        m_repo->writeFile(QStringLiteral("cover.txt"), "yellow\n");
+        m_repo->commitAll(QStringLiteral("Yellow cover"));
+        refresh();
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const auto undone = track(m_service->undoRewind(QStringLiteral("main"), after, before));
+        QTRY_VERIFY_WITH_TIMEOUT(undone->finished, 30000);
+        QVERIFY(!undone->succeeded());
+        QCOMPARE(undone->error.id, QStringLiteral("guard_rewindUndoTooLate"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
+    }
+
+    void rewindingIsRefusedWhenALaterSnapshotIsOnline()
+    {
+        m_repo->writeFile(QStringLiteral("cover.txt"), "blue\n");
+        m_repo->commitAll(QStringLiteral("Blue cover"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "red\n");
+        m_repo->commitAll(QStringLiteral("Red cover"));
+        m_repo->writeFile(QStringLiteral("unsaved.txt"), "keep me\n");
+        m_repo->git({QStringLiteral("update-ref"), QStringLiteral("refs/remotes/origin/main"), QStringLiteral("HEAD")});
+        refresh();
+        const QByteArray head = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        const Snapshot blue = *findSnapshot(loadTimeline(false), QStringLiteral("Blue cover"));
+        const auto rewound = track(m_service->rewindVersion(blue));
+        QTRY_VERIFY_WITH_TIMEOUT(rewound->finished, 30000);
+        QVERIFY(!rewound->succeeded());
+        QCOMPARE(rewound->error.id, QStringLiteral("guard_rewindAlreadyOnline"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), head);
+        QCOMPARE(m_repo->readFile(QStringLiteral("unsaved.txt")), QByteArray("keep me\n"));
+        QVERIFY(m_repo->git({QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/before-rewind/")}).isEmpty());
+    }
+
+    void rewindingWhileVisitingCarriesOnFromTheVisitedSnapshot()
+    {
+        m_repo->writeFile(QStringLiteral("cover.txt"), "blue\n");
+        m_repo->commitAll(QStringLiteral("Blue cover"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "red\n");
+        m_repo->commitAll(QStringLiteral("Red cover"));
+        refresh();
+        const Snapshot blue = *findSnapshot(loadTimeline(false), QStringLiteral("Blue cover"));
+        const auto visited = track(m_service->visitSnapshot(blue));
+        QTRY_VERIFY_WITH_TIMEOUT(visited->finished, 30000);
+        QVERIFY2(visited->succeeded(), qPrintable(visited->error.title() + visited->error.details));
+
+        const auto rewound = track(m_service->rewindVersion(blue));
+        QTRY_VERIFY_WITH_TIMEOUT(rewound->finished, 30000);
+        QVERIFY2(rewound->succeeded(), qPrintable(rewound->error.title() + rewound->error.details));
+        QVERIFY(m_repo->git({QStringLiteral("symbolic-ref"), QStringLiteral("--short"), QStringLiteral("HEAD")}).trimmed().endsWith("main"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed(), blue.id.toLatin1());
+        QCOMPARE(m_repo->readFile(QStringLiteral("cover.txt")), QByteArray("blue\n"));
+        QVERIFY(!m_service->state()->status().isVisiting());
+    }
+
     void savesAndRemovesASoundTag()
     {
         QTemporaryDir dir;

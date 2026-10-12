@@ -21,6 +21,7 @@
 #include "ui/dialogs/BigFileOfferDialog.h"
 #include "ui/dialogs/BringInDialog.h"
 #include "ui/dialogs/LineUpDialog.h"
+#include "ui/dialogs/RewindVersion.h"
 #include "ui/dialogs/ConnectServerDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/LargeFilesDialog.h"
@@ -206,6 +207,15 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     connect(m_visitNotice->addButton(core::L(QStringLiteral("project.returnLatest"))), &QPushButton::clicked, this,
             [this] { whenSucceeded(this, m_backend.returnToLatest(), [] {}); });
     connect(m_visitNotice->addButton(core::L(QStringLiteral("project.keepWorkingHereMore"))), &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
+    QPushButton *rewindHere = m_visitNotice->addButton(core::L(QStringLiteral("project.rewindHereMore")));
+    rewindHere->setToolTip(core::L(QStringLiteral("history.rewindHint")));
+    connect(rewindHere, &QPushButton::clicked, this, [this] {
+        const core::RepoStatus &status = m_state.status();
+        core::Snapshot visited;
+        visited.id = status.headCommit;
+        confirmAndRewind(this, m_backend, visited, status.visitReturnVersion,
+                         [this](const QString &message, std::function<void()> undo) { showUndo(message, std::move(undo)); });
+    });
     m_visitNotice->hide();
     m_lockNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
     m_lockNotice->setIconName(QStringLiteral("lock"));
@@ -1133,6 +1143,17 @@ void RepositoryPage::rebuildMoreMenu()
     QAction *tidy = m_moreMenu->addAction(core::L(QStringLiteral("project.tidyCopiesMore")));
     tidy->setToolTip(core::L(QStringLiteral("project.tidyCopiesHint")));
     connect(tidy, &QAction::triggered, this, &RepositoryPage::tidyCopies);
+
+    // What changes the online copy for everyone is offered in Advanced mode only, behind a warning.
+    if (m_settings.advancedMode() && status.hasOnlineCopy() && !current.isEmpty()) {
+        m_moreMenu->addSeparator();
+        QAction *mineFirst = m_moreMenu->addAction(themeIcon(QStringLiteral("sync")), core::L(QStringLiteral("project.syncMineFirstMore")));
+        mineFirst->setToolTip(core::L(QStringLiteral("project.syncMineFirstHint")));
+        connect(mineFirst, &QAction::triggered, this, [this, current] { confirmAndOverwriteOnline(this, m_backend, current, true); });
+        QAction *replace = m_moreMenu->addAction(themeIcon(QStringLiteral("warning")), core::L(QStringLiteral("project.replaceOnlineMore")));
+        replace->setToolTip(core::L(QStringLiteral("project.replaceOnlineHint")));
+        connect(replace, &QAction::triggered, this, [this, current] { confirmAndOverwriteOnline(this, m_backend, current, false); });
+    }
 
     m_moreMenu->addSeparator();
     QMenu *remove = m_moreMenu->addMenu(core::L(QStringLiteral("project.deleteVersion")));

@@ -117,6 +117,19 @@
     "historyLocked": "{person} is fixing the wording of some online snapshots right now. Syncing is paused until they're done; GitEase checks every few seconds.",
     "teamTagsMore": "Tags and conventions…",
     "teamTagsHint": "Change this project's conventions and tags: names, colours, which there are",
+    "syncMineFirstMore": "Sync, mine first…",
+    "syncMineFirstHint": "Put the online version on this computer's snapshots: what only the online copy has is saved again after yours. Changes the online version for everyone. Advanced mode only.",
+    "syncMineFirstWindow": "Sync, mine first",
+    "syncMineFirstWarning": "Sync \"{version}\" with your snapshots first? The online version is replaced by yours, with the snapshots only the online copy has saved again after them.",
+    "syncMineFirstConsequences": "An ordinary Sync does it the other way round and never changes what is online. Use this only when your copy is the one to trust.\n\nWhat happens:\n• The online snapshots you don't have get new ids and move after yours. Nothing in them is dropped; if one clashes with your snapshots, nothing is changed at all.\n• Syncing pauses for everyone else until it's done.\n• Each teammate's GitEase follows on their next Sync and puts snapshots of their own after the new history.\n• Someone using another Git program has to fix their copy by hand.\n• Online tools that point at the old snapshots (reviews, builds, links) may stop finding them.\n\nGitEase keeps a copy of how the online version was on this computer.",
+    "syncMineFirstReason": "Syncing with their own snapshots first",
+    "replaceOnlineMore": "Replace the online version with mine…",
+    "replaceOnlineHint": "Make the online version exactly like this computer's. Snapshots only the online copy has leave the version for everyone. Advanced mode only.",
+    "replaceOnlineWindow": "Replace the online version",
+    "replaceOnlineWarning": "Replace the online \"{version}\" with yours? Every snapshot the online copy has and you don't leaves the version, for the whole team.",
+    "replaceOnlineConsequences": "What happens:\n• Other people's snapshots that you never got are removed from \"{version}\" online. This is their saved work.\n• Syncing pauses for everyone else until it's done.\n• Each teammate's GitEase follows on their next Sync: their copy moves to yours, and only snapshots they haven't uploaded yet are put after it.\n• Someone using another Git program, or who doesn't sync for a month, can upload the removed snapshots again.\n• Online tools that point at those snapshots (reviews, builds, links) may stop finding them.\n\nGitEase keeps a copy of how the online version was on this computer (and on each teammate's when their copy moves), so the snapshots can still be found. There is no Undo button for this.",
+    "replaceOnlineReason": "Replacing the online version",
+    "overwriteOnlineConfirm": "This changes \"{version}\" online for everyone. Type the version's name, {version}, to go ahead:",
     "tidyCopiesMore": "Tidy up your copies…",
     "tidyCopiesHint": "Forget your copies of versions you haven't changed; they come back the next time you open those versions",
     "tidyCopiesTitle": "Tidy up your copies",
@@ -163,6 +176,7 @@
     "historyVersion": "History of \"{version}\"",
     "keepHugeFilesOutHistoryProject": "Keep huge files out of the history so the project stays quick.",
     "keepWorkingHereMore": "Keep working from here…",
+    "rewindHereMore": "Rewind to here…",
     "keepWorkingOldSnapshotNewVersion": "Keep working from this old snapshot as a new version. Nothing in your other versions changes.",
     "lastCheckNewChangesDidntWork": "Last check for new changes didn't work: {problem}",
     "more": "More",
@@ -608,6 +622,22 @@
     "reverseHint": "Save a new snapshot that takes this one's changes back out. Nothing already saved or online changes.",
     "reverseWindow": "Undo this snapshot",
     "reverseQuestion": "Save a new snapshot that takes the changes of \"{title}\" back out? The snapshot stays in the history, and syncing shares the undo like any other change.",
+    "rewindMore": "Rewind to here…",
+    "rewindHint": "Make this the latest snapshot of the version, so you carry on from here. The snapshots after it leave the version; GitEase keeps a copy. Only for snapshots that aren't online yet.",
+    "rewindWindow": "Rewind to this snapshot",
+    "rewindQuestion": "Rewind \"{version}\" to this snapshot? Every snapshot saved after it leaves the version, and your files look like they did here.",
+    "rewindKept": "Nothing is thrown away: GitEase keeps a copy of those snapshots and Undo puts them back. Changes you haven't saved are put aside.",
+    "rewindConfirm": "Rewind",
+    "rewindOnlineMore": "Rewind for everyone…",
+    "rewindOnlineHint": "Make this the latest snapshot of the version online too. The snapshots after it leave the version for the whole team. Advanced mode only.",
+    "rewindOnlineWindow": "Rewind for everyone",
+    "rewindOnlineWarning": "Rewind \"{version}\" to this snapshot for everyone? The snapshots after it are already online, so this changes the online version and every teammate's copy of it.",
+    "rewindOnlineConsequences": "What happens:\n• Those snapshots leave \"{version}\" online and on this computer. Other Git programs see the version move backwards.\n• Syncing pauses for everyone else until it's done.\n• Each teammate's GitEase follows on their next Sync: their copy moves back too, and snapshots of their own are put after this one. Work of theirs that builds on the removed snapshots may clash; they are then asked to sort it out.\n• Someone using another Git program, or who doesn't sync for a month, can upload the removed snapshots again.\n• Online tools that point at those snapshots (reviews, builds, links) may stop finding them.\n\nGitEase keeps a copy of the snapshots on this computer, and on each teammate's when their copy moves. Your unsaved changes are put aside.",
+    "rewindOnlineContinue": "I understand, continue",
+    "rewindOnlineConfirm": "This removes snapshots others already have from \"{version}\". Type the version's name, {version}, to go ahead:",
+    "rewindOnlineReason": "Rewinding a version",
+    "rewoundOnline": "Rewound \"{version}\" for everyone. Undo puts the snapshots back here; Sync then shares them again.",
+    "rewound": "Rewound \"{version}\". The later snapshots are kept; unsaved changes are in Put aside.",
     "correctTitleMore": "Correct the title…",
     "correctTitleHint": "Show a corrected title for this snapshot, for everyone. The snapshot itself stays as it is, so nobody has to do anything.",
     "correctTitleWindow": "Correct the title",
@@ -695,6 +725,7 @@
     "keptWhenVisitedOldSnapshot": "kept when you visited an old snapshot",
     "keptWhileBigFilesMovedOwn": "kept while big files were moved to their own storage",
     "keptWhileUndoingSnapshot": "kept while a snapshot was undone",
+    "keptWhenVersionRewound": "kept when the version was rewound",
     "keptWhileBringingAnotherVersion": "kept while bringing in another version",
     "keptWhileLiningUpVersions": "kept while lining up versions",
     "keptWhileBringingOtherWorkBack": "kept while bringing other work back",
@@ -1600,6 +1631,11 @@
     "sharingStatus": "Telling your team you're here",
     "sharingNotes": "Sharing notes, tags and project settings with your team",
     "reversingSnapshot": "Undoing a snapshot",
+    "syncingMineFirst": "Syncing with your snapshots first",
+    "replacingOnline": "Replacing the online version",
+    "rewindingOnlineVersion": "Rewinding the version for everyone",
+    "rewindingVersion": "Rewinding the version",
+    "undoingRewind": "Putting the later snapshots back",
     "savingCorrection": "Saving the corrected title",
     "savingProducerTag": "Saving your sound tag",
     "savingTeamTags": "Saving the tags and conventions",
@@ -2166,6 +2202,59 @@
       "title": "Too late to undo",
       "message": "The version has changed since the wording was fixed, so putting the old wording back would undo that too. A copy of how it was is kept under refs/gitease/before-wording/."
     },
+    "guard_rewindAlreadyOnline": {
+      "title": "Those snapshots are already online",
+      "message": "At least one snapshot after this one is online, so others may have it. Rewinding only works for snapshots that are on this computer alone. Nothing was changed.",
+      "suggestion": "Use \"Undo this snapshot…\" on the ones to take back, or start a new version from here. In Advanced mode, History also offers \"Rewind for everyone…\"."
+    },
+    "guard_returnBeforeOverwritingOnline": {
+      "title": "Return to latest first",
+      "message": "You're looking at an old snapshot. This works on the version you're working on.",
+      "suggestion": "Choose \"Return to latest\", then try again."
+    },
+    "guard_nothingOnlineToOverwrite": {
+      "title": "Nothing to overwrite",
+      "message": "The online copy has nothing that this computer lacks, so there is nothing to put aside or replace. Nothing was changed.",
+      "suggestion": "Use Sync: it uploads your snapshots without changing anyone's."
+    },
+    "guard_mineFirstAcrossBringIn": {
+      "title": "Can't put those snapshots after yours",
+      "message": "One of the online snapshots brought another version in, and it can't be saved again in a new place. Nothing was changed.",
+      "suggestion": "Use Sync instead."
+    },
+    "guard_mineFirstClashes": {
+      "title": "The online snapshots clash with yours",
+      "message": "An online snapshot changes the same parts of a file as yours, so it can't be put after yours without a decision. Nothing was changed, here or online.",
+      "suggestion": "Use Sync instead: it asks you file by file what to keep."
+    },
+    "guard_overwriteOnlineRejected": {
+      "title": "The online version changed meanwhile",
+      "message": "Someone uploaded snapshots at that moment, so nothing was changed online and your copy is back as it was.",
+      "suggestion": "Try again."
+    },
+    "guard_returnBeforeRewindingOnline": {
+      "title": "Return to latest first",
+      "message": "You're looking at an old snapshot. Rewinding for everyone starts from the version you're working on.",
+      "suggestion": "Choose \"Return to latest\", then pick the snapshot in History and try again."
+    },
+    "guard_syncBeforeRewindingOnline": {
+      "title": "Sync first",
+      "message": "Your copy of this version and the online one differ. Rewinding for everyone needs them to be the same, so nothing of anyone's is left out by accident.",
+      "suggestion": "Sync, then try again."
+    },
+    "guard_rewindOnlineRejected": {
+      "title": "The online version changed meanwhile",
+      "message": "Someone uploaded snapshots while the version was being rewound, so nothing was changed online and your copy is back as it was.",
+      "suggestion": "Sync, then try again."
+    },
+    "guard_rewindNothingAfter": {
+      "title": "Already the latest",
+      "message": "This is the latest snapshot of the version, so there is nothing to rewind."
+    },
+    "guard_rewindUndoTooLate": {
+      "title": "Too late to undo",
+      "message": "The version has changed since it was rewound, so putting the later snapshots back would undo that too. A copy of how it was is kept under refs/gitease/before-rewind/."
+    },
     "guard_returnBeforeReversing": {
       "title": "Return to latest first",
       "message": "You're looking at an old snapshot. Undoing a snapshot saves a new one on the version you're working on.",
@@ -2202,7 +2291,7 @@
     },
     "guard_historyLocked": {
       "title": "Syncing is paused for a moment",
-      "message": "{person} is fixing the wording of some online snapshots right now. Syncing waits so nothing gets mixed up.",
+      "message": "{person} is changing some online snapshots right now. Syncing waits so nothing gets mixed up.",
       "suggestion": "Try again in a minute or two; GitEase checks by itself every few seconds."
     },
     "guard_repairFailed": {

@@ -208,6 +208,7 @@ add_library(gitease_ui STATIC
     ui/components/PictureEditor.h    ui/components/PictureEditor.cpp
     ui/dialogs/LargeFilesDialog.h    ui/dialogs/LargeFilesDialog.cpp
     ui/dialogs/LeaveVisitDialog.h    ui/dialogs/LeaveVisitDialog.cpp
+    ui/dialogs/RewindVersion.h       ui/dialogs/RewindVersion.cpp
     ui/dialogs/MergeEditorDialog.h   ui/dialogs/MergeEditorDialog.cpp
     ui/dialogs/SettingsDialog.h      ui/dialogs/SettingsDialog.cpp
     ui/dialogs/SignInDialog.h        ui/dialogs/SignInDialog.cpp

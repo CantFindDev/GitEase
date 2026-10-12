@@ -19,6 +19,8 @@ Click a file to see exactly what changed in it in the [Content Viewer](topic:vie
 - **Start a new version from here…** — try something different starting at this point.
 - **Undo this snapshot…** — make a new snapshot that takes its changes away. See
   [Undoing a snapshot](topic:history/undoing-a-snapshot).
+- **Rewind to here…** — make it the latest snapshot of the version, while the later ones aren't online yet. See
+  [Rewinding a version](topic:history/rewinding).
 - **Fix the wording…** / **Correct the title…** — see [Fixing a title](topic:history/fixing-wording).
 - **Restore this file to how it was here…** on a file — see [Restoring a file](topic:history/restoring-a-file).
 
