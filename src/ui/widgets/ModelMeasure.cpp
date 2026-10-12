@@ -118,7 +118,9 @@ ModelFacts measureModel(const QString &file)
     if (importer.importFile(QUrl::fromLocalFile(file), scene, &error) != QSSGAssetImportManager::ImportState::Success
         || !scene.root) {
         qCInfo(core::logUi).noquote() << "3D model could not be measured:" << error;
-        scene.cleanup();
+        // Scene::cleanup reads the root without checking it (Qt 6.8.3): a scene without one crashes.
+        if (scene.root)
+            scene.cleanup();
         return facts;
     }
     visit(*scene.root, QMatrix4x4(), scene, facts);

@@ -7,6 +7,7 @@
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/ImageCompareView.h"
 #include "ui/widgets/ModelCompareView.h"
+#include "ui/widgets/ModelMeasure.h"
 #include "ui/widgets/TextDiffView.h"
 #include "ui/components/Inputs.h"
 
@@ -43,6 +44,21 @@ class TestPreview : public QObject
     Q_OBJECT
 
 private slots:
+    void aModelThatCannotBeReadMeasuresAsNothing()
+    {
+        QTemporaryDir dir;
+        for (const QString &name : {QStringLiteral("broken.fbx"), QStringLiteral("empty.fbx"), QStringLiteral("missing.fbx")}) {
+            const QString path = dir.filePath(name);
+            if (name != QLatin1StringView("missing.fbx")) {
+                QFile file(path);
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                if (name == QLatin1StringView("broken.fbx"))
+                    file.write("Kaydara FBX Binary  \x00\x1a\x00 and then nothing a model has");
+            }
+            QVERIFY(!ui::measureModel(path).ok);
+        }
+    }
+
     void readsAUnityMaterial()
     {
         const QByteArray mat = R"(%YAML 1.1
