@@ -607,6 +607,8 @@
         "no route to host",
         "name or service not known",
         "temporary failure in name resolution",
+        "no such host",
+        "dial tcp",
         "unable to access"
       ],
       "keywords": [

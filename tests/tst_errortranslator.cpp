@@ -64,6 +64,9 @@ private slots:
         QTest::newRow("offline")
             << QByteArray("fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com")
             << Kind::NetworkUnavailable;
+        QTest::newRow("offline while reserving")
+            << QByteArray("Locking install.sh failed: Post \"https://github.com/a/b.git/info/lfs/locks\": dial tcp: lookup github.com: no such host")
+            << Kind::NetworkUnavailable;
         QTest::newRow("unknown") << QByteArray("fatal: something brand new happened") << Kind::Unknown;
         QTest::newRow("someone uploaded first")
             << QByteArray("To https://github.com/a/b.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs")
