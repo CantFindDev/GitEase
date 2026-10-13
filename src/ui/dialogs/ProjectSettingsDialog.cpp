@@ -250,14 +250,20 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     auto *tagCard = new SettingsCard(this);
     auto *tagRows = new QVBoxLayout(tagCard);
     tagRows->setContentsMargins(0, 0, 0, 0);
-    auto *editTags = new PillButton(core::L(QStringLiteral("projectSettings.tagsButton")), PillButton::Variant::Secondary, tagCard);
-    editTags->setIconName(QStringLiteral("tag"));
-    connect(editTags, &QPushButton::clicked, this, [this] {
-        if (m_actions.tagLists)
-            m_actions.tagLists();
-    });
-    tagRows->addWidget(makeSettingsRow(tagCard, core::L(QStringLiteral("projectSettings.tagsLabel")),
-                                       core::L(QStringLiteral("projectSettings.tagsHint")), editTags));
+    tagRows->setSpacing(0);
+    // Conventions and tags each have a row and an editor of their own.
+    const auto listsRow = [this, tagCard, tagRows](bool conventions, const QString &iconName, const QString &label, const QString &hint) {
+        auto *edit = new PillButton(core::L(QStringLiteral("projectSettings.tagsButton")), PillButton::Variant::Secondary, tagCard);
+        edit->setIconName(iconName);
+        connect(edit, &QPushButton::clicked, this, [this, conventions] {
+            if (m_actions.tagLists)
+                m_actions.tagLists(conventions);
+        });
+        tagRows->addWidget(makeSettingsRow(tagCard, label, hint, edit));
+    };
+    listsRow(true, QStringLiteral("rename"), core::L(QStringLiteral("projectSettings.conventionsLabel")),
+             core::L(QStringLiteral("projectSettings.conventionsHint")));
+    listsRow(false, QStringLiteral("tag"), core::L(QStringLiteral("projectSettings.tagsLabel")), core::L(QStringLiteral("projectSettings.tagsHint")));
     tags->addWidget(tagCard);
 
     // ---- Servers (docs/14) ----

@@ -18,7 +18,6 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QStackedWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -52,22 +51,27 @@ QLabel *explanation(const QString &text, QWidget *parent)
 
 } // namespace
 
-TagListsDialog::TagListsDialog(Scope scope, const QList<core::SnapshotTag> &conventions, const QList<core::TagDefinition> &tags,
+TagListsDialog::TagListsDialog(Scope scope, List list, const QList<core::SnapshotTag> &conventions, const QList<core::TagDefinition> &tags,
                                QWidget *parent)
     : QDialog(parent)
     , m_conventionRows(new QVBoxLayout)
     , m_tagRows(new QVBoxLayout)
 {
     const bool central = scope == Scope::Central;
-    setWindowTitle(core::L(central ? QStringLiteral("tagEditor.centralTitle") : QStringLiteral("tagEditor.projectTitle")));
+    const bool conventionList = list == List::Conventions;
+    if (conventionList)
+        setWindowTitle(core::L(central ? QStringLiteral("tagEditor.centralConventionsTitle") : QStringLiteral("tagEditor.projectConventionsTitle")));
+    else
+        setWindowTitle(core::L(central ? QStringLiteral("tagEditor.centralTagsTitle") : QStringLiteral("tagEditor.projectTagsTitle")));
     setMinimumWidth(520);
     for (const core::SnapshotTag &convention : conventions)
         m_conventions.append({convention.id, convention.id, convention.color, convention.colorToken});
     for (const core::TagDefinition &tag : tags)
         m_tags.append({tag.id, tag.name, tag.color, {}});
 
-    auto *pages = new QStackedWidget(this);
-    const auto addPage = [this, pages](const QString &intro, QVBoxLayout *rows, QList<Entry> &entries, bool words) {
+    // The list being edited; the other one is only carried along.
+    QScrollArea *page = nullptr;
+    const auto addPage = [this, &page](const QString &intro, QVBoxLayout *rows, QList<Entry> &entries, bool words) {
         auto *body = new QWidget;
         auto *layout = new QVBoxLayout(body);
         layout->setContentsMargins(0, 0, 0, 0);
@@ -93,20 +97,16 @@ TagListsDialog::TagListsDialog(Scope scope, const QList<core::SnapshotTag> &conv
         layout->addWidget(add, 0, Qt::AlignLeft);
         layout->addStretch(1);
         refill(rows, entries, words);
-        auto *scroll = new QScrollArea(pages);
+        auto *scroll = new QScrollArea(this);
         scroll->setWidgetResizable(true);
         scroll->setFrameShape(QFrame::NoFrame);
         scroll->setWidget(body);
-        pages->addWidget(scroll);
+        page = scroll;
     };
-    addPage(core::L(QStringLiteral("tagEditor.conventionsIntro")), m_conventionRows, m_conventions, true);
-    addPage(core::L(QStringLiteral("tagEditor.tagsIntro")), m_tagRows, m_tags, false);
-
-    auto *which = new SegmentedToggle(this);
-    which->addOption(QStringLiteral("rename"), core::L(QStringLiteral("tagEditor.conventions")));
-    which->addOption(QStringLiteral("tag"), core::L(QStringLiteral("tagEditor.tags")));
-    which->setCurrentIndex(0);
-    connect(which, &SegmentedToggle::currentIndexChanged, pages, &QStackedWidget::setCurrentIndex);
+    if (conventionList)
+        addPage(core::L(QStringLiteral("tagEditor.conventionsIntro")), m_conventionRows, m_conventions, true);
+    else
+        addPage(core::L(QStringLiteral("tagEditor.tagsIntro")), m_tagRows, m_tags, false);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
     buttons->button(QDialogButtonBox::Save)->setText(core::L(QStringLiteral("tagEditor.save")));
@@ -116,8 +116,7 @@ TagListsDialog::TagListsDialog(Scope scope, const QList<core::SnapshotTag> &conv
     auto *outer = new QVBoxLayout(this);
     outer->setSpacing(themeSpace(QStringLiteral("md")));
     outer->addWidget(explanation(core::L(central ? QStringLiteral("tagEditor.centralIntro") : QStringLiteral("tagEditor.projectIntro")), this));
-    outer->addWidget(which, 0, Qt::AlignLeft);
-    outer->addWidget(pages, 1);
+    outer->addWidget(page, 1);
     outer->addWidget(buttons);
     resize(560, 640);
 }

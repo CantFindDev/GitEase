@@ -299,18 +299,25 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     addRow(sounds, core::L(QStringLiteral("settings.soundLabel")), core::L(QStringLiteral("settings.soundHint")), soundButtons);
 
     const int tagLists = addSection(core::L(QStringLiteral("settings.groupTags")), QString(), QStringLiteral("tag"));
-    auto *editTags = new PillButton(core::L(QStringLiteral("settings.editTagsButton")), PillButton::Variant::Secondary, this);
-    editTags->setIconName(QStringLiteral("tag"));
-    connect(editTags, &QPushButton::clicked, this, [this] {
-        const QByteArray central = m_settings.centralTagLists();
-        TagListsDialog dialog(TagListsDialog::Scope::Central,
-                              core::ProjectConfig::conventions(central).value_or(core::SnapshotTags::defaults()),
-                              core::ProjectConfig::tags(central).value_or(core::SnapshotTags::defaultTags()), this);
-        if (dialog.exec() == QDialog::Accepted)
-            m_settings.setCentralTagLists(core::ProjectConfig::withTags(core::ProjectConfig::withConventions(central, dialog.conventions()),
-                                                                        dialog.tags()));
-    });
-    addRow(tagLists, core::L(QStringLiteral("settings.editTagsLabel")), core::L(QStringLiteral("settings.editTagsHint")), editTags);
+    // Conventions and tags each have a row and an editor of their own; saving one leaves the other as it was.
+    const auto listsRow = [this, tagLists](TagListsDialog::List list, const QString &iconName, const QString &label, const QString &hint) {
+        auto *edit = new PillButton(core::L(QStringLiteral("settings.editTagsButton")), PillButton::Variant::Secondary, this);
+        edit->setIconName(iconName);
+        connect(edit, &QPushButton::clicked, this, [this, list] {
+            const QByteArray central = m_settings.centralTagLists();
+            TagListsDialog dialog(TagListsDialog::Scope::Central, list,
+                                  core::ProjectConfig::conventions(central).value_or(core::SnapshotTags::defaults()),
+                                  core::ProjectConfig::tags(central).value_or(core::SnapshotTags::defaultTags()), this);
+            if (dialog.exec() == QDialog::Accepted)
+                m_settings.setCentralTagLists(core::ProjectConfig::withTags(core::ProjectConfig::withConventions(central, dialog.conventions()),
+                                                                            dialog.tags()));
+        });
+        addRow(tagLists, label, hint, edit);
+    };
+    listsRow(TagListsDialog::List::Conventions, QStringLiteral("rename"), core::L(QStringLiteral("settings.editConventionsLabel")),
+             core::L(QStringLiteral("settings.editConventionsHint")));
+    listsRow(TagListsDialog::List::Tags, QStringLiteral("tag"), core::L(QStringLiteral("settings.editTagsLabel")),
+             core::L(QStringLiteral("settings.editTagsHint")));
 
     const int advancedSection = addSection(core::L(QStringLiteral("settings.advanced")), QString(), QStringLiteral("console"));
     auto *advanced = new Switch(this);

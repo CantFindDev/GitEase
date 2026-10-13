@@ -15,5 +15,5 @@ makes no snapshot and is shared with your team by Sync.
 
 ## Your team's lists
 
-**Project settings → Tags and conventions** edits the project's lists: names, colours, which ones exist.
+**Project settings → Tags and conventions** has one row for the project's conventions and one for its tags, each with an **Edit…** of its own: names, colours, which ones exist.
 The project starts from your all-projects list in **Settings**; once a project changes its own, it keeps it.

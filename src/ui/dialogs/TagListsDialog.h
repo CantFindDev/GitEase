@@ -8,8 +8,8 @@ class QVBoxLayout;
 
 namespace gitease::ui {
 
-/// Edits the conventions (the word a title starts with, like "fix") and the tags (labels like
-/// "In review") with a name and a colour each: rename in place, recolour from the palette or a colour
+/// Edits the conventions (the word a title starts with, like "fix") or the tags (labels like
+/// "In review"), one list at a time, with a name and a colour each: rename in place, recolour from the palette or a colour
 /// of one's own, remove, add. For one project, saved in its .gitease/config.json, or for every
 /// project, saved in GitEase's settings.
 class TagListsDialog final : public QDialog {
@@ -17,8 +17,10 @@ class TagListsDialog final : public QDialog {
 public:
     /// Whose lists these are; changes the heading and the explanation.
     enum class Scope { Project, Central };
+    /// Which of the two lists is edited; the other is handed back as it came.
+    enum class List { Conventions, Tags };
 
-    TagListsDialog(Scope scope, const QList<core::SnapshotTag> &conventions, const QList<core::TagDefinition> &tags,
+    TagListsDialog(Scope scope, List list, const QList<core::SnapshotTag> &conventions, const QList<core::TagDefinition> &tags,
                    QWidget *parent = nullptr);
 
     /// The conventions as edited, words made safe for titles, empty ones and repeats left out.

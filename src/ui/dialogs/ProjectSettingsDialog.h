@@ -35,7 +35,7 @@ public:
     /// What the pages other than "Files left out" open; the project page owns those dialogs.
     struct Actions {
         std::function<void()> bigFiles; ///< "Big files (photos, video, 3D)…"
-        std::function<void()> tagLists; ///< "Tags and conventions…"
+        std::function<void(bool conventions)> tagLists; ///< edit the project's conventions, or its tags
     };
 
     ProjectSettingsDialog(core::IGitBackend &backend, bool advanced, Actions actions, QWidget *parent = nullptr);

@@ -16,7 +16,7 @@
   works too, the rest comes from Dark (or from Light when the file says `"_base": "light"`). A file with a wrong
   value is not used at all and nothing changes. **Remove this theme** takes the chosen one off this computer.
 - **Safety backups** — how many to keep and how much space they may use.
-- **Tags** — your all-projects list of tags and conventions.
+- **Tags and conventions** — the conventions and the tags every project starts with, each with an **Edit…** of its own.
 - **Sounds** — notifications for mentions and arrivals, sound tags and their volume, your own sound tag.
 - **Advanced** — Advanced mode, Git's own words.
 - **Reset everything…** — puts every setting back, keeping your projects and sign-in.

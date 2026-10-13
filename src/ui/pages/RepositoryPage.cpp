@@ -704,8 +704,9 @@ void RepositoryPage::openProjectSettings(bool servers)
         if (dialog.exec() == QDialog::Accepted)
             m_backend.refreshLocks();
     };
-    actions.tagLists = [this] {
-        TagListsDialog dialog(TagListsDialog::Scope::Project, m_state.conventions(), m_state.tagDefinitions(), window());
+    actions.tagLists = [this](bool conventions) {
+        TagListsDialog dialog(TagListsDialog::Scope::Project, conventions ? TagListsDialog::List::Conventions : TagListsDialog::List::Tags,
+                              m_state.conventions(), m_state.tagDefinitions(), window());
         if (dialog.exec() != QDialog::Accepted)
             return;
         whenSucceeded(this, m_backend.saveTagLists(dialog.conventions(), dialog.tags()), [this] { loadTagLists(); });
