@@ -15,12 +15,22 @@ for want in arm64 x86_64; do
     fi
 done
 arch="universal"
+# macdeployqt comes from PATH (CI) or, when it is not there, from the Qt this build was made with.
+deploy="$(command -v macdeployqt || true)"
+if [ -z "$deploy" ]; then
+    qt="$(sed -nE 's|^Qt6_DIR:[A-Z]+=(.*)/lib/cmake/Qt6$|\1|p' "$repo/build/macos-release/CMakeCache.txt" 2>/dev/null | head -n1)"
+    deploy="$qt/bin/macdeployqt"
+fi
+if [ ! -x "$deploy" ]; then
+    echo "macdeployqt not found. Put Qt's bin folder on PATH (for example ~/Qt/6.8.3/macos/bin)." >&2
+    exit 1
+fi
 stage="$repo/dist/macos"
 rm -rf "$stage"
 mkdir -p "$stage"
 cp -R "$app" "$stage/"
 cp "$repo/resources/licenses/LICENSES.md" "$stage/GitEase.app/Contents/Resources/"
-macdeployqt "$stage/GitEase.app" -qmldir="$repo/src/ui/qml" -always-overwrite 2> >(grep -v 'no file at .*\(libpq\|libmimerapi\|libiodbc\)' >&2)
+"$deploy" "$stage/GitEase.app" -qmldir="$repo/src/ui/qml" -always-overwrite 2> >(grep -v 'no file at .*\(libpq\|libmimerapi\|libiodbc\)' >&2)
 # GitEase uses no database: Qt's database plugins (and the libraries they look for) stay out.
 rm -rf "$stage/GitEase.app/Contents/PlugIns/sqldrivers"
 # macdeployqt changed the programs inside: sign the whole app again, with the same certificate as the
