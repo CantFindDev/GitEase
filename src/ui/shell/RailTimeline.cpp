@@ -877,6 +877,7 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     connect(&m_state, &core::RepositoryState::locksChanged, this, &RailTimeline::refreshCounts);
     connect(&m_state, &core::RepositoryState::tagsChanged, this, &RailTimeline::refreshCounts);
     connect(&m_state, &core::RepositoryState::tagListsChanged, this, &RailTimeline::refreshCounts);
+    connect(&m_state, &core::RepositoryState::tagListsChanged, viewport(), QOverload<>::of(&QWidget::update));
     connect(&Theme::instance(), &Theme::changed, viewport(), QOverload<>::of(&QWidget::update));
     reload();
 }

@@ -123,6 +123,16 @@ private slots:
         QCOMPARE(SnapshotTags::parse(QStringLiteral("level-design: new cave")).tag, QStringLiteral("level-design"));
         QCOMPARE(SnapshotTags::all().size(), 1);
         QCOMPARE(SnapshotTags::parse(QStringLiteral("fix: old title")).tag, QStringLiteral("fix"));
+        // A word keeps its capitals and underscores; a title may write it either way.
+        QCOMPARE(ProjectConfig::conventionWordFor(QStringLiteral(" BREAKING_CHANGE ")), QStringLiteral("BREAKING_CHANGE"));
+        QCOMPARE(ProjectConfig::conventionWordFor(QStringLiteral("Breaking change")), QStringLiteral("Breaking-change"));
+        QVERIFY(ProjectConfig::conventionWordFor(QStringLiteral("  !!  ")).isEmpty());
+        const SnapshotTag breaking{QStringLiteral("BREAKING_CHANGE"), {}, {}, QStringLiteral("red")};
+        SnapshotTags::setProjectConventions(QStringLiteral("C:/proje"), {level, breaking});
+        QCOMPARE(SnapshotTags::parse(QStringLiteral("BREAKING_CHANGE: new saves")).tag, QStringLiteral("BREAKING_CHANGE"));
+        QCOMPARE(SnapshotTags::parse(QStringLiteral("breaking-change: new saves")).tag, QStringLiteral("BREAKING_CHANGE"));
+        const QByteArray kept = ProjectConfig::withConventions("{}", {breaking});
+        QCOMPARE(ProjectConfig::conventions(kept)->first().id, QStringLiteral("BREAKING_CHANGE"));
         SnapshotTags::setProjectConventions(QStringLiteral("C:/proje"), {});
         QVERIFY(SnapshotTags::parse(QStringLiteral("level-design: new cave")).tag.isEmpty());
         QCOMPARE(SnapshotTags::all(), SnapshotTags::defaults());

@@ -595,7 +595,7 @@
     ],
     "bringBack.all": [
       "src/ui/views/PutAsideView.cpp:145",
-      "src/ui/views/TimelineView.cpp:1316"
+      "src/ui/views/TimelineView.cpp:1319"
     ],
     "bringBack.allFiles": [
       "src/ui/dialogs/BringBackDialog.cpp:79"
@@ -603,7 +603,7 @@
     "bringBack.allTip": [
       "src/ui/views/PutAsideView.cpp:179",
       "src/ui/views/PutAsideView.cpp:357",
-      "src/ui/views/TimelineView.cpp:1316"
+      "src/ui/views/TimelineView.cpp:1319"
     ],
     "bringBack.cancel": [
       "src/ui/dialogs/BringBackDialog.cpp:100"
@@ -644,11 +644,11 @@
     ],
     "bringBack.selected": [
       "src/ui/views/PutAsideView.cpp:444",
-      "src/ui/views/TimelineView.cpp:1322"
+      "src/ui/views/TimelineView.cpp:1325"
     ],
     "bringBack.selectedTip": [
       "src/ui/views/PutAsideView.cpp:188",
-      "src/ui/views/TimelineView.cpp:1322"
+      "src/ui/views/TimelineView.cpp:1325"
     ],
     "bringBack.summaryCopied": [
       "src/ui/dialogs/BringBackDialog.cpp:213"
@@ -1065,7 +1065,7 @@
       "src/ui/widgets/SnapshotComposer.cpp:144"
     ],
     "composer.editNoteDraft": [
-      "src/ui/views/TimelineView.cpp:1238",
+      "src/ui/views/TimelineView.cpp:1241",
       "src/ui/widgets/DiffView.cpp:691",
       "src/ui/widgets/SnapshotComposer.cpp:632",
       "src/ui/widgets/SnapshotComposer.cpp:635"
@@ -2091,24 +2091,24 @@
       "src/ui/widgets/GraphView.cpp:161"
     ],
     "graph.clickHint": [
-      "src/ui/views/TimelineView.cpp:491"
+      "src/ui/views/TimelineView.cpp:494"
     ],
     "graph.closeDetails": [
       "src/ui/components/FloatingPanel.cpp:51",
       "src/ui/components/FloatingPanel.cpp:52"
     ],
     "graph.detailsName": [
-      "src/ui/views/TimelineView.cpp:497"
+      "src/ui/views/TimelineView.cpp:500"
     ],
     "graph.notGotYetTip": [
-      "src/ui/widgets/GraphView.cpp:638"
+      "src/ui/widgets/GraphView.cpp:643"
     ],
     "graph.showEveryVersion": [
-      "src/ui/views/TimelineView.cpp:478"
+      "src/ui/views/TimelineView.cpp:481"
     ],
     "graph.showVersionHint": [
-      "src/ui/views/TimelineView.cpp:475",
-      "src/ui/views/TimelineView.cpp:476"
+      "src/ui/views/TimelineView.cpp:478",
+      "src/ui/views/TimelineView.cpp:479"
     ],
     "guard_actionCommandFailed": [
       "src/core/service/GitServiceActions.cpp:224"
@@ -2526,200 +2526,200 @@
       "src/ui/views/HelpView.cpp:26"
     ],
     "history.bAllVersionsB": [
-      "src/ui/views/TimelineView.cpp:965"
+      "src/ui/views/TimelineView.cpp:968"
     ],
     "history.bHistoryB": [
-      "src/ui/views/TimelineView.cpp:938"
+      "src/ui/views/TimelineView.cpp:941"
     ],
     "history.bringVersionIntoVersionMore": [
-      "src/ui/views/TimelineView.cpp:1460"
+      "src/ui/views/TimelineView.cpp:1463"
     ],
     "history.clickSnapshotSeeWhatChanged": [
-      "src/ui/views/TimelineView.cpp:799"
+      "src/ui/views/TimelineView.cpp:802"
     ],
     "history.copySnapshotsVersionIntoVersionYoull": [
-      "src/ui/views/TimelineView.cpp:1461"
+      "src/ui/views/TimelineView.cpp:1464"
     ],
     "history.correctTitleHint": [
-      "src/ui/views/TimelineView.cpp:1429"
+      "src/ui/views/TimelineView.cpp:1432"
     ],
     "history.correctTitleIntro": [
-      "src/ui/views/TimelineView.cpp:1435"
+      "src/ui/views/TimelineView.cpp:1438"
     ],
     "history.correctTitleMore": [
-      "src/ui/views/TimelineView.cpp:1429"
+      "src/ui/views/TimelineView.cpp:1432"
     ],
     "history.correctTitleWindow": [
-      "src/ui/views/TimelineView.cpp:1434"
+      "src/ui/views/TimelineView.cpp:1437"
     ],
     "history.countSnapshotsArentVersionYet": [
-      "src/ui/views/TimelineView.cpp:885"
+      "src/ui/views/TimelineView.cpp:888"
     ],
     "history.dashedNotGotYet": [
-      "src/ui/views/TimelineView.cpp:975"
+      "src/ui/views/TimelineView.cpp:978"
     ],
     "history.eachVersionHasOwnColorLine": [
-      "src/ui/views/TimelineView.cpp:969"
+      "src/ui/views/TimelineView.cpp:972"
     ],
     "history.everythingAlreadyVersion": [
-      "src/ui/views/TimelineView.cpp:887"
+      "src/ui/views/TimelineView.cpp:890"
     ],
     "history.everythingSavedBNameB": [
-      "src/ui/views/TimelineView.cpp:944"
+      "src/ui/views/TimelineView.cpp:947"
     ],
     "history.fileCount": [
-      "src/ui/views/TimelineView.cpp:1128"
+      "src/ui/views/TimelineView.cpp:1131"
     ],
     "history.filesLookExactlyLikeDidHere": [
-      "src/ui/views/TimelineView.cpp:1350"
+      "src/ui/views/TimelineView.cpp:1353"
     ],
     "history.filterFiles": [
       "src/ui/views/TimelineView.cpp:125"
     ],
     "history.fixOnlineWordingConfirm": [
-      "src/ui/views/TimelineView.cpp:1418"
+      "src/ui/views/TimelineView.cpp:1421"
     ],
     "history.fixOnlineWordingHint": [
-      "src/ui/views/TimelineView.cpp:1410"
+      "src/ui/views/TimelineView.cpp:1413"
     ],
     "history.fixOnlineWordingMore": [
-      "src/ui/views/TimelineView.cpp:1410"
+      "src/ui/views/TimelineView.cpp:1413"
     ],
     "history.fixOnlineWordingReason": [
-      "src/ui/views/TimelineView.cpp:1423"
+      "src/ui/views/TimelineView.cpp:1426"
     ],
     "history.fixOnlineWordingWindow": [
-      "src/ui/views/TimelineView.cpp:1413",
-      "src/ui/views/TimelineView.cpp:1417"
+      "src/ui/views/TimelineView.cpp:1416",
+      "src/ui/views/TimelineView.cpp:1420"
     ],
     "history.fixWordingHint": [
-      "src/ui/views/TimelineView.cpp:1355"
+      "src/ui/views/TimelineView.cpp:1358"
     ],
     "history.fixWordingMore": [
-      "src/ui/views/TimelineView.cpp:1355"
+      "src/ui/views/TimelineView.cpp:1358"
     ],
     "history.forgetMore": [
-      "src/ui/views/TimelineView.cpp:1335"
+      "src/ui/views/TimelineView.cpp:1338"
     ],
     "history.giteaseSavesNewSnapshotNothingHistory": [
-      "src/ui/views/TimelineView.cpp:1297",
+      "src/ui/views/TimelineView.cpp:1300",
       "src/ui/widgets/DiffView.cpp:434"
     ],
     "history.goBackSnapshot": [
-      "src/ui/views/TimelineView.cpp:1349"
+      "src/ui/views/TimelineView.cpp:1352"
     ],
     "history.grayVersionsDeletedAfterBeingBrought": [
-      "src/ui/views/TimelineView.cpp:971"
+      "src/ui/views/TimelineView.cpp:974"
     ],
     "history.lineUpWithHint": [
-      "src/ui/views/TimelineView.cpp:1465"
+      "src/ui/views/TimelineView.cpp:1468"
     ],
     "history.lineUpWithMore": [
-      "src/ui/views/TimelineView.cpp:1464"
+      "src/ui/views/TimelineView.cpp:1467"
     ],
     "history.loadingFiles": [
       "src/ui/views/PutAsideView.cpp:417",
-      "src/ui/views/TimelineView.cpp:1011",
-      "src/ui/views/TimelineView.cpp:1071",
-      "src/ui/views/TimelineView.cpp:626"
+      "src/ui/views/TimelineView.cpp:1014",
+      "src/ui/views/TimelineView.cpp:1074",
+      "src/ui/views/TimelineView.cpp:629"
     ],
     "history.loadingSnapshot": [
-      "src/ui/views/TimelineView.cpp:579",
-      "src/ui/views/TimelineView.cpp:688",
-      "src/ui/views/TimelineView.cpp:734"
+      "src/ui/views/TimelineView.cpp:582",
+      "src/ui/views/TimelineView.cpp:691",
+      "src/ui/views/TimelineView.cpp:737"
     ],
     "history.madeVersionVersionBroughtLater": [
-      "src/ui/views/TimelineView.cpp:1056"
+      "src/ui/views/TimelineView.cpp:1059"
     ],
     "history.makeFileLookExactlyLikeDidQuestion": [
-      "src/ui/views/TimelineView.cpp:1295",
+      "src/ui/views/TimelineView.cpp:1298",
       "src/ui/widgets/DiffView.cpp:431"
     ],
     "history.makeSelectedFileLookExactlyLike": [
       "src/ui/views/TimelineView.cpp:306"
     ],
     "history.metaKept": [
-      "src/ui/views/TimelineView.cpp:997"
+      "src/ui/views/TimelineView.cpp:1000"
     ],
     "history.metaKeptFiles": [
-      "src/ui/views/TimelineView.cpp:1130"
+      "src/ui/views/TimelineView.cpp:1133"
     ],
     "history.metaNoVersion": [
-      "src/ui/views/TimelineView.cpp:1047"
+      "src/ui/views/TimelineView.cpp:1050"
     ],
     "history.metaOnline": [
-      "src/ui/views/TimelineView.cpp:599"
+      "src/ui/views/TimelineView.cpp:602"
     ],
     "history.nameOnline": [
-      "src/ui/views/TimelineView.cpp:960"
+      "src/ui/views/TimelineView.cpp:963"
     ],
     "history.nameYoureOne": [
-      "src/ui/views/TimelineView.cpp:959"
+      "src/ui/views/TimelineView.cpp:962"
     ],
     "history.newVersionStartsSnapshotVersionYoure": [
-      "src/ui/views/TimelineView.cpp:1446"
+      "src/ui/views/TimelineView.cpp:1449"
     ],
     "history.nothingMatchesSearch": [
-      "src/ui/views/TimelineView.cpp:921"
+      "src/ui/views/TimelineView.cpp:924"
     ],
     "history.nothingSavedYetGoChangedFiles": [
-      "src/ui/views/TimelineView.cpp:750",
-      "src/ui/views/TimelineView.cpp:916"
+      "src/ui/views/TimelineView.cpp:753",
+      "src/ui/views/TimelineView.cpp:919"
     ],
     "history.nothingShowYet": [
-      "src/ui/views/TimelineView.cpp:759"
+      "src/ui/views/TimelineView.cpp:762"
     ],
     "history.oneYoure": [
-      "src/ui/views/TimelineView.cpp:896"
+      "src/ui/views/TimelineView.cpp:899"
     ],
     "history.originalTitleHint": [
       "src/ui/views/TimelineView.cpp:377"
     ],
     "history.partVersionVersion": [
-      "src/ui/views/TimelineView.cpp:879"
+      "src/ui/views/TimelineView.cpp:882"
     ],
     "history.projectFolderSnapshotRightNow": [
       "src/ui/views/TimelineView.cpp:267"
     ],
     "history.redWorkPutAside": [
-      "src/ui/views/TimelineView.cpp:973"
+      "src/ui/views/TimelineView.cpp:976"
     ],
     "history.restoreFile": [
-      "src/ui/views/TimelineView.cpp:1298",
+      "src/ui/views/TimelineView.cpp:1301",
       "src/ui/widgets/DiffView.cpp:435"
     ],
     "history.restoreFileHowHereMore": [
-      "src/ui/views/TimelineView.cpp:1279",
+      "src/ui/views/TimelineView.cpp:1282",
       "src/ui/views/TimelineView.cpp:131"
     ],
     "history.restoreFileQuestion": [
-      "src/ui/views/TimelineView.cpp:1294",
+      "src/ui/views/TimelineView.cpp:1297",
       "src/ui/widgets/DiffView.cpp:430"
     ],
     "history.reverseHint": [
-      "src/ui/views/TimelineView.cpp:1376"
+      "src/ui/views/TimelineView.cpp:1379"
     ],
     "history.reverseMore": [
-      "src/ui/views/TimelineView.cpp:1376"
+      "src/ui/views/TimelineView.cpp:1379"
     ],
     "history.reverseQuestion": [
-      "src/ui/views/TimelineView.cpp:1381"
+      "src/ui/views/TimelineView.cpp:1384"
     ],
     "history.reverseWindow": [
-      "src/ui/views/TimelineView.cpp:1380"
+      "src/ui/views/TimelineView.cpp:1383"
     ],
     "history.rewindConfirm": [
       "src/ui/dialogs/RewindVersion.cpp:25"
     ],
     "history.rewindHint": [
       "src/ui/pages/RepositoryPage.cpp:216",
-      "src/ui/views/TimelineView.cpp:1397"
+      "src/ui/views/TimelineView.cpp:1400"
     ],
     "history.rewindKept": [
       "src/ui/dialogs/RewindVersion.cpp:24"
     ],
     "history.rewindMore": [
-      "src/ui/views/TimelineView.cpp:1397"
+      "src/ui/views/TimelineView.cpp:1400"
     ],
     "history.rewindOnlineConfirm": [
       "src/ui/dialogs/RewindVersion.cpp:58"
@@ -2732,10 +2732,10 @@
       "src/ui/dialogs/RewindVersion.cpp:89"
     ],
     "history.rewindOnlineHint": [
-      "src/ui/views/TimelineView.cpp:1404"
+      "src/ui/views/TimelineView.cpp:1407"
     ],
     "history.rewindOnlineMore": [
-      "src/ui/views/TimelineView.cpp:1404"
+      "src/ui/views/TimelineView.cpp:1407"
     ],
     "history.rewindOnlineReason": [
       "src/ui/dialogs/RewindVersion.cpp:67"
@@ -2761,7 +2761,7 @@
     ],
     "history.savedByPersonSnapshot": [
       "src/ui/shell/RailTimeline.cpp:323",
-      "src/ui/widgets/GraphView.cpp:634"
+      "src/ui/widgets/GraphView.cpp:639"
     ],
     "history.searchHint": [
       "src/ui/views/TimelineView.cpp:181"
@@ -2771,62 +2771,62 @@
       "src/ui/views/TimelineView.cpp:182"
     ],
     "history.snapshot": [
-      "src/ui/views/TimelineView.cpp:942"
-    ],
-    "history.snapshotDeletedFileNoVersionHere": [
-      "src/ui/views/TimelineView.cpp:1282"
-    ],
-    "history.snapshotDidntChangeAnyFiles": [
-      "src/ui/views/TimelineView.cpp:1092",
-      "src/ui/views/TimelineView.cpp:640"
-    ],
-    "history.snapshotSnapshots": [
-      "src/ui/views/TimelineView.cpp:942"
-    ],
-    "history.snapshotsIsntVersionYet": [
-      "src/ui/views/TimelineView.cpp:883"
-    ],
-    "history.snapshotsUpOneWentBack": [
-      "src/ui/views/TimelineView.cpp:943"
-    ],
-    "history.startNewVersion": [
-      "src/ui/views/TimelineView.cpp:1445"
-    ],
-    "history.startNewVersionHereMore": [
-      "src/ui/views/TimelineView.cpp:1442"
-    ],
-    "history.startVersion": [
-      "src/ui/views/TimelineView.cpp:1447"
-    ],
-    "history.startedVersionSnapshot": [
-      "src/ui/views/TimelineView.cpp:889"
-    ],
-    "history.switchVersion": [
-      "src/ui/views/TimelineView.cpp:1455"
-    ],
-    "history.throwKeptWorkAwayGood": [
-      "src/ui/views/TimelineView.cpp:1335"
-    ],
-    "history.titleBrSpanStyleColorGray": [
       "src/ui/views/TimelineView.cpp:945"
     ],
+    "history.snapshotDeletedFileNoVersionHere": [
+      "src/ui/views/TimelineView.cpp:1285"
+    ],
+    "history.snapshotDidntChangeAnyFiles": [
+      "src/ui/views/TimelineView.cpp:1095",
+      "src/ui/views/TimelineView.cpp:643"
+    ],
+    "history.snapshotSnapshots": [
+      "src/ui/views/TimelineView.cpp:945"
+    ],
+    "history.snapshotsIsntVersionYet": [
+      "src/ui/views/TimelineView.cpp:886"
+    ],
+    "history.snapshotsUpOneWentBack": [
+      "src/ui/views/TimelineView.cpp:946"
+    ],
+    "history.startNewVersion": [
+      "src/ui/views/TimelineView.cpp:1448"
+    ],
+    "history.startNewVersionHereMore": [
+      "src/ui/views/TimelineView.cpp:1445"
+    ],
+    "history.startVersion": [
+      "src/ui/views/TimelineView.cpp:1450"
+    ],
+    "history.startedVersionSnapshot": [
+      "src/ui/views/TimelineView.cpp:892"
+    ],
+    "history.switchVersion": [
+      "src/ui/views/TimelineView.cpp:1458"
+    ],
+    "history.throwKeptWorkAwayGood": [
+      "src/ui/views/TimelineView.cpp:1338"
+    ],
+    "history.titleBrSpanStyleColorGray": [
+      "src/ui/views/TimelineView.cpp:948"
+    ],
     "history.trySomethingDifferentStartingSnapshotVersion": [
-      "src/ui/views/TimelineView.cpp:1443"
+      "src/ui/views/TimelineView.cpp:1446"
     ],
     "history.versionDeletedAfterWorkBrought": [
-      "src/ui/views/TimelineView.cpp:881"
+      "src/ui/views/TimelineView.cpp:884"
     ],
     "history.viewNotes": [
-      "src/ui/views/TimelineView.cpp:1182"
+      "src/ui/views/TimelineView.cpp:1185"
     ],
     "history.viewNotesHint": [
       "src/ui/views/TimelineView.cpp:357"
     ],
     "history.wordingFixed": [
-      "src/ui/views/TimelineView.cpp:1368"
+      "src/ui/views/TimelineView.cpp:1371"
     ],
     "history.workVersionInsteadUnsavedWorkKept": [
-      "src/ui/views/TimelineView.cpp:1456"
+      "src/ui/views/TimelineView.cpp:1459"
     ],
     "historyRow.countHAgo": [
       "src/ui/widgets/TimelineDelegate.cpp:74"
@@ -3217,7 +3217,7 @@
       "src/ui/views/ChangesView.cpp:428",
       "src/ui/views/ProjectFilesView.cpp:213",
       "src/ui/views/PutAsideView.cpp:237",
-      "src/ui/views/TimelineView.cpp:458"
+      "src/ui/views/TimelineView.cpp:461"
     ],
     "leaveOut.cancel": [
       "src/ui/views/ChangesView.cpp:1391"
@@ -3646,7 +3646,7 @@
       "src/ui/widgets/ModelCompareView.cpp:65"
     ],
     "notes.aboutFile": [
-      "src/ui/views/TimelineView.cpp:1199"
+      "src/ui/views/TimelineView.cpp:1202"
     ],
     "notes.aboutFileHint": [
       "src/ui/views/TimelineView.cpp:325"
@@ -4746,8 +4746,8 @@
       "src/ui/pages/RepositoryPage.cpp:1393"
     ],
     "project.loadingVersion": [
-      "src/ui/shell/RailTimeline.cpp:1096",
-      "src/ui/views/TimelineView.cpp:713"
+      "src/ui/shell/RailTimeline.cpp:1097",
+      "src/ui/views/TimelineView.cpp:716"
     ],
     "project.newNameVersion": [
       "src/ui/pages/RepositoryPage.cpp:1279"
@@ -5379,7 +5379,7 @@
     ],
     "rail.incoming.hint": [
       "src/ui/shell/RailTimeline.cpp:327",
-      "src/ui/views/TimelineView.cpp:604"
+      "src/ui/views/TimelineView.cpp:607"
     ],
     "rail.incoming.notGotYet": [
       "src/ui/shell/RailTimeline.cpp:277"
@@ -6164,49 +6164,49 @@
       "src/ui/pages/RepositoryPage.cpp:1577"
     ],
     "tagEditor.add": [
-      "src/ui/dialogs/TagListsDialog.cpp:82"
+      "src/ui/dialogs/TagListsDialog.cpp:83"
     ],
     "tagEditor.cancel": [
-      "src/ui/dialogs/TagListsDialog.cpp:113"
+      "src/ui/dialogs/TagListsDialog.cpp:114"
     ],
     "tagEditor.centralConventionsTitle": [
-      "src/ui/dialogs/TagListsDialog.cpp:63"
+      "src/ui/dialogs/TagListsDialog.cpp:64"
     ],
     "tagEditor.centralIntro": [
-      "src/ui/dialogs/TagListsDialog.cpp:118"
+      "src/ui/dialogs/TagListsDialog.cpp:119"
     ],
     "tagEditor.centralTagsTitle": [
-      "src/ui/dialogs/TagListsDialog.cpp:65"
+      "src/ui/dialogs/TagListsDialog.cpp:66"
     ],
     "tagEditor.colour": [
-      "src/ui/dialogs/TagListsDialog.cpp:147",
+      "src/ui/dialogs/TagListsDialog.cpp:148",
       "src/ui/widgets/TagPicker.cpp:98"
     ],
     "tagEditor.colourHint": [
-      "src/ui/dialogs/TagListsDialog.cpp:146"
+      "src/ui/dialogs/TagListsDialog.cpp:147"
     ],
     "tagEditor.conventionsIntro": [
-      "src/ui/dialogs/TagListsDialog.cpp:107"
+      "src/ui/dialogs/TagListsDialog.cpp:108"
     ],
     "tagEditor.customColour": [
       "src/ui/widgets/TagPicker.cpp:108",
       "src/ui/widgets/TagPicker.cpp:116"
     ],
     "tagEditor.delete": [
-      "src/ui/dialogs/TagListsDialog.cpp:166",
+      "src/ui/dialogs/TagListsDialog.cpp:167",
       "src/ui/widgets/TagPicker.cpp:619"
     ],
     "tagEditor.rename": [
       "src/ui/widgets/TagPicker.cpp:618"
     ],
     "tagEditor.save": [
-      "src/ui/dialogs/TagListsDialog.cpp:112"
+      "src/ui/dialogs/TagListsDialog.cpp:113"
     ],
     "tagEditor.tagsIntro": [
-      "src/ui/dialogs/TagListsDialog.cpp:109"
+      "src/ui/dialogs/TagListsDialog.cpp:110"
     ],
     "tagEditor.wordPlaceholder": [
-      "src/ui/dialogs/TagListsDialog.cpp:160"
+      "src/ui/dialogs/TagListsDialog.cpp:161"
     ],
     "tagPicker.add": [
       "src/ui/widgets/TagPicker.cpp:298",

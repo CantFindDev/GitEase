@@ -55,8 +55,11 @@ bool isColor(const QString &color);
 const QList<SnapshotTag> &all();
 /// Sets the conventions of the project at `root`; an empty list forgets the project.
 void setProjectConventions(const QString &root, const QList<SnapshotTag> &conventions);
-/// The convention with `id` (any capitals) among all(), then among defaults(); null when neither has it.
+/// The convention with `id` among all(), then among defaults(); null when neither has it.
 const SnapshotTag *find(const QString &id);
+/// Whether two convention words are the same one: capitals don't count, and a dash and an
+/// underscore are one mark ("BREAKING_CHANGE" is "breaking-change").
+bool sameWord(const QString &a, const QString &b);
 
 /// `subject` split into tag, scope, breaking mark and title; only known tags are recognised.
 TaggedTitle parse(const QString &subject);

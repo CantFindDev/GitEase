@@ -70,6 +70,10 @@ QString initialsOf(const QString &name);
 /// The id a convention or tag named `name` is written as: lower case letters, digits and
 /// dashes ("Level design" → "level-design"). Empty when nothing usable is left.
 QString tagIdFor(const QString &name);
+/// The word a convention typed as `name` is written as in titles: its letters as typed, capitals
+/// and underscores kept, anything else a dash ("BREAKING CHANGE" → "BREAKING-CHANGE"). Empty when
+/// nothing usable is left.
+QString conventionWordFor(const QString &name);
 
 } // namespace ProjectConfig
 

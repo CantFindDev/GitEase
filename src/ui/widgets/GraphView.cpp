@@ -191,6 +191,11 @@ void GraphView::setTags(QHash<QString, QStringList> sets, QList<core::TagDefinit
         return;
     m_tagSets = std::move(sets);
     m_tagDefinitions = std::move(definitions);
+    conventionsChanged();
+}
+
+void GraphView::conventionsChanged()
+{
     for (CardText &text : m_cardText) {
         text.ready = false;
         text.picture = QPixmap();

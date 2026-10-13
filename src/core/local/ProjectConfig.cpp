@@ -61,7 +61,7 @@ std::optional<QList<SnapshotTag>> conventions(const QByteArray &json)
         for (const QJsonValue &value : object.value(QStringLiteral("conventions")).toArray()) {
             const QJsonObject entry = value.toObject();
             SnapshotTag convention;
-            convention.id = tagIdFor(entry.value(QStringLiteral("word")).toString());
+            convention.id = conventionWordFor(entry.value(QStringLiteral("word")).toString());
             const QString color = entry.value(QStringLiteral("color")).toString();
             if (convention.id.isEmpty())
                 continue;
@@ -239,6 +239,28 @@ QString tagIdFor(const QString &name)
         }
     }
     return id;
+}
+
+QString conventionWordFor(const QString &name)
+{
+    QString word;
+    bool dash = false;
+    QString plain = name.trimmed();
+    plain.replace(QChar(0x0131), QLatin1Char('i'));
+    for (const QChar c : plain.normalized(QString::NormalizationForm_KD)) {
+        if (c.category() == QChar::Mark_NonSpacing)
+            continue;
+        const bool letter = (c >= QLatin1Char('a') && c <= QLatin1Char('z')) || (c >= QLatin1Char('A') && c <= QLatin1Char('Z'));
+        if (letter || (c >= QLatin1Char('0') && c <= QLatin1Char('9')) || c == QLatin1Char('_')) {
+            if (dash && !word.isEmpty())
+                word += QLatin1Char('-');
+            word += c;
+            dash = false;
+        } else {
+            dash = true;
+        }
+    }
+    return word;
 }
 
 } // namespace gitease::core::ProjectConfig

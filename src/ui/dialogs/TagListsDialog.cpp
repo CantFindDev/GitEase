@@ -9,6 +9,7 @@
 #include "ui/theme/Theme.h"
 #include "ui/widgets/TagPicker.h"
 
+#include <algorithm>
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -183,8 +184,9 @@ QList<core::SnapshotTag> TagListsDialog::conventions() const
     QList<core::SnapshotTag> list;
     QStringList seen;
     for (const Entry &entry : m_conventions) {
-        const QString word = core::ProjectConfig::tagIdFor(entry.name);
-        if (word.isEmpty() || seen.contains(word))
+        const QString word = core::ProjectConfig::conventionWordFor(entry.name);
+        const bool listed = std::any_of(seen.cbegin(), seen.cend(), [&word](const QString &other) { return core::SnapshotTags::sameWord(other, word); });
+        if (word.isEmpty() || listed)
             continue;
         seen.append(word);
         const core::SnapshotTag *known = core::SnapshotTags::find(word);

@@ -82,7 +82,7 @@ void setProjectConventions(const QString &root, const QList<SnapshotTag> &conven
     for (const QList<SnapshotTag> &project : std::as_const(conventionsByRoot())) {
         for (const SnapshotTag &tag : project) {
             const bool taken = std::any_of(merged.cbegin(), merged.cend(), [&tag](const SnapshotTag &known) {
-                return known.id.compare(tag.id, Qt::CaseInsensitive) == 0;
+                return sameWord(known.id, tag.id);
             });
             if (!taken)
                 merged.append(tag);
@@ -91,11 +91,17 @@ void setProjectConventions(const QString &root, const QList<SnapshotTag> &conven
     combined() = merged;
 }
 
+bool sameWord(const QString &a, const QString &b)
+{
+    const auto plain = [](QString word) { return word.toLower().replace(QLatin1Char('_'), QLatin1Char('-')); };
+    return plain(a) == plain(b);
+}
+
 const SnapshotTag *find(const QString &id)
 {
     for (const QList<SnapshotTag> *list : {&all(), &builtIn()}) {
         for (const SnapshotTag &tag : *list) {
-            if (tag.id.compare(id, Qt::CaseInsensitive) == 0)
+            if (sameWord(tag.id, id))
                 return &tag;
         }
     }
@@ -104,7 +110,7 @@ const SnapshotTag *find(const QString &id)
 
 TaggedTitle parse(const QString &subject)
 {
-    static const QRegularExpression pattern(QStringLiteral("^([A-Za-z0-9-]+)(?:\\(([^()]*)\\))?(!)?:\\s+(.+)$"));
+    static const QRegularExpression pattern(QStringLiteral("^([A-Za-z0-9_-]+)(?:\\(([^()]*)\\))?(!)?:\\s+(.+)$"));
     const QRegularExpressionMatch match = pattern.match(subject);
     TaggedTitle parsed;
     if (!match.hasMatch() || !find(match.captured(1))) {

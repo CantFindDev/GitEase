@@ -57,6 +57,8 @@ public:
     void setTimeline(const core::Timeline &timeline);
     /// The tags each snapshot carries and the project's tags to draw them with; cards show them under their title.
     void setTags(QHash<QString, QStringList> sets, QList<core::TagDefinition> definitions);
+    /// The project's conventions changed (a word, or its colour): cards draw their titles again.
+    void conventionsChanged();
 
     /// Marks the card for `snapshotId` as chosen and glides it into view. An unknown id clears it.
     void selectSnapshot(const QString &snapshotId);

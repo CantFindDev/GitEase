@@ -414,10 +414,13 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     };
     connect(&m_state, &core::RepositoryState::tagsChanged, this, showTags);
     connect(&m_state, &core::RepositoryState::tagListsChanged, this, showTags);
+    connect(&m_state, &core::RepositoryState::tagListsChanged, m_list->viewport(), QOverload<>::of(&QWidget::update));
     if (m_graph) {
         const auto graphTags = [this] { m_graph->setTags(m_state.tagSets(), m_state.tagDefinitions()); };
         connect(&m_state, &core::RepositoryState::tagsChanged, m_graph, graphTags);
         connect(&m_state, &core::RepositoryState::tagListsChanged, m_graph, graphTags);
+        // A convention's colour is no tag's business, so the tags above may read the same.
+        connect(&m_state, &core::RepositoryState::tagListsChanged, m_graph, &GraphView::conventionsChanged);
     }
     m_showTags = showTags;
     detailsLayout->addWidget(m_descriptionCard);
