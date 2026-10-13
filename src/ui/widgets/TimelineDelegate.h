@@ -16,6 +16,8 @@ public:
     static QColor laneColor(int colorIndex);
     static QString dayHeading(const QDate &date, const QDate &today);
     static QString friendlyTime(const QDateTime &when, const QDateTime &now);
+    /// The date and time for a snapshot's own page, said once: today's and yesterday's also say how long ago.
+    static QString fullTime(const QDateTime &when, const QDateTime &now);
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;

@@ -147,7 +147,7 @@ ReservedFilesView::ReservedFilesView(core::IGitBackend &backend, const platform:
     , m_scroll(new QScrollArea(this))
     , m_list(new QWidget(this))
     , m_rows(new QVBoxLayout(m_list))
-    , m_empty(new EmptyState(QStringLiteral("lock"), core::L(QStringLiteral("reserved.emptyTitle")),
+    , m_empty(new EmptyState(MascotFace::Calm, core::L(QStringLiteral("reserved.emptyTitle")),
                              core::L(QStringLiteral("reserved.emptyBody")), this))
 {
     auto *header = new PaneHeader(QStringLiteral("lock"), core::L(QStringLiteral("reserved.title")), this);

@@ -134,6 +134,16 @@ void SegmentedToggle::setCurrentIndex(int index)
     emit currentIndexChanged(index);
 }
 
+void SegmentedToggle::clearCurrentIndex()
+{
+    if (m_current < 0)
+        return;
+    m_current = -1;
+    m_slideFrom = QRectF();
+    setAccessibleDescription(QString());
+    update();
+}
+
 int SegmentedToggle::segmentWidthWithWords(int index) const
 {
     const int iconSize = Theme::instance().size(QStringLiteral("icon.sm"), 16);
@@ -379,7 +389,7 @@ void Switch::paintEvent(QPaintEvent *)
     const qreal knob = track.height() - 4;
     const qreal x = track.left() + 2 + (track.width() - knob - 4) * on;
     painter.setPen(Qt::NoPen);
-    painter.setBrush(theme.color(on > 0.5 ? QStringLiteral("color.text.onAccent") : QStringLiteral("color.text.primary")));
+    painter.setBrush(theme.color(on > 0.5 ? QStringLiteral("color.text.onAccent") : QStringLiteral("color.text.muted")));
     painter.drawRoundedRect(QRectF(x, track.top() + 2, knob, knob), radius - 1, radius - 1);
     if (!text().isEmpty()) {
         painter.setPen(palette().color(isEnabled() ? QPalette::WindowText : QPalette::PlaceholderText));

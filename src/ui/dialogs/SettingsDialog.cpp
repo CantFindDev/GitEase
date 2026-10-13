@@ -38,7 +38,7 @@ namespace {
 /// like a dialog's minimum width, not a token.
 constexpr int kControlWidth = 220;
 /// The width of the list of sections on the left.
-constexpr int kSidebarWidth = 230;
+constexpr int kSidebarWidth = 264;
 
 /// A combo box at the shared control width.
 QComboBox *choice(QWidget *parent)
@@ -314,8 +314,8 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     layout->setSpacing(0);
     layout->addWidget(sidebar);
     layout->addLayout(content, 1);
-    setMinimumSize(760, 500);
-    resize(880, 600);
+    setMinimumSize(794, 500);
+    resize(914, 600);
     applyFilter();
     m_search->setFocus();
 }

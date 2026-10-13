@@ -3,6 +3,7 @@
 #include "core/local/SharedRecords.h"
 #include "ui/components/Paint.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Mascot.h"
 #include "ui/theme/Theme.h"
 
 #include <QBuffer>
@@ -76,10 +77,17 @@ void paintProjectBadge(QPainter &painter, const QRectF &rect, const core::Projec
         painter.restore();
         return;
     }
+    if (shown.icon.isEmpty()) {
+        const QPixmap capybara = capybaraPixmap(capybaraFor(shown.name), int(std::ceil(rect.width())));
+        painter.setClipPath(avatarShape(rect), Qt::IntersectClip);
+        painter.drawPixmap(rect, capybara, QRectF(capybara.rect()));
+        painter.restore();
+        return;
+    }
     painter.setPen(Qt::NoPen);
     painter.setBrush(theme.avatarColor(std::max(0, shown.colorIndex)));
     painter.drawPath(avatarShape(rect));
-    if (!shown.icon.isEmpty() && shown.icon != core::ProjectConfig::kPictureIcon) {
+    if (shown.icon != core::ProjectConfig::kPictureIcon && shown.icon != core::ProjectConfig::kLettersIcon) {
         const qreal inset = rect.width() * 0.2;
         const QRectF glyph = rect.adjusted(inset, inset, -inset, -inset);
         const qreal ratio = painter.device() ? painter.device()->devicePixelRatioF() : 1.0;

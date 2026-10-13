@@ -44,11 +44,14 @@ QByteArray withVersionColor(const QByteArray &json, const QString &name, int ind
 inline constexpr QLatin1StringView kPicturePath{".gitease/project-picture.png"};
 /// The icon name that means "the project's own picture" rather than a registry icon.
 inline constexpr QLatin1StringView kPictureIcon{"@picture"};
+/// The icon name that means "the name's first letters on the colour"; no icon at all is the
+/// project's own capybara.
+inline constexpr QLatin1StringView kLettersIcon{"@letters"};
 
 /// What the team calls the project and how it is drawn in tabs and lists.
 struct ProjectLook {
     QString name;        ///< empty: the folder's name
-    QString icon;        ///< a registry icon name; empty: the name's initials
+    QString icon;        ///< a registry icon name, kPictureIcon or kLettersIcon; empty: its own capybara
     int colorIndex = -1; ///< into the avatar colours; negative: picked from the name
 
     bool operator==(const ProjectLook &) const = default;

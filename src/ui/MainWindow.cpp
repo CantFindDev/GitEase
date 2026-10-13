@@ -107,12 +107,14 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     connect(m_picker, &ProfilePickerPage::editRequested, this, [this](const QString &id) { ProfileDialog(m_session, id, this).exec(); });
     connect(m_onboarding, &OnboardingPage::finished, this, &MainWindow::finishOnboarding);
     connect(m_pages, &QStackedWidget::currentChanged, this, [this] {
-        m_statusBar->setVisible(m_pages->currentWidget() != m_onboarding && m_pages->currentWidget() != m_picker);
+        const QWidget *page = m_pages->currentWidget();
+        m_statusBar->setVisible(page != m_onboarding && page != m_picker && page != m_gitMissingPage);
     });
     connect(m_onboarding, &OnboardingPage::openFolderRequested, this, &MainWindow::chooseFolder);
     connect(m_onboarding, &OnboardingPage::downloadRequested, this, &MainWindow::downloadProject);
     setCentralWidget(m_pages);
     setStatusBar(m_statusBar);
+    m_statusBar->hide();
 
     // The 3D preview draws through the GPU, and the first time such a widget appears Qt switches
     // the whole window over to GPU compositing, which redraws everything in a visible flash. A

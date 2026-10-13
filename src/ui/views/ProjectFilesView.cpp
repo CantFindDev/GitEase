@@ -106,7 +106,7 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     , m_summary(new QLabel(this))
     , m_stack(new QStackedWidget(this))
     , m_tree(new GuidedTree(m_stack))
-    , m_empty(new EmptyState(QStringLiteral("folder"), QString(), QString(), m_stack))
+    , m_empty(new EmptyState(MascotFace::Calm, QString(), QString(), m_stack))
     , m_preview(new DiffView(&settings, this))
     , m_sizeWatcher(new QFutureWatcher<DiskFacts>(this))
 {
@@ -182,13 +182,13 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     auto *toolbar = new QHBoxLayout;
     toolbar->setSpacing(themeSpace(QStringLiteral("sm")));
     toolbar->addWidget(m_search, 2);
+    toolbar->addWidget(m_summary);
     toolbar->addStretch(1);
     m_arrange->addTo(toolbar);
     auto *countRow = new QHBoxLayout;
     countRow->setSpacing(themeSpace(QStringLiteral("sm")));
-    countRow->addWidget(m_summary);
-    countRow->addStretch(1);
     countRow->addWidget(m_side);
+    countRow->addStretch(1);
     countRow->addWidget(m_differences);
     auto *left = new QWidget(this);
     auto *leftLayout = new QVBoxLayout(left);
@@ -299,6 +299,7 @@ void ProjectFilesView::reload()
     const auto failed = [this](const core::UserFacingError &error) {
         m_loading = false;
         m_skeleton->stop();
+        m_empty->setFace(MascotFace::Sad);
         m_empty->setText(error.title(), error.message());
         m_stack->setCurrentWidget(m_empty);
     };
@@ -323,6 +324,7 @@ void ProjectFilesView::rebuildList()
     m_delegate->setRepositoryRoot(online ? QString() : m_state.root());
 
     if (!m_files.available) {
+        m_empty->setFace(MascotFace::Calm);
         m_empty->setText(core::L(QStringLiteral("files.notOnlineTitle")), core::L(QStringLiteral("files.notOnlineBody")));
         m_stack->setCurrentWidget(m_empty);
         m_model->setFiles({});
@@ -369,6 +371,7 @@ void ProjectFilesView::rebuildList()
     m_tree->expandToDepth(0);
     takeWantedPath();
     if (list.isEmpty()) {
+        m_empty->setFace(MascotFace::Calm);
         m_empty->setText(core::L(QStringLiteral("files.emptyTitle")), core::L(QStringLiteral("files.emptyBody")));
         m_stack->setCurrentWidget(m_empty);
     } else {

@@ -1,6 +1,7 @@
 #include "ui/theme/StudioStyle.h"
 
 #include "ui/theme/Icons.h"
+#include "ui/theme/Mascot.h"
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
@@ -428,12 +429,29 @@ int StudioStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, con
         return themeSpace(QStringLiteral("sm"));
     case PM_SplitterWidth:
         return Theme::instance().size(QStringLiteral("splitterHandle"), 6);
+    case PM_MessageBoxIconSize:
+        return Theme::instance().size(QStringLiteral("mascot.md"), 64);
     case PM_ExclusiveIndicatorHeight:
         return Theme::instance().size(QStringLiteral("icon.sm"), 16) + 2;
     case PM_ExclusiveIndicatorWidth:
         return 2 * (Theme::instance().size(QStringLiteral("icon.sm"), 16) + 2) - 2;
     default:
         return QProxyStyle::pixelMetric(metric, option, widget);
+    }
+}
+
+QIcon StudioStyle::standardIcon(StandardPixmap standardIcon, const QStyleOption *option, const QWidget *widget) const
+{
+    switch (standardIcon) {
+    case SP_MessageBoxInformation:
+        return QIcon(themeMascot(MascotFace::Calm, QStringLiteral("md")));
+    case SP_MessageBoxQuestion:
+    case SP_MessageBoxWarning:
+        return QIcon(themeMascot(MascotFace::Worried, QStringLiteral("md")));
+    case SP_MessageBoxCritical:
+        return QIcon(themeMascot(MascotFace::Sad, QStringLiteral("md")));
+    default:
+        return QProxyStyle::standardIcon(standardIcon, option, widget);
     }
 }
 

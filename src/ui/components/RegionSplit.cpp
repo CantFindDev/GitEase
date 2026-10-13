@@ -292,13 +292,19 @@ RegionSplit::RegionSplit(const QString &screen, QWidget *fixedRegion, QWidget *m
     });
     connect(&layouts, &RegionLayouts::viewerPinnedChanged, this, &RegionSplit::setPinned);
     m_floatShare = m_settings.viewerFloatShare();
-    m_pinned = !layouts.viewerPinned();
     setPinned(layouts.viewerPinned());
 }
 
 void RegionSplit::apply(const core::RegionArrangement &arrangement)
 {
     m_arrangement = arrangement;
+    const bool docked = m_wantsPinned && hasRoomToDock();
+    if (docked && !m_pinned) {
+        dock(true);
+        return;
+    }
+    if (!docked && m_pinned)
+        dock(false);
     if (!m_pinned) {
         m_splitter->insertWidget(0, m_fixed);
         if (m_float->isVisible())
@@ -340,15 +346,30 @@ void RegionSplit::moveTo(core::RegionSlot slot)
 
 void RegionSplit::setPinned(bool pinned)
 {
-    if (pinned == m_pinned)
-        return;
-    m_pinned = pinned;
+    m_wantsPinned = pinned;
     m_pin->setChecked(pinned);
     const QString tip = Shortcuts::tip(core::L(pinned ? QStringLiteral("layout.unpin") : QStringLiteral("layout.pin")),
                                        QStringLiteral("toggleViewer"));
     m_pin->setToolTip(tip);
     m_pin->setAccessibleName(tip);
-    if (pinned) {
+    dock(pinned && hasRoomToDock());
+}
+
+bool RegionSplit::hasRoomToDock() const
+{
+    if (!isVisible() || !core::isSideBySide(m_arrangement.slot))
+        return true;
+    const Theme &theme = Theme::instance();
+    return width() >= theme.size(QStringLiteral("pane.workspaceMin"), 380) + theme.size(QStringLiteral("pane.inspectorMin"), 300)
+                          + m_splitter->handleWidth();
+}
+
+void RegionSplit::dock(bool docked)
+{
+    if (docked == m_pinned)
+        return;
+    m_pinned = docked;
+    if (docked) {
         qApp->removeEventFilter(this);
         m_float->hide();
         apply(m_arrangement);
@@ -484,8 +505,23 @@ void RegionSplit::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     m_overlay->setGeometry(rect());
+    fitDocking();
     if (m_float->isVisible())
         placeFloat();
+}
+
+void RegionSplit::fitDocking()
+{
+    const bool wasDocked = m_pinned;
+    dock(m_wantsPinned && hasRoomToDock());
+    if (wasDocked && !m_pinned)
+        dismiss();
+}
+
+void RegionSplit::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    fitDocking();
 }
 
 void RegionSplit::hideEvent(QHideEvent *event)

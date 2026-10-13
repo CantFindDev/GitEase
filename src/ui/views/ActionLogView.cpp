@@ -129,7 +129,7 @@ ActionLogView::ActionLogView(const core::RepositoryState &state, QWidget *parent
     , m_state(state)
     , m_pages(new QStackedWidget(this))
     , m_list(new QListWidget(this))
-    , m_empty(new EmptyState(QStringLiteral("log"), core::L(QStringLiteral("actionLog.emptyTitle")),
+    , m_empty(new EmptyState(MascotFace::Calm, core::L(QStringLiteral("actionLog.emptyTitle")),
                              core::L(QStringLiteral("actionLog.emptyBody")), this))
 {
     m_list->setItemDelegate(new ActionCardDelegate(m_list));

@@ -93,6 +93,7 @@ private:
     EmptyState *m_empty;
     QLabel *m_count;
     QLabel *m_target;
+    QWidget *m_writeRow = nullptr; ///< the line saying what a note would be about and the box to write it; hidden with no notes shown
     QLineEdit *m_text;
     QPushButton *m_post;
     QPushButton *m_showSnapshot;

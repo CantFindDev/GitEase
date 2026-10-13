@@ -79,7 +79,7 @@ protected:
                 const QRectF chip(left, cursor.top(), right - left, cursor.height());
                 painter.setPen(QPen(themeColor(QStringLiteral("color.accent.text")), 1));
                 painter.setBrush(fill);
-                painter.drawRoundedRect(chip, chip.height() / 2, chip.height() / 2);
+                painter.drawRoundedRect(chip, themeRadius(QStringLiteral("sm")), themeRadius(QStringLiteral("sm")));
             }
         }
     }

@@ -8,6 +8,7 @@
 #include "core/i18n/Localization.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/FileRefCompleter.h"
+#include "ui/components/FlowLayout.h"
 #include "ui/components/MentionCompleter.h"
 #include "ui/components/Paint.h"
 #include "ui/theme/Motion.h"
@@ -46,6 +47,8 @@ constexpr int kTitleMaxLength = 72;
 // The description grows with its text until it is this share of the window's height, then
 // scrolls, so the buttons and the file list below always keep their room.
 constexpr double kDescriptionMostOfView = 0.5;
+// In a short window the resting height is at most this share of it, so the file list keeps some room.
+constexpr double kDescriptionRestMostOfView = 0.15;
 // Dragged by hand the description may be as short as this, and take this much of the window.
 constexpr int kDescriptionDragMinLines = 2;
 constexpr double kDescriptionDragMostOfView = 0.75;
@@ -203,7 +206,6 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_putAside = new PillButton(core::L(QStringLiteral("composer.putAside")), PillButton::Variant::Secondary, this);
     m_putAside->setIconName(QStringLiteral("put-aside"));
     m_putAside->setInkToken(QStringLiteral("color.action.putAside"));
-    m_wordy.append({m_putAside, m_putAside->text()});
     m_putAside->setToolTip(Shortcuts::tip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")), QStringLiteral("putAside")));
     connect(m_putAside, &QPushButton::clicked, this, &SnapshotComposer::putAsideRequested);
     connect(modes, &QActionGroup::triggered, this, [this] {
@@ -239,13 +241,16 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     });
     connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
 
-    m_actions = new QHBoxLayout;
-    m_actions->setSpacing(themeSpace(QStringLiteral("sm")));
-    m_actions->addWidget(m_tags, 0, Qt::AlignVCenter);
-    m_actions->addWidget(m_addNote, 0, Qt::AlignVCenter);
-    m_actions->addWidget(m_putAside, 0, Qt::AlignVCenter);
-    m_actions->addStretch(1);
-    m_actions->addWidget(m_save, 0, Qt::AlignVCenter);
+    m_actionBar = new QWidget(this);
+    m_actions = new FlowLayout(m_actionBar, themeSpace(QStringLiteral("sm")));
+    m_actions->setContentsMargins(0, 0, 0, 0);
+    m_actions->addWidget(m_tags);
+    m_actions->addWidget(m_addNote);
+    m_actions->addWidget(m_putAside);
+    m_actionRow = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_actionRow->setSpacing(themeSpace(QStringLiteral("sm")));
+    m_actionRow->addWidget(m_actionBar, 1);
+    m_actionRow->addWidget(m_save, 0, Qt::AlignRight | Qt::AlignTop);
 
     // Roomier at the sides than top and bottom, like a card's text; the title, the rule under it
     // and the description share one left edge, and the button row sits a clear step below.
@@ -268,7 +273,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     layout->addSpacing(themeSpace(QStringLiteral("sm"))); // the rule is drawn in the middle of this
     layout->addWidget(m_description);
     layout->addSpacing(themeSpace(QStringLiteral("sm")));
-    layout->addLayout(m_actions);
+    layout->addLayout(m_actionRow);
     layout->addWidget(m_hint);
     layout->addWidget(m_noteBox);
 
@@ -328,7 +333,8 @@ void SnapshotComposer::fitDescription()
     const int text = std::max(1, (wrapped.height() + line - 1) / line) * line + 4;
     // At rest the box is the height the person dragged it to, or 7 lines; longer text grows it up to
     // half the window, so a box dragged taller than that stays as it is.
-    const int rest = m_chosenHeight > 0 ? clampChosenHeight(m_chosenHeight) : kDescriptionMinLines * line + 4;
+    const int shortWindowRest = std::max(kDescriptionDragMinLines * line + 4, int(window()->height() * kDescriptionRestMostOfView));
+    const int rest = m_chosenHeight > 0 ? clampChosenHeight(m_chosenHeight) : std::min(kDescriptionMinLines * line + 4, shortWindowRest);
     const int wanted = std::max(rest, std::min(text, int(window()->height() * kDescriptionMostOfView)));
     // Only text taller than the box scrolls; the box's own line count can lag behind and show a bar.
     m_description->setVerticalScrollBarPolicy(wanted < text ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
@@ -596,6 +602,7 @@ void SnapshotComposer::updateButton()
                                       : count);
     }
     m_save->updateGeometry();
+    fitActions();
 
     // The line under the button says how to save, or that no file is ticked; a missing title shows
     // only as the greyed Save (owner 2026-10-01).
@@ -615,32 +622,23 @@ void SnapshotComposer::setFileSource(std::function<QStringList()> firstFiles, st
 
 void SnapshotComposer::addAction(QWidget *action)
 {
-    m_actions->insertWidget(m_actions->count() - 2, action, 0, Qt::AlignVCenter);
-    if (auto *pill = qobject_cast<PillButton *>(action))
-        m_wordy.append({pill, pill->text()});
+    action->setParent(m_actionBar);
+    m_actions->addWidget(action);
     fitActions();
 }
 
 void SnapshotComposer::fitActions()
 {
-    const int room = width() - 2 * themeSpace(QStringLiteral("lg"));
     const QString noteText = core::L(m_noteDraft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.leaveNote"));
-    const auto wordyWidth = [this](const PillButton *button, const QString &text) {
-        return button->fontMetrics().horizontalAdvance(text) + 2 * themeSpace(QStringLiteral("xl")) + m_actions->spacing();
-    };
-    int needed = m_save->sizeHint().width() + wordyWidth(m_addNote, noteText);
-    for (const Wordy &wordy : std::as_const(m_wordy))
-        needed += wordyWidth(wordy.button, wordy.text);
-    const bool compact = needed > room;
-    for (const Wordy &wordy : std::as_const(m_wordy)) {
-        const QString text = compact ? QString() : wordy.text;
-        if (wordy.button->text() != text)
-            wordy.button->setText(text);
-    }
-    const QString shownNote = compact ? QString() : noteText;
-    if (m_addNote->text() != shownNote)
-        m_addNote->setText(shownNote);
+    if (m_addNote->text() != noteText)
+        m_addNote->setText(noteText);
     m_addNote->setToolTip(core::L(m_noteDraft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.addNoteHint")));
+    const int whole = std::max(1, width() - 2 * themeSpace(QStringLiteral("lg")));
+    const int beside = std::max(1, whole - m_save->sizeHint().width() - m_actionRow->spacing());
+    const int oneLine = m_save->sizeHint().height();
+    const bool stacked = m_actions->heightForWidth(beside) > 2 * oneLine + themeSpace(QStringLiteral("sm"));
+    m_actionRow->setDirection(stacked ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    m_actionBar->setFixedHeight(m_actions->heightForWidth(stacked ? whole : beside));
 }
 
 void SnapshotComposer::resizeEvent(QResizeEvent *event)

@@ -15,10 +15,14 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSettings>
+#include <QStandardPaths>
 
 namespace gitease::platform {
 namespace {
 
+/// How long prefersReducedMotion waits for gsettings to answer.
+constexpr int kGsettingsWaitMs = 300;
 
 class LinuxPlatform final : public IPlatform {
 public:
@@ -62,9 +66,25 @@ public:
 
     QString preferredWidgetStyle() const override { return {}; }
 
-    // The desktops disagree about where this setting lives (GNOME, KDE and the rest each have
-    // their own); until one of them is a platform GitEase ships to, the Settings switch decides.
-    bool prefersReducedMotion() const override { return false; }
+    /// KDE's animation speed set to none, or GNOME's animations switched off; false on other desktops.
+    /// Asks gsettings and waits for it briefly, so it is for startup and settings changes only.
+    bool prefersReducedMotion() const override
+    {
+        const QString kdeGlobals = QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("kdeglobals"));
+        if (!kdeGlobals.isEmpty()) {
+            const QSettings kde(kdeGlobals, QSettings::IniFormat);
+            bool isNumber = false;
+            const double factor = kde.value(QStringLiteral("KDE/AnimationDurationFactor")).toDouble(&isNumber);
+            if (isNumber && factor <= 0.0)
+                return true;
+        }
+        QProcess gsettings;
+        gsettings.start(QStringLiteral("gsettings"),
+                        {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("enable-animations")});
+        if (!gsettings.waitForFinished(kGsettingsWaitMs) || gsettings.exitCode() != 0)
+            return false;
+        return gsettings.readAllStandardOutput().trimmed() == "false";
+    }
     bool usesCustomTitleBar() const override { return true; }
     bool installCustomFrame(quintptr, CustomFrame) const override { return false; }
 

@@ -34,6 +34,7 @@ add_library(gitease_core STATIC
     core/model/FileChange.h
     core/model/FileLock.h              core/model/FileLock.cpp
     core/model/People.h                core/model/People.cpp
+    core/model/CapybaraLook.h          core/model/CapybaraLook.cpp
     core/model/LargeFileSetup.h
     core/model/FileDiff.h
     core/model/ProjectFiles.h
@@ -173,6 +174,7 @@ add_library(gitease_ui STATIC
     ui/theme/Theme.h                 ui/theme/Theme.cpp
     ui/theme/StudioStyle.h         ui/theme/StudioStyle.cpp
     ui/theme/Icons.h                 ui/theme/Icons.cpp
+    ui/theme/Mascot.h                ui/theme/Mascot.cpp
     ui/theme/Motion.h                ui/theme/Motion.cpp
     ui/dialogs/IconGalleryDialog.h   ui/dialogs/IconGalleryDialog.cpp
     ui/dialogs/ShortcutsDialog.h     ui/dialogs/ShortcutsDialog.cpp
@@ -205,6 +207,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/ProfileDialog.h       ui/dialogs/ProfileDialog.cpp
     ui/dialogs/PictureCropDialog.h   ui/dialogs/PictureCropDialog.cpp
     ui/dialogs/PictureDialog.h       ui/dialogs/PictureDialog.cpp
+    ui/dialogs/CapybaraDialog.h      ui/dialogs/CapybaraDialog.cpp
     ui/components/PictureEditor.h    ui/components/PictureEditor.cpp
     ui/dialogs/LargeFilesDialog.h    ui/dialogs/LargeFilesDialog.cpp
     ui/dialogs/LeaveVisitDialog.h    ui/dialogs/LeaveVisitDialog.cpp

@@ -1,5 +1,6 @@
 #include "ui/pages/GitMissingPage.h"
 #include "core/i18n/Localization.h"
+#include "ui/components/Buttons.h"
 #include "ui/components/PageScale.h"
 #include "ui/theme/Theme.h"
 
@@ -24,11 +25,14 @@ constexpr int kColumnWidth = 560;
 
 GitMissingPage::GitMissingPage(QWidget *parent)
     : QWidget(parent)
+    , m_picture(new QLabel(this))
     , m_title(new QLabel(this))
     , m_body(new QLabel(this))
-    , m_downloadButton(new QPushButton(core::L(QStringLiteral("gitMissing.downloadGit")), this))
-    , m_checkAgainButton(new QPushButton(core::L(QStringLiteral("gitMissing.checkAgain")), this))
+    , m_downloadButton(new PillButton(core::L(QStringLiteral("gitMissing.downloadGit")), PillButton::Variant::Primary, this))
+    , m_checkAgainButton(new PillButton(core::L(QStringLiteral("gitMissing.checkAgain")), PillButton::Variant::Secondary, this))
 {
+    m_downloadButton->setIconName(QStringLiteral("get"));
+    m_checkAgainButton->setIconName(QStringLiteral("refresh"));
     QFont titleFont = themeFont(QStringLiteral("hero"));
     titleFont.setBold(true);
     m_title->setFont(titleFont);
@@ -43,6 +47,7 @@ GitMissingPage::GitMissingPage(QWidget *parent)
     connect(m_checkAgainButton, &QPushButton::clicked, this, &GitMissingPage::checkAgainRequested);
 
     auto *buttons = new QHBoxLayout;
+    buttons->setSpacing(themeSpace(QStringLiteral("sm")));
     buttons->addWidget(m_downloadButton);
     buttons->addWidget(m_checkAgainButton);
     buttons->addStretch();
@@ -51,6 +56,7 @@ GitMissingPage::GitMissingPage(QWidget *parent)
     auto *column = new QVBoxLayout(m_column);
     column->setContentsMargins(0, 0, 0, 0);
     column->addStretch(1);
+    column->addWidget(m_picture, 0, Qt::AlignLeft);
     column->addWidget(m_title);
     column->addWidget(m_body);
     m_gap = new QSpacerItem(0, themeSpace(QStringLiteral("md")), QSizePolicy::Minimum, QSizePolicy::Fixed);
@@ -73,12 +79,19 @@ void GitMissingPage::resizeEvent(QResizeEvent *event)
     applyScale(pageScale(event->size(), kDesignSize));
 }
 
+void GitMissingPage::setFace(MascotFace face)
+{
+    m_face = face;
+    m_picture->setPixmap(mascotPixmap(face, scaled(Theme::instance().size(QStringLiteral("mascot.lg"), 96), m_scale)));
+}
+
 void GitMissingPage::applyScale(double scale)
 {
+    m_scale = scale;
+    setFace(m_face);
     m_title->setFont(scaledFont(QStringLiteral("hero"), scale, true));
     m_body->setFont(scaledFont(QStringLiteral("md"), scale));
-    for (QPushButton *button : {m_downloadButton, m_checkAgainButton})
-    {
+    for (PillButton *button : {m_downloadButton, m_checkAgainButton}) {
         button->setFont(scaledFont(QStringLiteral("md"), scale));
         button->setMinimumHeight(scaled(Theme::instance().size(QStringLiteral("control"), 28), scale));
     }
@@ -89,6 +102,7 @@ void GitMissingPage::applyScale(double scale)
 
 void GitMissingPage::showSearching()
 {
+    setFace(MascotFace::Calm);
     m_title->setText(core::L(QStringLiteral("gitMissing.gettingReadyMore")));
     m_body->setText(core::L(QStringLiteral("gitMissing.giteaseLookingGitComputer")));
     m_downloadButton->hide();
@@ -97,6 +111,7 @@ void GitMissingPage::showSearching()
 
 void GitMissingPage::showMissing(const platform::GitInstallHelp &help)
 {
+    setFace(MascotFace::Sad);
     showHelp(core::L(QStringLiteral("gitMissing.%1.title").arg(help.id)),
              core::L(QStringLiteral("gitMissing.giteaseUsesFreeToolCalledGit")), help);
 }
@@ -104,6 +119,7 @@ void GitMissingPage::showMissing(const platform::GitInstallHelp &help)
 void GitMissingPage::showTooOld(const platform::GitInstallHelp &help, const QString &foundVersion,
                                 const QString &requiredVersion)
 {
+    setFace(MascotFace::Worried);
     showHelp(core::L(QStringLiteral("gitMissing.gitNeedsUpdate")),
              core::L(QStringLiteral("gitMissing.computerHasGitVersionButGitease"), {{QStringLiteral("version"), foundVersion}, {QStringLiteral("version2"), requiredVersion}}),
              help);

@@ -2,6 +2,7 @@
 
 #include "core/model/FileChange.h"
 #include "ui/components/Paint.h"
+#include "ui/theme/Mascot.h"
 
 #include <QLabel>
 #include <QWidget>
@@ -52,20 +53,26 @@ public:
     explicit SectionLabel(const QString &text, QWidget *parent = nullptr);
 };
 
-// A calm empty screen: a muted icon, a title, one or two sentences on what to do next, and at most
-// one button. Never an error colour (docs/ui/07 §1).
+/// A calm empty screen: the capybara, a title, one or two sentences on what to do next and at most
+/// one button, together on a card in the middle. Never an error colour (docs/ui/07 §1).
 class EmptyState final : public QWidget {
     Q_OBJECT
 public:
-    EmptyState(const QString &iconName, const QString &title, const QString &body, QWidget *parent = nullptr);
+    EmptyState(MascotFace face, const QString &title, const QString &body, QWidget *parent = nullptr);
 
     void setText(const QString &title, const QString &body);
+    /// Changes the capybara's face, for a screen whose message changes.
+    void setFace(MascotFace face);
 
     // Adds the one button; returns it so the caller can connect it.
     PillButton *setButton(const QString &text, const QString &iconName = {});
 
+protected:
+    void paintEvent(QPaintEvent *event) override;
+
 private:
-    QLabel *m_icon;
+    QWidget *m_box;
+    QLabel *m_picture;
     QLabel *m_title;
     QLabel *m_body;
     QVBoxLayout *m_layout;

@@ -1,3 +1,4 @@
+#include "core/model/CapybaraLook.h"
 #include "core/model/People.h"
 
 #include <QTest>
@@ -16,6 +17,7 @@ private slots:
     void initialsFallBackToEmailThenQuestionMark();
     void avatarIndexIsStableAndCaseBlind();
     void avatarIndexStaysInRange();
+    void aSeedAlwaysGetsTheSameCapybara();
 };
 
 void TestPeople::initialsFromFirstAndLastWord()
@@ -60,6 +62,28 @@ void TestPeople::avatarIndexStaysInRange()
         QVERIFY(index >= 0 && index < 8);
     }
     QCOMPARE(People::avatarIndex(QStringLiteral("a@b"), {}, 0), 0);
+}
+
+void TestPeople::aSeedAlwaysGetsTheSameCapybara()
+{
+    const Capybara::Choices choices{{QStringLiteral("blue"), QStringLiteral("pink"), QStringLiteral("mint")},
+                                    {QStringLiteral("calm"), QStringLiteral("happy")},
+                                    {QStringLiteral("smile"), QStringLiteral("open"), QStringLiteral("teeth")},
+                                    {QStringLiteral("none"), QStringLiteral("sprout"), QStringLiteral("crown"), QStringLiteral("bow")}};
+    const CapybaraLook ada = Capybara::lookFor(QStringLiteral("ada@example.com"), choices);
+    QCOMPARE(Capybara::lookFor(QStringLiteral("  ADA@Example.com "), choices), ada);
+    QVERIFY(choices.palettes.contains(ada.palette));
+    QVERIFY(choices.eyes.contains(ada.eyes));
+    QVERIFY(choices.mouths.contains(ada.mouth));
+    QVERIFY(choices.items.contains(ada.item));
+
+    QSet<QString> seen;
+    for (int person = 0; person < 40; ++person) {
+        const CapybaraLook look = Capybara::lookFor(QStringLiteral("person%1@example.com").arg(person), choices);
+        seen.insert(look.palette + look.eyes + look.mouth + look.item);
+    }
+    QVERIFY(seen.size() > 10);
+    QCOMPARE(Capybara::lookFor(QStringLiteral("ada"), {}), CapybaraLook());
 }
 
 QTEST_MAIN(TestPeople)

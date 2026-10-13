@@ -84,8 +84,8 @@ void paintAddCircle(QPainter &painter, const QRectF &rect, bool hovered);
 /// new green, deleted red, renamed blue, two-sided orange) and its glyph in the mark ink.
 void paintChangeBadge(QPainter &painter, const QRectF &rect, core::ChangeKind kind);
 
-// Draws a round avatar: the person's profile picture when GitEase knows one, otherwise their
-// initials on their stable colour.
+// Draws an avatar: the person's profile picture when GitEase knows one, otherwise the capybara
+// their email (or name) always gets (capybaraFor).
 /// How round a profile picture's corners are for a picture `side` wide: profile pictures are rounded
 /// squares (the owner, 2026-10-06), `size.avatar.roundness` of their side.
 qreal avatarRadius(qreal side);
@@ -93,7 +93,7 @@ qreal avatarRadius(qreal side);
 QPainterPath avatarShape(const QRectF &square);
 
 void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email);
-/// Draws a round avatar from `picture`, or the initials when it is null.
+/// Draws an avatar from `picture`, or the person's capybara when it is null.
 void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email, const QPixmap &picture);
 
 } // namespace gitease::ui

@@ -128,7 +128,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     , m_discardSelected(new PillButton(core::L(QStringLiteral("changes.discardDots")), PillButton::Variant::Danger, this))
     , m_discardDeciding(new PillButton(core::L(QStringLiteral("changes.discardDots")), PillButton::Variant::Danger, this))
     , m_files(new QTreeView(this))
-    , m_emptyState(new EmptyState(QStringLiteral("check"), core::L(QStringLiteral("changes.emptyTitle")),
+    , m_emptyState(new EmptyState(MascotFace::Calm, core::L(QStringLiteral("changes.emptyTitle")),
                                   core::L(QStringLiteral("changes.emptyBody")), this))
     , m_composer(new SnapshotComposer(this))
     , m_draftTimer(new QTimer(this))
@@ -347,7 +347,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
                              [this](const QList<core::TagDefinition> &tags) { whenSucceeded(this, m_backend.saveTagLists(std::nullopt, tags), [] {}); });
     auto *searchRow = new QHBoxLayout;
     searchRow->setSpacing(themeSpace(QStringLiteral("sm")));
-    searchRow->addWidget(m_search, 2);
+    m_search->setMaximumWidth(Theme::instance().size(QStringLiteral("searchMax"), 420));
+    searchRow->addWidget(m_search, 100);
     searchRow->addStretch(1);
     searchRow->addWidget(m_showLeftOut);
     m_searchRow = searchRow;
@@ -579,9 +580,11 @@ void ChangesView::updateCounts()
     const bool searching = !m_model.filter().isEmpty();
     const bool nothingMatches = searching && m_model.visibleFileCount() == 0 && total > 0;
     if (nothingMatches) {
+        m_emptyState->setFace(MascotFace::Surprised);
         m_emptyState->setText(core::L(QStringLiteral("changes.nothingMatchesSearch"),
                                       {{QStringLiteral("text"), m_model.filter()}}), QString());
     } else if (total == 0) {
+        m_emptyState->setFace(MascotFace::Calm);
         m_emptyState->setText(core::L(QStringLiteral("changes.emptyTitle")), core::L(QStringLiteral("changes.emptyBody")));
     }
     const bool waiting = m_skeleton->isLoading();

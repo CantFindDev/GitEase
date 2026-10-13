@@ -107,15 +107,19 @@ public:
 
     /// Where a snapshot card's notes arrow ("▾ 2") sits in its row, for painting and for clicks;
     /// left of the "not uploaded yet" mark when the snapshot has one.
-    static QRect noteToggleRect(const QRect &rowRect, bool notUploaded);
-    /// Where the "not uploaded yet" mark sits: always the rightmost mark on a card.
-    static QRect uploadMarkRect(const QRect &rowRect);
-    /// The second line of a snapshot card: its tags, then the (+) that adds one.
+    /// @param untagged The card has no tags, so the (+) takes the right end of the title line.
+    static QRect noteToggleRect(const QRect &rowRect, bool notUploaded, bool untagged);
+    /// Where the "not uploaded yet" mark sits: the rightmost mark on a card, left of an untagged card's (+).
+    static QRect uploadMarkRect(const QRect &rowRect, bool untagged);
+    /// The second line of a snapshot card that has tags: the tags, then the (+) that adds one.
     static QRect tagLineRect(const QRect &rowRect);
-    /// Where the (+) sits in a card showing `tags`: after the last tag that fits.
+    /// Where the (+) sits in a card showing `tags`: after the last tag that fits, or at the right
+    /// end of the title line when there are none.
     static QRect addButtonRect(const QRect &rowRect, const QList<core::TagDefinition> &tags);
     /// The tags and the (+) together: clicking anywhere on them opens the picker.
     static QRect tagsAreaRect(const QRect &rowRect, const QList<core::TagDefinition> &tags);
+    /// The height of the card for `entry`: one line for kept work and untagged snapshots, two with tags.
+    static int cardRowHeight(const RailModel &model, const core::TimelineRow &entry);
 
 private:
     void paintChangedFiles(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model) const;

@@ -4,6 +4,7 @@
 
 #include "core/model/People.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Mascot.h"
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 
@@ -149,18 +150,19 @@ void paintChip(QPainter &painter, const QRectF &rect, const QString &text, const
     const QSizeF size = chipSize(text, font, style);
     const QRectF chip(rect.topLeft(), size);
     const qreal padding = themeSpace(QStringLiteral("sm"));
+    const qreal corner = theme.radius(QStringLiteral("sm"));
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     if (style == ChipStyle::Strong) {
         painter.setPen(QPen(theme.color(QStringLiteral("color.accent.text")), 1));
         painter.setBrush(theme.color(QStringLiteral("color.accent.base")));
-        painter.drawRoundedRect(chip.adjusted(0.5, 0.5, -0.5, -0.5), chip.height() / 2, chip.height() / 2);
+        painter.drawRoundedRect(chip.adjusted(0.5, 0.5, -0.5, -0.5), corner, corner);
     } else {
         painter.setPen(Qt::NoPen);
         painter.setBrush(theme.color(style == ChipStyle::Accent ? QStringLiteral("color.bg.selected")
                                                                 : QStringLiteral("color.bg.hover")));
-        painter.drawRoundedRect(chip, chip.height() / 2, chip.height() / 2);
+        painter.drawRoundedRect(chip, corner, corner);
     }
 
     qreal textLeft = chip.left() + padding;
@@ -281,32 +283,23 @@ void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, con
 
 void paintAvatar(QPainter &painter, const QRectF &rect, const QString &name, const QString &email, const QPixmap &picture)
 {
-    const Theme &theme = Theme::instance();
     const qreal side = std::min(rect.width(), rect.height());
     const QRectF square(rect.center().x() - side / 2, rect.center().y() - side / 2, side, side);
-    const int index = core::People::avatarIndex(email, name, theme.avatarColorCount());
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.setPen(Qt::NoPen);
+    painter.setClipPath(avatarShape(square), Qt::IntersectClip);
     if (!picture.isNull()) {
-        painter.setClipPath(avatarShape(square), Qt::IntersectClip);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
         // A moving picture (a GIF) shows its current frame.
         const QPixmap frame = AvatarPictures::instance().frameFor(picture, painter, square);
         painter.drawPixmap(square, frame, QRectF(frame.rect()));
         painter.restore();
         return;
     }
-    painter.setBrush(theme.avatarColor(index));
-    painter.drawPath(avatarShape(square));
-
-    QFont font = themeFont(QStringLiteral("sm"));
-    font.setBold(true);
-    font.setPixelSize(std::max(7, int(side * 0.4)));
-    painter.setFont(font);
-    painter.setPen(theme.color(QStringLiteral("color.onAvatar")));
-    painter.drawText(square, Qt::AlignCenter, core::People::initials(name, email));
+    const QPixmap capybara = capybaraPixmap(capybaraFor(email.trimmed().isEmpty() ? name : email), int(std::ceil(side)));
+    painter.drawPixmap(square, capybara, QRectF(capybara.rect()));
     painter.restore();
 }
 

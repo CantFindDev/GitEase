@@ -8,6 +8,7 @@
 #include <functional>
 
 class QActionGroup;
+class QBoxLayout;
 class QHBoxLayout;
 class QAction;
 class QCheckBox;
@@ -21,6 +22,7 @@ namespace gitease::ui {
 class Switch;
 
 class FileRefCompleter;
+class FlowLayout;
 class MentionCompleter;
 class PillButton;
 class SplitButton;
@@ -111,7 +113,7 @@ protected:
 
 private:
     void updateButton();
-    /// Shows the action buttons' words when the row has room, only their icons when it has not.
+    /// Gives the action buttons as many lines as they need beside Save, so each keeps its words.
     void fitActions();
     /// Shows the note field in place of its button and puts the caret in it.
     void openNote();
@@ -153,13 +155,9 @@ private:
     QAction *m_saveOnly;
     QAction *m_saveSync;
     PillButton *m_putAside;
-    QHBoxLayout *m_actions; ///< Add note, Put aside and the screen's own actions, then Save at the right end
-    /// An action button and the words it shows when there is room.
-    struct Wordy {
-        PillButton *button;
-        QString text;
-    };
-    QList<Wordy> m_wordy;
+    QWidget *m_actionBar; ///< Tags, Add note, Put aside and the screen's own actions, wrapping left of Save
+    FlowLayout *m_actions;
+    QBoxLayout *m_actionRow; ///< the action bar beside Save, or over it when the bar would need more than two lines
     int m_chosen = 0;
     int m_total = 0;
     bool m_saving = false;

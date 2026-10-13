@@ -55,6 +55,8 @@ public:
     bool isToggled(int index) const { return index >= 0 && index < m_options.size() && m_options[index].on; }
 
     void setCurrentIndex(int index);
+    /// Leaves no option chosen, without a signal: what is on screen is none of them.
+    void clearCurrentIndex();
     int currentIndex() const { return m_current; }
 
     QSize sizeHint() const override;

@@ -22,6 +22,7 @@ private slots:
     void theViewerMovesToEverySideAndIsRemembered();
     void otherProjectsFollowAndResetPutsItBack();
     void thePinnedViewerResizesAfterFloating();
+    void thePinnedViewerFloatsWhileTheScreenIsTooNarrow();
 
 private:
     /// The splitter inside `split` and the widget it shows first.
@@ -77,6 +78,35 @@ void TestRegions::otherProjectsFollowAndResetPutsItBack()
     QCOMPARE(first.slot(), RegionSlot::Right);
     QCOMPARE(second.slot(), RegionSlot::Right);
     QVERIFY(settings.regionArrangement(QStringLiteral("history")).isEmpty());
+}
+
+void TestRegions::thePinnedViewerFloatsWhileTheScreenIsTooNarrow()
+{
+    QTemporaryDir dir;
+    QSettings raw(dir.filePath(QStringLiteral("s.ini")), QSettings::IniFormat);
+    app::AppSettings settings(raw);
+    auto *viewer = new QLabel(QStringLiteral("viewer"));
+    RegionSplit split(QStringLiteral("changes"), new QLabel(QStringLiteral("files")), viewer, QStringLiteral("Content Viewer"), settings);
+    split.resize(1000, 600);
+    split.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&split));
+    QSplitter *splitter = splitterOf(split);
+    QCOMPARE(splitter->count(), 2);
+
+    split.resize(500, 600);
+    QTRY_COMPARE(splitter->count(), 1);
+    QVERIFY(!viewer->isVisible());
+    split.reveal();
+    QVERIFY(viewer->isVisible());
+
+    split.resize(1000, 600);
+    QTRY_COMPARE(splitter->count(), 2);
+    QVERIFY(viewer->isVisible());
+
+    split.resize(500, 600);
+    QTRY_COMPARE(splitter->count(), 1);
+    split.moveTo(RegionSlot::Bottom);
+    QCOMPARE(splitter->count(), 2);
 }
 
 void TestRegions::thePinnedViewerResizesAfterFloating()

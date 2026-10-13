@@ -288,7 +288,7 @@ void paint(QPainter &painter, const QRect &card, const core::Note &note, const Q
     if (!note.file.isEmpty())
         meta += QStringLiteral(" · ") + core::L(QStringLiteral("rail.note.onFile"), {{QStringLiteral("file"), note.file.section(QLatin1Char('/'), -1)}});
     const int nameLeft = inner.left() + style.avatar + themeSpace(QStringLiteral("xs"));
-    const int nameWidth = std::min(nameMetrics.horizontalAdvance(note.author), std::max(0, inner.right() - nameLeft) / 2);
+    const int nameWidth = std::min(fittingWidth(nameFont, note.author), std::max(0, inner.right() - nameLeft) / 2);
     painter.setFont(nameFont);
     painter.setPen(theme.color(QStringLiteral("color.text.primary")));
     painter.drawText(QRect(nameLeft, inner.top(), nameWidth, header), Qt::AlignLeft | Qt::AlignVCenter,

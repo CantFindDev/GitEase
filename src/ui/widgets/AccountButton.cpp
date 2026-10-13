@@ -3,6 +3,7 @@
 
 #include "ui/dialogs/SignInDialog.h"
 #include "ui/online/HostSession.h"
+#include "ui/theme/Icons.h"
 
 #include <QDesktopServices>
 #include <QMenu>
@@ -33,7 +34,7 @@ void AccountButton::refresh()
     if (!m_session.isSignedIn()) {
         setMenu(nullptr);
         setPopupMode(QToolButton::DelayedPopup);
-        setIcon({});
+        setIcon(themeIcon(QStringLiteral("github")));
         setText(core::L(QStringLiteral("account.signGithub")));
         setToolTip(core::L(QStringLiteral("account.signPutProjectsOnlineWorkTogether")));
         return;

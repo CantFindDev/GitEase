@@ -12,6 +12,10 @@
 namespace gitease::ui {
 namespace {
 
+/// How many average characters wide an empty screen's card gets: short lines read better than one
+/// sentence stretched across a wide pane.
+constexpr int kEmptyStateChars = 56;
+
 // Makes a label read in a muted colour through its palette, so it follows the theme.
 void makeMuted(QLabel *label)
 {
@@ -105,15 +109,16 @@ SectionLabel::SectionLabel(const QString &text, QWidget *parent)
     setAccessibleName(text);
 }
 
-EmptyState::EmptyState(const QString &iconName, const QString &title, const QString &body, QWidget *parent)
+EmptyState::EmptyState(MascotFace face, const QString &title, const QString &body, QWidget *parent)
     : QWidget(parent)
-    , m_icon(new QLabel(this))
-    , m_title(new QLabel(this))
-    , m_body(new QLabel(this))
-    , m_layout(new QVBoxLayout(this))
+    , m_box(new QWidget(this))
+    , m_picture(new QLabel(m_box))
+    , m_title(new QLabel(m_box))
+    , m_body(new QLabel(m_box))
+    , m_layout(new QVBoxLayout(m_box))
 {
-    m_icon->setPixmap(themeIconPixmap(iconName, Theme::instance().size(QStringLiteral("icon.lg"), 32), QStringLiteral("color.text.muted")));
-    m_icon->setAlignment(Qt::AlignCenter);
+    setFace(face);
+    m_picture->setAlignment(Qt::AlignCenter);
     QFont titleFont = themeFont(QStringLiteral("title"));
     titleFont.setBold(true);
     m_title->setFont(titleFont);
@@ -122,20 +127,39 @@ EmptyState::EmptyState(const QString &iconName, const QString &title, const QStr
     m_body->setAlignment(Qt::AlignCenter);
     m_body->setWordWrap(true);
     makeMuted(m_body);
-    // Short lines read better than one sentence stretched across a wide pane.
-    m_body->setMaximumWidth(fontMetrics().averageCharWidth() * 60);
+    m_box->setMaximumWidth(fontMetrics().averageCharWidth() * kEmptyStateChars);
     setText(title, body);
 
-    m_layout->addStretch(1);
+    const int padding = themeSpace(QStringLiteral("xl"));
+    m_layout->setContentsMargins(padding, padding, padding, padding);
     m_layout->setSpacing(themeSpace(QStringLiteral("sm")));
-    m_layout->addWidget(m_icon, 0, Qt::AlignHCenter);
+    m_layout->addWidget(m_picture, 0, Qt::AlignHCenter);
     m_layout->addWidget(m_title);
-    auto *bodyRow = new QHBoxLayout;
-    bodyRow->addStretch(1);
-    bodyRow->addWidget(m_body, 100);
-    bodyRow->addStretch(1);
-    m_layout->addLayout(bodyRow);
-    m_layout->addStretch(1);
+    m_layout->addWidget(m_body);
+
+    auto *row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addStretch(1);
+    row->addWidget(m_box, 100);
+    row->addStretch(1);
+    auto *outer = new QVBoxLayout(this);
+    outer->addStretch(1);
+    outer->addLayout(row);
+    outer->addStretch(1);
+}
+
+void EmptyState::setFace(MascotFace face)
+{
+    m_picture->setPixmap(themeMascot(face));
+}
+
+void EmptyState::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    CardStyle style;
+    style.fillToken = QStringLiteral("color.bg.card");
+    style.radiusToken = QStringLiteral("lg");
+    paintCard(painter, m_box->geometry(), style);
 }
 
 void EmptyState::setText(const QString &title, const QString &body)
@@ -150,8 +174,9 @@ void EmptyState::setText(const QString &title, const QString &body)
 PillButton *EmptyState::setButton(const QString &text, const QString &iconName)
 {
     if (!m_button) {
-        m_button = new PillButton(text, PillButton::Variant::Secondary, this);
-        m_layout->insertWidget(m_layout->count() - 1, m_button, 0, Qt::AlignHCenter);
+        m_button = new PillButton(text, PillButton::Variant::Primary, m_box);
+        m_layout->addSpacing(themeSpace(QStringLiteral("sm")));
+        m_layout->addWidget(m_button, 0, Qt::AlignHCenter);
     }
     m_button->setText(text);
     m_button->setIconName(iconName);
@@ -224,7 +249,8 @@ void CountBadge::paintEvent(QPaintEvent *)
     const QRectF pill = QRectF(QPointF(0, 0), sizeHint()).translated(0, (height() - sizeHint().height()) / 2.0);
     painter.setPen(Qt::NoPen);
     painter.setBrush(themeColor(QStringLiteral("color.bg.hover")));
-    painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
+    const qreal corner = themeRadius(QStringLiteral("sm"));
+    painter.drawRoundedRect(pill, corner, corner);
     painter.setPen(themeColor(QStringLiteral("color.text.primary")));
     painter.drawText(pill, Qt::AlignCenter, QString::number(m_count));
 }

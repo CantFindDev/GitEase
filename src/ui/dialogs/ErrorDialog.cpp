@@ -2,7 +2,7 @@
 #include "core/i18n/Localization.h"
 
 #include "ui/views/ErrorLibraryView.h"
-#include "ui/theme/Icons.h"
+#include "ui/theme/Mascot.h"
 #include "ui/theme/Theme.h"
 
 #include <QApplication>
@@ -22,29 +22,20 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
 {
     setWindowTitle(error.title());
 
-    // How loud this is decides both the picture and its colour, so severity is never carried by
-    // colour alone (docs/07).
-    QString iconName = QStringLiteral("error");
-    QString iconColor = QStringLiteral("color.problem");
+    MascotFace face = MascotFace::Sad;
     switch (error.severity) {
     case core::UserFacingError::Severity::Info:
-        iconName = QStringLiteral("info");
-        iconColor = QStringLiteral("color.notice.info");
+        face = MascotFace::Surprised;
         break;
     case core::UserFacingError::Severity::Warning:
-        iconName = QStringLiteral("warning");
-        iconColor = QStringLiteral("color.notice.warning");
+    case core::UserFacingError::Severity::Blocking:
+        face = MascotFace::Worried;
         break;
     case core::UserFacingError::Severity::Error:
         break;
-    case core::UserFacingError::Severity::Blocking:
-        iconName = QStringLiteral("blocked");
-        iconColor = QStringLiteral("color.notice.warning");
-        break;
     }
     auto *icon = new QLabel(this);
-    const int iconSize = style()->pixelMetric(QStyle::PM_MessageBoxIconSize, nullptr, this);
-    icon->setPixmap(themeIconPixmap(iconName, iconSize, iconColor));
+    icon->setPixmap(themeMascot(face, QStringLiteral("md")));
     icon->setAlignment(Qt::AlignTop);
 
     auto *title = new QLabel(error.title(), this);
@@ -69,6 +60,7 @@ ErrorDialog::ErrorDialog(const core::UserFacingError &error, QWidget *parent)
     }
 
     auto *header = new QHBoxLayout;
+    header->setSpacing(themeSpace(QStringLiteral("lg")));
     header->addWidget(icon);
     header->addLayout(text, 1);
 

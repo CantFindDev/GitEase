@@ -14,6 +14,8 @@
 namespace gitease::platform {
 namespace {
 
+/// How long prefersReducedMotion waits for the defaults tool to answer.
+constexpr int kDefaultsWaitMs = 300;
 
 const QStringList kToolDirectories = {
     QStringLiteral("/opt/homebrew/bin"), // Homebrew on Apple Silicon
@@ -87,9 +89,17 @@ public:
 
     QString preferredWidgetStyle() const override { return {}; }
 
-    // macOS keeps this in Accessibility ("Reduce motion"), which needs AppKit; until the mac build
-    // is one anybody runs, GitEase relies on the Reduce animations switch in Settings.
-    bool prefersReducedMotion() const override { return false; }
+    /// Accessibility's "Reduce motion", read from its preference; false when macOS keeps it from GitEase.
+    /// Asks the defaults tool and waits for it briefly, so it is for startup and settings changes only.
+    bool prefersReducedMotion() const override
+    {
+        QProcess defaults;
+        defaults.start(QStringLiteral("/usr/bin/defaults"),
+                       {QStringLiteral("read"), QStringLiteral("com.apple.universalaccess"), QStringLiteral("reduceMotion")});
+        if (!defaults.waitForFinished(kDefaultsWaitMs) || defaults.exitCode() != 0)
+            return false;
+        return defaults.readAllStandardOutput().trimmed() == "1";
+    }
     bool usesCustomTitleBar() const override { return false; }
     bool installCustomFrame(quintptr, CustomFrame) const override { return false; }
 

@@ -29,6 +29,7 @@ class IPlatform;
 namespace gitease::ui {
 
 class DiffView;
+class EmptyState;
 class PaneHeader;
 class Skeleton;
 
@@ -75,7 +76,7 @@ private:
 
     QStackedWidget *m_stack;
     QListWidget *m_list;
-    QLabel *m_emptyState;
+    EmptyState *m_emptyState;
     QLabel *m_title;   ///< "Put aside", the screen's heading
     QLabel *m_details; ///< how many entries are kept, beside the heading
     QLabel *m_usage;   ///< how many safety backups there are and the space they hold

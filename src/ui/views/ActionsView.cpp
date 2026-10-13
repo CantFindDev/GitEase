@@ -120,7 +120,7 @@ ActionsView::ActionsView(core::IGitBackend &backend, QWidget *parent)
     , m_scroll(new QScrollArea(this))
     , m_list(new QWidget(this))
     , m_rows(new QVBoxLayout(m_list))
-    , m_empty(new EmptyState(QStringLiteral("action"), core::L(QStringLiteral("actions.view.emptyTitle")),
+    , m_empty(new EmptyState(MascotFace::Calm, core::L(QStringLiteral("actions.view.emptyTitle")),
                              core::L(QStringLiteral("actions.view.emptyBody")), this))
     , m_log(new QPlainTextEdit(this))
 {

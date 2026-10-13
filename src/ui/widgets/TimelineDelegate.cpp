@@ -80,6 +80,14 @@ QString TimelineDelegate::friendlyTime(const QDateTime &when, const QDateTime &n
     return locale.toString(when.date(), QStringLiteral("d MMM yyyy"));
 }
 
+QString TimelineDelegate::fullTime(const QDateTime &when, const QDateTime &now)
+{
+    const QString exact = QLocale().toString(when, QLocale::ShortFormat);
+    if (when <= now && when.date() >= now.date().addDays(-1))
+        return exact + QStringLiteral(" · ") + friendlyTime(when, now);
+    return when.date().year() == now.date().year() ? friendlyTime(when, now) : exact;
+}
+
 void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     const auto *model = qobject_cast<const TimelineModel *>(index.model());
@@ -202,7 +210,7 @@ void TimelineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
         fill.setAlphaF(float(Theme::instance().alpha(QStringLiteral("alpha.panelBorder"), 0.35)));
         painter->setPen(QPen(pillInfo.color, 1));
         painter->setBrush(fill);
-        painter->drawRoundedRect(QRectF(pill).adjusted(0.5, 0.5, -0.5, -0.5), lineHeight / 2.0, lineHeight / 2.0);
+        painter->drawRoundedRect(QRectF(pill).adjusted(0.5, 0.5, -0.5, -0.5), themeRadius(QStringLiteral("sm")), themeRadius(QStringLiteral("sm")));
         painter->setPen(option.palette.color(QPalette::Text));
         painter->setFont(labelFont);
         painter->drawText(pill, Qt::AlignCenter, label);

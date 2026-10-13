@@ -130,8 +130,10 @@ private:
     /// Rebuilds the row index and the drawing's extent from the timeline it was last given.
     void rebuild();
 
-    /// Where a row's card sits, in canvas units.
+    /// Where a row's card sits, in canvas units: centred on its row, shorter when it has no tags.
     QRectF cardRect(int row) const;
+    /// Whether a row's card carries a line of tags, which makes it one line taller.
+    bool hasTagLine(int row) const;
     /// The middle of a lane's column, in canvas units.
     qreal laneCentre(int column) const;
     /// The row whose card is under a view position, or -1.
@@ -225,8 +227,10 @@ private:
     qreal m_detailValue[kDetailCount] = {1, 1, 1, 1};
     QList<QString> m_labelText;    ///< zoomed-out labels, shortened for m_labelRoom pixels
     int m_labelRoom = -1;
-    QPainterPath m_cardBody;       ///< a card's outline at the origin, built once per radius
-    QPainterPath m_cardBar;        ///< the coloured strip along a card's top
+    /// A card's outline at the origin and the coloured strip along its top, built once per radius:
+    /// index 0 for a card without tags, 1 for one with its line of tags.
+    QPainterPath m_cardBody[2];
+    QPainterPath m_cardBar[2];
     qreal m_cardRadius = -1;
     QPixmap m_gridTile;            ///< one grid cell with its dot, tiled across the canvas
     int m_gridTileSide = 0;

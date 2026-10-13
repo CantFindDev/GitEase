@@ -144,6 +144,7 @@ MergeEditorDialog::MergeEditorDialog(core::IGitBackend &backend, const QString &
     , m_editByHand(new Switch(core::L(QStringLiteral("mergeEditor.letMeEditResultByHand")), this))
     , m_save(new QPushButton(core::L(QStringLiteral("mergeEditor.saveCombinedFile")), this))
 {
+    setWindowFlag(Qt::WindowMaximizeButtonHint, true);
     setWindowTitle(core::L(QStringLiteral("mergeEditor.combineFile"), {{QStringLiteral("file"), core::PathUtils::displayPath(path)}}));
     const QFont mono = themeMonoFont(QStringLiteral("md"));
 

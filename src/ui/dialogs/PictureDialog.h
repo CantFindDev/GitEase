@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/model/CapybaraLook.h"
+
 #include <QDialog>
 #include <QImage>
 #include <QPixmap>
@@ -12,7 +14,7 @@ namespace gitease::ui {
 class PictureEditor;
 
 /// "Profile picture" (docs/08), as Discord does it: the picture big, Upload a picture… (straight on to
-/// cropping it), Adjust (crop it again) and Remove, the last two only when there is a picture, then
+/// cropping it), Make a capybara… (CapybaraDialog), Adjust (crop it again) and Remove, the last two only when there is a picture, then
 /// Save or Cancel. Nothing changes until Save; the profile window keeps it until its own Save.
 class PictureDialog final : public QDialog {
 public:
@@ -35,6 +37,8 @@ public:
 private:
     /// Picks a picture file and crops it.
     void upload();
+    /// Opens the capybara maker and takes what it made as the picture.
+    void makeCapybara();
     /// Crops the picture again: the whole file when known, else the square itself.
     void adjust();
     /// Shows the picture and the buttons that make sense for it.
@@ -49,6 +53,7 @@ private:
     QByteArray m_gifSource;  ///< the whole GIF uploaded here (or the cut one given), for cutting again
     QString m_name;
     QString m_email;
+    core::CapybaraLook m_capybara; ///< the one last made in this window, where the maker starts again
     PictureEditor *m_preview;
     QLabel *m_problem;
     QPushButton *m_adjust;

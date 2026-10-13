@@ -1,4 +1,8 @@
-"""Writes the GitEase capybara parts kit: a layered master SVG, one SVG per emotion and a contact sheet."""
+"""Writes the GitEase capybara parts kit: a layered master SVG, one SVG per emotion and a contact sheet.
+
+With a second folder it also writes the faces the app shows, without a tile, into that folder, and
+parts.json, from which the app draws a capybara of any colours, eyes, mouth and head item."""
+import json
 import math
 import pathlib
 import sys
@@ -203,6 +207,15 @@ EMOTIONS = [
     ("Asleep", "Asleep", "Neutral", "Halo", "Navy"), ("Party", "Starstruck", "Teeth", "PartyHat", "Pink"),
 ]
 
+APP_PALETTE = "Dark"
+APP_FACES = [
+    ("calm", "Calm", "Neutral", "Halo"), ("happy", "Happy", "Smile", "Flower"),
+    ("joy", "Laugh", "Open", "Star"), ("party", "Starstruck", "Teeth", "PartyHat"),
+    ("wink", "Wink", "Tongue", "Bird"), ("sparkle", "Sparkle", "Open", "Crown"),
+    ("love", "Love", "Smile", "Heart"), ("surprised", "Surprised", "Gasp", "Mushroom"),
+    ("worried", "Worried", "Wavy", "Sprout"), ("sad", "Sad", "Frown", "Sprout"),
+]
+
 
 def group(name, content, shown=True):
     """Returns a named group, hidden unless shown."""
@@ -248,8 +261,49 @@ def document(title, content, size=256):
             f'<title>{title}</title>\n{content}</svg>\n')
 
 
-def main(out_dir):
-    """Writes the master file, the emotion files and the contact sheet into out_dir."""
+NOT_IN_APP = ("Crying", "Angry")
+CHEERFUL_EYES = ("Calm", "Happy", "Open", "Sparkle", "Wink", "Laugh", "Love", "Starstruck")
+CHEERFUL_MOUTHS = ("Neutral", "Smile", "Open", "Tongue", "Teeth", "Smirk")
+
+
+def choices(table, cheerful=None):
+    """Returns a parts.json list for table; "random" marks what a capybara made by chance may get."""
+    return [{"id": name.lower(), "svg": body, "random": cheerful is None or name in cheerful}
+            for name, body in table.items() if name not in NOT_IN_APP]
+
+
+def write_app_parts(out_dir):
+    """Writes parts.json into out_dir: every part as an SVG fragment on a square 256 tile."""
+    palettes = [{"id": name.lower(), "tile": colours[0], "random": name != "Dark",
+                 "water": f'<path fill="{colours[1]}" d="{water_path("Square", 204, -16)}"/>'
+                          f'<path fill="{colours[2]}" d="{water_path("Square", 230, 16)}"/>'}
+                for name, colours in PALETTES.items()]
+    items = [{"id": "none", "svg": "", "random": True}] + choices(HEAD_ITEMS)
+    body = (f'<ellipse fill="{FUR}" cx="76" cy="86" rx="11" ry="12"/><circle fill="{EAR_INNER}" cx="76" cy="87" r="5"/>'
+            f'<ellipse fill="{FUR}" cx="180" cy="86" rx="11" ry="12"/><circle fill="{EAR_INNER}" cx="180" cy="87" r="5"/>'
+            f'<path fill="{FUR}" d="M58 222 V128 A48 48 0 0 1 106 80 H150 A48 48 0 0 1 198 128 V222 Z"/>'
+            f'<ellipse fill="{BLUSH}" cx="78" cy="146" rx="10" ry="6"/><ellipse fill="{BLUSH}" cx="178" cy="146" rx="10" ry="6"/>'
+            f'<path fill="{MUZZLE}" d="M90 222 V162 A30 30 0 0 1 120 132 H136 A30 30 0 0 1 166 162 V222 Z"/>' + NOSE_PAD)
+    parts = {"_note": "Written by Logo/tools/make_capybara_kit.py. Do not edit by hand.",
+             "palettes": palettes, "items": items, "body": body,
+             "mouths": choices(MOUTHS, CHEERFUL_MOUTHS), "eyes": choices(EYES, CHEERFUL_EYES)}
+    pathlib.Path(out_dir, "parts.json").write_text(json.dumps(parts, indent=1) + "\n", encoding="utf-8")
+
+
+def write_app_faces(out_dir):
+    """Writes the faces the app shows into out_dir: no tile, the water as a pool of its own."""
+    folder = pathlib.Path(out_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, eyes, mouth, item in APP_FACES:
+        flat = drawing(APP_PALETTE, eyes, mouth, item, only_chosen=True, shape_shown="Standalone")
+        (folder / f"{name}.svg").write_text(document(f"GitEase capybara, {name}", flat), encoding="utf-8")
+
+
+def main(out_dir, app_dir=None):
+    """Writes the master file, the emotion files and the contact sheet into out_dir, and the app's faces into app_dir."""
+    if app_dir:
+        write_app_faces(app_dir)
+        write_app_parts(app_dir)
     folder = pathlib.Path(out_dir)
     (folder / "emotions").mkdir(parents=True, exist_ok=True)
     master = drawing(DEFAULTS["palette"], DEFAULTS["eyes"], DEFAULTS["mouth"], DEFAULTS["item"], only_chosen=False)
@@ -266,4 +320,4 @@ def main(out_dir):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])

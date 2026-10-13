@@ -66,7 +66,7 @@ void RailNavCard::setCompact(bool compact)
 QSize RailNavCard::sizeHint() const
 {
     if (m_compact)
-        return {200, Theme::instance().rowHeight(QStringLiteral("row.file"), themeFont(QStringLiteral("md")),
+        return {200, Theme::instance().rowHeight(QStringLiteral("controlSmall"), themeFont(QStringLiteral("md")),
                                                  themeSpace(QStringLiteral("xs")))};
     const int padding = themeSpace(QStringLiteral("sm"));
     const QFontMetrics title(themeFont(QStringLiteral("md")));
@@ -89,6 +89,8 @@ void RailNavCard::paintEvent(QPaintEvent *)
 
     CardStyle style;
     style.fillToken = QStringLiteral("color.bg.base");
+    if (m_compact)
+        style.radiusToken = QStringLiteral("sm");
     style.hovered = underMouse() && !isChecked();
     style.selected = isChecked();
     if (isChecked() || underMouse())
@@ -122,7 +124,7 @@ void RailNavCard::paintEvent(QPaintEvent *)
             fill.setAlphaF(float(theme.alpha(QStringLiteral("alpha.noticeFill"), 0.18)));
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
-        painter.drawRoundedRect(badge, badgeHeight / 2.0, badgeHeight / 2.0);
+        painter.drawRoundedRect(badge, theme.radius(QStringLiteral("sm")), theme.radius(QStringLiteral("sm")));
         painter.setFont(badgeFont);
         painter.setPen(theme.color(m_attention ? QStringLiteral("color.state.modified") : QStringLiteral("color.text.primary")));
         painter.drawText(badge, Qt::AlignCenter, m_badge);

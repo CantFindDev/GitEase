@@ -48,8 +48,8 @@ void WindowManager::start()
     const QList<app::WindowState> remembered = m_settings.openWindows();
     if (!remembered.isEmpty() && !remembered.first().geometry.isEmpty())
         window->restoreGeometry(remembered.first().geometry);
-    // "Who's working?" every start, until Settings turns the question off.
-    if (Profile::instance().hasProfiles() && Profile::instance().askAtStart()) {
+    // "Who's working?" every start once there is someone to choose between, until Settings turns the question off.
+    if (Profile::instance().hasProfiles() && Profile::instance().profiles().size() > 1 && Profile::instance().askAtStart()) {
         m_pickingAtStart = true;
         window->showProfilePicker(false);
     }

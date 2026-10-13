@@ -3,6 +3,8 @@
 #include "ui/components/ProjectBadge.h"
 #include "ui/dialogs/ProjectSettingsDialog.h"
 
+#include "ui/dialogs/CapybaraDialog.h"
+
 #include "core/local/SharedRecords.h"
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
@@ -25,6 +27,7 @@
 #include <QDir>
 #include <QToolButton>
 #include <QPainter>
+#include <QBuffer>
 #include <QListWidget>
 #include <QButtonGroup>
 #include <QDialogButtonBox>
@@ -48,6 +51,8 @@ namespace {
 
 /// The width of the list of pages on the left, as in Settings. A window size, not a token.
 constexpr int kSidebarWidth = 230;
+/// The side a capybara made for the project is kept at, in pixels.
+constexpr int kCapybaraPictureSide = 256;
 
 /// The key a rule's count is kept under: which list, which line.
 QString ruleKey(const QString &listPath, int line)
@@ -449,7 +454,7 @@ void ProjectSettingsDialog::buildLookPage()
     rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.lookColourLabel")),
                                     core::L(QStringLiteral("projectSettings.lookColourHint")), swatches));
 
-    static const char *const icons[] = {"", "folder", "file-3d", "file-image", "file-video", "file-audio", "unreal-level",
+    static const char *const icons[] = {"", "@letters", "folder", "file-3d", "file-image", "file-video", "file-audio", "unreal-level",
                                         "unreal-blueprint", "material", "file-code", "file-text", "versions", "snapshot",
                                         "sun", "server", "tag", "note", "big-file", "console", "help"};
     auto [iconRow, iconLayout] = paddedRow();
@@ -471,11 +476,12 @@ void ProjectSettingsDialog::buildLookPage()
     for (const char *icon : icons) {
         const QString iconName = QString::fromLatin1(icon);
         auto *item = new QListWidgetItem(iconGrid);
-        if (iconName.isEmpty()) {
-            Look letters = core::ProjectConfig::shownLook(*look, folder, Theme::instance().avatarColorCount());
-            letters.icon.clear();
-            item->setIcon(QIcon(projectBadgePixmap(letters, swatch, devicePixelRatioF())));
-            item->setToolTip(core::L(QStringLiteral("projectSettings.lookLetters")));
+        if (iconName.isEmpty() || iconName == core::ProjectConfig::kLettersIcon) {
+            Look own = core::ProjectConfig::shownLook(*look, folder, Theme::instance().avatarColorCount());
+            own.icon = iconName;
+            item->setIcon(QIcon(projectBadgePixmap(own, swatch, devicePixelRatioF())));
+            item->setToolTip(core::L(iconName.isEmpty() ? QStringLiteral("projectSettings.lookOwnCapybara")
+                                                        : QStringLiteral("projectSettings.lookLetters")));
         } else {
             item->setIcon(themeIcon(iconName));
             item->setToolTip(iconName);
@@ -510,7 +516,31 @@ void ProjectSettingsDialog::buildLookPage()
         iconGrid->setCurrentItem(nullptr);
         refresh();
     });
-    iconLayout->addWidget(choosePicture, 0, Qt::AlignLeft);
+    auto *makeCapybara = new PillButton(core::L(QStringLiteral("projectSettings.lookCapybara")), PillButton::Variant::Secondary, iconRow);
+    makeCapybara->setIconName(QStringLiteral("edit-file"));
+    makeCapybara->setToolTip(core::L(QStringLiteral("projectSettings.lookCapybaraHint")));
+    connect(makeCapybara, &QPushButton::clicked, this, [this, look, folder, picture, pictureShown, iconGrid, refresh, made = std::make_shared<core::CapybaraLook>()] {
+        const QString name = look->name.isEmpty() ? folder : look->name;
+        CapybaraDialog maker(made->palette.isEmpty() ? capybaraFor(name) : *made, this);
+        if (maker.exec() != QDialog::Accepted)
+            return;
+        *made = maker.look();
+        *pictureShown = maker.picture(kCapybaraPictureSide);
+        QBuffer buffer(picture.get());
+        buffer.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        pictureShown->save(&buffer, "PNG");
+        look->icon = QString(core::ProjectConfig::kPictureIcon);
+        const QSignalBlocker quiet(iconGrid);
+        iconGrid->clearSelection();
+        iconGrid->setCurrentItem(nullptr);
+        refresh();
+    });
+    auto *pictureButtons = new QHBoxLayout;
+    pictureButtons->setSpacing(themeSpace(QStringLiteral("sm")));
+    pictureButtons->addWidget(choosePicture);
+    pictureButtons->addWidget(makeCapybara);
+    pictureButtons->addStretch(1);
+    iconLayout->addLayout(pictureButtons);
     rows->addWidget(iconRow);
 
     auto *saveRow = new QWidget(card);
@@ -627,9 +657,11 @@ void ProjectSettingsDialog::showRules(const QByteArray &topList, const QList<cor
         addRule(match.listPath, match.line, match.pattern, false, match.pattern.startsWith(QLatin1Char('!')));
 
     if (rules.isEmpty() && otherLists.isEmpty()) {
-        auto *nothing = mutedLabel(core::L(QStringLiteral("projectSettings.noRules")), QStringLiteral("md"), m_rules);
+        auto *nothing = new QWidget(m_rules);
+        auto *nothingLayout = new QVBoxLayout(nothing);
         const int padding = themeSpace(QStringLiteral("lg"));
-        nothing->setContentsMargins(padding, padding, padding, padding);
+        nothingLayout->setContentsMargins(padding, padding, padding, padding);
+        nothingLayout->addWidget(mutedLabel(core::L(QStringLiteral("projectSettings.noRules")), QStringLiteral("md"), nothing));
         m_rulesLayout->addWidget(nothing);
     }
     m_rules->update();

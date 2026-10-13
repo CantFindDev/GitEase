@@ -5,6 +5,7 @@
 #include "ui/components/AvatarPictures.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/PictureEditor.h"
+#include "ui/dialogs/CapybaraDialog.h"
 #include "ui/dialogs/PictureCropDialog.h"
 #include "ui/media/GifEncoder.h"
 #include "ui/shell/Profile.h"
@@ -41,6 +42,10 @@ PictureDialog::PictureDialog(const QPixmap &picture, const QImage &original, con
     upload->setIconName(QStringLiteral("file-image"));
     upload->setToolTip(core::L(QStringLiteral("profile.uploadPictureHint")));
     connect(upload, &QPushButton::clicked, this, &PictureDialog::upload);
+    auto *capybara = new PillButton(core::L(QStringLiteral("profile.makeCapybara")), PillButton::Variant::Secondary, this);
+    capybara->setIconName(QStringLiteral("edit-file"));
+    capybara->setToolTip(core::L(QStringLiteral("profile.makeCapybaraHint")));
+    connect(capybara, &QPushButton::clicked, this, &PictureDialog::makeCapybara);
     auto *adjust = new PillButton(core::L(QStringLiteral("profile.adjustPicture")), PillButton::Variant::Secondary, this);
     adjust->setIconName(QStringLiteral("rename"));
     adjust->setToolTip(core::L(QStringLiteral("profile.adjustPictureHint")));
@@ -66,6 +71,7 @@ PictureDialog::PictureDialog(const QPixmap &picture, const QImage &original, con
     actions->setSpacing(themeSpace(QStringLiteral("sm")));
     actions->addStretch(1);
     actions->addWidget(upload);
+    actions->addWidget(capybara);
     actions->addWidget(adjust);
     actions->addWidget(remove);
     actions->addStretch(1);
@@ -89,7 +95,21 @@ PictureDialog::PictureDialog(const QPixmap &picture, const QImage &original, con
     layout->addWidget(m_problem);
     layout->addSpacing(themeSpace(QStringLiteral("sm")));
     layout->addLayout(footer);
-    setMinimumWidth(440);
+    setMinimumWidth(560);
+    refresh();
+}
+
+void PictureDialog::makeCapybara()
+{
+    CapybaraDialog maker(m_capybara.palette.isEmpty() ? capybaraFor(m_email.trimmed().isEmpty() ? m_name : m_email) : m_capybara, this);
+    if (maker.exec() != QDialog::Accepted)
+        return;
+    m_capybara = maker.look();
+    m_picture = maker.picture(Profile::pictureSide());
+    m_original = {};
+    m_gif.clear();
+    m_gifSource.clear();
+    m_problem->hide();
     refresh();
 }
 

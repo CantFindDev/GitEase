@@ -24,9 +24,9 @@ namespace {
 /// What each of the three buttons does.
 enum class TitleAction { Close, Minimise, Zoom };
 
-/// One title-bar button, a small rounded rectangle carrying its symbol (a line, a square or two
-/// while zoomed, a cross). The symbol is soft until the pointer is over the group; the fill goes grey
-/// while the window is not the active one.
+/// One title-bar button, a small rounded rectangle filled with its colour and carrying its symbol
+/// (a line, a square or two while zoomed, a cross). The fill goes grey while the window is not the
+/// active one and brightens under the pointer.
 class TitleButton final : public QAbstractButton {
 public:
     TitleButton(TitleAction action, QWidget *parent)
@@ -68,21 +68,15 @@ protected:
                                        : m_action == TitleAction::Close    ? QStringLiteral("color.window.close")
                                        : m_action == TitleAction::Minimise ? QStringLiteral("color.window.minimise")
                                                                            : QStringLiteral("color.window.zoom"));
-        const qreal filled = m_hover->value();
-        const qreal restAlpha = theme.alpha(QStringLiteral("alpha.titleButtonRest"), 0.2);
-        QColor fill = hue;
-        fill.setAlphaF(restAlpha + (1.0 - restAlpha) * filled);
+        QColor fill = hue.lighter(100 + int(12 * m_hover->value()));
         if (isDown())
-            fill = fill.darker(112);
+            fill = hue.darker(112);
         const QRectF shape = QRectF(rect()).adjusted(1, 1, -1, -1);
         const qreal radius = theme.radius(QStringLiteral("sm"));
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
         painter.drawRoundedRect(shape, radius, radius);
-        const QColor dark = theme.color(QStringLiteral("color.window.glyph"));
-        QColor glyph(int(hue.red() + (dark.red() - hue.red()) * filled), int(hue.green() + (dark.green() - hue.green()) * filled),
-                     int(hue.blue() + (dark.blue() - hue.blue()) * filled));
-        glyph.setAlphaF(active ? 1.0 : 0.7);
+        const QColor glyph = theme.color(QStringLiteral("color.window.glyph"));
         painter.setPen(QPen(glyph, 1.2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
         painter.setBrush(Qt::NoBrush);
         const QPointF c = shape.center();
@@ -123,20 +117,21 @@ protected:
 private:
     TitleAction m_action;
     bool m_showingSymbol = false;
-    Motion::Tween *m_hover; ///< 0 at rest (tinted), 1 filled with the colour
+    Motion::Tween *m_hover; ///< 0 at rest, 1 with the pointer over it (brighter)
 };
 
-/// The three buttons together; hovering the group shows every symbol at once.
+/// A window's title buttons together; a background window shows them in colour while the pointer is over the group.
 class TitleButtons final : public QWidget {
 public:
-    TitleButtons(QWidget *window, QWidget *parent)
+    /// @param actions The buttons to show, left to right.
+    TitleButtons(QWidget *window, QWidget *parent, const QList<TitleAction> &actions)
         : QWidget(parent)
     {
         auto *row = new QHBoxLayout(this);
         const int gap = themeSpace(QStringLiteral("xs")) + 2;
         row->setContentsMargins(themeSpace(QStringLiteral("md")), 0, themeSpace(QStringLiteral("md")), 0);
         row->setSpacing(gap);
-        for (const TitleAction action : {TitleAction::Minimise, TitleAction::Zoom, TitleAction::Close}) {
+        for (const TitleAction action : actions) {
             auto *button = new TitleButton(action, this);
             m_buttons.append(button);
             if (action == TitleAction::Zoom)
@@ -273,13 +268,17 @@ QList<QPointer<DragArea>> &dragAreas()
 
 } // namespace
 
-/// The bar a framed dialog gets over its content: its title on the left, the three buttons on the right.
+/// The bar a framed dialog gets over its content: its title on the left and close on the right,
+/// with zoom before it when the dialog asks for a maximise button.
 class DialogBar final : public QWidget {
 public:
     explicit DialogBar(QDialog *dialog)
         : QWidget(dialog)
         , m_title(new QLabel(dialog->windowTitle(), this))
-        , m_buttons(new TitleButtons(dialog, this))
+        , m_buttons(new TitleButtons(dialog, this,
+                                     dialog->windowFlags().testFlag(Qt::WindowMaximizeButtonHint)
+                                         ? QList<TitleAction>{TitleAction::Zoom, TitleAction::Close}
+                                         : QList<TitleAction>{TitleAction::Close}))
     {
         setObjectName(QStringLiteral("dialogBar"));
         QFont font = themeFont(QStringLiteral("sm"));
@@ -417,7 +416,7 @@ void WindowFrame::hookPlatform(const platform::IPlatform &platform)
 void WindowFrame::install(QMainWindow *window, const platform::IPlatform &platform)
 {
     window->setWindowFlag(Qt::FramelessWindowHint, true);
-    auto *buttons = new TitleButtons(window, window);
+    auto *buttons = new TitleButtons(window, window, {TitleAction::Minimise, TitleAction::Zoom, TitleAction::Close});
     window->menuBar()->setCornerWidget(buttons, Qt::TopRightCorner);
     addDragArea(window->menuBar(), [bar = window->menuBar()](const QPoint &position) {
         return bar->actionAt(position) == nullptr;

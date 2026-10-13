@@ -18,7 +18,8 @@ core::ProjectConfig::ProjectLook shownProjectLook(const QString &root);
 QPixmap projectPicture(const QString &root);
 
 /// Draws a project's badge in `rect`: `picture` filling a rounded square when the look uses the
-/// project's picture, otherwise the square in its colour holding its icon or initials.
+/// project's picture, the capybara its name always gets when it chose no icon, otherwise the square
+/// in its colour holding its icon or initials.
 void paintProjectBadge(QPainter &painter, const QRectF &rect, const core::ProjectConfig::ProjectLook &shown,
                        const QPixmap &picture = {});
 

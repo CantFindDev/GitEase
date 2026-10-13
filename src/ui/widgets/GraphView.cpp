@@ -34,6 +34,9 @@ namespace {
 constexpr qreal kLaneWidth = 300;
 constexpr qreal kCardWidth = 272;
 constexpr qreal kCardHeight = 84;
+/// A card with no tags: its title line and its author line, with no empty line between them.
+constexpr qreal kPlainCardHeight = 60;
+constexpr qreal kCardBarHeight = 4;
 constexpr qreal kRowHeight = 108;
 constexpr qreal kMargin = 28;
 constexpr qreal kDotRadius = 5;
@@ -236,7 +239,14 @@ QRectF GraphView::cardRect(int row) const
     if (row < 0 || row >= m_timeline.rows.size())
         return {};
     const qreal centre = laneCentre(laneAt(m_timeline.rows[row].lane).column);
-    return QRectF(centre - kCardWidth / 2, kMargin + row * kRowHeight, kCardWidth, kCardHeight);
+    const qreal height = hasTagLine(row) ? kCardHeight : kPlainCardHeight;
+    return QRectF(centre - kCardWidth / 2, kMargin + row * kRowHeight + (kCardHeight - height) / 2, kCardWidth, height);
+}
+
+bool GraphView::hasTagLine(int row) const
+{
+    const core::TimelineRow &entry = m_timeline.rows[row];
+    return !entry.isKept && !m_tagSets.value(entry.snapshot.id).isEmpty();
 }
 
 QStringList GraphView::versionNames() const
@@ -999,7 +1009,7 @@ void GraphView::drawDots(QPainter *painter, int firstRow, int lastRow, qreal dot
         const QColor color = fadedColor(base, kFadedOpacity + (1 - kFadedOpacity) * bright);
         const qreal hover = row == m_hoverRow ? m_hoverInValue : row == m_hoverOutRow ? m_hoverOutValue : 0;
         const QRectF card = cardRect(row);
-        const QPointF centre = toScreen.map(QPointF(card.center().x(), card.top() + kCardHeight / 2));
+        const QPointF centre = toScreen.map(card.center());
         const bool chosen = !entry.isKept && entry.snapshot.id == m_selectedId;
         const qreal dot = radius + hover * 1.5;
         painter->setOpacity(dotOpacity);
@@ -1037,20 +1047,23 @@ void GraphView::drawDots(QPainter *painter, int firstRow, int lastRow, qreal dot
 void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal opacity)
 {
     const Theme &theme = Theme::instance();
-    // Square cards (the owner, 2026-10-05): sharp corners read as a board of notes, not buttons.
-    if (m_cardRadius != 0) {
-        m_cardRadius = 0;
-        m_cardBody = QPainterPath();
-        m_cardBody.addRect(QRectF(0, 0, kCardWidth, kCardHeight));
+    const qreal radius = theme.radius(QStringLiteral("md"));
+    if (m_cardRadius != radius) {
+        m_cardRadius = radius;
         QPainterPath strip;
-        strip.addRect(QRectF(0, 0, kCardWidth, 4));
-        m_cardBar = m_cardBody.intersected(strip);
+        strip.addRect(QRectF(0, 0, kCardWidth, kCardBarHeight));
+        for (int tagged = 0; tagged < 2; ++tagged) {
+            m_cardBody[tagged] = QPainterPath();
+            m_cardBody[tagged].addRoundedRect(QRectF(0, 0, kCardWidth, tagged ? kCardHeight : kPlainCardHeight), radius, radius);
+            m_cardBar[tagged] = m_cardBody[tagged].intersected(strip);
+        }
     }
     const QColor ink = theme.color(QStringLiteral("color.text.primary"));
     const QColor muted = theme.color(QStringLiteral("color.text.muted"));
-    const QColor raised = theme.color(QStringLiteral("color.bg.panel"));
-    const QColor hovered = theme.color(QStringLiteral("color.bg.hover"));
+    const QColor raised = theme.color(QStringLiteral("color.bg.card"));
+    const QColor hovered = theme.color(QStringLiteral("color.bg.cardHover"));
     const QColor selectedFill = theme.color(QStringLiteral("color.bg.selected"));
+    const QColor selectedEdge = theme.color(QStringLiteral("color.line.selected"));
     const QColor outline = theme.color(QStringLiteral("color.line.subtle"));
     const QColor keptColor = theme.color(QStringLiteral("color.keptWork"));
     const qreal notGotYet = theme.alpha(QStringLiteral("alpha.notGotYet"), 0.55);
@@ -1060,6 +1073,7 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
     const QFont smallFont = themeFont(QStringLiteral("sm"));
     const QFontMetrics smallMetrics(smallFont);
     const QRectF textArea = QRectF(0, 0, kCardWidth, kCardHeight).adjusted(12, 10, -10, -6);
+    const QRectF plainTextArea = QRectF(0, 0, kCardWidth, kPlainCardHeight).adjusted(12, 10, -10, -6);
     const QDateTime today = QDateTime::currentDateTime();
     const qreal deviceScale = m_zoom * painter->device()->devicePixelRatioF();
     const qreal scale = m_zoomMoving ? std::pow(2.0, std::ceil(std::log2(deviceScale) * 4) / 4) : deviceScale;
@@ -1096,33 +1110,35 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
         }
         const qreal hover = row == m_hoverRow ? m_hoverInValue : row == m_hoverOutRow ? m_hoverOutValue : 0;
         const bool chosen = !entry.isKept && entry.snapshot.id == m_selectedId;
+        const int tagged = card.height() > kPlainCardHeight ? 1 : 0;
+        const QRectF &area = tagged ? textArea : plainTextArea;
 
         const qreal cardOpacity = opacity * (kFadedCardOpacity + (1 - kFadedCardOpacity) * laneOpacity(entry.lane));
         painter->translate(card.topLeft());
         // Not got yet: the card's fill and bar fade and its outline is dashed; the words stay readable.
         painter->setOpacity(entry.notGotYet && !chosen ? cardOpacity * notGotYet : cardOpacity);
-        painter->fillPath(m_cardBody, chosen ? selectedFill : Motion::mix(raised, hovered, hover));
-        painter->fillPath(m_cardBar, laneColor);
+        painter->fillPath(m_cardBody[tagged], chosen ? selectedFill : Motion::mix(raised, hovered, hover));
+        painter->fillPath(m_cardBar[tagged], laneColor);
         painter->setOpacity(cardOpacity);
         painter->setBrush(Qt::NoBrush);
-        QPen edge(chosen ? laneColor : Motion::mix(entry.notGotYet ? muted : outline, laneColor, hover * 0.6), chosen ? 2.0 : 1.0);
+        QPen edge(chosen ? selectedEdge : Motion::mix(entry.notGotYet ? muted : outline, laneColor, hover * 0.6), chosen ? 2.0 : 1.0);
         if (entry.notGotYet)
             edge.setStyle(Qt::DashLine);
         painter->setPen(edge);
-        painter->drawPath(m_cardBody);
+        painter->drawPath(m_cardBody[tagged]);
 
         if (text.picture.isNull() || text.pictureScale != scale || text.pictureWhen != when) {
             if (text.picture.isNull())
                 m_picturedRows.append(row);
-            const QSize pixels(int(std::ceil(kCardWidth * scale)), int(std::ceil(kCardHeight * scale)));
+            const QSize pixels(int(std::ceil(kCardWidth * scale)), int(std::ceil(card.height() * scale)));
             if (text.picture.size() != pixels)
                 text.picture = QPixmap(pixels);
             text.picture.fill(Qt::transparent);
             QPainter words(&text.picture);
             words.setRenderHint(QPainter::TextAntialiasing, true);
             words.scale(scale, scale);
-            const qreal third = textArea.height() / 3;
-            QRectF titleRect(textArea.left(), textArea.top(), textArea.width(), third);
+            const qreal line = area.height() / (tagged ? 3 : 2);
+            QRectF titleRect(area.left(), area.top(), area.width(), line);
             words.setFont(titleFont);
             if (!text.word.isEmpty()) {
                 words.setPen(text.wordColor);
@@ -1131,18 +1147,18 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
             }
             words.setPen(ink);
             words.drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter, text.title);
-            qreal chipX = textArea.left();
+            qreal chipX = area.left();
             for (const core::TagDefinition &tag : std::as_const(text.tags)) {
                 const QSizeF chip = tagChipSize(tag.name, smallFont);
-                if (chipX + chip.width() > textArea.right())
+                if (chipX + chip.width() > area.right())
                     break;
-                paintTagChip(words, QRectF(chipX, textArea.top() + third + (third - chip.height()) / 2, chip.width(), chip.height()),
+                paintTagChip(words, QRectF(chipX, area.top() + line + (line - chip.height()) / 2, chip.width(), chip.height()),
                              tag.name, smallFont, TagLook::resolve(tag.color));
                 chipX += chip.width() + 4;
             }
             words.setFont(smallFont);
             words.setPen(muted);
-            const QRectF detailRect(textArea.left(), textArea.top() + 2 * third, textArea.width(), third);
+            const QRectF detailRect(area.left(), area.bottom() - line, area.width(), line);
             words.drawText(detailRect.adjusted(0, 0, -whenWidth, 0), Qt::AlignLeft | Qt::AlignVCenter, text.who);
             words.drawText(detailRect, Qt::AlignRight | Qt::AlignVCenter, when);
             words.end();
@@ -1157,7 +1173,7 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
         if (row == m_timeline.headRow) {
             painter->setPen(Qt::NoPen);
             painter->setBrush(laneColor);
-            painter->drawEllipse(QPointF(-12, kCardHeight / 2), kDotRadius, kDotRadius);
+            painter->drawEllipse(QPointF(-12, card.height() / 2), kDotRadius, kDotRadius);
         }
         painter->translate(-card.topLeft());
     }

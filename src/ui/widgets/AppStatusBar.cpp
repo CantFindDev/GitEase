@@ -22,6 +22,7 @@ AppStatusBar::AppStatusBar(QWidget *parent)
     , m_teamLabel(new QLabel(this))
 {
     setContentsMargins(themeSpace(QStringLiteral("sm")), 0, themeSpace(QStringLiteral("sm")), 0);
+    setSizeGripEnabled(false);
     m_versionLabel->setToolTip(core::L(QStringLiteral("statusBar.versionProjectYoureWorkingBranchGit")));
     m_activityLabel->setFont(themeFont(QStringLiteral("sm")));
     m_activityLabel->setForegroundRole(QPalette::PlaceholderText);

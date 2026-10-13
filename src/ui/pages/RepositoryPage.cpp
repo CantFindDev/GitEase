@@ -99,6 +99,10 @@
 namespace gitease::ui {
 namespace {
 
+/// The least height Changed files needs for its composer, toolbar and a few file rows without overlap.
+constexpr int kChangesMinHeight = 460;
+/// How many versions the "own copy" notice names before it says "and N more".
+constexpr int kNamedAdoptedVersions = 3;
 
 QIcon colorDot(const QColor &color, bool hollow = false)
 {
@@ -361,7 +365,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
                             static_cast<QWidget *>(m_help), static_cast<QWidget *>(m_files), static_cast<QWidget *>(m_notes),
                             static_cast<QWidget *>(m_reserved), static_cast<QWidget *>(m_console),
                             static_cast<QWidget *>(m_actionsView)}) {
-        screen->setMinimumSize(320, 200);
+        screen->setMinimumSize(320, screen == m_changes ? kChangesMinHeight : 200);
         m_screens->addWidget(screen);
     }
     connect(m_tabBar, &RailNav::currentChanged, this, &RepositoryPage::showTab);
@@ -388,7 +392,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
             m_tabBar->setCurrentIndex(AllVersionsTab);
         } else if (index == 2) {
             m_tabBar->setCurrentIndex(FilesTab);
-        } else if (m_tabBar->currentIndex() == AllVersionsTab || m_tabBar->currentIndex() == FilesTab) {
+        } else if (m_tabBar->currentIndex() != ChangesTab && m_tabBar->currentIndex() != HistoryTab) {
             m_tabBar->setCurrentIndex(ChangesTab);
             m_timeline->selectChangedFiles();
         }
@@ -527,11 +531,14 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     railLayout->addWidget(m_viewToggle);
     railLayout->addWidget(railSearch);
     railLayout->addWidget(m_timeline, 1);
-    railLayout->addWidget(m_tabBar);
+    auto *foot = new QVBoxLayout;
+    foot->setSpacing(Theme::instance().size(QStringLiteral("rowGap"), 2));
+    foot->addWidget(m_tabBar);
     QWidget *console = m_tabBar->takeCard(ConsoleTab);
-    railLayout->addWidget(console);
+    foot->addWidget(console);
     QWidget *actionsCard = m_tabBar->takeCard(ActionsTab);
-    railLayout->addWidget(actionsCard);
+    foot->addWidget(actionsCard);
+    railLayout->addLayout(foot);
     auto *presence = new PresenceButton(rail);
     presence->setTeam(m_state.presence());
     connect(&m_state, &core::RepositoryState::presenceChanged, presence, [this, presence] { presence->setTeam(m_state.presence()); });
@@ -851,8 +858,11 @@ void RepositoryPage::onStatusChanged()
     updateSignInNotice(); // the project may just have gone online
     if (const QStringList adopted = m_state.adoptedVersions(); !adopted.isEmpty()) {
         m_state.setAdoptedVersions({});
+        QStringList named = adopted.mid(0, kNamedAdoptedVersions);
+        if (adopted.size() > named.size())
+            named.append(core::L(QStringLiteral("changes.countMore"), {{QStringLiteral("count"), adopted.size() - named.size()}}));
         m_adoptNotice->setText(core::L(QStringLiteral("project.adoptedCopies"),
-                                       {{QStringLiteral("versions"), adopted.join(core::L(QStringLiteral("common.listSeparator")))}}));
+                                       {{QStringLiteral("versions"), named.join(core::L(QStringLiteral("common.listSeparator")))}}));
         m_adoptNotice->show();
     }
     if (const QStringList skipped = m_state.skippedCopies(); !skipped.isEmpty()) {
@@ -892,7 +902,12 @@ void RepositoryPage::showTab(int index)
     // up, and the list keeps its choice only while it is what is on screen.
     {
         const QSignalBlocker blocker(m_viewToggle);
-        m_viewToggle->setCurrentIndex(index == AllVersionsTab ? 1 : index == FilesTab ? 2 : 0);
+        if (index == ChangesTab || index == HistoryTab)
+            m_viewToggle->setCurrentIndex(0);
+        else if (index == AllVersionsTab || index == FilesTab)
+            m_viewToggle->setCurrentIndex(index == AllVersionsTab ? 1 : 2);
+        else
+            m_viewToggle->clearCurrentIndex();
     }
     if (index < 0 || index >= m_screens->count())
         return;

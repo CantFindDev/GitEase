@@ -136,8 +136,8 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, const platform::IPlatform
     , m_files(new core::FileTreeModel(/*checkable=*/true, this))
     , m_stack(new QStackedWidget(this))
     , m_list(new QListWidget(this))
-    , m_emptyState(new QLabel(core::L(QStringLiteral("putAside.nothingPutAsideWheneverGiteaseKeeps")),
-                              this))
+    , m_emptyState(new EmptyState(MascotFace::Calm, core::L(QStringLiteral("putAside.emptyTitle")),
+                                  core::L(QStringLiteral("putAside.emptyBody")), this))
     , m_title(new QLabel(this))
     , m_details(new QLabel(this))
     , m_usage(new QLabel(this))
@@ -165,10 +165,6 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, const platform::IPlatform
     static_cast<PillButton *>(m_bringBack)->setIconName(QStringLiteral("bring-back"));
     static_cast<PillButton *>(m_bringBackSelected)->setIconName(QStringLiteral("bring-back"));
     static_cast<PillButton *>(m_forget)->setIconName(QStringLiteral("discard"));
-
-    m_emptyState->setAlignment(Qt::AlignCenter);
-    m_emptyState->setWordWrap(true);
-    m_emptyState->setForegroundRole(QPalette::PlaceholderText);
 
     QFont headingFont = themeFont(QStringLiteral("title"));
     headingFont.setBold(true);

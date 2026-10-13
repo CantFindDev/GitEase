@@ -168,6 +168,13 @@ python Logo\tools\make_capybara_kit.py Logo
 python Logo\tools\make_brand_kit.py svg Logo
 ```
 
+The faces the app itself shows live in `resources/mascot/` (no tile, the water as a pool, the `Dark` colour
+set). They come from the `APP_FACES` table of the same script:
+
+```powershell
+python Logo\tools\make_capybara_kit.py Logo resources\mascot
+```
+
 `tools/build_ai.jsx` rebuilds the `.ai` from the master SVG in Illustrator; the folder path at its top is
 per-machine. The PNG set and the `.ico` come from `make_brand_kit.py icons` and two 1024 px renders of the
 primary logo and the small cut. The PDF is `tools/make_brand_pdf.py` printed to PDF from Chrome at 1280 x 720 px pages.

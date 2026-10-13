@@ -52,8 +52,9 @@ private:
 };
 
 /// A screen's two regions: a fixed one, and a movable one (the Content Viewer) that sits on any side
-/// of it and nowhere else. Pinned, the two share the screen; unpinned, the viewer floats over the right
-/// side while a file is open and goes away on a click elsewhere (docs/07, "strict layout").
+/// of it and nowhere else. Pinned, the two share the screen; unpinned, or pinned side by side in a
+/// screen too narrow for both, the viewer floats over the right side while a file is open and goes
+/// away on a click elsewhere (docs/07, "strict layout").
 class RegionSplit final : public QWidget {
     Q_OBJECT
 public:
@@ -80,6 +81,7 @@ protected:
     void dragLeaveEvent(QDragLeaveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
@@ -87,8 +89,15 @@ private:
     /// Lays the two regions out as `arrangement` says.
     void apply(const core::RegionArrangement &arrangement);
     void save();
-    /// Docks the movable region in the splitter, or moves it into the floating frame.
+    /// Takes the person's choice of pinned or floating and docks the viewer when there is room for it.
     void setPinned(bool pinned);
+    /// Docks the movable region in the splitter, or moves it into the floating frame.
+    void dock(bool docked);
+    /// Whether both regions fit side by side at their smallest widths; always true for top and
+    /// bottom, and while hidden, when the width is not yet the one the screen will have.
+    bool hasRoomToDock() const;
+    /// Docks or floats the viewer for the room there is now, without opening the floating viewer.
+    void fitDocking();
     /// Puts the floating frame against the right edge at the remembered share of the width.
     void placeFloat();
     /// Whether `index` in a watched list is a file rather than a folder.
@@ -121,6 +130,7 @@ private:
     core::RegionArrangement m_arrangement;
     QPoint m_pressAt;
     bool m_pressed = false;
+    bool m_wantsPinned = true; ///< the person's choice; m_pinned is whether the viewer is docked now
     bool m_pinned = true;
     double m_floatShare = 0.5; ///< the share of the width the floating viewer takes
 };

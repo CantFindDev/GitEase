@@ -211,7 +211,7 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     , m_model(new NotesListModel(this))
     , m_stack(new QStackedWidget(this))
     , m_list(new QListView(m_stack))
-    , m_empty(new EmptyState(QStringLiteral("edit-file"), core::L(QStringLiteral("notes.emptyTitle")),
+    , m_empty(new EmptyState(MascotFace::Calm, core::L(QStringLiteral("notes.emptyTitle")),
                              core::L(QStringLiteral("notes.emptyBody")), m_stack))
     , m_count(new QLabel(this))
     , m_target(new QLabel(this))
@@ -354,8 +354,14 @@ NotesView::NotesView(core::IGitBackend &backend, QWidget *parent)
     layout->addLayout(filters);
     layout->addWidget(m_scopeBar);
     layout->addWidget(m_stack, 1);
-    layout->addWidget(m_target);
-    layout->addLayout(box);
+    m_writeRow = new QWidget(this);
+    auto *writeLayout = new QVBoxLayout(m_writeRow);
+    writeLayout->setContentsMargins(0, 0, 0, 0);
+    writeLayout->setSpacing(themeSpace(QStringLiteral("sm")));
+    writeLayout->addWidget(m_target);
+    writeLayout->addLayout(box);
+    layout->addWidget(m_writeRow);
+    m_writeRow->setVisible(!m_model->isEmpty());
     updateTarget();
 }
 
@@ -408,6 +414,8 @@ void NotesView::applyFilter()
     else if (m_model->isEmpty())
         m_empty->setText(core::L(QStringLiteral("notes.emptyTitle")), core::L(QStringLiteral("notes.emptyBody")));
     m_stack->setCurrentWidget(m_model->isEmpty() ? static_cast<QWidget *>(m_empty) : m_list);
+    if (m_writeRow)
+        m_writeRow->setVisible(!m_model->isEmpty());
     m_count->setText(core::Ln(QStringLiteral("notes.countAll"), m_model->noteCount(), {{QStringLiteral("count"), m_model->noteCount()}}));
     const auto scoped = std::find_if(m_allGroups.cbegin(), m_allGroups.cend(), [this](const NoteGroup &group) { return group.snapshot.id == m_scope; });
     m_scopeBar->setVisible(!m_scope.isEmpty());

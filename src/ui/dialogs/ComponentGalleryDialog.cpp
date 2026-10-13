@@ -165,7 +165,7 @@ ComponentGalleryDialog::ComponentGalleryDialog(QWidget *parent)
 
     // ---- Empty state ----
     layout->addWidget(new SectionLabel(core::L(QStringLiteral("gallery.empty")), page));
-    auto *empty = new EmptyState(QStringLiteral("check"), core::L(QStringLiteral("gallery.emptyTitle")), core::L(QStringLiteral("gallery.emptyBody")), page);
+    auto *empty = new EmptyState(MascotFace::Calm, core::L(QStringLiteral("gallery.emptyTitle")), core::L(QStringLiteral("gallery.emptyBody")), page);
     empty->setButton(core::L(QStringLiteral("gallery.emptyButton")), QStringLiteral("open-folder"));
     empty->setMinimumHeight(200);
     layout->addWidget(empty);

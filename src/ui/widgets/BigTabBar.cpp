@@ -165,7 +165,7 @@ void BigTab::paintEvent(QPaintEvent *)
                                               : mixed(base, ink, 0.35);
         painter.setPen(Qt::NoPen);
         painter.setBrush(badgeColor);
-        painter.drawRoundedRect(badge, badge.height() / 2, badge.height() / 2);
+        painter.drawRoundedRect(badge, themeRadius(QStringLiteral("sm")), themeRadius(QStringLiteral("sm")));
         painter.setPen(m_attention ? themeColor(QStringLiteral("color.onAttention")) : ink);
         painter.setFont(hintFont());
         painter.drawText(badge, Qt::AlignCenter, m_badge);

@@ -242,7 +242,7 @@ private:
     std::function<void()> m_showTags; ///< shows the shown snapshot's tags on m_tagStrip
     QLabel *m_filesLabel;
     QTreeView *m_fileTree;
-    QPushButton *m_restore;
+    PillButton *m_restore;
     QWidget *m_leaveNoteRow;    ///< the single [Add note] button under the details (owner feedback 2026-10-01)
     PillButton *m_leaveNote;    ///< opens the note box; reads "Edit note (draft)" while a draft waits
     PillButton *m_viewNotes = nullptr; ///< "View 2 notes": the snapshot's notes on their own in Notes

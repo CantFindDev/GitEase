@@ -279,34 +279,91 @@ void TestTheme::shippedThemesMeetContrast()
         QVERIFY2(ratio >= minimum, qPrintable(QStringLiteral("%1: %2 on %3 is %4, needs %5")
                                                   .arg(name, fg, bg).arg(ratio, 0, 'f', 2).arg(minimum)));
     };
-    const QStringList surfaces{QStringLiteral("color.bg.base"), QStringLiteral("color.bg.panel"),
-                               QStringLiteral("color.bg.raised")};
+    const auto under = [](const QString &family, const QStringList &names) {
+        QStringList tokens;
+        for (const QString &name : names)
+            tokens.append(family + name);
+        return tokens;
+    };
+    const QStringList textSurfaces = under(QStringLiteral("color.bg."),
+                                           {QStringLiteral("base"), QStringLiteral("panel"), QStringLiteral("raised"),
+                                            QStringLiteral("card"), QStringLiteral("cardHover"), QStringLiteral("hover"),
+                                            QStringLiteral("selected"), QStringLiteral("input"), QStringLiteral("canvas")});
+    const QStringList restingSurfaces = under(QStringLiteral("color.bg."),
+                                              {QStringLiteral("base"), QStringLiteral("panel"), QStringLiteral("raised"),
+                                               QStringLiteral("card")});
+    const QStringList laneSurfaces = under(QStringLiteral("color.bg."),
+                                           {QStringLiteral("base"), QStringLiteral("panel"), QStringLiteral("canvas")});
+    QStringList inks{QStringLiteral("color.text.primary"), QStringLiteral("color.text.muted"),
+                     QStringLiteral("color.accent.text"), QStringLiteral("color.keptWork"), QStringLiteral("color.problem"),
+                     QStringLiteral("color.action.putAside"), QStringLiteral("color.action.discard")};
+    inks += under(QStringLiteral("color.state."),
+                  {QStringLiteral("added"), QStringLiteral("modified"), QStringLiteral("deleted"), QStringLiteral("renamed"),
+                   QStringLiteral("conflict"), QStringLiteral("other"), QStringLiteral("reserved"), QStringLiteral("note"),
+                   QStringLiteral("reservedMine")});
+    inks += under(QStringLiteral("color.tag."),
+                  {QStringLiteral("feat"), QStringLiteral("fix"), QStringLiteral("art"), QStringLiteral("docs"),
+                   QStringLiteral("style"), QStringLiteral("refactor"), QStringLiteral("perf"), QStringLiteral("test"),
+                   QStringLiteral("build"), QStringLiteral("ci"), QStringLiteral("chore"), QStringLiteral("revert")});
+    inks += under(QStringLiteral("color.kind."),
+                  {QStringLiteral("picture"), QStringLiteral("video"), QStringLiteral("model"), QStringLiteral("audio"),
+                   QStringLiteral("text"), QStringLiteral("code"), QStringLiteral("archive"), QStringLiteral("unreal")});
+    inks += under(QStringLiteral("color.syntax."),
+                  {QStringLiteral("comment"), QStringLiteral("string"), QStringLiteral("number"), QStringLiteral("keyword"),
+                   QStringLiteral("heading"), QStringLiteral("key")});
+    inks += under(QStringLiteral("color.notice."),
+                  {QStringLiteral("info"), QStringLiteral("warning"), QStringLiteral("neutral")});
     for (const QString &name : {QStringLiteral("dark"), QStringLiteral("light")}) {
         Theme t;
         QVERIFY2(t.load(name), qPrintable(name));
-        for (const QString &bg : surfaces + QStringList{QStringLiteral("color.bg.hover"), QStringLiteral("color.bg.selected")}) {
-            check(t, name, QStringLiteral("color.text.primary"), bg, 4.5);
-            check(t, name, QStringLiteral("color.text.muted"), bg, 4.5);
+        for (const QString &bg : textSurfaces) {
+            for (const QString &ink : std::as_const(inks))
+                check(t, name, ink, bg, 4.5);
+            check(t, name, QStringLiteral("color.focus"), bg, 3.0);
         }
         for (const QString &bg : {QStringLiteral("color.accent.base"), QStringLiteral("color.accent.hover"),
                                   QStringLiteral("color.accent.pressed")})
             check(t, name, QStringLiteral("color.text.onAccent"), bg, 4.5);
-        for (const QString &bg : surfaces + QStringList{QStringLiteral("color.bg.selected")}) {
-            check(t, name, QStringLiteral("color.accent.text"), bg, 4.5);
-            for (const QString &state : {QStringLiteral("added"), QStringLiteral("modified"), QStringLiteral("deleted"),
-                                         QStringLiteral("renamed"), QStringLiteral("conflict"), QStringLiteral("reserved"),
-                                         QStringLiteral("reservedMine")})
-                check(t, name, QStringLiteral("color.state.") + state, bg, 4.5);
-            check(t, name, QStringLiteral("color.keptWork"), bg, 4.5);
-            check(t, name, QStringLiteral("color.focus"), bg, 3.0);
-        }
+        check(t, name, QStringLiteral("color.onAttention"), QStringLiteral("color.attention"), 4.5);
         check(t, name, QStringLiteral("color.text.primary"), QStringLiteral("color.diff.addedBg"), 4.5);
         check(t, name, QStringLiteral("color.text.primary"), QStringLiteral("color.diff.removedBg"), 4.5);
         check(t, name, QStringLiteral("color.line.selected"), QStringLiteral("color.bg.raised"), 3.0);
+
+        const qreal tint = t.alpha(QStringLiteral("alpha.titleButtonRest")) / 2;
+        for (const QString &ink : {QStringLiteral("color.action.putAside"), QStringLiteral("color.action.discard"),
+                                   QStringLiteral("color.state.note")}) {
+            for (const QString &bg : restingSurfaces) {
+                const QColor front = t.color(ink);
+                const QColor back = t.color(bg);
+                const QColor mixed(int(front.red() * tint + back.red() * (1 - tint)),
+                                   int(front.green() * tint + back.green() * (1 - tint)),
+                                   int(front.blue() * tint + back.blue() * (1 - tint)));
+                const double ratio = contrast(front, mixed);
+                QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1: %2 on its tint over %3 is %4")
+                                                      .arg(name, ink, bg).arg(ratio, 0, 'f', 2)));
+            }
+        }
+
+        for (const QString &bg : restingSurfaces + QStringList{QStringLiteral("color.bg.input")})
+            check(t, name, QStringLiteral("color.text.disabled"), bg, 3.0);
+        for (const QString &bg : laneSurfaces) {
+            for (const QString &button : {QStringLiteral("close"), QStringLiteral("minimise"), QStringLiteral("zoom"),
+                                          QStringLiteral("inactive")})
+                check(t, name, QStringLiteral("color.window.") + button, bg, 3.0);
+        }
+        for (const QString &button : {QStringLiteral("close"), QStringLiteral("minimise"), QStringLiteral("zoom")})
+            check(t, name, QStringLiteral("color.window.glyph"), QStringLiteral("color.window.") + button, 3.0);
+        for (const QString &bg : restingSurfaces) {
+            for (const QString &dot : {QStringLiteral("online"), QStringLiteral("idle"), QStringLiteral("dnd"),
+                                       QStringLiteral("invisible"), QStringLiteral("offline")})
+                check(t, name, QStringLiteral("color.presence.") + dot, bg, 3.0);
+        }
         for (int i = 0; i < t.versionColorCount(); ++i) {
-            const double ratio = contrast(t.versionColor(i), t.color(QStringLiteral("color.bg.panel")));
-            QVERIFY2(ratio >= 3.0, qPrintable(QStringLiteral("%1: version lane %2 is %3 on bg.panel")
-                                                  .arg(name).arg(i).arg(ratio, 0, 'f', 2)));
+            for (const QString &bg : laneSurfaces) {
+                const double ratio = contrast(t.versionColor(i), t.color(bg));
+                QVERIFY2(ratio >= 3.0, qPrintable(QStringLiteral("%1: version lane %2 is %3 on %4")
+                                                      .arg(name).arg(i).arg(ratio, 0, 'f', 2).arg(bg)));
+            }
         }
         for (int i = 0; i < t.avatarColorCount(); ++i) {
             const double ratio = contrast(t.color(QStringLiteral("color.onAvatar")), t.avatarColor(i));

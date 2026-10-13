@@ -128,7 +128,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     , m_hereLine(new QWidget(this))
     , m_filesLabel(new QLabel(this))
     , m_fileTree(new QTreeView(this))
-    , m_restore(new QPushButton(core::L(QStringLiteral("history.restoreFileHowHereMore")), this))
+    , m_restore(new PillButton(core::L(QStringLiteral("history.restoreFileHowHereMore")), PillButton::Variant::Secondary, this))
     , m_preview(new DiffView(&settings, this))
 {
     m_preview->setNotesSource(&m_state);
@@ -302,6 +302,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
             rebuildActionButtons(m_list->currentIndex().row());
     });
 
+    m_restore->setIconName(QStringLiteral("restore"));
     m_restore->setToolTip(core::L(QStringLiteral("history.makeSelectedFileLookExactlyLike")));
     m_restore->setEnabled(false);
     connect(m_restore, &QPushButton::clicked, this, [this] {
@@ -597,8 +598,7 @@ void TimelineView::showIncoming(const core::Snapshot &snapshot)
     header.email = snapshot.authorEmail;
     header.meta = core::L(QStringLiteral("history.metaOnline"),
                           {{QStringLiteral("person"), snapshot.authorName},
-                           {QStringLiteral("when"), QLocale().toString(snapshot.when, QLocale::ShortFormat)},
-                           {QStringLiteral("ago"), TimelineDelegate::friendlyTime(snapshot.when, QDateTime::currentDateTime())}});
+                           {QStringLiteral("when"), TimelineDelegate::fullTime(snapshot.when, QDateTime::currentDateTime())}});
     header.shortId = m_settings.advancedMode() ? snapshot.shortId() : QString();
     header.description = snapshot.description.section(QLatin1Char('\n'), 1).trimmed();
     header.facts = core::L(QStringLiteral("rail.incoming.hint"));
@@ -1046,8 +1046,7 @@ void TimelineView::showSnapshot(const QModelIndex &index)
     header.email = m_snapshot.authorEmail;
     header.meta = core::L(version.isEmpty() ? QStringLiteral("history.metaNoVersion") : QStringLiteral("history.meta"),
                           {{QStringLiteral("person"), m_snapshot.authorName},
-                           {QStringLiteral("when"), QLocale().toString(m_snapshot.when, QLocale::ShortFormat)},
-                           {QStringLiteral("ago"), TimelineDelegate::friendlyTime(m_snapshot.when, QDateTime::currentDateTime())},
+                           {QStringLiteral("when"), TimelineDelegate::fullTime(m_snapshot.when, QDateTime::currentDateTime())},
                            {QStringLiteral("version"), version}});
     header.notUploaded = row->notUploaded;
     header.shortId = m_settings.advancedMode() ? m_snapshot.shortId() : QString();
