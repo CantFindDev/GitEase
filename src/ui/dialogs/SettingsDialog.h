@@ -29,6 +29,8 @@ public:
 
 signals:
     void themeModeChanged(gitease::app::ThemeMode mode);
+    /// A theme added from a file was chosen (its id, ui/theme/ThemeFiles).
+    void customThemeChanged(const QString &id);
     void animationModeChanged(app::AnimationMode mode);
     // Advanced mode changed what is on screen, so the window rebuilds the parts that differ.
     void advancedModeChanged(bool advanced);

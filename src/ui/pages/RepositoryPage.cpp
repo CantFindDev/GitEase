@@ -44,6 +44,7 @@
 #include "ui/views/ChangesView.h"
 #include "ui/views/NotesView.h"
 #include "ui/shell/StudioSelection.h"
+#include "ui/views/ActivityView.h"
 #include "ui/views/ProjectFilesView.h"
 #include "ui/views/PutAsideView.h"
 #include "ui/views/ActionsView.h"
@@ -355,6 +356,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->addTab(core::L(QStringLiteral("project.reserved")), core::L(QStringLiteral("project.reservedHint")), QStringLiteral("lock"));
     m_tabBar->addTab(core::L(QStringLiteral("project.console")), core::L(QStringLiteral("project.consoleHint")), QStringLiteral("console"));
     m_tabBar->addTab(core::L(QStringLiteral("project.actions")), core::L(QStringLiteral("project.actionsHint")), QStringLiteral("action"));
+    m_tabBar->addTab(core::L(QStringLiteral("project.activity")), core::L(QStringLiteral("project.activityHint")), QStringLiteral("activity"));
+    m_activity = new ActivityView(backend, m_screens);
     m_tabBar->setShortcutId(ReservedTab, QStringLiteral("sectionReserved"));
     m_tabBar->setShortcutId(HelpTab, QStringLiteral("sectionHelp"));
     m_tabBar->setShortcutId(ConsoleTab, QStringLiteral("sectionConsole"));
@@ -364,7 +367,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
                             static_cast<QWidget *>(m_allVersions), static_cast<QWidget *>(m_putAside),
                             static_cast<QWidget *>(m_help), static_cast<QWidget *>(m_files), static_cast<QWidget *>(m_notes),
                             static_cast<QWidget *>(m_reserved), static_cast<QWidget *>(m_console),
-                            static_cast<QWidget *>(m_actionsView)}) {
+                            static_cast<QWidget *>(m_actionsView), static_cast<QWidget *>(m_activity)}) {
         screen->setMinimumSize(320, screen == m_changes ? kChangesMinHeight : 200);
         m_screens->addWidget(screen);
     }
@@ -374,6 +377,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_tabBar->setCardVisible(HistoryTab, false);
     m_tabBar->setCardVisible(AllVersionsTab, false);
     m_tabBar->setCardVisible(FilesTab, false);
+    m_tabBar->setCardVisible(ActivityTab, false);
     m_tabBar->setCompact(true);
     m_history->setListVisible(false); // the rail is the list; the History panel shows the chosen snapshot
     const UndoPresenter undo = [this](const QString &message, std::function<void()> action) { showUndo(message, std::move(action)); };
@@ -381,16 +385,21 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_allVersions->setUndoPresenter(undo);
     m_putAside->setUndoPresenter(undo);
     m_viewToggle->addOption(QStringLiteral("history"), core::L(QStringLiteral("rail.sections.timeline")));
+    m_viewToggle->addOption(QStringLiteral("activity"), core::L(QStringLiteral("rail.sections.activity")));
     m_viewToggle->addOption(QStringLiteral("versions"), core::L(QStringLiteral("rail.sections.allVersions")));
     m_viewToggle->addOption(QStringLiteral("folder"), core::L(QStringLiteral("rail.sections.fileTree")));
+    m_viewToggle->setWraps(true); // four sections: two lines in a narrow rail rather than icons alone
     m_viewToggle->setAccessibleName(core::L(QStringLiteral("rail.sections.switcherName")));
     m_viewToggle->setToolTip(Shortcuts::tip(core::L(QStringLiteral("rail.sections.timeline")), QStringLiteral("sectionChanges")) + QLatin1Char('\n')
+                             + Shortcuts::tip(core::L(QStringLiteral("rail.sections.activity")), QStringLiteral("sectionActivity")) + QLatin1Char('\n')
                              + Shortcuts::tip(core::L(QStringLiteral("rail.sections.allVersions")), QStringLiteral("sectionAllVersions")) + QLatin1Char('\n')
                              + Shortcuts::tip(core::L(QStringLiteral("rail.sections.fileTree")), QStringLiteral("sectionFileTree")));
     connect(m_viewToggle, &SegmentedToggle::currentIndexChanged, this, [this](int index) {
         if (index == 1) {
-            m_tabBar->setCurrentIndex(AllVersionsTab);
+            m_tabBar->setCurrentIndex(ActivityTab);
         } else if (index == 2) {
+            m_tabBar->setCurrentIndex(AllVersionsTab);
+        } else if (index == 3) {
             m_tabBar->setCurrentIndex(FilesTab);
         } else if (m_tabBar->currentIndex() != ChangesTab && m_tabBar->currentIndex() != HistoryTab) {
             m_tabBar->setCurrentIndex(ChangesTab);
@@ -499,6 +508,11 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         m_timeline->selectSnapshot(snapshot.id);
         m_history->showSnapshotById(snapshot.id);
         m_tabBar->setCurrentIndex(HistoryTab);
+    });
+    // A snapshot picked in Activity may be on any version: All versions has every one of them.
+    connect(m_activity, &ActivityView::snapshotRequested, this, [this](const core::Snapshot &snapshot) {
+        m_allVersions->showSnapshotById(snapshot.id);
+        m_tabBar->setCurrentIndex(AllVersionsTab);
     });
     connect(m_timeline, &RailTimeline::keptChosen, this, [this](const core::PutAsideEntry &entry) {
         m_history->showKeptByRef(entry.ref);
@@ -904,8 +918,8 @@ void RepositoryPage::showTab(int index)
         const QSignalBlocker blocker(m_viewToggle);
         if (index == ChangesTab || index == HistoryTab)
             m_viewToggle->setCurrentIndex(0);
-        else if (index == AllVersionsTab || index == FilesTab)
-            m_viewToggle->setCurrentIndex(index == AllVersionsTab ? 1 : 2);
+        else if (index == AllVersionsTab || index == FilesTab || index == ActivityTab)
+            m_viewToggle->setCurrentIndex(index == ActivityTab ? 1 : index == AllVersionsTab ? 2 : 3);
         else
             m_viewToggle->clearCurrentIndex();
     }
@@ -923,6 +937,7 @@ void RepositoryPage::showTab(int index)
     m_history->setActive(index == HistoryTab);
     m_allVersions->setActive(index == AllVersionsTab);
     m_files->setActive(index == FilesTab);
+    m_activity->setActive(index == ActivityTab);
 }
 
 void RepositoryPage::updateTabs()
@@ -1870,6 +1885,7 @@ void RepositoryPage::addShortcuts()
     section(QStringLiteral("sectionChanges"), ChangesTab);
     section(QStringLiteral("sectionAllVersions"), AllVersionsTab);
     section(QStringLiteral("sectionFileTree"), FilesTab);
+    section(QStringLiteral("sectionActivity"), ActivityTab);
     section(QStringLiteral("sectionReserved"), ReservedTab);
     section(QStringLiteral("sectionHelp"), HelpTab);
     section(QStringLiteral("sectionConsole"), ConsoleTab);

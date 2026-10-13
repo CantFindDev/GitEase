@@ -128,6 +128,8 @@
     "color.scroll.thumb": "color",
     "color.avatar": "colorArray",
     "color.onAvatar": "color",
+    "color.series": "colorArray",
+    "color.seriesOther": "color",
     "size.topStrip": "number",
     "size.tab.minWidth": "number",
     "size.tab.maxWidth": "number",

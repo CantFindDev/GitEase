@@ -45,6 +45,15 @@ public:
     // Matching ignores capital letters, because the disks most people use do too.
     static bool matches(const QString &path, const QStringList &patterns);
 
+    /// The pattern for what somebody typed as a kind of file of their own: ".exr", "exr" and "*.exr"
+    /// are all "*.exr"; a name with a folder or a star in it ("renders/*.bin", "scene.blend") is kept
+    /// as typed, with backslashes turned round. Empty when it can't be a pattern (nothing, a comment,
+    /// a "!" exception, a quote, or a line break).
+    static QString patternFor(const QString &typed);
+
+    /// The patterns in `tracked` that belong to none of the presets: the project's own kinds.
+    static QStringList ownPatterns(const QStringList &tracked);
+
     // The attributes GitEase writes after a pattern.
     static QString lfsAttributes() { return QStringLiteral("filter=lfs diff=lfs merge=lfs -text"); }
 };

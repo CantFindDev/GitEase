@@ -28,12 +28,13 @@ public:
         Graph,    ///< a column of snapshot cards on the canvas, covering it (All versions)
         Details,  ///< a snapshot's title, details, buttons and file rows, covering the details pane
         FileTiles, ///< cards of a file grid, over an icon-mode list
+        Activity, ///< two chart cards over rows of people, covering the Activity section
     };
 
     /// A skeleton of `shape`. FileRows lies over `list`'s viewport and follows its size; Preview
     /// is placed in a layout like any widget.
     Skeleton(Shape shape, QWidget *parent, QAbstractScrollArea *list = nullptr);
-    /// A Snapshots, Graph or Details skeleton that covers `cover` completely and follows its size.
+    /// A Snapshots, Graph, Details or Activity skeleton that covers `cover` completely and follows its size.
     static Skeleton *covering(Shape shape, QWidget *cover);
 
     /// Also covers `grid` (the same files as cards) with tiles, started and stopped with this one.
@@ -51,6 +52,8 @@ protected:
     void paintCards(QPainter &painter);
     /// The Details shape, on the covered widget's own background.
     void paintDetails(QPainter &painter);
+    /// The Activity shape, on the covered widget's own background.
+    void paintActivity(QPainter &painter);
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:

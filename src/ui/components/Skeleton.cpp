@@ -162,6 +162,22 @@ void Skeleton::paintCards(QPainter &painter)
     }
 }
 
+void Skeleton::paintActivity(QPainter &painter)
+{
+    const Theme &theme = Theme::instance();
+    QWidget *under = m_follow ? m_follow : parentWidget();
+    painter.fillRect(rect(), under ? under->palette().color(under->backgroundRole()) : theme.color(QStringLiteral("color.bg.base")));
+    const int pad = themeSpace(QStringLiteral("md"));
+    const qreal radius = theme.radius(QStringLiteral("md"));
+    const qreal chart = std::min<qreal>(240, height() * 0.4);
+    const qreal wide = (width() - pad) * 0.6;
+    paintSkeleton(painter, QRectF(0, 0, wide, chart), radius);
+    paintSkeleton(painter, QRectF(wide + pad, 0, width() - wide - pad, chart), radius);
+    const qreal row = 52;
+    for (qreal top = chart + 3 * pad; top + row <= height(); top += row + theme.size(QStringLiteral("rowGap"), 2))
+        paintSkeleton(painter, QRectF(0, top, wide, row), theme.radius(QStringLiteral("sm")));
+}
+
 void Skeleton::paintDetails(QPainter &painter)
 {
     const Theme &theme = Theme::instance();
@@ -227,6 +243,10 @@ void Skeleton::paintEvent(QPaintEvent *)
     }
     if (m_shape == Shape::Details) {
         paintDetails(painter);
+        return;
+    }
+    if (m_shape == Shape::Activity) {
+        paintActivity(painter);
         return;
     }
     if (m_shape == Shape::FileTiles) {

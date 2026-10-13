@@ -135,6 +135,21 @@ private slots:
         action.steps = {{QStringLiteral("fetch"), {}, QStringLiteral("out"), ActionStep::When::IfPreviousFailed, true}};
         QCOMPARE(*Actions::fromJson(Actions::toJson(action)), action);
         QVERIFY(!Actions::fromJson("{}"));
+
+        // As a file handed to someone: the same action comes back as a new one, under a name a disk takes.
+        const std::optional<Action> shared = Actions::fromFile(Actions::toJson(action));
+        QVERIFY(shared);
+        QVERIFY(shared->id.isEmpty());
+        Action sameButNew = action;
+        sameButNew.id.clear();
+        QCOMPARE(*shared, sameButNew);
+        Action named = action;
+        named.name = QStringLiteral("  Tidy: old/merged versions?  ");
+        QCOMPARE(Actions::fileName(named), QStringLiteral("Tidy old merged versions.giteaseaction"));
+        named.name = QStringLiteral("///");
+        QCOMPARE(Actions::fileName(named), QStringLiteral("action.giteaseaction"));
+        QVERIFY(!Actions::fromFile("not an action"));
+        QVERIFY(!Actions::fromFile("{\"id\":\"x\",\"name\":\"No steps\"}"));
     }
 
     void savedForTheTeamAndRunWithValues()

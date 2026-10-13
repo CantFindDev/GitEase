@@ -53,6 +53,13 @@ can also:
 - **Not a snapshot.** Saving or deleting an action makes no snapshot: actions live on the project's shared
   history, next to notes and tags, and reach the team with the next Sync.
 
+## Handing an action to someone
+
+Everyone on the project gets its actions through Sync. For someone on another project, an action's ⋯ menu has
+**Save as a file…**, which writes a `.giteaseaction` file you can send. On the other side, **Add from a file…** at
+the top of Actions opens it in the editor first, so its commands are read before it joins the project; nothing is
+added until Save is pressed there.
+
 ## Where to go next
 
 1. [Your first action](topic:actions/your-first-action) — make one in two minutes.

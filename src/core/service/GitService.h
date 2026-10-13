@@ -49,6 +49,7 @@ public:
     GitOperation *includeCaseRenames(const QList<CaseMismatch> &renames) override;
 
     GitOperation *loadTimeline(bool allVersions, std::function<void(const Timeline &)> onResult) override;
+    GitOperation *loadActivity(std::function<void(const QList<Snapshot> &)> onResult) override;
     GitOperation *loadSnapshotFiles(const Snapshot &snapshot,
                                     std::function<void(const QList<FileChange> &)> onResult) override;
     GitOperation *loadSnapshotDiff(const Snapshot &snapshot, const FileChange &file,

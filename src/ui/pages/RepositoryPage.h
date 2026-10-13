@@ -53,6 +53,7 @@ class HelpView;
 class NoticeBar;
 class StudioSelection;
 class NotesView;
+class ActivityView;
 class ProjectFilesView;
 class PutAsideView;
 class ReservedFilesView;
@@ -102,7 +103,7 @@ private:
 public:
 
 private:
-    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, ReservedTab, ConsoleTab, ActionsTab };
+    enum Tab { ChangesTab, HistoryTab, AllVersionsTab, PutAsideTab, HelpTab, FilesTab, NotesTab, ReservedTab, ConsoleTab, ActionsTab, ActivityTab };
 
     /// Shows or hides the Git console section with Advanced mode; hidden, it is gone, not greyed.
     void setConsoleAvailable(bool available);
@@ -238,7 +239,7 @@ protected:
     bool m_undoRunning = false;
     RailNav *m_tabBar; // the rail's sections; the page drives it the way it drove the big tabs
     RailTimeline *m_timeline;       // the rail's list: Changed files, then this version's history
-    SegmentedToggle *m_viewToggle;  // Timeline | All versions | File tree, always on screen (docs/ui/04 §2)
+    SegmentedToggle *m_viewToggle;  // Timeline | Activity | All versions | File tree, always on screen (docs/ui/04 §2)
     /// One screen at a time, chosen from the rail. A screen's regions move inside it; nothing can
     /// be added to it, floated out of it or shown beside another screen (docs/07, strict layout).
     QStackedWidget *m_screens;
@@ -248,6 +249,7 @@ protected:
     PutAsideView *m_putAside;
     HelpView *m_help;
     ProjectFilesView *m_files; ///< File tree: the whole project, here or online, full width like the graph
+    ActivityView *m_activity = nullptr; ///< Activity: who saved how much and how steadily, full width
     NotesView *m_notes;
     StudioSelection *m_selection; ///< what is picked in this tab, shared by its screens (docs/ui/03 §4)
     ReservedFilesView *m_reserved; ///< every reservation in the project (docs/ui/05 §7)

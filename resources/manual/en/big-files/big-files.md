@@ -12,6 +12,14 @@ gets the same setup.
 
 GitEase also offers it by itself before you save a file of 50 MB or more.
 
+## A kind of your own
+
+Under the usual kinds, **Project settings… → Big files** has **Another kind of file**: type a file ending (`.exr`),
+a file name, or a folder with a star (`renders/*.bin`) and press **Store alongside**. It joins **Your own kinds**
+below, each with a **Remove** button, the same way a line is added to and taken off [files left
+out](topic:saving/leaving-files-out). Adding or removing a kind is saved as its own snapshot. It counts from the
+next snapshot on: files already saved stay as they are.
+
 ## In the lists
 
 Files stored alongside the project carry a small mark in Changed files and the File tree.

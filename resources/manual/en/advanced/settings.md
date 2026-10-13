@@ -3,6 +3,18 @@
 **Menu → Settings…** (on a Mac, GitEase → Settings…):
 
 - **Appearance** — Dark, Light or the same as your computer; language; animations.
+- **Your own themes** — **Edit themes…** opens the theme editor: the themes on the left, every colour of the
+  chosen one in the middle (Backgrounds, Words, Changes to files and so on, with a search), and a colour picker
+  on the right. Choosing a theme, or changing a colour, shows in the whole of GitEase at once. Dark and Light
+  can't be changed themselves: change a colour and press **Save as a new theme…** to get one of your own, which
+  you can then change and **Save**, **Rename…** or **Remove…**. A dot marks every colour that is not Dark's (or
+  Light's) own, and **Back to Dark's colour** puts one back. The theme chosen when you close the editor is the
+  one in use.
+- **Themes from files** — **Save this theme as a file…** writes the colours and sizes you see as a
+  `.giteasetheme` file: hand it to someone, or open it in a text editor and change it. **Add a theme from a
+  file…** takes one in, and it joins the Appearance list under the built-in ones; a file with only a few colours
+  works too, the rest comes from Dark (or from Light when the file says `"_base": "light"`). A file with a wrong
+  value is not used at all and nothing changes. **Remove this theme** takes the chosen one off this computer.
 - **Safety backups** — how many to keep and how much space they may use.
 - **Tags** — your all-projects list of tags and conventions.
 - **Sounds** — notifications for mentions and arrivals, sound tags and their volume, your own sound tag.

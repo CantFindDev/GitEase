@@ -70,6 +70,7 @@ add_library(gitease_core STATIC
     core/lfs/IgnoreList.h              core/lfs/IgnoreList.cpp
     core/lfs/IgnoreTemplates.h         core/lfs/IgnoreTemplates.cpp
     core/history/TimelineLayout.h      core/history/TimelineLayout.cpp
+    core/history/Activity.h            core/history/Activity.cpp
     core/history/RailLayout.h         core/history/RailLayout.cpp
     core/history/VersionCards.h        core/history/VersionCards.cpp
     core/merge/MergeDocument.h         core/merge/MergeDocument.cpp
@@ -237,6 +238,12 @@ add_library(gitease_ui STATIC
     ui/TagLook.h                     ui/TagLook.cpp
     ui/views/NotesView.h             ui/views/NotesView.cpp
     ui/views/ProjectFilesView.h      ui/views/ProjectFilesView.cpp
+    ui/theme/ThemeFiles.h            ui/theme/ThemeFiles.cpp
+    ui/theme/ThemeDraft.h            ui/theme/ThemeDraft.cpp
+    ui/dialogs/ThemeEditorDialog.h   ui/dialogs/ThemeEditorDialog.cpp
+    ui/widgets/ColorPicker.h         ui/widgets/ColorPicker.cpp
+    ui/views/ActivityView.h          ui/views/ActivityView.cpp
+    ui/widgets/ActivityCharts.h      ui/widgets/ActivityCharts.cpp
     ui/views/PutAsideView.h          ui/views/PutAsideView.cpp
     ui/views/TimelineView.h          ui/views/TimelineView.cpp
     ui/widgets/NoteCard.h            ui/widgets/NoteCard.cpp

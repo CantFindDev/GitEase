@@ -8,12 +8,19 @@
 #include "ui/components/Inputs.h"
 #include "ui/components/SettingsParts.h"
 #include "ui/dialogs/TagListsDialog.h"
+#include "ui/dialogs/ThemeEditorDialog.h"
 #include "ui/media/ProducerTagPlayer.h"
 #include "ui/shell/RailNav.h"
 #include "ui/theme/Icons.h"
+#include "ui/components/FlowLayout.h"
 #include "ui/theme/Theme.h"
+#include "ui/theme/ThemeFiles.h"
 
 #include <QComboBox>
+#include <QDir>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -68,13 +75,112 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
 
     const int look = addSection(core::L(QStringLiteral("settings.groupAppearance")), QString(), QStringLiteral("eye"));
     auto *theme = choice(this);
-    theme->addItem(core::L(QStringLiteral("settings.dark")), int(app::ThemeMode::Dark));
-    theme->addItem(core::L(QStringLiteral("settings.light")), int(app::ThemeMode::Light));
-    theme->addItem(core::L(QStringLiteral("settings.sameMyComputer")), int(app::ThemeMode::System));
-    connect(theme, &QComboBox::currentIndexChanged, this, [this, theme] {
-        emit themeModeChanged(app::ThemeMode(theme->currentData().toInt()));
+    auto *removeTheme = new PillButton(core::L(QStringLiteral("settings.themeRemove")), PillButton::Variant::Ghost, this);
+    // The built-in choices, then the themes added from files; a built-in holds its mode, an added one its id.
+    const auto listThemes = [this, theme, removeTheme] {
+        const QSignalBlocker quiet(theme);
+        theme->clear();
+        theme->addItem(core::L(QStringLiteral("settings.dark")), int(app::ThemeMode::Dark));
+        theme->addItem(core::L(QStringLiteral("settings.light")), int(app::ThemeMode::Light));
+        theme->addItem(core::L(QStringLiteral("settings.sameMyComputer")), int(app::ThemeMode::System));
+        for (const InstalledTheme &added : ThemeFiles::installed())
+            theme->addItem(added.name, added.id);
+        int chosen = m_settings.customTheme().isEmpty() ? -1 : theme->findData(m_settings.customTheme());
+        if (chosen < 0)
+            chosen = theme->findData(int(m_settings.themeMode()));
+        theme->setCurrentIndex(chosen);
+        removeTheme->setEnabled(theme->currentData().typeId() == QMetaType::QString);
+    };
+    connect(theme, &QComboBox::currentIndexChanged, this, [this, theme, removeTheme] {
+        const QVariant chosen = theme->currentData();
+        const bool added = chosen.typeId() == QMetaType::QString;
+        removeTheme->setEnabled(added);
+        if (added)
+            emit customThemeChanged(chosen.toString());
+        else
+            emit themeModeChanged(app::ThemeMode(chosen.toInt()));
     });
     addRow(look, core::L(QStringLiteral("settings.appearance")), core::L(QStringLiteral("settings.appearanceHint")), theme);
+
+    // The theme editor: the theme chosen in it when it closes is the one in use, and whatever it
+    // showed meanwhile is put back by applying that one for real.
+    auto *editThemes = new PillButton(core::L(QStringLiteral("settings.themeEdit")), PillButton::Variant::Secondary, this);
+    editThemes->setIconName(QStringLiteral("edit-file"));
+    connect(editThemes, &QPushButton::clicked, this, [this, listThemes] {
+        ThemeEditorDialog editor(m_settings.customTheme(), this);
+        editor.exec();
+        if (!editor.chosenCustom().isEmpty()) {
+            m_settings.setCustomTheme(editor.chosenCustom());
+            emit customThemeChanged(editor.chosenCustom());
+        } else if (editor.choiceChanged()) {
+            emit themeModeChanged(editor.chosenDark() ? app::ThemeMode::Dark : app::ThemeMode::Light);
+        } else {
+            emit themeModeChanged(m_settings.themeMode());
+        }
+        listThemes();
+    });
+    addRow(look, core::L(QStringLiteral("settings.themeEditLabel")), core::L(QStringLiteral("settings.themeEditHint")), editThemes);
+
+    // Themes as files: add one somebody made, save the one on screen to hand on or to change, remove one.
+    const QString themeFilter = core::L(QStringLiteral("settings.themeFilter"), {{QStringLiteral("suffix"), ThemeFiles::suffix()}});
+    auto *addTheme = new PillButton(core::L(QStringLiteral("settings.themeAdd")), PillButton::Variant::Secondary, this);
+    addTheme->setIconName(QStringLiteral("open-folder"));
+    connect(addTheme, &QPushButton::clicked, this, [this, listThemes, themeFilter] {
+        const QString path = QFileDialog::getOpenFileName(this, core::L(QStringLiteral("settings.themeAddTitle")),
+                                                          QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation), themeFilter);
+        if (path.isEmpty())
+            return;
+        QString complaint;
+        const QString id = ThemeFiles::add(path, &complaint);
+        if (id.isEmpty()) {
+            QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("settings.themeAddTitle")),
+                            core::L(QStringLiteral("settings.themeNotUsable"), {{QStringLiteral("file"), QFileInfo(path).fileName()}}),
+                            QMessageBox::Ok, this);
+            box.setDetailedText(complaint);
+            box.exec();
+            return;
+        }
+        m_settings.setCustomTheme(id);
+        listThemes();
+        emit customThemeChanged(id);
+    });
+    auto *saveTheme = new PillButton(core::L(QStringLiteral("settings.themeSave")), PillButton::Variant::Secondary, this);
+    saveTheme->setIconName(QStringLiteral("save"));
+    connect(saveTheme, &QPushButton::clicked, this, [this, themeFilter] {
+        const QString start = QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation))
+                                  .filePath(ThemeFiles::fileName(core::L(QStringLiteral("settings.themeMine"))));
+        QString path = QFileDialog::getSaveFileName(this, core::L(QStringLiteral("settings.themeSaveTitle")), start, themeFilter);
+        if (path.isEmpty())
+            return;
+        if (QFileInfo(path).suffix().isEmpty())
+            path += QLatin1Char('.') + ThemeFiles::suffix();
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(Theme::instance().exported(QFileInfo(path).completeBaseName())) < 0 || !file.commit()) {
+            QMessageBox::warning(this, core::L(QStringLiteral("settings.themeSaveTitle")),
+                                 core::L(QStringLiteral("settings.themeNotSaved"), {{QStringLiteral("file"), QFileInfo(path).fileName()}}));
+        }
+    });
+    removeTheme->setIconName(QStringLiteral("close"));
+    removeTheme->setInkToken(QStringLiteral("color.action.discard"));
+    removeTheme->setToolTip(core::L(QStringLiteral("settings.themeRemoveHint")));
+    connect(removeTheme, &QPushButton::clicked, this, [this, theme, listThemes] {
+        if (theme->currentData().typeId() != QMetaType::QString)
+            return;
+        const auto answer = QMessageBox::question(this, core::L(QStringLiteral("settings.themeRemoveTitle")),
+                                                  core::L(QStringLiteral("settings.themeRemoveQuestion"), {{QStringLiteral("name"), theme->currentText()}}),
+                                                  QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer != QMessageBox::Yes)
+            return;
+        ThemeFiles::remove(theme->currentData().toString());
+        m_settings.setCustomTheme({});
+        listThemes();
+        emit themeModeChanged(m_settings.themeMode());
+    });
+    auto *themeButtons = new QWidget(this);
+    auto *themeFlow = new FlowLayout(themeButtons, themeSpace(QStringLiteral("sm")));
+    for (PillButton *button : {addTheme, saveTheme, removeTheme})
+        themeFlow->addWidget(button);
+    addRow(look, core::L(QStringLiteral("settings.themeFiles")), core::L(QStringLiteral("settings.themeFilesHint")), themeButtons);
 
     auto *motion = choice(this);
     motion->addItem(core::L(QStringLiteral("settings.animationsSystem")), int(app::AnimationMode::System));
@@ -229,7 +335,7 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     });
     connect(echo, &Switch::toggled, this, [this](bool on) { m_settings.setEchoCommands(on); });
 
-    m_reload = [this, theme, motion, keep, space, advanced, wording, echo, tagsOn, volume, mentions, arrivals, language] {
+    m_reload = [this, theme, listThemes, motion, keep, space, advanced, wording, echo, tagsOn, volume, mentions, arrivals, language] {
         const QSignalBlocker blockLanguage(language);
         const QSignalBlocker blockMentions(mentions);
         const QSignalBlocker blockArrivals(arrivals);
@@ -248,7 +354,7 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         tagsOn->setChecked(m_settings.producerTagsEnabled());
         volume->setValue(m_settings.producerTagVolume());
         volume->setEnabled(m_settings.producerTagsEnabled());
-        theme->setCurrentIndex(theme->findData(int(m_settings.themeMode())));
+        listThemes();
         motion->setCurrentIndex(motion->findData(int(m_settings.animationMode())));
         keep->setValue(m_settings.backupKeepCount());
         int chosenSpace = space->findData(m_settings.backupMaxBytes());

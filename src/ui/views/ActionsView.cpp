@@ -14,6 +14,10 @@
 #include "ui/theme/Theme.h"
 
 #include <QContextMenuEvent>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -21,7 +25,9 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QSaveFile>
 #include <QScrollArea>
+#include <QStandardPaths>
 #include <QVBoxLayout>
 
 #include <functional>
@@ -129,6 +135,11 @@ ActionsView::ActionsView(core::IGitBackend &backend, QWidget *parent)
     auto *create = new PillButton(core::L(QStringLiteral("actions.view.new")), PillButton::Variant::Secondary, header);
     create->setIconName(QStringLiteral("add"));
     connect(create, &QPushButton::clicked, this, &ActionsView::newAction);
+    auto *fromFile = new PillButton(core::L(QStringLiteral("actions.view.addFromFile")), PillButton::Variant::Ghost, header);
+    fromFile->setIconName(QStringLiteral("open-folder"));
+    fromFile->setToolTip(core::L(QStringLiteral("actions.view.addFromFileHint")));
+    connect(fromFile, &QPushButton::clicked, this, &ActionsView::addFromFile);
+    header->addAction(fromFile);
     header->addAction(create);
     connect(m_empty->setButton(core::L(QStringLiteral("actions.view.new")), QStringLiteral("add")), &QPushButton::clicked, this,
             &ActionsView::newAction);
@@ -229,6 +240,7 @@ void ActionsView::showMenu(const core::Action &action, const QPoint &globalPosit
     QAction *runIt = menu.addAction(themeIcon(QStringLiteral("action")), core::L(QStringLiteral("actions.view.runMore")));
     QAction *editIt = menu.addAction(themeIcon(QStringLiteral("rename")), core::L(QStringLiteral("actions.view.editMore")));
     QAction *copyIt = menu.addAction(themeIcon(QStringLiteral("copy")), core::L(QStringLiteral("actions.view.duplicateMore")));
+    QAction *saveIt = menu.addAction(themeIcon(QStringLiteral("save")), core::L(QStringLiteral("actions.view.saveAsFileMore")));
     menu.addSeparator();
     QAction *deleteIt = menu.addAction(themeIcon(QStringLiteral("discard")), core::L(QStringLiteral("actions.view.deleteMore")));
     const QAction *chosen = menu.exec(globalPosition);
@@ -241,8 +253,42 @@ void ActionsView::showMenu(const core::Action &action, const QPoint &globalPosit
         copy.id.clear();
         copy.name = core::L(QStringLiteral("actions.view.copyName"), {{QStringLiteral("name"), action.name}});
         edit(copy);
+    } else if (chosen == saveIt) {
+        saveAsFile(action);
     } else if (chosen == deleteIt) {
         remove(action);
+    }
+}
+
+void ActionsView::saveAsFile(const core::Action &action)
+{
+    const QString filter = core::L(QStringLiteral("actions.view.fileFilter"), {{QStringLiteral("suffix"), core::Actions::fileSuffix()}});
+    const QString start = QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(core::Actions::fileName(action));
+    const QString path = QFileDialog::getSaveFileName(this, core::L(QStringLiteral("actions.view.saveAsFileTitle")), start, filter);
+    if (path.isEmpty())
+        return;
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(core::Actions::toJson(action)) < 0 || !file.commit()) {
+        QMessageBox::warning(this, core::L(QStringLiteral("actions.view.saveAsFileTitle")),
+                             core::L(QStringLiteral("actions.view.fileNotSaved"), {{QStringLiteral("file"), QFileInfo(path).fileName()}}));
+    }
+}
+
+void ActionsView::addFromFile()
+{
+    const QString filter = core::L(QStringLiteral("actions.view.fileFilter"), {{QStringLiteral("suffix"), core::Actions::fileSuffix()}});
+    const QStringList paths = QFileDialog::getOpenFileNames(this, core::L(QStringLiteral("actions.view.addFromFileTitle")),
+                                                            QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation), filter);
+    for (const QString &path : paths) {
+        QFile file(path);
+        const std::optional<core::Action> action = file.open(QIODevice::ReadOnly) ? core::Actions::fromFile(file.readAll()) : std::nullopt;
+        if (!action) {
+            QMessageBox::warning(this, core::L(QStringLiteral("actions.view.addFromFileTitle")),
+                                 core::L(QStringLiteral("actions.view.fileNotAnAction"), {{QStringLiteral("file"), QFileInfo(path).fileName()}}));
+            continue;
+        }
+        // Somebody else's commands: they are shown to be read, and changed, before they join the project.
+        edit(*action);
     }
 }
 

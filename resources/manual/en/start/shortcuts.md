@@ -13,6 +13,7 @@ Press **?** in GitEase to see every shortcut. On a Mac, **Ctrl** is the **⌘ Co
 | Ctrl+5 | Help |
 | Ctrl+6 | Git console (Advanced mode) |
 | Ctrl+7 | Notes |
+| Ctrl+8 | Activity |
 | F6 / Shift+F6 | Move between the rail, the workspace and the viewer |
 | / | Search |
 | P | Sync |

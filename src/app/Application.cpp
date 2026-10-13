@@ -58,7 +58,7 @@ void Application::start(const QString &folderToOpen)
     core::Localization::instance().setHotReload(true);
 #endif
 
-    m_theme->apply(m_settings.themeMode());
+    m_theme->apply(m_settings.themeMode(), m_settings.customTheme());
     // Which picture each logical icon name draws (docs/09). A registry that can't be read leaves
     // magenta squares on screen rather than stopping the program.
     ui::Icons::instance().load();

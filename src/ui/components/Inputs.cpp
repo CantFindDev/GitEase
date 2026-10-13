@@ -146,9 +146,11 @@ void SegmentedToggle::clearCurrentIndex()
 
 int SegmentedToggle::segmentWidthWithWords(int index) const
 {
-    const int iconSize = Theme::instance().size(QStringLiteral("icon.sm"), 16);
-    return iconSize + themeSpace(QStringLiteral("xs")) + fontMetrics().horizontalAdvance(m_options[index].text)
-        + 2 * themeSpace(QStringLiteral("sm"));
+    // An option with no icon is its words alone.
+    const int icon = m_options[index].icon.isEmpty()
+                         ? 0
+                         : Theme::instance().size(QStringLiteral("icon.sm"), 16) + themeSpace(QStringLiteral("xs"));
+    return icon + fittingWidth(font(), m_options[index].text) + 2 * themeSpace(QStringLiteral("sm"));
 }
 
 QSize SegmentedToggle::sizeHint() const
@@ -165,9 +167,38 @@ QSize SegmentedToggle::minimumSizeHint() const
     return {int(m_options.size()) * side + 2, side};
 }
 
+void SegmentedToggle::setWraps(bool wraps)
+{
+    m_wraps = wraps;
+    QSizePolicy policy = sizePolicy();
+    policy.setHeightForWidth(wraps);
+    setSizePolicy(policy);
+    updateGeometry();
+}
+
+int SegmentedToggle::rowsFor(int width) const
+{
+    if (!m_wraps || m_options.size() < 3 || width >= sizeHint().width())
+        return 1;
+    const int perRow = (int(m_options.size()) + 1) / 2;
+    const int cell = (width - 2) / perRow;
+    for (int i = 0; i < m_options.size(); ++i) {
+        if (segmentWidthWithWords(i) > cell)
+            return 1;
+    }
+    return 2;
+}
+
+int SegmentedToggle::heightForWidth(int width) const
+{
+    return rowsFor(width) * Theme::instance().size(QStringLiteral("controlSmall"), 24);
+}
+
 bool SegmentedToggle::showsWords() const
 {
-    return width() >= sizeHint().width();
+    // Words with no icon to fall back on always show.
+    return width() >= sizeHint().width() || rowsFor(width()) == 2
+           || std::any_of(m_options.cbegin(), m_options.cend(), [](const Option &option) { return option.icon.isEmpty(); });
 }
 
 QRect SegmentedToggle::segmentRect(int index) const
@@ -175,6 +206,12 @@ QRect SegmentedToggle::segmentRect(int index) const
     if (index < 0 || index >= m_options.size())
         return {};
     const QRect inner = rect().adjusted(1, 1, -1, -1);
+    if (rowsFor(width()) == 2) {
+        const int perRow = (int(m_options.size()) + 1) / 2;
+        const int each = inner.width() / perRow;
+        const int line = inner.height() / 2;
+        return QRect(inner.left() + (index % perRow) * each, inner.top() + (index / perRow) * line, each, line);
+    }
     if (!showsWords()) {
         const int each = inner.width() / int(m_options.size());
         return QRect(inner.left() + index * each, inner.top(), each, inner.height());
@@ -251,14 +288,18 @@ void SegmentedToggle::paintEvent(QPaintEvent *)
         const QRect segment = segmentRect(i);
         const bool chosen = i == m_current || m_options[i].on;
         const QColor ink = theme.color(chosen ? QStringLiteral("color.accent.text") : QStringLiteral("color.text.muted"));
-        const int textWidth = words ? fontMetrics().horizontalAdvance(m_options[i].text) : 0;
-        const int gap = words ? themeSpace(QStringLiteral("xs")) : 0;
-        const int left = segment.left() + (segment.width() - iconSize - gap - textWidth) / 2;
-        painter.drawPixmap(QRect(left, segment.center().y() - iconSize / 2 + 1, iconSize, iconSize),
-                           Icons::instance().pixmap(m_options[i].icon, iconSize, ink));
+        const bool wordsOnly = m_options[i].icon.isEmpty();
+        const int textWidth = words ? fittingWidth(font(), m_options[i].text) : 0;
+        const int iconWidth = wordsOnly ? 0 : iconSize;
+        const int gap = words && !wordsOnly ? themeSpace(QStringLiteral("xs")) : 0;
+        const int left = segment.left() + (segment.width() - iconWidth - gap - textWidth) / 2;
+        if (!wordsOnly) {
+            painter.drawPixmap(QRect(left, segment.center().y() - iconSize / 2 + 1, iconSize, iconSize),
+                               Icons::instance().pixmap(m_options[i].icon, iconSize, ink));
+        }
         if (words) {
             painter.setPen(ink);
-            painter.drawText(QRect(left + iconSize + gap, segment.top(), textWidth + 2, segment.height()),
+            painter.drawText(QRect(left + iconWidth + gap, segment.top(), textWidth + 2, segment.height()),
                              Qt::AlignLeft | Qt::AlignVCenter, m_options[i].text);
         }
     }

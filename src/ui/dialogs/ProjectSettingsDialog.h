@@ -10,6 +10,7 @@
 
 #include <functional>
 
+class QLabel;
 class QLineEdit;
 class QStackedWidget;
 class QVBoxLayout;
@@ -53,6 +54,12 @@ private:
     void showRules(const QByteArray &topList, const QList<core::LeftOutMatch> &matches);
     /// Runs one change to the lists, then reads them again; errors are shown on the way.
     void runListChange(core::GitOperation *operation);
+    /// Reads which kinds of file the project stores alongside itself and lists its own ones.
+    void reloadKinds();
+    /// Lays out the project's own kinds of big file from every pattern it stores alongside.
+    void showKinds(const QStringList &tracked);
+    /// Runs one change to the kinds stored alongside, then reads them again; errors are shown on the way.
+    void runKindChange(core::GitOperation *operation);
     /// Advanced mode: the whole top .gitignore as text, saved as its own snapshot.
     void editAsText();
     /// Reads the project's servers and lays out their rows.
@@ -70,6 +77,12 @@ private:
     PillButton *m_addRule = nullptr;
     SettingsCard *m_rules = nullptr;
     QVBoxLayout *m_rulesLayout = nullptr;
+    QLineEdit *m_newKind = nullptr;
+    PillButton *m_addKind = nullptr;
+    QLabel *m_presetKinds = nullptr; ///< which of the usual kinds are on, under the Choose… row
+    SettingsCard *m_kinds = nullptr;
+    QVBoxLayout *m_kindsLayout = nullptr;
+    int m_kindsReload = 0;
     SettingsCard *m_servers = nullptr;
     QVBoxLayout *m_serversLayout = nullptr;
     int m_serversPage = 0;

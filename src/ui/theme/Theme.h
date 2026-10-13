@@ -31,6 +31,30 @@ public:
     bool load(const QString &name);
     QString name() const { return m_name; }
 
+    /// What a theme somebody made says about itself.
+    struct FileInfo {
+        QString name;     ///< its "_name", or empty
+        bool dark = true; ///< which built-in theme it is laid over ("_base")
+    };
+    /// Reads a theme somebody made or was given (Settings, "Add a theme from a file…"). Its values
+    /// are laid over the built-in theme its "_base" names ("dark" unless it says "light"), so a file
+    /// with a few colours, or one made for an older GitEase, still has every token. Refused whole,
+    /// like load(), when a value is the wrong kind: lastError() names the token.
+    bool loadFile(const QString &path);
+    /// What is wrong with `json` as a theme file, or empty when loadFile() would take it; `info`
+    /// gets what the file says about itself and `tokens` the whole theme it stands for.
+    static QString fileComplaint(const QByteArray &json, FileInfo *info = nullptr, QJsonObject *tokens = nullptr);
+    /// Every token of the built-in Dark or Light theme, or an empty object when it can't be read.
+    static QJsonObject builtInTokens(bool dark);
+    /// Draws with `tokens` (a whole theme) from now on without reading or checking a file, and
+    /// says changed(): how the theme editor shows a colour while it is being chosen. The next
+    /// load() or loadFile() puts a real theme back.
+    void preview(const QJsonObject &tokens, bool dark);
+    /// The loaded theme as a file to hand to someone: every token, named `name`.
+    QByteArray exported(const QString &name) const;
+    /// Whether the loaded theme is a dark one (a built-in's own answer, a file's "_base").
+    bool isDark() const { return m_dark; }
+
     QColor color(const QString &token) const;
     // A colour with the alpha from `alphaToken` applied, for the translucent fills that read well
     // on both a light and a dark background.
@@ -78,6 +102,11 @@ public:
     QColor avatarColor(int index) const;
     int avatarColorCount() const;
 
+    // The colour of chart series `index` (a person in the Activity charts), wrapping round; a chart
+    // with more series than colours folds the rest into `color.seriesOther` instead of wrapping.
+    QColor seriesColor(int index) const;
+    int seriesColorCount() const;
+
     // Tokens that were asked for and the file didn't have, in the order they were first missed.
     QStringList missingTokens() const;
     void clearMissingTokens();
@@ -110,6 +139,8 @@ private:
     QJsonObject m_tokens;
     QString m_name;
     QString m_file;
+    bool m_dark = true;
+    bool m_fromFile = false; ///< loaded with loadFile(), which is how a hot reload reads it again
     QString m_lastError;
     double m_systemFontScale = 1.0;
     QFileSystemWatcher *m_watcher = nullptr;

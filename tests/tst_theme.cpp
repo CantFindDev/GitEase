@@ -1,5 +1,8 @@
 #include "core/resources/ResourcePaths.h"
+#include "core/i18n/Localization.h"
 #include "ui/theme/Theme.h"
+#include "ui/theme/ThemeDraft.h"
+#include "ui/theme/ThemeFiles.h"
 
 #include <QDir>
 #include <QFontMetrics>
@@ -40,6 +43,12 @@ private slots:
     void rowHeightGrowsWithTheFont();
     void avatarColoursWrapRound();
     void hotReloadPicksUpAnEdit();
+    void aThemeFromAFileIsLaidOverItsBase();
+    void addedThemesAreKeptListedAndRemoved();
+    void aDraftChangesColoursAndPutsThemBack();
+    void aDraftSavedIsAThemeOverItsBase();
+    void aDraftKnowsWhenItsWordsAreHardToRead();
+    void theEditorListsAndNamesEveryColour();
 
 private:
     void writeTheme(const QString &name, const QByteArray &contents);
@@ -365,6 +374,14 @@ void TestTheme::shippedThemesMeetContrast()
                                                       .arg(name).arg(i).arg(ratio, 0, 'f', 2).arg(bg)));
             }
         }
+        for (const QString &bg : {QStringLiteral("color.bg.card"), QStringLiteral("color.bg.cardHover")}) {
+            for (int i = 0; i < t.seriesColorCount(); ++i) {
+                const double ratio = contrast(t.seriesColor(i), t.color(bg));
+                QVERIFY2(ratio >= 3.0, qPrintable(QStringLiteral("%1: chart series %2 is %3 on %4")
+                                                      .arg(name).arg(i).arg(ratio, 0, 'f', 2).arg(bg)));
+            }
+            check(t, name, QStringLiteral("color.seriesOther"), bg, 3.0);
+        }
         for (int i = 0; i < t.avatarColorCount(); ++i) {
             const double ratio = contrast(t.color(QStringLiteral("color.onAvatar")), t.avatarColor(i));
             QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1: avatar %2 is %3").arg(name).arg(i).arg(ratio, 0, 'f', 2)));
@@ -424,6 +441,225 @@ void TestTheme::hotReloadPicksUpAnEdit()
 
     theme().setHotReload(false);
     QVERIFY(!theme().hotReload());
+}
+
+void TestTheme::aThemeFromAFileIsLaidOverItsBase()
+{
+    writeTheme(QStringLiteral("dark"), "{\"color\":{\"text\":{\"primary\":\"#111111\",\"muted\":\"#222222\"}}}");
+    writeTheme(QStringLiteral("light"), "{\"_note\":\"ours\",\"color\":{\"text\":{\"primary\":\"#eeeeee\",\"muted\":\"#dddddd\"}}}");
+    writeTheme(QStringLiteral("_schema"), "{\"tokens\":{\"color.text.primary\":\"color\",\"color.text.muted\":\"color\"}}");
+    const auto write = [this](const QString &name, const QByteArray &contents) {
+        const QString path = QDir(m_dir.path()).filePath(name);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size())
+            return QString();
+        return path;
+    };
+
+    // One colour of its own; everything else comes from the built-in theme it names.
+    const QString mine = write(QStringLiteral("mine.giteasetheme"),
+                               "{\"_name\":\"Harbour\",\"_base\":\"light\",\"color\":{\"text\":{\"primary\":\"#123456\"}}}");
+    QVERIFY2(theme().loadFile(mine), qPrintable(theme().lastError()));
+    QCOMPARE(theme().name(), QStringLiteral("Harbour"));
+    QVERIFY(!theme().isDark());
+    QCOMPARE(theme().color(QStringLiteral("color.text.primary")), QColor(0x12, 0x34, 0x56));
+    QCOMPARE(theme().color(QStringLiteral("color.text.muted")), QColor(0xdd, 0xdd, 0xdd));
+
+    // Saved as a file it is the whole theme under its new name, without GitEase's own notes.
+    const QByteArray saved = theme().exported(QStringLiteral("Copy"));
+    QVERIFY(!saved.contains("ours"));
+    Theme::FileInfo info;
+    QVERIFY(Theme::fileComplaint(saved, &info).isEmpty());
+    QCOMPARE(info.name, QStringLiteral("Copy"));
+    QVERIFY(!info.dark);
+
+    // A wrong value refuses the file whole, names the token, and leaves what was on screen.
+    const QString wrong = write(QStringLiteral("wrong.giteasetheme"), "{\"color\":{\"text\":{\"primary\":12}}}");
+    QVERIFY(!theme().loadFile(wrong));
+    QVERIFY2(theme().lastError().contains(QStringLiteral("color.text.primary")), qPrintable(theme().lastError()));
+    QCOMPARE(theme().color(QStringLiteral("color.text.primary")), QColor(0x12, 0x34, 0x56));
+    QVERIFY(!Theme::fileComplaint("{\"name\":\"an action, say\"}").isEmpty());
+    QVERIFY(!Theme::fileComplaint("nonsense").isEmpty());
+
+    // Without a "_base" it is a dark theme.
+    QVERIFY(theme().loadFile(write(QStringLiteral("plain.json"), "{\"color\":{\"text\":{\"muted\":\"#abcdef\"}}}")));
+    QVERIFY(theme().isDark());
+    QCOMPARE(theme().name(), QStringLiteral("plain"));
+    QCOMPARE(theme().color(QStringLiteral("color.text.primary")), QColor(0x11, 0x11, 0x11));
+    QVERIFY(theme().load(QStringLiteral("light")));
+    QVERIFY(!theme().isDark());
+}
+
+void TestTheme::addedThemesAreKeptListedAndRemoved()
+{
+    writeTheme(QStringLiteral("dark"), "{\"color\":{\"text\":{\"primary\":\"#111111\"}}}");
+    writeTheme(QStringLiteral("_schema"), "{\"tokens\":{\"color.text.primary\":\"color\"}}");
+    const QString folder = QDir(m_dir.path()).filePath(QStringLiteral("added"));
+    QDir(folder).removeRecursively();
+    const auto write = [this](const QString &name, const QByteArray &contents) {
+        const QString path = QDir(m_dir.path()).filePath(name);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size())
+            return QString();
+        return path;
+    };
+    QVERIFY(ThemeFiles::installed(folder).isEmpty());
+
+    QString complaint;
+    const QString id = ThemeFiles::add(write(QStringLiteral("from-a-friend.json"),
+                                             "{\"_name\":\"Deep: sea/night\",\"color\":{\"text\":{\"primary\":\"#0a0b0c\"}}}"),
+                                       &complaint, folder);
+    QCOMPARE(id, QStringLiteral("Deep sea night"));
+    QVERIFY(complaint.isEmpty());
+    const QList<InstalledTheme> themes = ThemeFiles::installed(folder);
+    QCOMPARE(themes.size(), 1);
+    QCOMPARE(themes.first().id, id);
+    QCOMPARE(themes.first().name, QStringLiteral("Deep: sea/night"));
+    QCOMPARE(ThemeFiles::pathOf(id, folder), themes.first().path);
+    QVERIFY(theme().loadFile(themes.first().path));
+    QCOMPARE(theme().color(QStringLiteral("color.text.primary")), QColor(0x0a, 0x0b, 0x0c));
+
+    // Not a theme: nothing is kept, and the reason comes back.
+    QVERIFY(ThemeFiles::add(write(QStringLiteral("bad.giteasetheme"), "{\"color\":{\"text\":{\"primary\":true}}}"), &complaint, folder).isEmpty());
+    QVERIFY(complaint.contains(QStringLiteral("color.text.primary")));
+    QCOMPARE(ThemeFiles::installed(folder).size(), 1);
+
+    // An id is a file's own name, never a way out of the folder.
+    QVERIFY(ThemeFiles::pathOf(QStringLiteral("../themes/dark"), folder).isEmpty());
+    QVERIFY(ThemeFiles::pathOf(QString(), folder).isEmpty());
+    QVERIFY(!ThemeFiles::remove(QStringLiteral("nobody"), folder));
+    QVERIFY(ThemeFiles::remove(id, folder));
+    QVERIFY(ThemeFiles::installed(folder).isEmpty());
+    QCOMPARE(ThemeFiles::fileName(QStringLiteral("My theme")), QStringLiteral("My theme.giteasetheme"));
+}
+
+void TestTheme::aDraftChangesColoursAndPutsThemBack()
+{
+    writeTheme(QStringLiteral("dark"), "{\"color\":{\"text\":{\"primary\":\"#eeeeee\"},\"bg\":{\"base\":\"#101010\"},"
+                                       "\"version\":[\"#111111\",\"#222222\"]},\"space\":{\"md\":12}}");
+    writeTheme(QStringLiteral("_schema"), "{\"tokens\":{\"color.text.primary\":\"color\",\"color.bg.base\":\"color\","
+                                          "\"color.version\":\"colorArray\",\"space.md\":\"number\"}}");
+    writeTheme(QStringLiteral("_editor"), "{\"groups\":[{\"id\":\"words\",\"tokens\":[\"color.text.primary\",\"color.gone\"]},"
+                                          "{\"id\":\"versions\",\"tokens\":[\"color.version\"]}]}");
+    ThemeDraft draft = ThemeDraft::builtIn(true);
+    QVERIFY(draft.isDark());
+    QVERIFY(!draft.isChanged());
+
+    // A list is a slot per colour; a colour the file leaves out comes last, and one that is not there is dropped.
+    const QList<ThemeSlotGroup> groups = draft.groups();
+    QCOMPARE(groups.size(), 3);
+    QCOMPARE(groups.at(0).tokens, QStringList{QStringLiteral("color.text.primary")});
+    QCOMPARE(groups.at(1).tokens, (QStringList{QStringLiteral("color.version.0"), QStringLiteral("color.version.1")}));
+    QCOMPARE(groups.at(2).id, QStringLiteral("other"));
+    QCOMPARE(groups.at(2).tokens, QStringList{QStringLiteral("color.bg.base")});
+    QCOMPARE(ThemeDraft::slotId(QStringLiteral("color.text.primary")), QStringLiteral("text_primary"));
+    QCOMPARE(ThemeDraft::slotId(QStringLiteral("color.version.1")), QStringLiteral("version"));
+    QCOMPARE(ThemeDraft::slotNumber(QStringLiteral("color.version.1")), 2);
+    QCOMPARE(ThemeDraft::slotNumber(QStringLiteral("color.text.primary")), 0);
+
+    draft.setColor(QStringLiteral("color.text.primary"), QColor(0x12, 0x34, 0x56));
+    draft.setColor(QStringLiteral("color.version.1"), QColor(0xab, 0xcd, 0xef));
+    draft.setColor(QStringLiteral("color.nowhere"), QColor(Qt::red));
+    draft.setColor(QStringLiteral("color.version.9"), QColor(Qt::red));
+    QVERIFY(draft.isChanged());
+    QCOMPARE(draft.color(QStringLiteral("color.text.primary")), QColor(0x12, 0x34, 0x56));
+    QCOMPARE(draft.color(QStringLiteral("color.version.1")), QColor(0xab, 0xcd, 0xef));
+    QCOMPARE(draft.color(QStringLiteral("color.version.0")), QColor(0x11, 0x11, 0x11));
+    QCOMPARE(draft.presetColor(QStringLiteral("color.version.1")), QColor(0x22, 0x22, 0x22));
+    QVERIFY(!draft.color(QStringLiteral("color.nowhere")).isValid());
+
+    // The whole program can draw with it as it is.
+    QSignalSpy changed(&theme(), &Theme::changed);
+    theme().preview(draft.tokens(), draft.isDark());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(theme().color(QStringLiteral("color.text.primary")), QColor(0x12, 0x34, 0x56));
+    QCOMPARE(theme().versionColor(1), QColor(0xab, 0xcd, 0xef));
+    QCOMPARE(theme().space(QStringLiteral("md")), 12);
+
+    draft.undoChanges();
+    QVERIFY(!draft.isChanged());
+    QCOMPARE(draft.color(QStringLiteral("color.text.primary")), QColor(0xee, 0xee, 0xee));
+    draft.setColor(QStringLiteral("color.bg.base"), QColor(0x20, 0x20, 0x20));
+    draft.markSaved();
+    QVERIFY(!draft.isChanged());
+    QCOMPARE(draft.color(QStringLiteral("color.bg.base")), QColor(0x20, 0x20, 0x20));
+}
+
+void TestTheme::aDraftSavedIsAThemeOverItsBase()
+{
+    writeTheme(QStringLiteral("dark"), "{\"color\":{\"_note\":\"ours\",\"text\":{\"primary\":\"#eeeeee\"}},\"space\":{\"md\":12}}");
+    writeTheme(QStringLiteral("light"), "{\"color\":{\"text\":{\"primary\":\"#111111\"}},\"space\":{\"md\":14}}");
+    writeTheme(QStringLiteral("_schema"), "{\"tokens\":{\"color.text.primary\":\"color\",\"space.md\":\"number\"}}");
+    const QString folder = QDir(m_dir.path()).filePath(QStringLiteral("made"));
+    QDir(folder).removeRecursively();
+
+    ThemeDraft draft = ThemeDraft::builtIn(false);
+    draft.setColor(QStringLiteral("color.text.primary"), QColor(0x33, 0x22, 0x11));
+    const QString id = ThemeFiles::save(QStringLiteral("Paper: warm"), draft.toJson(QStringLiteral("Paper: warm")), folder);
+    QCOMPARE(id, ThemeFiles::idOf(QStringLiteral("Paper: warm")));
+    QCOMPARE(id, QStringLiteral("Paper warm"));
+
+    // The file holds the colours and names its base; sizes stay the built-in theme's own.
+    QFile file(ThemeFiles::pathOf(id, folder));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray json = file.readAll();
+    QVERIFY(json.contains("\"_base\": \"light\""));
+    QVERIFY(!json.contains("space"));
+    QVERIFY(!json.contains("_note"));
+    const QList<InstalledTheme> themes = ThemeFiles::installed(folder);
+    QCOMPARE(themes.size(), 1);
+    QCOMPARE(themes.first().name, QStringLiteral("Paper: warm"));
+
+    const std::optional<ThemeDraft> again = ThemeDraft::fromFile(themes.first().path);
+    QVERIFY(again.has_value());
+    QVERIFY(!again->isDark());
+    QVERIFY(!again->isChanged());
+    QCOMPARE(again->color(QStringLiteral("color.text.primary")), QColor(0x33, 0x22, 0x11));
+    QCOMPARE(again->presetColor(QStringLiteral("color.text.primary")), QColor(0x11, 0x11, 0x11));
+    QVERIFY(theme().loadFile(themes.first().path));
+    QCOMPARE(theme().space(QStringLiteral("md")), 14);
+    QVERIFY(!ThemeDraft::fromFile(QDir(folder).filePath(QStringLiteral("nothing.giteasetheme"))).has_value());
+}
+
+void TestTheme::aDraftKnowsWhenItsWordsAreHardToRead()
+{
+    writeTheme(QStringLiteral("dark"), "{\"color\":{\"text\":{\"primary\":\"#eeeeee\"},"
+                                       "\"bg\":{\"base\":\"#101010\",\"panel\":\"#181818\",\"card\":\"#202020\"}}}");
+    writeTheme(QStringLiteral("_schema"), "{\"tokens\":{\"color.text.primary\":\"color\"}}");
+    ThemeDraft draft = ThemeDraft::builtIn(true);
+    QVERIFY(!draft.isHardToRead());
+    draft.setColor(QStringLiteral("color.bg.card"), QColor(0xdd, 0xdd, 0xdd));
+    QVERIFY(draft.isHardToRead());
+    QVERIFY(std::abs(ThemeDraft::contrast(QColor(Qt::white), QColor(Qt::black)) - 21.0) < 0.01);
+    QVERIFY(std::abs(ThemeDraft::contrast(QColor(Qt::black), QColor(Qt::black)) - 1.0) < 0.01);
+}
+
+void TestTheme::theEditorListsAndNamesEveryColour()
+{
+    // The real files: a colour added to the themes must be reachable in the editor under a name.
+    ResourcePaths::setOverride({});
+    if (ResourcePaths::directory().isEmpty())
+        QSKIP("no resources folder next to this build");
+    for (const bool dark : {true, false}) {
+        const ThemeDraft draft = ThemeDraft::builtIn(dark);
+        const QList<ThemeSlotGroup> groups = draft.groups();
+        QVERIFY(groups.size() > 5);
+        QStringList seen;
+        for (const ThemeSlotGroup &group : groups) {
+            QVERIFY2(group.id != QLatin1String("other"),
+                     qPrintable(QStringLiteral("not in themes/_editor.json: ") + group.tokens.join(QLatin1Char(' '))));
+            QVERIFY2(gitease::core::Localization::instance().has(QStringLiteral("themeEditor.group.") + group.id), qPrintable(group.id));
+            QVERIFY2(gitease::core::Localization::instance().has(QStringLiteral("themeEditor.groupHint.") + group.id), qPrintable(group.id));
+            for (const QString &token : group.tokens) {
+                QVERIFY2(!seen.contains(token), qPrintable(token));
+                seen.append(token);
+                QVERIFY2(draft.color(token).isValid(), qPrintable(token));
+                QVERIFY2(gitease::core::Localization::instance().has(QStringLiteral("themeEditor.slot.") + ThemeDraft::slotId(token)),
+                         qPrintable(token));
+            }
+        }
+        QVERIFY(!draft.isHardToRead());
+    }
 }
 
 QTEST_MAIN(TestTheme)

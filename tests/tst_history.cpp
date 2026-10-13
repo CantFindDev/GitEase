@@ -113,6 +113,31 @@ private slots:
             QVERIFY(!row.notUploaded); // no online copy at all: nothing is marked
     }
 
+    void activityCountsEveryVersionsSnapshots()
+    {
+        // Work put aside and a safety copy are nobody's snapshots, and bringing a version in isn't one.
+        m_repo->writeFile(QStringLiteral("story.txt"), "unsaved\n");
+        refresh();
+        const auto aside = track(m_service->putAside());
+        QTRY_VERIFY_WITH_TIMEOUT(aside->finished, 30000);
+        QVERIFY2(aside->succeeded(), qPrintable(aside->error.details));
+
+        QList<Snapshot> snapshots;
+        const auto outcome = track(m_service->loadActivity([&](const QList<Snapshot> &loaded) { snapshots = loaded; }));
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000);
+        QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.details));
+        QStringList titles;
+        for (const Snapshot &snapshot : snapshots) {
+            titles.append(snapshot.subject);
+            QVERIFY(!snapshot.isMerge());
+            QVERIFY(!snapshot.authorEmail.isEmpty());
+            QVERIFY(snapshot.when.isValid());
+        }
+        titles.sort();
+        QCOMPARE(titles, (QStringList{QStringLiteral("First snapshot"), QStringLiteral("Notes"), QStringLiteral("Orange cover"),
+                                      QStringLiteral("Story edit")}));
+    }
+
     void historyOfThisVersionIsOneLine()
     {
         const Timeline timeline = loadTimeline(false);

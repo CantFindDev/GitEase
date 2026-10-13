@@ -716,7 +716,12 @@ void MainWindow::showSettings()
     SettingsDialog dialog(m_settings, this);
     connect(&dialog, &SettingsDialog::themeModeChanged, this, [this](app::ThemeMode mode) {
         m_settings.setThemeMode(mode);
+        m_settings.setCustomTheme({});
         m_theme.apply(mode);
+    });
+    connect(&dialog, &SettingsDialog::customThemeChanged, this, [this](const QString &id) {
+        m_settings.setCustomTheme(id);
+        m_theme.apply(m_settings.themeMode(), id);
     });
     connect(&dialog, &SettingsDialog::animationModeChanged, this, [this](app::AnimationMode mode) {
         m_settings.setAnimationMode(mode);

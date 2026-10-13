@@ -14,6 +14,10 @@
       "file": "versions.svg",
       "what": "the All versions tab: lanes branching apart"
     },
+    "activity": {
+      "file": "activity.svg",
+      "what": "the Activity tab: three bars of a chart on a line"
+    },
     "put-aside": {
       "file": "put-aside.svg",
       "what": "the Put aside tab: a box with a lid"

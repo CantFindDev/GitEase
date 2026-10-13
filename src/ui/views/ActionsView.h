@@ -39,6 +39,10 @@ private:
     void edit(const core::Action &action);
     /// Asks, then removes `action` for everyone.
     void remove(const core::Action &action);
+    /// Writes `action` to a file the person chooses, to hand to someone outside the project.
+    void saveAsFile(const core::Action &action);
+    /// Reads actions from files the person chooses; each opens in the editor before it is added.
+    void addFromFile();
     /// The menu every card has, on its ⋯ button and on right-click.
     void showMenu(const core::Action &action, const QPoint &globalPosition);
     /// Adds what one command did to the log.

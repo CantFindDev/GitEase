@@ -45,7 +45,8 @@ class SegmentedToggle final : public QWidget {
 public:
     explicit SegmentedToggle(QWidget *parent = nullptr);
 
-    // Adds an option; returns its index.
+    // Adds an option; returns its index. With no `iconName` the option is its words alone, which
+    // then always show: give such a toggle the room its size hint asks for.
     int addOption(const QString &iconName, const QString &text);
     /// Adds a segment that turns on and off by itself, after a thin divider, independent of which
     /// option is chosen (e.g. Wireframe beside Lit / Unlit / No material); returns its index.
@@ -59,8 +60,14 @@ public:
     void clearCurrentIndex();
     int currentIndex() const { return m_current; }
 
+    /// Lets the options go onto two lines, words and all, when one line has no room for the words
+    /// (the rail's section switch); only when two lines have none either do the words give way.
+    void setWraps(bool wraps);
+
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
+    bool hasHeightForWidth() const override { return m_wraps; }
+    int heightForWidth(int width) const override;
 
 signals:
     void currentIndexChanged(int index);
@@ -85,6 +92,9 @@ private:
 
     // Whether the words fit next to the icons at the current width.
     bool showsWords() const;
+    /// How many lines the options take at `width`: two when wrapping gives every option's words room
+    /// that one line does not, else one.
+    int rowsFor(int width) const;
     // The rectangle of option `index`.
     QRect segmentRect(int index) const;
     // The option under a point, or -1.
@@ -99,6 +109,7 @@ private:
     QList<Option> m_options;
     int m_current = -1;
     int m_hovered = -1;
+    bool m_wraps = false;
     Motion::Tween *m_slide;  // 0 = at m_slideFrom, 1 = on the chosen option
     QRectF m_slideFrom;
 };

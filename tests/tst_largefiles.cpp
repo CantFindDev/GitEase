@@ -90,6 +90,34 @@ private slots:
         QVERIFY(LargeFileTypes::find(QStringLiteral("nothing like this")) == nullptr);
     }
 
+    void aTypedKindBecomesAPattern()
+    {
+        QCOMPARE(LargeFileTypes::patternFor(QStringLiteral(".exr")), QStringLiteral("*.exr"));
+        QCOMPARE(LargeFileTypes::patternFor(QStringLiteral("  exr ")), QStringLiteral("*.exr"));
+        QCOMPARE(LargeFileTypes::patternFor(QStringLiteral("*.exr")), QStringLiteral("*.exr"));
+        QCOMPARE(LargeFileTypes::patternFor(QStringLiteral("scene.blend")), QStringLiteral("scene.blend"));
+        QCOMPARE(LargeFileTypes::patternFor(QStringLiteral("renders\\final cut\\*.bin")), QStringLiteral("renders/final cut/*.bin"));
+        QCOMPARE(LargeFileTypes::patternFor(QStringLiteral("./big/**")), QStringLiteral("big/**"));
+        for (const QString &unusable : {QString(), QStringLiteral("   "), QStringLiteral("# note"), QStringLiteral("!*.psd"),
+                                        QStringLiteral("*"), QStringLiteral("**"), QStringLiteral("a\"b"), QStringLiteral("[attr]x")})
+            QVERIFY2(LargeFileTypes::patternFor(unusable).isEmpty(), qPrintable(unusable));
+    }
+
+    void ownKindsAreTheOnesNoPresetHas()
+    {
+        const QString preset = LargeFileTypes::all().constFirst().patterns.constFirst();
+        const QStringList tracked{preset, QStringLiteral("*.capy"), QStringLiteral("renders/*.bin"), QStringLiteral("*.capy")};
+        QCOMPARE(LargeFileTypes::ownPatterns(tracked), (QStringList{QStringLiteral("*.capy"), QStringLiteral("renders/*.bin")}));
+        QVERIFY(LargeFileTypes::ownPatterns({preset}).isEmpty());
+
+        // Adding and removing one's own kind goes through the same list the presets use.
+        const QByteArray added = LargeFileTypes::updated({}, {QStringLiteral("*.capy"), QStringLiteral("renders/final cut/*.bin")});
+        QCOMPARE(LargeFileTypes::ownPatterns(LargeFileTypes::trackedPatterns(added)),
+                 (QStringList{QStringLiteral("*.capy"), QStringLiteral("renders/final cut/*.bin")}));
+        const QByteArray removed = LargeFileTypes::updated(added, {}, {QStringLiteral("*.capy")});
+        QCOMPARE(LargeFileTypes::trackedPatterns(removed), QStringList{QStringLiteral("renders/final cut/*.bin")});
+    }
+
     void theMissingGitLfsProblemHasACode()
     {
         // GitService::setLargeFileTypes fails with this entry when git-lfs isn't there.

@@ -157,6 +157,10 @@
         {
           "id": "several-servers",
           "title": "Several servers"
+        },
+        {
+          "id": "activity",
+          "title": "Activity: who saved how much"
         }
       ]
     },

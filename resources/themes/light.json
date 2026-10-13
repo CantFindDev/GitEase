@@ -150,6 +150,17 @@
       "#5B5F6B"
     ],
     "onAvatar": "#FFFFFF",
+    "_seriesNote": "One colour per person in the Activity charts, in this fixed order (a person keeps theirs whatever the order of the list), checked so neighbours stay apart for colour-blind readers and each is at least 3:1 on a card. Red is missing on purpose: it means kept work. seriesOther is everyone past the list.",
+    "series": [
+      "#2a78d6",
+      "#d9541f",
+      "#12936a",
+      "#b07a00",
+      "#d4508a",
+      "#008300",
+      "#6250d6"
+    ],
+    "seriesOther": "#6f747d",
     "action": {
       "putAside": "#885D00",
       "discard": "#C1252A",

@@ -116,6 +116,14 @@ QByteArray toJson(const Action &action);
 /// The action `json` holds; nullopt when it isn't one.
 std::optional<Action> fromJson(const QByteArray &json);
 
+/// The ending of an action saved as a file of its own, to hand to someone outside the project.
+QString fileSuffix();
+/// A name for the file `action` is saved as: its name without what a file name can't hold, and the ending.
+QString fileName(const Action &action);
+/// The action a file made with toJson() holds, as a new one (no id, so saving it adds it to the
+/// project rather than replacing one); nullopt when it isn't an action, or has no name or no steps.
+std::optional<Action> fromFile(const QByteArray &json);
+
 /// Where an action lives in the shared history: actions/<id>.json.
 QString sharedPath(const QString &id);
 /// Every action in the project at `root`, by name, from the local copy of the shared history.

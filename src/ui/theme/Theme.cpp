@@ -4,6 +4,7 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QFontMetrics>
 #include <QJsonArray>
@@ -84,6 +85,44 @@ QString schemaComplaint(const QJsonObject &theme)
     return {};
 }
 
+// `over` laid on `base`: an object is merged key by key, anything else replaces what was there.
+QJsonObject laidOver(const QJsonObject &base, const QJsonObject &over)
+{
+    QJsonObject merged = base;
+    for (auto it = over.constBegin(); it != over.constEnd(); ++it) {
+        const QJsonValue under = merged.value(it.key());
+        merged.insert(it.key(), under.isObject() && it.value().isObject() ? QJsonValue(laidOver(under.toObject(), it.value().toObject()))
+                                                                          : it.value());
+    }
+    return merged;
+}
+
+// A theme file of somebody's own as the whole theme it stands for, or the complaint about it.
+QString readThemeFile(const QByteArray &json, QJsonObject *tokens, Theme::FileInfo *info)
+{
+    QJsonParseError error{};
+    const QJsonDocument document = QJsonDocument::fromJson(json, &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject())
+        return error.error != QJsonParseError::NoError ? error.errorString() : QStringLiteral("not a theme");
+    const QJsonObject own = document.object();
+    // Something of a theme has to be in it: any other JSON file would pass as "no changes".
+    if (!own.contains(QStringLiteral("color")) && !own.contains(QStringLiteral("type")) && !own.contains(QStringLiteral("size"))
+        && !own.contains(QStringLiteral("space")) && !own.contains(QStringLiteral("radius")))
+        return QStringLiteral("not a theme");
+    const bool dark = own.value(QStringLiteral("_base")).toString() != QLatin1String("light");
+    const QJsonObject merged = laidOver(Theme::builtInTokens(dark), own);
+    const QString complaint = schemaComplaint(merged);
+    if (!complaint.isEmpty())
+        return complaint;
+    if (tokens)
+        *tokens = merged;
+    if (info) {
+        info->name = own.value(QStringLiteral("_name")).toString().trimmed();
+        info->dark = dark;
+    }
+    return {};
+}
+
 } // namespace
 
 Theme &Theme::instance()
@@ -127,6 +166,8 @@ bool Theme::load(const QString &name)
     m_tokens = document.object();
     m_name = name;
     m_file = path;
+    m_dark = name != QLatin1String("light");
+    m_fromFile = false;
     clearMissingTokens();
 
     if (m_watcher) {
@@ -136,6 +177,73 @@ bool Theme::load(const QString &name)
         m_watcher->addPath(m_file);
     }
     return true;
+}
+
+bool Theme::loadFile(const QString &path)
+{
+    m_triedDefaultLoad = true;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        m_lastError = QStringLiteral("%1 can't be read").arg(path);
+        return false;
+    }
+    QJsonObject tokens;
+    FileInfo info;
+    const QString complaint = readThemeFile(file.readAll(), &tokens, &info);
+    if (!complaint.isEmpty()) {
+        m_lastError = QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), complaint);
+        return false;
+    }
+    m_lastError.clear();
+    m_tokens = tokens;
+    m_name = info.name.isEmpty() ? QFileInfo(path).completeBaseName() : info.name;
+    m_file = path;
+    m_dark = info.dark;
+    m_fromFile = true;
+    clearMissingTokens();
+    if (m_watcher) {
+        const QStringList watched = m_watcher->files();
+        if (!watched.isEmpty())
+            m_watcher->removePaths(watched);
+        m_watcher->addPath(m_file);
+    }
+    return true;
+}
+
+QString Theme::fileComplaint(const QByteArray &json, FileInfo *info, QJsonObject *tokens)
+{
+    return readThemeFile(json, tokens, info);
+}
+
+QJsonObject Theme::builtInTokens(bool dark)
+{
+    QFile file(core::ResourcePaths::file(dark ? QStringLiteral("themes/dark.json") : QStringLiteral("themes/light.json")));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+void Theme::preview(const QJsonObject &tokens, bool dark)
+{
+    m_triedDefaultLoad = true;
+    m_tokens = tokens;
+    m_dark = dark;
+    clearMissingTokens();
+    emit changed();
+}
+
+QByteArray Theme::exported(const QString &name) const
+{
+    ensureLoaded();
+    QJsonObject tokens = m_tokens;
+    // The notes in the built-in files are about GitEase's own palette, not somebody's copy of it.
+    for (const QString &key : tokens.keys()) {
+        if (key.startsWith(QLatin1Char('_')))
+            tokens.remove(key);
+    }
+    tokens.insert(QStringLiteral("_name"), name);
+    tokens.insert(QStringLiteral("_base"), m_dark ? QStringLiteral("dark") : QStringLiteral("light"));
+    return QJsonDocument(tokens).toJson(QJsonDocument::Indented);
 }
 
 void Theme::ensureLoaded() const
@@ -301,6 +409,16 @@ QColor Theme::avatarColor(int index) const
     return listColor(QStringLiteral("color.avatar"), index);
 }
 
+int Theme::seriesColorCount() const
+{
+    return int(lookup(QStringLiteral("color.series")).toArray().size());
+}
+
+QColor Theme::seriesColor(int index) const
+{
+    return listColor(QStringLiteral("color.series"), index);
+}
+
 QStringList Theme::missingTokens() const
 {
     return m_missing;
@@ -323,7 +441,10 @@ void Theme::setHotReload(bool enabled)
     m_watcher = new QFileSystemWatcher(this);
     connect(m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
         // Editors often replace a file instead of writing into it, which drops the watch.
-        load(m_name);
+        if (m_fromFile)
+            loadFile(m_file);
+        else
+            load(m_name);
         if (m_watcher && !m_watcher->files().contains(path) && QFile::exists(path))
             m_watcher->addPath(path);
         emit changed();

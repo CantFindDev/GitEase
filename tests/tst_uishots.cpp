@@ -17,12 +17,15 @@
 #include "ui/ThemeController.h"
 #include "ui/WindowManager.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/Inputs.h"
 #include "ui/dialogs/CapybaraDialog.h"
 #include "ui/dialogs/ComponentGalleryDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/ProfileDialog.h"
 #include "ui/dialogs/ProjectSettingsDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
+#include "ui/dialogs/ThemeEditorDialog.h"
+#include "ui/widgets/ColorPicker.h"
 #include "ui/dialogs/ShortcutsDialog.h"
 #include "ui/online/Connections.h"
 #include "ui/online/HostSession.h"
@@ -35,14 +38,17 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
+#include "ui/views/ActivityView.h"
 
 #include <QApplication>
 #include <QDateTime>
 #include <QDialog>
 #include <QDir>
 #include <QImage>
+#include <QListView>
 #include <QPainter>
 #include <QProcess>
+#include <QPushButton>
 #include <QSettings>
 #include <QStackedWidget>
 #include <QTemporaryDir>
@@ -121,7 +127,22 @@ private slots:
         write(root, QStringLiteral("chapters/chapter-2.md"), "# Chapter two\n\nThe storm arrives before midnight.\n");
         writePicture(root, QStringLiteral("art/cover.png"), QColor(12, 30, 70), QColor(250, 210, 120));
         write(second.root(), QStringLiteral("README.md"), "# Paper Boats\n");
-        commit(second.root(), ada(), 5, QStringLiteral("Start"));
+        commit(second.root(), ada(), 24 * 26, QStringLiteral("Start"));
+        // Three ways of working for the Activity section: a little every day, one big day, now and then.
+        int page = 0;
+        const auto work = [&](const Person &who, int hoursAgo, const QString &title) {
+            write(second.root(), QStringLiteral("pages/page-%1.md").arg(++page), "A page.\n");
+            commit(second.root(), who, hoursAgo, title);
+        };
+        for (int day = 20; day >= 0; --day) {
+            work(ada(), day * 24 + 5, QStringLiteral("Page %1, first pass").arg(21 - day));
+            work(ada(), day * 24 + 2, QStringLiteral("fix: Page %1 after reading it aloud").arg(21 - day));
+        }
+        for (int i = 0; i < 15; ++i)
+            work(mert(), 9 * 24 + 1, QStringLiteral("art: Boat study %1").arg(i + 1));
+        work(mert(), 6 * 24 + 1, QStringLiteral("art: The chosen boat"));
+        for (const int day : {18, 17, 11, 4, 3})
+            work(lin(), day * 24 + 3, QStringLiteral("Letters for day %1").arg(day));
         runGit(second.root(), {QStringLiteral("config"), QStringLiteral("user.name"), ada().name});
         runGit(second.root(), {QStringLiteral("config"), QStringLiteral("user.email"), ada().email});
 
@@ -190,6 +211,34 @@ private slots:
             save(window, QStringLiteral("06-section-%1").arg(section, 2, 10, QLatin1Char('0')));
         }
 
+        // Activity on the project with a longer history: everyone, one person picked out, and narrow.
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
+        QTest::qWait(800);
+        if (ui::RailNav *other = visibleChild<ui::RailNav>(window)) {
+            other->setCurrentIndex(10);
+            QTest::qWait(1500);
+            save(window, QStringLiteral("06-activity-everyone"));
+            if (auto *activity = visibleChild<ui::ActivityView>(window)) {
+                if (auto *people = activity->findChild<QListView *>(); people && people->model()->rowCount() > 1) {
+                    const QModelIndex mert = people->model()->index(1, 0);
+                    QTest::mouseClick(people->viewport(), Qt::LeftButton, {}, people->visualRect(mert).center());
+                    QTest::qWait(400);
+                    save(window, QStringLiteral("06-activity-one-person"));
+                }
+                for (ui::SegmentedToggle *toggle : activity->findChildren<ui::SegmentedToggle *>())
+                    toggle->setCurrentIndex(toggle->currentIndex() == 0 ? 2 : toggle->currentIndex());
+                QTest::qWait(400);
+                save(window, QStringLiteral("06-activity-year-steadiest"));
+            }
+            window->resize(900, 820);
+            QTest::qWait(500);
+            save(window, QStringLiteral("06-activity-narrow"));
+            window->resize(1320, 820);
+            other->setCurrentIndex(0);
+        }
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
+        QTest::qWait(800);
+
         // A file chosen in Changed files, with the Content Viewer beside it.
         nav->setCurrentIndex(0);
         QTest::qWait(600);
@@ -225,6 +274,22 @@ private slots:
         {
             ui::SettingsDialog dialog(settings, window);
             shootPages(dialog, QStringLiteral("10-settings"));
+        }
+        {
+            ui::ThemeEditorDialog dialog({}, window);
+            shootDialog(dialog, QStringLiteral("10-theme-editor"));
+            // A colour changed: the whole program is drawn with it at once, and Undo puts it back.
+            auto *picker = dialog.findChild<ui::ColorPicker *>();
+            QVERIFY(picker);
+            emit picker->colorEdited(QColor(0x2f, 0x5d, 0x50));
+            QTest::qWait(400);
+            save(&dialog, QStringLiteral("10-theme-editor-changed"));
+            save(window, QStringLiteral("10-theme-editor-behind"));
+            for (QPushButton *button : dialog.findChildren<QPushButton *>()) {
+                if (button->text() == core::L(QStringLiteral("themeEditor.undo")))
+                    button->click();
+            }
+            QTest::qWait(300);
         }
         {
             ui::ProjectSettingsDialog dialog(reader, true, {}, window);

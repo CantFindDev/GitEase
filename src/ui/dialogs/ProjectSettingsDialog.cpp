@@ -8,6 +8,8 @@
 #include "core/local/SharedRecords.h"
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
+#include "core/lfs/LargeFileTypes.h"
+#include "core/model/LargeFileSetup.h"
 #include "core/service/GitOperation.h"
 #include "core/service/IGitBackend.h"
 #include "core/service/RepositoryState.h"
@@ -193,10 +195,54 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     connect(chooseKinds, &QPushButton::clicked, this, [this] {
         if (m_actions.bigFiles)
             m_actions.bigFiles();
+        reloadKinds(); // the usual kinds may have changed
     });
     bigRows->addWidget(makeSettingsRow(bigCard, core::L(QStringLiteral("projectSettings.bigFilesLabel")),
                                        core::L(QStringLiteral("projectSettings.bigFilesHint")), chooseKinds));
+    // A kind of the project's own, typed the way a file to leave out is: an ending, a name or a folder.
+    m_newKind = new QLineEdit(bigCard);
+    m_newKind->setPlaceholderText(core::L(QStringLiteral("projectSettings.kindPlaceholder")));
+    m_newKind->setFont(themeMonoFont(QStringLiteral("md")));
+    m_addKind = new PillButton(core::L(QStringLiteral("projectSettings.kindAddButton")), PillButton::Variant::Secondary, bigCard);
+    m_addKind->setIconName(QStringLiteral("big-file"));
+    m_addKind->setEnabled(false);
+    auto *kindControl = new QWidget(bigCard);
+    auto *kindLine = new QHBoxLayout(kindControl);
+    kindLine->setContentsMargins(0, 0, 0, 0);
+    kindLine->setSpacing(themeSpace(QStringLiteral("sm")));
+    kindLine->addWidget(m_newKind, 1);
+    kindLine->addWidget(m_addKind);
+    kindControl->setMinimumWidth(320);
+    bigRows->addWidget(makeSettingsRow(bigCard, core::L(QStringLiteral("projectSettings.kindAddLabel")),
+                                       core::L(QStringLiteral("projectSettings.kindAddHint")), kindControl));
+    connect(m_newKind, &QLineEdit::textChanged, this, [this](const QString &text) {
+        m_addKind->setEnabled(!core::LargeFileTypes::patternFor(text).isEmpty());
+    });
+    const auto addKind = [this] {
+        const QString pattern = core::LargeFileTypes::patternFor(m_newKind->text());
+        if (pattern.isEmpty())
+            return;
+        m_newKind->clear();
+        runKindChange(m_backend.setLargeFileTypes(QStringList{pattern}));
+    };
+    connect(m_addKind, &QPushButton::clicked, this, addKind);
+    connect(m_newKind, &QLineEdit::returnPressed, this, addKind);
     bigFiles->addWidget(bigCard);
+    m_presetKinds = mutedLabel(QString(), QStringLiteral("md"), this);
+    m_presetKinds->setWordWrap(true);
+    m_presetKinds->hide();
+    bigFiles->addWidget(m_presetKinds);
+
+    auto *kindsHeading = new QLabel(core::L(QStringLiteral("projectSettings.kindsHeading")), this);
+    kindsHeading->setFont(headingFont);
+    bigFiles->addSpacing(themeSpace(QStringLiteral("sm")));
+    bigFiles->addWidget(kindsHeading);
+    m_kinds = new SettingsCard(this);
+    m_kindsLayout = new QVBoxLayout(m_kinds);
+    m_kindsLayout->setContentsMargins(0, 0, 0, 0);
+    m_kindsLayout->setSpacing(0);
+    bigFiles->addWidget(m_kinds);
+    reloadKinds();
 
     // ---- Tags and conventions ----
     QVBoxLayout *tags = addPage(core::L(QStringLiteral("projectSettings.tagsTitle")),
@@ -678,6 +724,64 @@ void ProjectSettingsDialog::runListChange(core::GitOperation *operation)
         if (error.isError())
             ErrorDialog::showError(error, this);
         reloadRules();
+    });
+}
+
+void ProjectSettingsDialog::reloadKinds()
+{
+    const int request = ++m_kindsReload;
+    QPointer<ProjectSettingsDialog> self(this);
+    m_backend.loadLargeFileSetup([self, request](const core::LargeFileSetup &setup) {
+        if (self && request == self->m_kindsReload)
+            self->showKinds(setup.trackedPatterns);
+    });
+}
+
+void ProjectSettingsDialog::showKinds(const QStringList &tracked)
+{
+    while (QLayoutItem *item = m_kindsLayout->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    const QString usual = core::LargeFileTypes::summarize(tracked);
+    m_presetKinds->setVisible(!usual.isEmpty());
+    m_presetKinds->setText(core::L(QStringLiteral("projectSettings.kindsUsual"), {{QStringLiteral("kinds"), usual}}));
+
+    const QStringList own = core::LargeFileTypes::ownPatterns(tracked);
+    for (const QString &pattern : own) {
+        auto *remove = new PillButton(core::L(QStringLiteral("projectSettings.removeKind")), PillButton::Variant::Ghost, m_kinds);
+        remove->setIconName(QStringLiteral("close"));
+        remove->setInkToken(QStringLiteral("color.action.discard"));
+        remove->setAccessibleName(core::L(QStringLiteral("projectSettings.removeKindNamed"), {{QStringLiteral("kind"), pattern}}));
+        remove->setToolTip(core::L(QStringLiteral("projectSettings.removeKindHint")));
+        connect(remove, &QPushButton::clicked, this, [this, pattern] { runKindChange(m_backend.setLargeFileTypes({}, QStringList{pattern})); });
+        QWidget *row = makeSettingsRow(m_kinds, pattern, core::L(QStringLiteral("projectSettings.kindAbout")), remove);
+        if (auto *name = row->findChild<QLabel *>())
+            name->setFont(themeMonoFont(QStringLiteral("md")));
+        m_kindsLayout->addWidget(row);
+    }
+    if (own.isEmpty()) {
+        auto *nothing = new QWidget(m_kinds);
+        auto *nothingLayout = new QVBoxLayout(nothing);
+        const int padding = themeSpace(QStringLiteral("lg"));
+        nothingLayout->setContentsMargins(padding, padding, padding, padding);
+        nothingLayout->addWidget(mutedLabel(core::L(QStringLiteral("projectSettings.noKinds")), QStringLiteral("md"), nothing));
+        m_kindsLayout->addWidget(nothing);
+    }
+    m_kinds->update();
+}
+
+void ProjectSettingsDialog::runKindChange(core::GitOperation *operation)
+{
+    setEnabled(false);
+    onFinished(this, operation, [this] {
+        setEnabled(true);
+        reloadKinds();
+    }, [this](const core::UserFacingError &error) {
+        setEnabled(true);
+        if (error.isError())
+            ErrorDialog::showError(error, this);
+        reloadKinds();
     });
 }
 

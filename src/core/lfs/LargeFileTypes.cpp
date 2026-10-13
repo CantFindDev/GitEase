@@ -204,6 +204,38 @@ QByteArray LargeFileTypes::updated(const QByteArray &attributes, const QStringLi
     return (kept.join(newline) + newline).toUtf8();
 }
 
+QString LargeFileTypes::patternFor(const QString &typed)
+{
+    QString pattern = typed.trimmed();
+    pattern.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    while (pattern.startsWith(QLatin1String("./")))
+        pattern.remove(0, 2);
+    static const QRegularExpression unusable(QStringLiteral("[\"\\r\\n\\t]"));
+    if (pattern.isEmpty() || pattern.startsWith(QLatin1Char('#')) || pattern.startsWith(QLatin1Char('!'))
+        || pattern.startsWith(QLatin1Char('[')) || pattern.contains(unusable))
+        return {};
+    // A bare ending, with or without its dot, means every file that ends that way.
+    static const QRegularExpression ending(QStringLiteral("^\\.?[A-Za-z0-9_+-]+$"));
+    if (ending.match(pattern).hasMatch())
+        return QStringLiteral("*.") + (pattern.startsWith(QLatin1Char('.')) ? pattern.mid(1) : pattern);
+    if (pattern == QLatin1String("*") || pattern == QLatin1String("**") || pattern == QLatin1String("/"))
+        return {}; // every file of the project is not a kind of file
+    return pattern;
+}
+
+QStringList LargeFileTypes::ownPatterns(const QStringList &tracked)
+{
+    QStringList own;
+    for (const QString &pattern : tracked) {
+        const bool preset = std::any_of(all().cbegin(), all().cend(), [&pattern](const LargeFileType &type) {
+            return type.patterns.contains(pattern, Qt::CaseInsensitive);
+        });
+        if (!preset && !own.contains(pattern))
+            own.append(pattern);
+    }
+    return own;
+}
+
 bool LargeFileTypes::matches(const QString &path, const QStringList &patterns)
 {
     const QString name = path.section(QLatin1Char('/'), -1);

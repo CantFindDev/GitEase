@@ -28,6 +28,19 @@ ThemeMode AppSettings::themeMode() const
     return ThemeMode::Dark;
 }
 
+QString AppSettings::customTheme() const
+{
+    return m_settings.value(QStringLiteral("appearance/customTheme")).toString();
+}
+
+void AppSettings::setCustomTheme(const QString &id)
+{
+    if (id.isEmpty())
+        m_settings.remove(QStringLiteral("appearance/customTheme"));
+    else
+        m_settings.setValue(QStringLiteral("appearance/customTheme"), id);
+}
+
 void AppSettings::setThemeMode(ThemeMode mode)
 {
     switch (mode) {

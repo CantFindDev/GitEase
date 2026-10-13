@@ -36,6 +36,10 @@ public:
 
     ThemeMode themeMode() const; // defaults to Dark
     void setThemeMode(ThemeMode mode);
+    /// The theme added from a file that is in use (its id, ui/theme/ThemeFiles), or empty for the
+    /// built-in one themeMode() names.
+    QString customTheme() const;
+    void setCustomTheme(const QString &id);
 
     // The signed-in GitHub account (the token itself is in the OS keychain, never here).
     QString gitHubLogin() const;

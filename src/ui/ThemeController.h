@@ -14,8 +14,12 @@ class ThemeController final : public QObject {
 public:
     ThemeController(const QString &preferredStyle, QObject *parent = nullptr);
 
-    void apply(app::ThemeMode mode);
+    /// Applies the built-in theme `mode` names, or the theme added from a file `customTheme`
+    /// (ui/theme/ThemeFiles) when it is given and can still be used.
+    void apply(app::ThemeMode mode, const QString &customTheme = {});
     app::ThemeMode mode() const { return m_mode; }
+    /// The theme from a file that is in use, or empty.
+    QString customTheme() const { return m_customTheme; }
 
 private:
     // Pushes the current theme into the application: palette, scrollbars and body font.
@@ -27,6 +31,7 @@ private:
 
     QString m_nativeStyleName;
     app::ThemeMode m_mode = app::ThemeMode::System;
+    QString m_customTheme;
 };
 
 } // namespace gitease::ui

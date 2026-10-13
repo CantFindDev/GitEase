@@ -301,6 +301,33 @@ QByteArray toJson(const Action &action)
     return QJsonDocument(object).toJson(QJsonDocument::Indented);
 }
 
+QString fileSuffix()
+{
+    return QStringLiteral("giteaseaction");
+}
+
+QString fileName(const Action &action)
+{
+    QString name = action.name.trimmed();
+    static const QRegularExpression unusable(QStringLiteral("[\\\\/:*?\"<>|\\x00-\\x1f]"));
+    name.replace(unusable, QStringLiteral(" "));
+    name = name.simplified();
+    while (name.endsWith(QLatin1Char('.')))
+        name.chop(1);
+    if (name.isEmpty())
+        name = QStringLiteral("action");
+    return name.left(80).trimmed() + QLatin1Char('.') + fileSuffix();
+}
+
+std::optional<Action> fromFile(const QByteArray &json)
+{
+    std::optional<Action> action = fromJson(json);
+    if (!action || action->name.trimmed().isEmpty() || action->steps.isEmpty())
+        return std::nullopt;
+    action->id.clear();
+    return action;
+}
+
 std::optional<Action> fromJson(const QByteArray &json)
 {
     QJsonParseError error;

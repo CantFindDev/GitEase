@@ -97,6 +97,11 @@ public:
     // the history of the current version as one line (buildVersionHistory). Empty before the first snapshot.
     virtual GitOperation *loadTimeline(bool allVersions, std::function<void(const Timeline &)> onResult) = 0;
 
+    /// Every snapshot of every version, here and in the online copy, for the Activity section: who
+    /// saved what and when, newest first. Snapshots that only bring a version in and note snapshots
+    /// are left out. Empty before the first snapshot. Read-only.
+    virtual GitOperation *loadActivity(std::function<void(const QList<Snapshot> &)> onResult) = 0;
+
     // The files a snapshot changed compared with the snapshot before it.
     virtual GitOperation *loadSnapshotFiles(const Snapshot &snapshot,
                                             std::function<void(const QList<FileChange> &)> onResult) = 0;

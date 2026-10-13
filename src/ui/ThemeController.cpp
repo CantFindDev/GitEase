@@ -3,6 +3,7 @@
 #include "core/resources/ResourcePaths.h"
 #include "ui/theme/StudioStyle.h"
 #include "ui/theme/Theme.h"
+#include "ui/theme/ThemeFiles.h"
 
 #include <QApplication>
 #include <QDir>
@@ -125,9 +126,19 @@ void ThemeController::installFonts()
         QFontDatabase::addApplicationFont(dir.filePath(name));
 }
 
-void ThemeController::apply(app::ThemeMode mode)
+void ThemeController::apply(app::ThemeMode mode, const QString &customTheme)
 {
     m_mode = mode;
+    m_customTheme.clear();
+    // A theme somebody added: the platform is told whether it is a dark or a light one. A file that
+    // is gone or no longer a theme falls back to the built-in choice.
+    const QString file = ThemeFiles::pathOf(customTheme);
+    if (!file.isEmpty() && Theme::instance().loadFile(file)) {
+        m_customTheme = customTheme;
+        QGuiApplication::styleHints()->setColorScheme(Theme::instance().isDark() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+        applyTokens();
+        return;
+    }
     const Qt::ColorScheme requested = toColorScheme(mode);
 
     // Tells the platform (title bar, native dialogs) which scheme GitEase is in; Fusion itself is

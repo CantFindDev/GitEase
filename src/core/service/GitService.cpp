@@ -45,6 +45,8 @@ constexpr qsizetype kMaxCaseScanFiles = 50000;
 
 // The timeline shows at most this many of the newest snapshots.
 constexpr int kMaxTimelineSnapshots = 2000;
+/// The Activity section counts at most this many of the newest snapshots.
+constexpr int kMaxActivitySnapshots = 50000;
 /// The most "New online" snapshots the rail lists; Sync brings in all of them regardless.
 constexpr int kMaxIncomingSnapshots = 500;
 
@@ -794,6 +796,35 @@ GitOperation *GitService::includeCaseRenames(const QList<CaseMismatch> &renames)
 }
 
 // ---- Timeline ----
+
+GitOperation *GitService::loadActivity(std::function<void(const QList<Snapshot> &)> onResult)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.loadingActivity")));
+    if (!m_state->status().hasFirstSnapshot()) {
+        operation->addAction([onResult](ScriptedGitOperation &) { onResult({}); });
+        return enqueue(operation);
+    }
+    // Versions only, here and online: kept work, backups and the shared history are nobody's snapshots.
+    QStringList arguments{QStringLiteral("log"), QStringLiteral("--no-merges"),
+                          QStringLiteral("--max-count=%1").arg(kMaxActivitySnapshots)};
+    arguments += logFormatArguments();
+    arguments << QStringLiteral("--branches") << QStringLiteral("HEAD") << QStringLiteral("--remotes=") + server();
+    const GitCommand log{arguments, m_state->root()};
+    operation->addCommand(log, [log, onResult](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded()) {
+            self.failWith(log, result);
+            return;
+        }
+        std::optional<QList<Snapshot>> snapshots = parseLog(result.standardOutput);
+        if (!snapshots) {
+            self.failWith(GitErrorTranslator::unexpectedOutput(log, result));
+            return;
+        }
+        snapshots->removeIf([](const Snapshot &snapshot) { return isNoteSnapshot(snapshot); });
+        onResult(*snapshots);
+    });
+    return enqueue(operation);
+}
 
 GitOperation *GitService::loadTimeline(bool allVersions, std::function<void(const Timeline &)> onResult)
 {
