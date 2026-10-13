@@ -1,0 +1,406 @@
+#include "app/settings/AppSettings.h"
+#include "app/settings/ProfileStore.h"
+#include "app/settings/RecentReposStore.h"
+#include "core/errors/ErrorCatalog.h"
+#include "core/errors/UserFacingError.h"
+#include "core/github/HttpClient.h"
+#include "core/i18n/Localization.h"
+#include "core/model/FileTreeModel.h"
+#include "core/model/Timeline.h"
+#include "core/process/GitLocator.h"
+#include "core/service/GitOperation.h"
+#include "core/service/GitService.h"
+#include "platform/IPlatform.h"
+#include "support/OperationTracker.h"
+#include "support/TempRepo.h"
+#include "ui/MainWindow.h"
+#include "ui/ThemeController.h"
+#include "ui/WindowManager.h"
+#include "ui/components/Buttons.h"
+#include "ui/dialogs/CapybaraDialog.h"
+#include "ui/dialogs/ComponentGalleryDialog.h"
+#include "ui/dialogs/ErrorDialog.h"
+#include "ui/dialogs/ProfileDialog.h"
+#include "ui/dialogs/ProjectSettingsDialog.h"
+#include "ui/dialogs/SettingsDialog.h"
+#include "ui/dialogs/ShortcutsDialog.h"
+#include "ui/online/Connections.h"
+#include "ui/online/HostSession.h"
+#include "ui/pages/OnboardingPage.h"
+#include "ui/pages/RepositoryTabs.h"
+#include "ui/preview/ThumbnailService.h"
+#include "ui/shell/Profile.h"
+#include "ui/shell/RailNav.h"
+#include "ui/shell/RailTimeline.h"
+#include "ui/theme/Icons.h"
+#include "ui/theme/Motion.h"
+#include "ui/theme/Theme.h"
+
+#include <QApplication>
+#include <QDateTime>
+#include <QDialog>
+#include <QDir>
+#include <QImage>
+#include <QPainter>
+#include <QProcess>
+#include <QSettings>
+#include <QStackedWidget>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <QTreeView>
+
+using namespace gitease;
+using namespace gitease::core;
+using test::track;
+
+/// Takes pictures of the whole window and its dialogs for a look review, on made-up projects and
+/// settings of its own. Runs only with GITEASE_UI_SHOTS naming the folder to write to;
+/// GITEASE_UI_THEME=light takes them in the light theme.
+class TestUiShots : public QObject {
+    Q_OBJECT
+private slots:
+    void pictures()
+    {
+        m_out = qEnvironmentVariable("GITEASE_UI_SHOTS");
+        if (m_out.isEmpty())
+            QSKIP("set GITEASE_UI_SHOTS to the folder the pictures go to");
+        QDir().mkpath(m_out);
+        const bool light = qEnvironmentVariable("GITEASE_UI_THEME") == QLatin1String("light");
+
+        const std::unique_ptr<platform::IPlatform> platform = platform::createPlatform();
+        QTemporaryDir settingsFolder;
+        QSettings raw(settingsFolder.filePath(QStringLiteral("s.ini")), QSettings::IniFormat);
+        app::AppSettings settings(raw);
+        app::RecentReposStore recents(raw);
+        app::ProfileStore profiles(raw);
+        settings.setThemeMode(light ? app::ThemeMode::Light : app::ThemeMode::Dark);
+        core::QtHttpClient http(QStringLiteral("GitEase-test"));
+        ui::Connections connections(*platform, settings, http);
+        ui::ThemeController theme(platform->preferredWidgetStyle());
+        ui::ThumbnailService::instance().setPlatform(platform.get());
+        Localization::instance().load(QStringLiteral("en"), false);
+        ErrorCatalog::load();
+        theme.apply(settings.themeMode());
+        ui::Icons::instance().load();
+        ui::Motion::setEnabled(false);
+        ui::Profile::install(settings, connections, qApp);
+        ui::Profile::instance().useProfiles(profiles, recents);
+
+        // A question GitEase asks in a window of its own would stop the run: picture it and close it.
+        QTimer modalWatch;
+        connect(&modalWatch, &QTimer::timeout, this, [this] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                dialog->grab().save(QDir(m_out).filePath(QStringLiteral("modal-%1.png").arg(++m_modals)));
+                dialog->reject();
+            }
+        });
+        modalWatch.start(700);
+
+        // ---- Two made-up projects ----
+        test::TempRepo repo(QStringLiteral("Moonlit Harbor"));
+        test::TempRepo second(QStringLiteral("Paper Boats"));
+        QVERIFY(repo.isValid() && second.isValid());
+        const QString root = repo.root();
+        write(root, QStringLiteral("README.md"), "# Moonlit Harbor\n\nAn illustrated story about a lighthouse keeper.\n");
+        write(root, QStringLiteral("chapters/chapter-1.md"), "# Chapter one\n\nThe harbour was quiet.\n");
+        write(root, QStringLiteral("notes/outline.txt"), "1. The harbour at night\n2. The storm\n");
+        commit(root, ada(), 120, QStringLiteral("First draft of chapter one"));
+        writePicture(root, QStringLiteral("art/cover.png"), QColor(28, 58, 110), QColor(240, 200, 120));
+        commit(root, mert(), 100, QStringLiteral("feat: Cover sketch"));
+        write(root, QStringLiteral("chapters/chapter-1.md"), "# Chapter one\n\nThe harbour was quiet. Fog rolled in.\n");
+        commit(root, ada(), 80, QStringLiteral("Chapter one: the harbour at night, with a much longer title than fits"));
+        writePicture(root, QStringLiteral("art/hero.png"), QColor(70, 40, 90), QColor(250, 120, 90));
+        commit(root, lin(), 50, QStringLiteral("art: Hero turnaround"));
+        write(root, QStringLiteral("notes/outline.txt"), "1. The harbour at night\n2. The storm\n3. Morning\n");
+        commit(root, mert(), 30, QStringLiteral("fix: Typo in the outline"));
+        runGit(root, {QStringLiteral("config"), QStringLiteral("user.name"), ada().name});
+        runGit(root, {QStringLiteral("config"), QStringLiteral("user.email"), ada().email});
+        runGit(root, {QStringLiteral("branch"), QStringLiteral("new-ending")});
+        write(root, QStringLiteral("chapters/chapter-1.md"), "# Chapter one\n\nThe harbour was quiet. Fog rolled in from the sea.\n");
+        write(root, QStringLiteral("chapters/chapter-2.md"), "# Chapter two\n\nThe storm arrives before midnight.\n");
+        writePicture(root, QStringLiteral("art/cover.png"), QColor(12, 30, 70), QColor(250, 210, 120));
+        write(second.root(), QStringLiteral("README.md"), "# Paper Boats\n");
+        commit(second.root(), ada(), 5, QStringLiteral("Start"));
+        runGit(second.root(), {QStringLiteral("config"), QStringLiteral("user.name"), ada().name});
+        runGit(second.root(), {QStringLiteral("config"), QStringLiteral("user.email"), ada().email});
+
+        // ---- The window, from its first moment ----
+        ui::WindowManager windows(*platform, settings, recents, theme, connections);
+        windows.start();
+        QTest::qWait(500);
+        ui::MainWindow *window = nullptr;
+        for (QWidget *top : QApplication::topLevelWidgets()) {
+            if (auto *main = qobject_cast<ui::MainWindow *>(top))
+                window = main;
+        }
+        QVERIFY(window);
+        window->resize(1320, 820);
+        QTest::qWait(300);
+        save(window, QStringLiteral("01-looking-for-git"));
+
+        const GitExecutable executable{test::TempRepo::gitPath(), platform.get()};
+        GitService scratch(executable);
+        windows.setBackend(&scratch, [executable](QObject *parent) -> IGitBackend * { return new GitService(executable, parent); });
+        QTest::qWait(800);
+
+        // The introduction, step by step. The name fields are left as found, so nothing is saved.
+        if (auto *onboarding = window->findChild<ui::OnboardingPage *>(); onboarding && onboarding->isVisible()) {
+            auto *steps = onboarding->findChild<QStackedWidget *>();
+            QVERIFY(steps);
+            for (int step = 0; step < steps->count(); ++step) {
+                save(window, QStringLiteral("02-introduction-%1").arg(step + 1));
+                ui::PillButton *next = nullptr;
+                for (ui::PillButton *button : onboarding->findChildren<ui::PillButton *>()) {
+                    if (!button->isVisible() || !button->isEnabled() || steps->isAncestorOf(button))
+                        continue;
+                    if (!next || button->mapTo(onboarding, QPoint()).x() > next->mapTo(onboarding, QPoint()).x())
+                        next = button;
+                }
+                if (!next)
+                    break;
+                next->click();
+                QTest::qWait(400);
+            }
+        }
+        settings.setOnboardingDone(true);
+        save(window, QStringLiteral("03-projects-empty"));
+
+        // ---- A project, then a second one beside it ----
+        windows.openFolder(root);
+        QTest::qWait(3000);
+        save(window, QStringLiteral("04-project-changed-files"));
+        windows.openFolder(second.root());
+        QTest::qWait(2500);
+        save(window, QStringLiteral("05-second-project-nothing-changed"));
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
+        QTest::qWait(800);
+
+        settings.setAdvancedMode(true);
+        if (window->projects())
+            window->projects()->setAdvancedMode(true);
+        QTest::qWait(800);
+        ui::RailNav *nav = visibleChild<ui::RailNav>(window);
+        QVERIFY(nav);
+        for (int section = 0; section < 12; ++section) {
+            nav->setCurrentIndex(section);
+            if (nav->currentIndex() != section)
+                break;
+            QTest::qWait(1200);
+            save(window, QStringLiteral("06-section-%1").arg(section, 2, 10, QLatin1Char('0')));
+        }
+
+        // A file chosen in Changed files, with the Content Viewer beside it.
+        nav->setCurrentIndex(0);
+        QTest::qWait(600);
+        pick(window, QStringLiteral("art/cover.png"));
+        save(window, QStringLiteral("07-picture-chosen"));
+        pick(window, QStringLiteral("chapters/chapter-1.md"));
+        save(window, QStringLiteral("07-text-chosen"));
+
+        // A snapshot in History.
+        GitService reader(executable);
+        runOk(reader.openRepository(root));
+        Timeline history;
+        runOk(reader.loadTimeline(false, [&history](const Timeline &timeline) { history = timeline; }));
+        if (auto *timeline = visibleChild<ui::RailTimeline>(window); timeline && history.rows.size() > 2) {
+            nav->setCurrentIndex(1);
+            QTest::qWait(300);
+            const Snapshot chosen = history.rows.at(2).snapshot;
+            timeline->selectSnapshot(chosen.id);
+            emit timeline->snapshotChosen(chosen);
+            QTest::qWait(1200);
+            save(window, QStringLiteral("08-snapshot"));
+        }
+
+        // As small as the window goes.
+        nav->setCurrentIndex(0);
+        window->resize(window->minimumSize());
+        QTest::qWait(600);
+        save(window, QStringLiteral("09-smallest-window"));
+        window->resize(1320, 820);
+        QTest::qWait(400);
+
+        // ---- Windows of their own ----
+        {
+            ui::SettingsDialog dialog(settings, window);
+            shootPages(dialog, QStringLiteral("10-settings"));
+        }
+        {
+            ui::ProjectSettingsDialog dialog(reader, true, {}, window);
+            shootPages(dialog, QStringLiteral("11-project-settings"));
+        }
+        {
+            ui::ShortcutsDialog dialog(window);
+            shootDialog(dialog, QStringLiteral("12-shortcuts"));
+        }
+        {
+            ui::ErrorDialog dialog(core::blocked(QStringLiteral("guard_renameMainOnline")), window);
+            shootDialog(dialog, QStringLiteral("13-problem"));
+        }
+        {
+            ui::ProfileDialog dialog(connections.gitHub(), profiles.activeId(), window);
+            shootDialog(dialog, QStringLiteral("14-profile"));
+        }
+        {
+            ui::ComponentGalleryDialog dialog(window);
+            shootDialog(dialog, QStringLiteral("15-components"));
+        }
+        {
+            ui::CapybaraDialog dialog(ui::capybaraFor(QStringLiteral("ada@example.com")), window);
+            shootDialog(dialog, QStringLiteral("19-make-a-capybara"));
+        }
+
+        window->showProfilePicker(true);
+        QTest::qWait(600);
+        save(window, QStringLiteral("16-whos-working"));
+        window->leaveProfilePicker();
+        QTest::qWait(300);
+
+        // The Projects screen with something on it, then Git not found.
+        if (window->projects()) {
+            window->projects()->closeCurrent();
+            QTest::qWait(500);
+            window->projects()->closeCurrent();
+            QTest::qWait(800);
+        }
+        save(window, QStringLiteral("17-projects-with-recent"));
+        window->showGitMissing(GitInstallation{});
+        QTest::qWait(500);
+        save(window, QStringLiteral("18-git-missing"));
+        window->allowLeaving();
+    }
+
+private:
+    struct Person {
+        QString name;
+        QString email;
+    };
+    static Person ada() { return {QStringLiteral("Ada Moreno"), QStringLiteral("ada@moonlit.example")}; }
+    static Person mert() { return {QStringLiteral("Mert Kaya"), QStringLiteral("mert@moonlit.example")}; }
+    static Person lin() { return {QStringLiteral("Lin Chen"), QStringLiteral("lin@moonlit.example")}; }
+
+    /// The first child of type `T` under `root` that is showing.
+    template <typename T>
+    static T *visibleChild(QWidget *root)
+    {
+        for (T *child : root->findChildren<T *>()) {
+            if (child->isVisible())
+                return child;
+        }
+        return nullptr;
+    }
+
+    static void write(const QString &root, const QString &relative, const QByteArray &content)
+    {
+        const QString path = QDir(root).filePath(relative);
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(content);
+    }
+
+    /// A small illustration: a sky from `top` to a glow of `glow`, with a lighthouse.
+    static void writePicture(const QString &root, const QString &relative, const QColor &top, const QColor &glow)
+    {
+        QImage image(640, 400, QImage::Format_RGB32);
+        QPainter painter(&image);
+        QLinearGradient sky(0, 0, 0, 400);
+        sky.setColorAt(0, top);
+        sky.setColorAt(1, glow);
+        painter.fillRect(image.rect(), sky);
+        painter.setBrush(QColor(20, 24, 32));
+        painter.setPen(Qt::NoPen);
+        painter.drawRect(0, 320, 640, 80);
+        painter.drawPolygon(QPolygon({QPoint(300, 320), QPoint(340, 320), QPoint(330, 160), QPoint(310, 160)}));
+        painter.end();
+        const QString path = QDir(root).filePath(relative);
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QVERIFY(image.save(path));
+    }
+
+    static void runGit(const QString &folder, const QStringList &arguments, const QStringList &environment = {})
+    {
+        QProcess git;
+        git.setWorkingDirectory(folder);
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        for (const QString &pair : environment)
+            env.insert(pair.section(QLatin1Char('='), 0, 0), pair.section(QLatin1Char('='), 1));
+        git.setProcessEnvironment(env);
+        git.start(test::TempRepo::gitPath(), arguments);
+        QVERIFY(git.waitForFinished(60000));
+        QVERIFY2(git.exitCode() == 0, git.readAllStandardError().constData());
+    }
+
+    /// Saves everything in `folder` as a snapshot by `who`, `hoursAgo` hours ago.
+    static void commit(const QString &folder, const Person &who, int hoursAgo, const QString &message)
+    {
+        const QString when = QDateTime::currentDateTime().addSecs(-hoursAgo * 3600).toString(Qt::ISODate);
+        const QStringList env{QStringLiteral("GIT_AUTHOR_NAME=") + who.name, QStringLiteral("GIT_AUTHOR_EMAIL=") + who.email,
+                              QStringLiteral("GIT_COMMITTER_NAME=") + who.name, QStringLiteral("GIT_COMMITTER_EMAIL=") + who.email,
+                              QStringLiteral("GIT_AUTHOR_DATE=") + when, QStringLiteral("GIT_COMMITTER_DATE=") + when};
+        runGit(folder, {QStringLiteral("add"), QStringLiteral("-A")});
+        runGit(folder, {QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"), message}, env);
+    }
+
+    /// Chooses `path` in whichever file list is showing, as a click would.
+    static void pick(QWidget *window, const QString &path)
+    {
+        for (QTreeView *tree : window->findChildren<QTreeView *>()) {
+            auto *model = qobject_cast<FileTreeModel *>(tree->model());
+            if (!model || !tree->isVisible())
+                continue;
+            const QModelIndex index = model->indexForPath(path);
+            if (index.isValid()) {
+                tree->setCurrentIndex(index);
+                tree->scrollTo(index);
+            }
+        }
+        QTest::qWait(1500);
+    }
+
+    void shootDialog(QDialog &dialog, const QString &name)
+    {
+        dialog.show();
+        QTest::qWait(700);
+        save(&dialog, name);
+    }
+
+    /// Pictures every page of a dialog that has a sidebar of pages.
+    void shootPages(QDialog &dialog, const QString &name)
+    {
+        dialog.show();
+        QTest::qWait(700);
+        auto *nav = dialog.findChild<ui::RailNav *>();
+        if (!nav) {
+            save(&dialog, name);
+            return;
+        }
+        for (int page = 0; page < 12; ++page) {
+            nav->setCurrentIndex(page);
+            if (nav->currentIndex() != page)
+                break;
+            QTest::qWait(400);
+            save(&dialog, QStringLiteral("%1-%2").arg(name).arg(page + 1));
+        }
+    }
+
+    void save(QWidget *widget, const QString &name)
+    {
+        QTest::qWait(150);
+        QVERIFY2(widget->grab().save(QDir(m_out).filePath(name + QStringLiteral(".png"))), qPrintable(name));
+    }
+
+    void runOk(GitOperation *operation)
+    {
+        const auto outcome = track(operation);
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000);
+        QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.title() + QLatin1Char('\n') + outcome->error.details));
+    }
+
+    QString m_out;
+    int m_modals = 0;
+};
+
+QTEST_MAIN(TestUiShots)
+#include "tst_uishots.moc"
