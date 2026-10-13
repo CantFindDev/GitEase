@@ -1886,7 +1886,8 @@
     "broughtInVersion": "Brought in {version}",
     "restoredFile": "Restored \"{file}\" to how it was in \"{snapshot}\"",
     "broughtBackFromLeftOut": "Stop leaving out {file}",
-    "leftOutListEdited": "Change what the project leaves out"
+    "leftOutListEdited": "Change what the project leaves out",
+    "bigFileListEdited": "Change which files are stored alongside the project"
   },
   "app": {
     "debugOption": "Write more to the log, and reload wording and colours as they are edited.",
@@ -3395,9 +3396,12 @@
     "removeRuleNamed": "Remove the rule {rule}",
     "removeRuleHint": "Stop leaving these out: the files show in Changed files again. Saved as its own snapshot.",
     "noRules": "This project doesn't leave anything out yet.",
-    "editAsText": "Edit as text…",
-    "editAsTextHint": "The whole .gitignore file as text, for rules the list can't write",
-    "textTitle": "Edit .gitignore",
+    "editAsText": "Edit…",
+    "editAsTextLabel": "Edit the {file} file as text",
+    "editAsTextHint": "The whole list as it is written in the project, for rules the list above can't write. Saved as a snapshot of its own.",
+    "editKindsAsTextHint": "The whole list as it is written in the project, for kinds the list above can't write. Saved as a snapshot of its own.",
+    "kindsTextIntro": "One kind of file per line, like *.exr filter=lfs diff=lfs merge=lfs -text. Lines starting with # are notes. Saving makes a snapshot of its own.",
+    "textTitle": "Edit {file}",
     "textIntro": "One rule per line. Lines starting with # are notes; a line starting with ! brings back what a line above leaves out. Saving makes a snapshot of its own.",
     "textSave": "Save",
     "textCancel": "Cancel",

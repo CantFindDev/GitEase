@@ -178,11 +178,8 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     m_rulesLayout->setSpacing(0);
     leftOut->addWidget(m_rules);
     if (advanced) {
-        auto *asText = new PillButton(core::L(QStringLiteral("projectSettings.editAsText")), PillButton::Variant::Ghost, this);
-        asText->setIconName(QStringLiteral("edit-file"));
-        asText->setToolTip(core::L(QStringLiteral("projectSettings.editAsTextHint")));
-        connect(asText, &QPushButton::clicked, this, &ProjectSettingsDialog::editAsText);
-        leftOut->addWidget(asText, 0, Qt::AlignLeft);
+        leftOut->addWidget(makeAsTextCard(QStringLiteral(".gitignore"), core::L(QStringLiteral("projectSettings.editAsTextHint")),
+                                          [this] { editAsText(); }));
     }
 
     // ---- Big files ----
@@ -242,6 +239,10 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     m_kindsLayout->setContentsMargins(0, 0, 0, 0);
     m_kindsLayout->setSpacing(0);
     bigFiles->addWidget(m_kinds);
+    if (advanced) {
+        bigFiles->addWidget(makeAsTextCard(QStringLiteral(".gitattributes"), core::L(QStringLiteral("projectSettings.editKindsAsTextHint")),
+                                           [this] { editKindsAsText(); }));
+    }
     reloadKinds();
 
     // ---- Tags and conventions ----
@@ -791,14 +792,28 @@ void ProjectSettingsDialog::runKindChange(core::GitOperation *operation)
     });
 }
 
-void ProjectSettingsDialog::editAsText()
+QWidget *ProjectSettingsDialog::makeAsTextCard(const QString &fileName, const QString &hint, const std::function<void()> &edit)
+{
+    auto *card = new SettingsCard(this);
+    auto *rows = new QVBoxLayout(card);
+    rows->setContentsMargins(0, 0, 0, 0);
+    auto *asText = new PillButton(core::L(QStringLiteral("projectSettings.editAsText")), PillButton::Variant::Secondary, card);
+    asText->setIconName(QStringLiteral("edit-file"));
+    connect(asText, &QPushButton::clicked, this, edit);
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.editAsTextLabel"), {{QStringLiteral("file"), fileName}}),
+                                    hint, asText));
+    return card;
+}
+
+std::optional<QByteArray> ProjectSettingsDialog::askFileText(const QString &fileName, const QString &intro, const QByteArray &contents)
 {
     QDialog dialog(this);
-    dialog.setWindowTitle(core::L(QStringLiteral("projectSettings.textTitle")));
-    auto *intro = mutedLabel(core::L(QStringLiteral("projectSettings.textIntro")), QStringLiteral("md"), &dialog);
+    dialog.setWindowTitle(core::L(QStringLiteral("projectSettings.textTitle"), {{QStringLiteral("file"), fileName}}));
+    auto *about = mutedLabel(intro, QStringLiteral("md"), &dialog);
+    about->setWordWrap(true);
     auto *text = new QPlainTextEdit(&dialog);
     text->setFont(themeMonoFont(QStringLiteral("md")));
-    text->setPlainText(QString::fromUtf8(readTopList(m_backend.state()->root())));
+    text->setPlainText(QString::fromUtf8(contents));
     auto *buttons = new QDialogButtonBox(&dialog);
     QPushButton *save = buttons->addButton(core::L(QStringLiteral("projectSettings.textSave")), QDialogButtonBox::AcceptRole);
     buttons->addButton(core::L(QStringLiteral("projectSettings.textCancel")), QDialogButtonBox::RejectRole);
@@ -807,16 +822,34 @@ void ProjectSettingsDialog::editAsText()
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     auto *layout = new QVBoxLayout(&dialog);
     layout->setSpacing(themeSpace(QStringLiteral("sm")));
-    layout->addWidget(intro);
+    layout->addWidget(about);
     layout->addWidget(text, 1);
     layout->addWidget(buttons);
     dialog.resize(560, 440);
     if (dialog.exec() != QDialog::Accepted)
-        return;
-    QString contents = text->toPlainText();
-    if (!contents.isEmpty() && !contents.endsWith(QLatin1Char('\n')))
-        contents += QLatin1Char('\n');
-    runListChange(m_backend.saveLeaveOutList(contents.toUtf8()));
+        return std::nullopt;
+    QString written = text->toPlainText();
+    if (!written.isEmpty() && !written.endsWith(QLatin1Char('\n')))
+        written += QLatin1Char('\n');
+    return written.toUtf8();
+}
+
+void ProjectSettingsDialog::editAsText()
+{
+    const std::optional<QByteArray> contents = askFileText(QStringLiteral(".gitignore"), core::L(QStringLiteral("projectSettings.textIntro")),
+                                                           readTopList(m_backend.state()->root()));
+    if (contents)
+        runListChange(m_backend.saveLeaveOutList(*contents));
+}
+
+void ProjectSettingsDialog::editKindsAsText()
+{
+    QFile file(core::PathUtils::absolutePath(m_backend.state()->root(), QStringLiteral(".gitattributes")));
+    const QByteArray before = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    const std::optional<QByteArray> contents = askFileText(QStringLiteral(".gitattributes"),
+                                                           core::L(QStringLiteral("projectSettings.kindsTextIntro")), before);
+    if (contents)
+        runKindChange(m_backend.saveLargeFileList(*contents));
 }
 
 } // namespace gitease::ui

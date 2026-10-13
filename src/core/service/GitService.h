@@ -150,6 +150,7 @@ public:
 
     GitOperation *loadLargeFileSetup(std::function<void(const LargeFileSetup &)> onResult) override;
     GitOperation *setLargeFileTypes(const QStringList &patterns, const QStringList &stopTracking = {}) override;
+    GitOperation *saveLargeFileList(const QByteArray &contents) override;
     GitOperation *storeBigFilesSeparately(const QStringList &add, const QStringList &convert) override;
 
     GitOperation *refreshLocks() override;
@@ -402,6 +403,10 @@ private:
     // Does nothing at all when the file already says exactly this.
     void addLargeFileTypeSteps(ScriptedGitOperation &operation, const QString &root,
                                const QStringList &add, const QStringList &remove);
+    // The same for any change to the list: `change` gives the new file from the old one, and `message`
+    // names the snapshot (empty: named after the kinds stored alongside).
+    void addLargeFileListSteps(ScriptedGitOperation &operation, const QString &root,
+                               std::function<QByteArray(const QByteArray &)> change, const QString &message);
 
     // Reserving a file only makes sense in an open project that other people can see.
     std::optional<UserFacingError> blockedBeforeReserving() const;

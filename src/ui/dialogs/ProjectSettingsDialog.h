@@ -9,6 +9,7 @@
 #include <QList>
 
 #include <functional>
+#include <optional>
 
 class QLabel;
 class QLineEdit;
@@ -62,6 +63,12 @@ private:
     void runKindChange(core::GitOperation *operation);
     /// Advanced mode: the whole top .gitignore as text, saved as its own snapshot.
     void editAsText();
+    /// Advanced mode: the whole top .gitattributes as text, saved as its own snapshot.
+    void editKindsAsText();
+    /// A card with the one row "Edit the file as text" for `fileName`, whose button runs `edit`.
+    QWidget *makeAsTextCard(const QString &fileName, const QString &hint, const std::function<void()> &edit);
+    /// Shows `contents` of `fileName` to edit under `intro`; what to save, or nothing when the person gave up.
+    std::optional<QByteArray> askFileText(const QString &fileName, const QString &intro, const QByteArray &contents);
     /// Reads the project's servers and lays out their rows.
     void reloadServers();
     /// One row per server: Use this one, Rename…, Remove.

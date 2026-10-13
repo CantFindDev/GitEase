@@ -29,5 +29,11 @@ one to **Stop leaving out just this**, or stop the whole rule.
 When GitEase recognises a Unity, Unreal, Godot, Node or Python project, it offers that kind of project's usual
 list once. **Leave them out** adds it; **No thanks** is remembered.
 
+## The whole list
+
+**Project settings… → Files left out** shows every rule with what it leaves out right now, and a **Remove** on
+each. In [Advanced mode](topic:advanced/advanced-mode) the page ends with **Edit the .gitignore file as text**,
+for rules the list can't write; saving it is a snapshot of its own.
+
 The list itself (`.gitignore`) never shows in Changed files. If someone edits it by hand, a notice offers to
 **save** or **undo** that change.

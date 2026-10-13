@@ -20,6 +20,10 @@ below, each with a **Remove** button, the same way a line is added to and taken 
 out](topic:saving/leaving-files-out). Adding or removing a kind is saved as its own snapshot. It counts from the
 next snapshot on: files already saved stay as they are.
 
+In [Advanced mode](topic:advanced/advanced-mode) the page ends with **Edit the .gitattributes file as text**: the
+whole list as it is written in the project, for kinds the boxes above can't write. Saving it is a snapshot of its
+own too.
+
 ## In the lists
 
 Files stored alongside the project carry a small mark in Changed files and the File tree.

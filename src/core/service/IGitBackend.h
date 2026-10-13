@@ -311,6 +311,10 @@ public:
     virtual GitOperation *setLargeFileTypes(const QStringList &patterns,
                                             const QStringList &stopTracking = {}) = 0;
 
+    // Replaces the project's top .gitattributes with `contents`, saved as its own snapshot (Advanced
+    // mode's "Edit the file as text" on the Big files page).
+    virtual GitOperation *saveLargeFileList(const QByteArray &contents) = 0;
+
     // The rescue when the online service refuses a file for being too big: stores `add` separately
     // from now on and converts every file matching `convert` that already sits inside snapshots
     // nobody has uploaded yet. Snapshots that are already online are never touched.

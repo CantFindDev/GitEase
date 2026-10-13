@@ -112,13 +112,53 @@ GitOperation *GitService::setLargeFileTypes(const QStringList &patterns, const Q
     return enqueue(operation);
 }
 
+GitOperation *GitService::saveLargeFileList(const QByteArray &contents)
+{
+    const QString description = L(QStringLiteral("operation.settingUpBigFiles"));
+    if (!m_state->isOpen())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_openProjectForBigFiles"))));
+    if (const std::optional<UserFacingError> blocked = blockedWhileDeciding())
+        return enqueue(blockedOperation(description, *blocked));
+    if (m_state->status().isVisiting())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforeBigFileSetup"))));
+    const QString root = m_state->root();
+    if (contents == readAttributes(root))
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_leftOutListSame"))));
+
+    auto *operation = newOperation(description);
+    // Only a list that stores something alongside needs Git LFS; one that stops doing so must still save.
+    if (!LargeFileTypes::trackedPatterns(contents).isEmpty()) {
+        const GitCommand version{{QStringLiteral("lfs"), QStringLiteral("version")}, root};
+        operation->addCommand(version, [](ScriptedGitOperation &self, const GitResult &result) {
+            if (!result.succeeded())
+                self.failWith(lfsMissing());
+        });
+        addIdentityCheckSteps(*operation, root);
+        operation->addCommand(writeCommand(root, {QStringLiteral("lfs"), QStringLiteral("install"), QStringLiteral("--local")}));
+    } else {
+        addIdentityCheckSteps(*operation, root);
+    }
+    addLargeFileListSteps(*operation, root, [contents](const QByteArray &) { return contents; },
+                          L(QStringLiteral("snapshotMessage.bigFileListEdited")));
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
 void GitService::addLargeFileTypeSteps(ScriptedGitOperation &operation, const QString &root,
                                        const QStringList &add, const QStringList &remove)
 {
-    // Write the list everyone shares. Lines GitEase didn't write are kept as they are.
-    operation.addAction([root, patterns = add, stopTracking = remove](ScriptedGitOperation &self) {
+    // Lines GitEase didn't write are kept as they are.
+    addLargeFileListSteps(operation, root,
+                          [add, remove](const QByteArray &before) { return LargeFileTypes::updated(before, add, remove); }, QString());
+}
+
+void GitService::addLargeFileListSteps(ScriptedGitOperation &operation, const QString &root,
+                                       std::function<QByteArray(const QByteArray &)> change, const QString &message)
+{
+    // Write the list everyone shares.
+    operation.addAction([root, change](ScriptedGitOperation &self) {
         const QByteArray before = readAttributes(root);
-        const QByteArray after = LargeFileTypes::updated(before, patterns, stopTracking);
+        const QByteArray after = change(before);
         if (after == before)
             return; // already set up this way; the next steps notice there is nothing to save
 
@@ -141,14 +181,14 @@ void GitService::addLargeFileTypeSteps(ScriptedGitOperation &operation, const QS
         *hasChange = result.started && !result.crashed && result.exitCode == 1;
     });
 
-    operation.addAction([root, hasChange](ScriptedGitOperation &self) {
+    operation.addAction([root, hasChange, message](ScriptedGitOperation &self) {
         if (!*hasChange)
             return; // already set up this way; nothing is saved and nothing is lost
         const QString summary = LargeFileTypes::summarize(LargeFileTypes::trackedPatterns(readAttributes(root)));
-        const QString message = summary.isEmpty()
+        const QString named = summary.isEmpty()
             ? L(QStringLiteral("snapshotMessage.bigFileSetup"))
             : L(QStringLiteral("snapshotMessage.bigFileSetupFor"), {{QStringLiteral("kinds"), summary}});
-        addCommitSteps(self, root, message, {attributesFile()});
+        addCommitSteps(self, root, message.isEmpty() ? named : message, {attributesFile()});
     });
 }
 

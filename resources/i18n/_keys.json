@@ -1613,7 +1613,7 @@
       "src/core/safety/SafetyPoints.cpp:607"
     ],
     "err_bigFileListNotSaved": [
-      "src/core/service/GitServiceLargeFiles.cpp:127"
+      "src/core/service/GitServiceLargeFiles.cpp:167"
     ],
     "err_combinedFileNotWritten": [
       "src/core/service/GitServiceConflicts.cpp:94",
@@ -2212,6 +2212,9 @@
     "guard_leftOutElsewhere": [
       "src/core/service/GitServiceIgnore.cpp:315"
     ],
+    "guard_leftOutListSame": [
+      "src/core/service/GitServiceLargeFiles.cpp:126"
+    ],
     "guard_lineUpNeedsAnother": [
       "src/core/service/GitServiceLineUp.cpp:37"
     ],
@@ -2240,7 +2243,7 @@
       "src/core/service/GitService.cpp:588"
     ],
     "guard_noBigFileKindsTicked": [
-      "src/core/service/GitServiceLargeFiles.cpp:176",
+      "src/core/service/GitServiceLargeFiles.cpp:216",
       "src/core/service/GitServiceLargeFiles.cpp:89"
     ],
     "guard_noFileToRestore": [
@@ -2312,10 +2315,11 @@
       "src/core/service/GitService.cpp:607"
     ],
     "guard_onlineBeforeReserving": [
-      "src/core/service/GitServiceLargeFiles.cpp:340"
+      "src/core/service/GitServiceLargeFiles.cpp:380"
     ],
     "guard_openProjectForBigFiles": [
-      "src/core/service/GitServiceLargeFiles.cpp:166",
+      "src/core/service/GitServiceLargeFiles.cpp:119",
+      "src/core/service/GitServiceLargeFiles.cpp:206",
       "src/core/service/GitServiceLargeFiles.cpp:58",
       "src/core/service/GitServiceLargeFiles.cpp:81"
     ],
@@ -2333,7 +2337,7 @@
       "src/core/service/GitServiceIgnore.cpp:75"
     ],
     "guard_openProjectToReserve": [
-      "src/core/service/GitServiceLargeFiles.cpp:337"
+      "src/core/service/GitServiceLargeFiles.cpp:377"
     ],
     "guard_overwriteOnlineRejected": [
       "src/core/service/GitServiceWording.cpp:752"
@@ -2345,12 +2349,13 @@
       "src/core/service/GitServiceCoordination.cpp:199"
     ],
     "guard_reservedBySomeoneElse": [
-      "src/core/service/GitServiceLargeFiles.cpp:323"
+      "src/core/service/GitServiceLargeFiles.cpp:363"
     ],
     "guard_returnBeforeBigFileRescue": [
-      "src/core/service/GitServiceLargeFiles.cpp:173"
+      "src/core/service/GitServiceLargeFiles.cpp:213"
     ],
     "guard_returnBeforeBigFileSetup": [
+      "src/core/service/GitServiceLargeFiles.cpp:123",
       "src/core/service/GitServiceLargeFiles.cpp:86"
     ],
     "guard_returnBeforeBringingIn": [
@@ -3919,7 +3924,7 @@
       "src/core/service/GitServiceOnline.cpp:118"
     ],
     "operation.checkingReservations": [
-      "src/core/service/GitServiceLargeFiles.cpp:293"
+      "src/core/service/GitServiceLargeFiles.cpp:333"
     ],
     "operation.comparingWithOnline": [
       "src/core/service/GitServiceFiles.cpp:130"
@@ -3952,7 +3957,7 @@
       "src/core/service/GitServicePutAside.cpp:546"
     ],
     "operation.givingFileBack": [
-      "src/core/service/GitServiceLargeFiles.cpp:317"
+      "src/core/service/GitServiceLargeFiles.cpp:357"
     ],
     "operation.keepingChoice": [
       "src/core/service/GitServiceVersions.cpp:602"
@@ -4043,7 +4048,7 @@
       "src/core/service/GitService.cpp:479"
     ],
     "operation.reservingFile": [
-      "src/core/service/GitServiceLargeFiles.cpp:304"
+      "src/core/service/GitServiceLargeFiles.cpp:344"
     ],
     "operation.restoringFile": [
       "src/core/service/GitService.cpp:1074"
@@ -4104,6 +4109,7 @@
       "src/core/service/GitServiceIgnore.cpp:419"
     ],
     "operation.settingUpBigFiles": [
+      "src/core/service/GitServiceLargeFiles.cpp:117",
       "src/core/service/GitServiceLargeFiles.cpp:79"
     ],
     "operation.sharingNotes": [
@@ -4119,7 +4125,7 @@
       "src/core/service/GitServiceVersions.cpp:178"
     ],
     "operation.storingBigFiles": [
-      "src/core/service/GitServiceLargeFiles.cpp:164"
+      "src/core/service/GitServiceLargeFiles.cpp:204"
     ],
     "operation.switchingServer": [
       "src/core/service/GitServiceServers.cpp:145"
@@ -5028,55 +5034,64 @@
       "src/ui/dialogs/ProjectSettingsDialog.cpp:143"
     ],
     "projectSettings.bigFilesButton": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:194"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:191"
     ],
     "projectSettings.bigFilesHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:201"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:198"
     ],
     "projectSettings.bigFilesIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:190"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:187"
     ],
     "projectSettings.bigFilesLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:200"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:197"
     ],
     "projectSettings.bigFilesTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:189"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:186"
     ],
     "projectSettings.close": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:296"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:297"
     ],
     "projectSettings.conventionsHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:265"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:266"
     ],
     "projectSettings.conventionsLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:264"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:265"
     ],
     "projectSettings.editAsText": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:181"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:800"
     ],
     "projectSettings.editAsTextHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:183"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:181"
+    ],
+    "projectSettings.editAsTextLabel": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:803"
+    ],
+    "projectSettings.editKindsAsTextHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:243"
     ],
     "projectSettings.kindAbout": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:764"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:765"
     ],
     "projectSettings.kindAddButton": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:206"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:203"
     ],
     "projectSettings.kindAddHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:217"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:214"
     ],
     "projectSettings.kindAddLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:216"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:213"
     ],
     "projectSettings.kindPlaceholder": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:204"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:201"
     ],
     "projectSettings.kindsHeading": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:236"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:233"
+    ],
+    "projectSettings.kindsTextIntro": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:850"
     ],
     "projectSettings.kindsUsual": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:754"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:755"
     ],
     "projectSettings.leftOutIntro": [
       "src/ui/dialogs/ProjectSettingsDialog.cpp:138"
@@ -5085,135 +5100,135 @@
       "src/ui/dialogs/ProjectSettingsDialog.cpp:137"
     ],
     "projectSettings.lookCapybara": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:571"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:572"
     ],
     "projectSettings.lookCapybaraHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:573"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:574"
     ],
     "projectSettings.lookColour": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:498"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:499"
     ],
     "projectSettings.lookColourHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:507"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:508"
     ],
     "projectSettings.lookColourLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:506"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:507"
     ],
     "projectSettings.lookIcon": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:527"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:528"
     ],
     "projectSettings.lookIconLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:513"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:514"
     ],
     "projectSettings.lookIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:425"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:426"
     ],
     "projectSettings.lookName": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:464",
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:467"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:465",
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:468"
     ],
     "projectSettings.lookOwnCapybara": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:535"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:536"
     ],
     "projectSettings.lookPicture": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:552",
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:556"
-    ],
-    "projectSettings.lookPictureFilter": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:553",
       "src/ui/dialogs/ProjectSettingsDialog.cpp:557"
     ],
+    "projectSettings.lookPictureFilter": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:558"
+    ],
     "projectSettings.lookPictureHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:554"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:555"
     ],
     "projectSettings.lookSave": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:602"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:603"
     ],
     "projectSettings.lookSaveHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:601"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:602"
     ],
     "projectSettings.lookTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:425"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:426"
     ],
     "projectSettings.noKinds": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:774"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:775"
     ],
     "projectSettings.noRules": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:716"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:717"
     ],
     "projectSettings.pages": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:286"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:287"
     ],
     "projectSettings.removeKind": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:758"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:759"
     ],
     "projectSettings.removeKindHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:762"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:763"
     ],
     "projectSettings.removeKindNamed": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:761"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:762"
     ],
     "projectSettings.removeRule": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:671"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:672"
     ],
     "projectSettings.removeRuleHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:699"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:700"
     ],
     "projectSettings.removeRuleNamed": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:698"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:699"
     ],
     "projectSettings.ruleBoth": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:692"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:693"
     ],
     "projectSettings.ruleByGitEase": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:694"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:695"
     ],
     "projectSettings.ruleCount": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:690"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:691"
     ],
     "projectSettings.ruleException": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:686"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:687"
     ],
     "projectSettings.ruleFiles": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:682"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:683"
     ],
     "projectSettings.ruleFolders": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:684"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:685"
     ],
     "projectSettings.ruleInList": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:696"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:697"
     ],
     "projectSettings.ruleNone": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:688"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:689"
     ],
     "projectSettings.rulesHeading": [
       "src/ui/dialogs/ProjectSettingsDialog.cpp:169"
     ],
     "projectSettings.tagsButton": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:256"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:257"
     ],
     "projectSettings.tagsHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:266"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:267"
     ],
     "projectSettings.tagsIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:249"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:250"
     ],
     "projectSettings.tagsLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:266"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:267"
     ],
     "projectSettings.tagsTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:248"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:249"
     ],
     "projectSettings.textCancel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:804"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:819"
     ],
     "projectSettings.textIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:798"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:839"
     ],
     "projectSettings.textSave": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:803"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:818"
     ],
     "projectSettings.textTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:797"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:811"
     ],
     "projectSettings.windowTitle": [
       "src/ui/dialogs/ProjectSettingsDialog.cpp:133"
@@ -5521,13 +5536,13 @@
       "src/ui/dialogs/AddServerDialog.cpp:28"
     ],
     "servers.addHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:278"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:279"
     ],
     "servers.addIntro": [
       "src/ui/dialogs/AddServerDialog.cpp:37"
     ],
     "servers.addMore": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:276"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:277"
     ],
     "servers.addNew": [
       "src/ui/dialogs/AddServerDialog.cpp:27"
@@ -5554,19 +5569,19 @@
       "src/ui/pages/RepositoryPage.cpp:885"
     ],
     "servers.copyOnlyNote": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:392"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:393"
     ],
     "servers.inUse": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:391"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:392"
     ],
     "servers.intro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:270"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:271"
     ],
     "servers.makeTeam": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:359"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:360"
     ],
     "servers.makeTeamHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:361"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:362"
     ],
     "servers.manageMore": [
       "src/ui/pages/RepositoryPage.cpp:765"
@@ -5575,37 +5590,37 @@
       "src/ui/dialogs/AddServerDialog.cpp:56"
     ],
     "servers.none": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:340"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:341"
     ],
     "servers.noneHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:340"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:341"
     ],
     "servers.private": [
       "src/ui/dialogs/AddServerDialog.cpp:31"
     ],
     "servers.remove": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:378"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:379"
     ],
     "servers.removeBody": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:384"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:385"
     ],
     "servers.removeHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:381"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:382"
     ],
     "servers.removeQuestion": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:383"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:384"
     ],
     "servers.rename": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:367"
-    ],
-    "servers.renameHint": [
       "src/ui/dialogs/ProjectSettingsDialog.cpp:368"
     ],
+    "servers.renameHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:369"
+    ],
     "servers.renamePrompt": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:371"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:372"
     ],
     "servers.renameTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:371"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:372"
     ],
     "servers.switchHint": [
       "src/ui/pages/RepositoryPage.cpp:533"
@@ -5614,19 +5629,19 @@
       "src/ui/pages/RepositoryPage.cpp:753"
     ],
     "servers.title": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:270"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:271"
     ],
     "servers.use": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:351"
-    ],
-    "servers.useHint": [
       "src/ui/dialogs/ProjectSettingsDialog.cpp:352"
     ],
+    "servers.useHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:353"
+    ],
     "servers.useNowBody": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:412"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:413"
     ],
     "servers.useNowTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:412"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:413"
     ],
     "servers.versionOnServer": [
       "src/core/service/GitServiceVersions.cpp:439",
@@ -6008,11 +6023,14 @@
     "signIn.youreSigned": [
       "src/ui/dialogs/SignInDialog.cpp:130"
     ],
+    "snapshotMessage.bigFileListEdited": [
+      "src/core/service/GitServiceLargeFiles.cpp:142"
+    ],
     "snapshotMessage.bigFileSetup": [
-      "src/core/service/GitServiceLargeFiles.cpp:149"
+      "src/core/service/GitServiceLargeFiles.cpp:189"
     ],
     "snapshotMessage.bigFileSetupFor": [
-      "src/core/service/GitServiceLargeFiles.cpp:150"
+      "src/core/service/GitServiceLargeFiles.cpp:190"
     ],
     "snapshotMessage.broughtBackFromLeftOut": [
       "src/core/service/GitServiceIgnore.cpp:287"

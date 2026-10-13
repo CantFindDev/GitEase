@@ -383,6 +383,33 @@ private slots:
         QCOMPARE(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), before);
     }
 
+    void savesTheListWrittenAsText()
+    {
+        TempRepo repo(QStringLiteral("metin"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("notes.txt"), "hello\n");
+        repo.commitAll(QStringLiteral("First"));
+        open(repo.root());
+
+        // A list that stores nothing alongside needs no Git LFS, and is saved as its own snapshot.
+        const QByteArray written("# ours\n*.txt text\n");
+        run(m_service->saveLargeFileList(written));
+        QCOMPARE(repo.git({QStringLiteral("show"), QStringLiteral("HEAD:.gitattributes")}), written);
+        QVERIFY(m_service->state()->status().files.isEmpty());
+
+        // The same text again is refused, and nothing is saved.
+        const QByteArray before = repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        const auto same = track(m_service->saveLargeFileList(written));
+        QTRY_VERIFY_WITH_TIMEOUT(same->finished, 60000);
+        QCOMPARE(same->error.id, QStringLiteral("guard_leftOutListSame"));
+        QCOMPARE(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}), before);
+
+        if (!m_hasLfs)
+            return;
+        run(m_service->saveLargeFileList("*.exr filter=lfs diff=lfs merge=lfs -text\n"));
+        QCOMPARE(LargeFileTypes::trackedPatterns(repo.readFile(QStringLiteral(".gitattributes"))), QStringList{QStringLiteral("*.exr")});
+    }
+
     void storesAMatchingFileOutsideTheHistory()
     {
         if (!m_hasLfs)
