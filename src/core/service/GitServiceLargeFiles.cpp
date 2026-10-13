@@ -240,9 +240,9 @@ void GitService::addLockSteps(ScriptedGitOperation &operation, const QString &ro
     operation.addAction([this, root](ScriptedGitOperation &self) {
         if (m_state->root() != root)
             return; // a different project was opened meanwhile
-        if (!m_state->status().hasOnlineCopy()
-            || LargeFileTypes::trackedPatterns(readAttributes(root)).isEmpty()) {
-            m_state->setLocks({}); // nothing can be reserved in this project
+        // Any file can be reserved, big-file kinds or not: only a project that is not online has none.
+        if (!m_state->status().hasOnlineCopy()) {
+            m_state->setLocks({});
             return;
         }
 
