@@ -23,6 +23,7 @@
 
 #include <QtConcurrent>
 #include <QFutureWatcher>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -347,6 +348,15 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
         self.addCommand(shared, [status](ScriptedGitOperation &, const GitResult &result) {
             if (result.succeeded())
                 status->sharedCommit = firstLine(result.standardOutput);
+        });
+
+        // Where every version is: lining up, deleting or a check online move versions other than the current one.
+        const GitCommand tips{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname) %(refname)"),
+                               QStringLiteral("refs/heads"), QStringLiteral("refs/remotes")},
+                              root};
+        self.addCommand(tips, [status](ScriptedGitOperation &, const GitResult &result) {
+            if (result.succeeded())
+                status->versionTips = QString::fromLatin1(QCryptographicHash::hash(result.standardOutput, QCryptographicHash::Sha1).toHex());
         });
 
         // Bringing another version in and waiting for decisions?

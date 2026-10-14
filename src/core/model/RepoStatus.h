@@ -38,6 +38,7 @@ struct RepoStatus {
                                  // for decisions. versionName is the version being replayed.
     QString remoteUrl;           // the online copy ("origin"); empty if the project isn't online
     QString sharedCommit;        // the shared history of notes, tags and settings (docs/06); empty while there is none
+    QString versionTips;         // fingerprint of where every version is, here and online: moves when any of them does
 
     bool hasUpstream() const { return !upstream.isEmpty(); }
     bool hasOnlineCopy() const { return !remoteUrl.isEmpty(); }

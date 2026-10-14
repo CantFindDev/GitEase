@@ -681,6 +681,7 @@ void TimelineView::onOpened()
     m_needsReload = true;
     m_lastHead.clear();
     m_lastVersion.clear();
+    m_lastTips.clear();
     m_snapshot = {};
     m_showingKept = false;
     m_selectedFilePath.clear();
@@ -698,11 +699,13 @@ void TimelineView::onOpened()
 
 void TimelineView::onStatusChanged()
 {
-    // A new snapshot, bringing changes in or a different version all move the current snapshot.
+    // A new snapshot, bringing changes in or a different version all move the current snapshot;
+    // lining up and a check online move the other versions.
     const core::RepoStatus &status = m_state.status();
-    if (status.headCommit != m_lastHead || status.versionName != m_lastVersion) {
+    if (status.headCommit != m_lastHead || status.versionName != m_lastVersion || status.versionTips != m_lastTips) {
         m_lastHead = status.headCommit;
         m_lastVersion = status.versionName;
+        m_lastTips = status.versionTips;
         m_needsReload = true;
         reloadIfNeeded();
     }

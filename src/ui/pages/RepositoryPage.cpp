@@ -898,7 +898,7 @@ void RepositoryPage::onStatusChanged()
     }
     updateClashNotice();
     const core::RepoStatus &status = m_state.status();
-    const QString key = QStringLiteral("%1|%2|%3|%4").arg(status.versionName, status.headCommit).arg(status.detached).arg(status.sharedCommit);
+    const QString key = QStringLiteral("%1|%2|%3|%4|%5").arg(status.versionName, status.headCommit).arg(status.detached).arg(status.sharedCommit, status.versionTips);
     loadServers();
     if (m_state.isOpen() && m_state.hasStatus() && key != m_versionsLoadedFor) {
         m_versionsLoadedFor = key;

@@ -1689,10 +1689,13 @@ private slots:
         m_repo->commitAll(QStringLiteral("Work on main"));
         m_repo->writeFile(QStringLiteral("story.txt"), "unsaved while lining up\n");
         refresh();
+        const QString tipsBefore = state().versionTips;
 
         runOk(m_service->lineUpVersions({QStringLiteral("art"), QStringLiteral("dev")}, true));
         QVERIFY(!state().needsDecisions());
         QVERIFY(state().lineUpPending.isEmpty());
+        QVERIFY(!tipsBefore.isEmpty());
+        QVERIFY(state().versionTips != tipsBefore);
         for (const QString &version : {QStringLiteral("art"), QStringLiteral("dev")}) {
             QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), copyOf(version)}).trimmed(), head());
             QCOMPARE(m_repo->git({QStringLiteral("--git-dir"), m_onlineUrl, QStringLiteral("rev-parse"), version}).trimmed(), head());

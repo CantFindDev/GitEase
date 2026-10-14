@@ -267,6 +267,7 @@ private:
     bool m_loading = false;
     QString m_lastHead;
     QString m_lastVersion;
+    QString m_lastTips;
     core::Snapshot m_snapshot;   // the selected snapshot
     core::PutAsideEntry m_kept;  // the selected kept work, when a red row is selected
     bool m_showingKept = false;
