@@ -211,10 +211,14 @@ void MainWindow::createMenus()
     m_refreshAction = viewMenu->addAction(core::L(QStringLiteral("menu.refreshMenu")), QKeySequence::Refresh, this,
                                           [this] { refreshStatus(true); });
     // The layout only ever moves what a screen already has (docs/07, strict layout): these put the
-    // Content Viewer on one side of every screen that has one, or put everything back.
+    // Content Viewer on one side of every screen that has one, or put everything back. Placing the
+    // viewer pins it, since a floating viewer has no side.
     m_layoutMenu = viewMenu->addMenu(core::L(QStringLiteral("menu.layoutMenu")));
     const auto placeViewers = [this](const QString &label, core::RegionSlot slot) {
-        m_layoutMenu->addAction(label, this, [slot] { emit RegionLayouts::instance().placeAll(slot); });
+        m_layoutMenu->addAction(label, this, [slot] {
+            RegionLayouts::instance().setViewerPinned(true);
+            emit RegionLayouts::instance().placeAll(slot);
+        });
     };
     placeViewers(core::L(QStringLiteral("menu.viewerRightMenu")), core::RegionSlot::Right);
     placeViewers(core::L(QStringLiteral("menu.viewerBottomMenu")), core::RegionSlot::Bottom);
@@ -230,6 +234,7 @@ void MainWindow::createMenus()
         railRight->setChecked(onRight);
     });
     m_layoutMenu->addAction(core::L(QStringLiteral("menu.viewerLeftRailRightMenu")), this, [] {
+        RegionLayouts::instance().setViewerPinned(true);
         emit RegionLayouts::instance().placeAll(core::RegionSlot::Left);
         RegionLayouts::instance().setRailOnRight(true);
     });
