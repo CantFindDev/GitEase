@@ -1081,6 +1081,8 @@ GitOperation *GitService::loadSnapshotDiff(const Snapshot &snapshot, const FileC
 GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path,
                                                 const QString &pathInSnapshot)
 {
+    if (pathInSnapshot.isEmpty() || pathInSnapshot == path)
+        return restoreFilesFromSnapshot(snapshot, {path});
     const QString description = L(QStringLiteral("operation.restoringFile"));
     if (path.isEmpty() || snapshot.id.isEmpty())
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noFileToRestore"))));
@@ -1095,27 +1097,48 @@ GitOperation *GitService::restoreFileFromSnapshot(const Snapshot &snapshot, cons
 
     addIdentityCheckSteps(*operation, root);
     addCreateBackupSteps(*operation, root, QStringLiteral("restore"), currentVersionForKeeping());
-    if (pathInSnapshot.isEmpty() || pathInSnapshot == path) {
-        operation->addCommand(pathspecCommand(root, {QStringLiteral("restore"), QStringLiteral("--source=") + snapshot.id,
-                                                     QStringLiteral("--staged"), QStringLiteral("--worktree")},
-                                              {path}));
-    } else {
-        const GitCommand show{{QStringLiteral("cat-file"), QStringLiteral("--filters"), snapshot.id + QLatin1Char(':') + pathInSnapshot}, root};
-        operation->addCommand(show, [root, path, show](ScriptedGitOperation &self, const GitResult &result) {
-            if (!result.succeeded()) {
-                self.failWith(show, result);
-                return;
-            }
-            const QString absolute = PathUtils::absolutePath(root, path);
-            QDir().mkpath(QFileInfo(absolute).path());
-            QFile out(absolute);
-            if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(result.standardOutput) != result.standardOutput.size())
-                self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_otherVersionCopyNotWritten"), {}, out.errorString()));
-        });
-        operation->addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
-    }
+    const GitCommand show{{QStringLiteral("cat-file"), QStringLiteral("--filters"), snapshot.id + QLatin1Char(':') + pathInSnapshot}, root};
+    operation->addCommand(show, [root, path, show](ScriptedGitOperation &self, const GitResult &result) {
+        if (!result.succeeded()) {
+            self.failWith(show, result);
+            return;
+        }
+        const QString absolute = PathUtils::absolutePath(root, path);
+        QDir().mkpath(QFileInfo(absolute).path());
+        QFile out(absolute);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(result.standardOutput) != result.standardOutput.size())
+            self.failWith(problem(UserFacingError::Kind::FileInUse, QStringLiteral("err_otherVersionCopyNotWritten"), {}, out.errorString()));
+    });
+    operation->addCommand(pathspecCommand(root, {QStringLiteral("add")}, {path}));
     addCommitSteps(*operation, root,
                    L(QStringLiteral("snapshotMessage.restoredFile"), {{QStringLiteral("file"), path}, {QStringLiteral("snapshot"), snapshot.subject}}), {path});
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::restoreFilesFromSnapshot(const Snapshot &snapshot, const QStringList &paths)
+{
+    const QString description = L(QStringLiteral("operation.restoringFile"));
+    if (paths.isEmpty() || paths.contains(QString()) || snapshot.id.isEmpty())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_noFileToRestore"))));
+    if (const auto blocked = blockedWhileDeciding())
+        return enqueue(blockedOperation(description, *blocked));
+    if (m_state->status().isVisiting()) {
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_returnBeforeRestoring"))));
+    }
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+
+    addIdentityCheckSteps(*operation, root);
+    addCreateBackupSteps(*operation, root, QStringLiteral("restore"), currentVersionForKeeping());
+    operation->addCommand(pathspecCommand(root, {QStringLiteral("restore"), QStringLiteral("--source=") + snapshot.id,
+                                                 QStringLiteral("--staged"), QStringLiteral("--worktree")},
+                                          paths));
+    const QString message = paths.size() == 1
+        ? L(QStringLiteral("snapshotMessage.restoredFile"), {{QStringLiteral("file"), paths.first()}, {QStringLiteral("snapshot"), snapshot.subject}})
+        : Ln(QStringLiteral("snapshotMessage.restoredFiles"), paths.size(), {{QStringLiteral("snapshot"), snapshot.subject}});
+    addCommitSteps(*operation, root, message, paths);
     addStatusSteps(*operation);
     return enqueue(operation);
 }

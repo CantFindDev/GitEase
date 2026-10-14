@@ -185,7 +185,10 @@ private:
     QString currentVersionName() const;
     void switchTo(const QString &version);
     void bringIn(const QString &version);
-    void confirmAndRestore(const core::FileChange &file);
+    /// Asks, then puts `files` back to how they were in the shown snapshot as one new snapshot.
+    void confirmAndRestore(const QList<core::FileChange> &files);
+    /// The files picked in the snapshot's list (a folder counts as every file inside), each once.
+    QList<core::FileChange> selectedFiles() const;
     QList<RowAction> actionsForRow(int row);
     /// Shows the "Leave a note" box only for a saved snapshot of the version being worked on, and
     /// names the chosen file in its "about this file" switch.
@@ -243,6 +246,7 @@ private:
     QLabel *m_filesLabel;
     QTreeView *m_fileTree;
     PillButton *m_restore;
+    QWidget *m_restoreBar = nullptr; ///< holds m_restore under the Inspector's details
     QWidget *m_leaveNoteRow;    ///< the single [Add note] button under the details (owner feedback 2026-10-01)
     PillButton *m_leaveNote;    ///< opens the note box; reads "Edit note (draft)" while a draft waits
     PillButton *m_viewNotes = nullptr; ///< "View 2 notes": the snapshot's notes on their own in Notes

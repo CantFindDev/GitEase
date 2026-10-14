@@ -529,6 +529,23 @@ private slots:
         QVERIFY(!m_repo->git({QStringLiteral("for-each-ref"), SafetyPoints::kRefPrefix}).isEmpty());
     }
 
+    void restoreSeveralFilesMakesOneSnapshot()
+    {
+        const Timeline timeline = loadTimeline(true);
+        const Snapshot first = *findSnapshot(timeline, QStringLiteral("First snapshot"));
+        const QByteArray headBefore = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+
+        const auto restored = track(m_service->restoreFilesFromSnapshot(first, {QStringLiteral("story.txt"), QStringLiteral("art/logo.png")}));
+        QTRY_VERIFY_WITH_TIMEOUT(restored->finished, 30000);
+        QVERIFY2(restored->succeeded(), qPrintable(restored->error.details));
+
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("one\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/logo.png")), QByteArray("\x89PNG-blue", 9));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD~1")}), headBefore);
+        QVERIFY(QString::fromUtf8(m_repo->git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")}))
+                    .startsWith(QStringLiteral("Restored 2 files")));
+    }
+
     void restoringAnIdenticalFileSaysSo()
     {
         const Timeline timeline = loadTimeline(true);

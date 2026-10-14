@@ -118,6 +118,9 @@ public:
     // file's name in `snapshot` when it has been renamed since; empty means `path`.
     virtual GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path,
                                                   const QString &pathInSnapshot = {}) = 0;
+    /// Puts every one of `paths` back to how it was in `snapshot`, as one new snapshot after one
+    /// backup; each file keeps the name it has in `snapshot`.
+    virtual GitOperation *restoreFilesFromSnapshot(const Snapshot &snapshot, const QStringList &paths) = 0;
 
     /// Every snapshot that changed `path`, newest first, at most `limit` of them, following it through
     /// renames: each carries the name the file had in that snapshot. Read-only.

@@ -57,6 +57,7 @@ public:
                                    const QObject *requester = nullptr) override;
     GitOperation *restoreFileFromSnapshot(const Snapshot &snapshot, const QString &path,
                                           const QString &pathInSnapshot = {}) override;
+    GitOperation *restoreFilesFromSnapshot(const Snapshot &snapshot, const QStringList &paths) override;
     GitOperation *loadFileHistory(const QString &path, std::function<void(const QList<FileVersion> &)> onResult,
                                   int limit = 200) override;
     GitOperation *extractObject(const QString &object, const QString &suffix,

@@ -653,10 +653,15 @@
     "filesLookExactlyLikeDidHere": "Your files will look exactly like they did here. Nothing newer is lost: one click on \"Return to latest\" brings you back.",
     "forgetMore": "Forget…",
     "giteaseSavesNewSnapshotNothingHistory": "GitEase saves this as a new snapshot, so nothing in your history is lost. Your current version of the file is backed up first.",
+    "giteaseSavesNewSnapshotNothingHistoryFiles": "GitEase saves this as one new snapshot, so nothing in your history is lost. Your current versions of these files are backed up first.",
     "goBackSnapshot": "Go back to this snapshot",
     "grayVersionsDeletedAfterBeingBrought": "Gray: versions that were deleted after being brought in.",
     "madeVersionVersionBroughtLater": "Made in the version \"{version}\" and brought in later.",
     "makeFileLookExactlyLikeDidQuestion": "Make \"{file}\" look exactly like it did in \"{snapshot}\"?",
+    "makeFilesLookExactlyLikeDidQuestion": {
+      "one": "Make 1 file look exactly like it did in \"{snapshot}\"?",
+      "other": "Make these {count} files look exactly like they did in \"{snapshot}\"?"
+    },
     "makeSelectedFileLookExactlyLike": "Make the selected file look exactly like it did in this snapshot. It's saved as a new snapshot, so nothing is lost.",
     "nameYoureOne": "{name} (you're on this one)",
     "nameOnline": "{name} online, not got yet",
@@ -671,7 +676,12 @@
     "reasonWhenTheseChangesNeverSaved": "{reason} · {when}\nThese changes were never saved as a snapshot. GitEase kept them safe so you can bring them back.",
     "redWorkPutAside": "Red: work that was put aside.",
     "restoreFile": "Restore file",
+    "restoreFiles": "Restore files",
     "restoreFileHowHereMore": "Restore this file to how it was here…",
+    "restoreFilesHowHereMore": {
+      "one": "Restore 1 file to how it was here…",
+      "other": "Restore these {count} files to how they were here…"
+    },
     "restoreFileQuestion": "Restore file?",
     "savedByPersonSnapshot": "Saved by {person} · {snapshot}",
     "snapshot": "1 snapshot",
@@ -1885,6 +1895,10 @@
     "broughtInOnline": "Brought in online changes",
     "broughtInVersion": "Brought in {version}",
     "restoredFile": "Restored \"{file}\" to how it was in \"{snapshot}\"",
+    "restoredFiles": {
+      "one": "Restored 1 file to how it was in \"{snapshot}\"",
+      "other": "Restored {count} files to how they were in \"{snapshot}\""
+    },
     "broughtBackFromLeftOut": "Stop leaving out {file}",
     "leftOutListEdited": "Change what the project leaves out",
     "bigFileListEdited": "Change which files are stored alongside the project"

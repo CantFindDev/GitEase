@@ -62,6 +62,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSet>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -292,6 +293,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         connect(state, &core::RepositoryState::opened, fileDelegate, [fileDelegate, state] { fileDelegate->setRepositoryRoot(state->root()); });
     }
     m_fileTree->setHeaderHidden(true);
+    m_fileTree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_fileTree->setUniformRowHeights(true);
     m_fileTree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_fileTree->selectionModel(), &QItemSelectionModel::currentChanged, this, &TimelineView::showFilePreview);
@@ -307,11 +309,14 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_restore->setEnabled(false);
     connect(m_restore, &QPushButton::clicked, this, [this] {
         if (const core::FileChange *file = m_files->fileAt(m_fileTree->currentIndex()))
-            confirmAndRestore(*file);
+            confirmAndRestore({*file});
     });
-    auto *restoreRow = new QHBoxLayout;
-    restoreRow->addStretch();
+    m_restoreBar = new QWidget(this);
+    auto *restoreRow = new QHBoxLayout(m_restoreBar);
+    restoreRow->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     restoreRow->addWidget(m_restore);
+    restoreRow->addStretch();
+    m_preview->setDetailsExtra(m_restoreBar);
 
     m_noteBox = new QWidget(this);
     m_noteText = new QLineEdit(m_noteBox);
@@ -443,7 +448,6 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     }
     connect(m_fileArrange, &FileListControls::arrangementChanged, m_fileTree, &QTreeView::expandAll);
     connect(m_fileArrange, &FileListControls::contextMenuRequested, this, &TimelineView::showFileContextMenuIn);
-    detailsLayout->addLayout(restoreRow);
     m_detailsSkeleton = Skeleton::covering(Skeleton::Shape::Details, details);
 
     auto *layout = new QVBoxLayout(this);
@@ -1264,8 +1268,23 @@ void TimelineView::updateRestoreButton()
 {
     updateNoteBox();
     const core::FileChange *file = m_files->fileAt(m_fileTree->currentIndex());
-    m_restore->setVisible(!m_showingKept && !m_showingIncoming);
+    m_restoreBar->setVisible(!m_showingKept && !m_showingIncoming);
     m_restore->setEnabled(file && !m_showingKept && !m_showingIncoming && file->kind != core::ChangeKind::Deleted);
+}
+
+QList<core::FileChange> TimelineView::selectedFiles() const
+{
+    QList<core::FileChange> files;
+    QSet<QString> seen;
+    for (const QModelIndex &index : m_fileTree->selectionModel()->selectedRows()) {
+        for (const core::FileChange &file : m_files->filesUnder(index)) {
+            if (!seen.contains(file.path)) {
+                seen.insert(file.path);
+                files.append(file);
+            }
+        }
+    }
+    return files;
 }
 
 void TimelineView::showFileContextMenu(const QPoint &position)
@@ -1278,35 +1297,62 @@ void TimelineView::showFileContextMenuIn(QAbstractItemView *view, const QPoint &
     const core::FileChange *file = m_files->fileAt(view->indexAt(position));
     if (!file)
         return;
+    QList<core::FileChange> chosen{*file};
+    const QList<core::FileChange> selected = selectedFiles();
+    const bool several = selected.size() > 1
+        && std::any_of(selected.cbegin(), selected.cend(), [file](const core::FileChange &one) { return one.path == file->path; });
+    if (several) {
+        chosen.clear();
+        for (const core::FileChange &one : selected) {
+            if (one.kind != core::ChangeKind::Deleted)
+                chosen.append(one);
+        }
+    }
     QMenu menu(this);
     menu.setToolTipsVisible(true);
     QAction *restore = nullptr;
     if (!m_showingKept && !m_showingIncoming) {
-        restore = menu.addAction(core::L(QStringLiteral("history.restoreFileHowHereMore")));
-        restore->setEnabled(file->kind != core::ChangeKind::Deleted);
-        if (file->kind == core::ChangeKind::Deleted)
-            restore->setToolTip(core::L(QStringLiteral("history.snapshotDeletedFileNoVersionHere")));
+        if (several) {
+            restore = menu.addAction(core::Ln(QStringLiteral("history.restoreFilesHowHereMore"), chosen.size()));
+            restore->setEnabled(!chosen.isEmpty());
+        } else {
+            restore = menu.addAction(core::L(QStringLiteral("history.restoreFileHowHereMore")));
+            restore->setEnabled(file->kind != core::ChangeKind::Deleted);
+            if (file->kind == core::ChangeKind::Deleted)
+                restore->setToolTip(core::L(QStringLiteral("history.snapshotDeletedFileNoVersionHere")));
+        }
         menu.addSeparator();
     }
     addFileOpenActions(menu, this, m_backend, m_platform, file->path);
-    const core::FileChange chosen = *file;
     QAction *picked = menu.exec(view->viewport()->mapToGlobal(position));
     if (restore && picked == restore)
         confirmAndRestore(chosen);
 }
 
-void TimelineView::confirmAndRestore(const core::FileChange &file)
+void TimelineView::confirmAndRestore(const QList<core::FileChange> &files)
 {
+    if (files.isEmpty())
+        return;
+    const bool one = files.size() == 1;
+    const QVariantMap names{{QStringLiteral("file"), core::PathUtils::displayPath(files.first().path)},
+                            {QStringLiteral("snapshot"), m_snapshot.subject}};
     QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("history.restoreFileQuestion")),
-                    core::L(QStringLiteral("history.makeFileLookExactlyLikeDidQuestion"), {{QStringLiteral("file"), core::PathUtils::displayPath(file.path)}, {QStringLiteral("snapshot"), m_snapshot.subject}}),
+                    one ? core::L(QStringLiteral("history.makeFileLookExactlyLikeDidQuestion"), names)
+                        : core::Ln(QStringLiteral("history.makeFilesLookExactlyLikeDidQuestion"), files.size(), names),
                     QMessageBox::Cancel, this);
-    box.setInformativeText(core::L(QStringLiteral("history.giteaseSavesNewSnapshotNothingHistory")));
-    QPushButton *restore = box.addButton(core::L(QStringLiteral("history.restoreFile")), QMessageBox::AcceptRole);
+    box.setInformativeText(core::L(one ? QStringLiteral("history.giteaseSavesNewSnapshotNothingHistory")
+                                       : QStringLiteral("history.giteaseSavesNewSnapshotNothingHistoryFiles")));
+    QPushButton *restore = box.addButton(core::L(one ? QStringLiteral("history.restoreFile") : QStringLiteral("history.restoreFiles")),
+                                         QMessageBox::AcceptRole);
     box.setDefaultButton(restore);
     box.exec();
     if (box.clickedButton() != restore)
         return;
-    whenSucceeded(this, m_backend.restoreFileFromSnapshot(m_snapshot, file.path), [] {});
+    QStringList paths;
+    paths.reserve(files.size());
+    for (const core::FileChange &file : files)
+        paths.append(file.path);
+    whenSucceeded(this, m_backend.restoreFilesFromSnapshot(m_snapshot, paths), [] {});
 }
 
 QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
