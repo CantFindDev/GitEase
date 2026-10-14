@@ -39,6 +39,7 @@ include(cmake/CompilerWarnings.cmake)
 include(cmake/WindowsDeploy.cmake)
 include(cmake/BundledRuntime.cmake)
 include(cmake/Resources.cmake)
+include(cmake/AppIcons.cmake)
 include(cmake/MacSigning.cmake)
 
 add_subdirectory(src)

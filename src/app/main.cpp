@@ -7,6 +7,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QIcon>
 
 int main(int argc, char *argv[])
 {
@@ -18,6 +19,9 @@ int main(int argc, char *argv[])
     QApplication::setOrganizationName(QStringLiteral("GitEase"));
     QApplication::setApplicationName(QStringLiteral("GitEase"));
     QApplication::setApplicationVersion(QStringLiteral(GITEASE_VERSION));
+#ifdef GITEASE_APP_ICON
+    QApplication::setWindowIcon(QIcon(QStringLiteral(GITEASE_APP_ICON)));
+#endif
 
     QCommandLineParser parser;
     parser.addHelpOption();

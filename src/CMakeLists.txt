@@ -322,6 +322,7 @@ qt_add_executable(GitEase WIN32 MACOSX_BUNDLE
     app/Application.h app/Application.cpp
     app/AskPass.h app/AskPass.cpp
 )
+gitease_app_icon(GitEase)
 target_include_directories(GitEase PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(GitEase PRIVATE gitease_ui)
 set_target_properties(GitEase PROPERTIES
