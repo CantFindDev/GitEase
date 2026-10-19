@@ -7,6 +7,7 @@
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/ImageCompareView.h"
 #include "ui/widgets/ModelCompareView.h"
+#include "ui/widgets/ModelLoader.h"
 #include "ui/widgets/ModelMeasure.h"
 #include "ui/widgets/TextDiffView.h"
 #include "ui/components/Inputs.h"
@@ -18,6 +19,16 @@
 #include <cstdio>
 #endif
 #include <QElapsedTimer>
+#include <bit>
+#include <cmath>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickView>
+#include <QtQuick3D/private/qquick3dmodel_p.h>
+#include <QtQuick3D/private/qquick3dskin_p.h>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QBuffer>
@@ -109,6 +120,9 @@ Material:
     void photoshopPackedAndCmyk();
     void modelsOpenAgainAndAgainWithoutTrouble();
     void materialsShowOnABallInEveryMode();
+    void skinnedFbxModelsStandWhereTheFilePutsThem();
+    void animationsArePosedFromOutside();
+    void theAnimationBarPlaysBothSidesTogether();
     void aHugeLineDoesNotFreezeTheViewer();
 
 private:
@@ -119,6 +133,14 @@ private:
     static QByteArray solidPng(const QColor &color, int size = 64);
     // What the widget draws, at its own size.
     static QImage painted(QWidget &widget);
+    // A skinned FBX, written the way exporters write one: a triangle placed 5 to the right and
+    // 100 times its size, hung from a two-bone skeleton bound where it stands.
+    static QString writeSkinnedFbx(const QString &folder);
+    // A skinned glTF: the same triangle on two bones, with one animation, "Wave", that turns the
+    // tip bone a quarter turn about Z over one second.
+    static QString writeAnimatedGltf(const QString &folder);
+    // A ModelLoader in a scene of its own, shown in `view`; null when Qt Quick 3D can't start.
+    static ui::ModelLoader *loaderIn(QQuickView &view);
 };
 
 #if defined(_MSC_VER) && defined(_DEBUG)
@@ -434,6 +456,298 @@ void TestPreview::modelsOpenAgainAndAgainWithoutTrouble()
     QVERIFY(summary.contains(core::L(QStringLiteral("modelCompare.stat.vertices"))));
     QVERIFY(summary.contains(core::L(QStringLiteral("modelCompare.stat.parts"))));
     QVERIFY2(summary.contains(QStringLiteral("<b>6</b>")), qPrintable(summary)); // six triangles each side
+}
+
+QString TestPreview::writeSkinnedFbx(const QString &folder)
+{
+    const QString path = QDir(folder).filePath(QStringLiteral("skinned.fbx"));
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return {};
+    // A bone's bind matrix (TransformLink) is where it stands; the mesh's (Transform) where the mesh does.
+    const QByteArray placed = "100,0,0,0,0,100,0,0,0,0,100,0,5,0,0,1";
+    const QByteArray tip = "100,0,0,0,0,100,0,0,0,0,100,0,5,100,0,1";
+    const auto cluster = [&](int id, const char *name, const char *indexes, const QByteArray &link) {
+        const int count = int(QByteArray(indexes).count(',')) + 1;
+        QByteArray weights;
+        for (int i = 0; i < count; ++i)
+            weights += i ? ",1" : "1";
+        return "\tDeformer: " + QByteArray::number(id) + ", \"SubDeformer::" + name + "\", \"Cluster\" {\n"
+             + "\t\tIndexes: *" + QByteArray::number(count) + " { a: " + indexes + " }\n"
+             + "\t\tWeights: *" + QByteArray::number(count) + " { a: " + weights + " }\n"
+             + "\t\tTransform: *16 { a: " + placed + " }\n"
+             + "\t\tTransformLink: *16 { a: " + link + " }\n\t}\n";
+    };
+    const auto model = [](int id, const char *name, const char *kind, const char *translation, const char *scale) {
+        return "\tModel: " + QByteArray::number(id) + ", \"Model::" + name + "\", \"" + kind + "\" {\n"
+             + "\t\tProperties70: {\n"
+             + "\t\t\tP: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\"," + translation + "\n"
+             + "\t\t\tP: \"Lcl Scaling\", \"Lcl Scaling\", \"\", \"A\"," + scale + "\n\t\t}\n\t}\n";
+    };
+    file.write("; FBX 7.4.0 project file\nFBXHeaderExtension: {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n}\n"
+               "Objects: {\n"
+               "\tGeometry: 100, \"Geometry::Body\", \"Mesh\" {\n"
+               "\t\tVertices: *9 { a: 0,0,0,1,0,0,0,2,0 }\n"
+               "\t\tPolygonVertexIndex: *3 { a: 0,1,-3 }\n\t}\n");
+    file.write(model(200, "Body", "Mesh", "5,0,0", "100,100,100"));
+    file.write(model(300, "Root", "LimbNode", "5,0,0", "100,100,100"));
+    file.write(model(301, "Tip", "LimbNode", "0,1,0", "1,1,1"));
+    file.write("\tDeformer: 400, \"Deformer::Skin\", \"Skin\" {\n\t}\n");
+    file.write(cluster(401, "Root", "0,1", placed));
+    file.write(cluster(402, "Tip", "2", tip));
+    file.write("}\nConnections: {\n"
+               "\tC: \"OO\",200,0\n\tC: \"OO\",100,200\n\tC: \"OO\",300,0\n\tC: \"OO\",301,300\n"
+               "\tC: \"OO\",400,100\n\tC: \"OO\",401,400\n\tC: \"OO\",402,400\n"
+               "\tC: \"OO\",300,401\n\tC: \"OO\",301,402\n}\n");
+    return path;
+}
+
+QString TestPreview::writeAnimatedGltf(const QString &folder)
+{
+    QByteArray buffer;
+    const auto floats = [&buffer](std::initializer_list<float> values) {
+        const qsizetype at = buffer.size();
+        for (const float value : values) {
+            const quint32 bits = std::bit_cast<quint32>(value);
+            char bytes[4];
+            qToLittleEndian(bits, bytes);
+            buffer.append(bytes, 4);
+        }
+        return at;
+    };
+    const qsizetype positions = floats({0, 0, 0, 1, 0, 0, 0, 2, 0});
+    const qsizetype joints = buffer.size();
+    buffer.append(QByteArray::fromHex("000000000000000001000000"));
+    const qsizetype weights = floats({1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+    const qsizetype bindPoses = floats({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+                                        1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1});
+    const qsizetype times = floats({0, 1});
+    const qsizetype turns = floats({0, 0, 0, 1, 0, 0, 0.70710678f, 0.70710678f});
+
+    QJsonArray views;
+    QJsonArray accessors;
+    const auto accessor = [&](qsizetype offset, qsizetype length, int componentType, int count, const char *type,
+                              const QJsonObject &extra = {}) {
+        views.append(QJsonObject{{QStringLiteral("buffer"), 0}, {QStringLiteral("byteOffset"), offset},
+                                 {QStringLiteral("byteLength"), length}});
+        QJsonObject object = extra;
+        object.insert(QStringLiteral("bufferView"), views.size() - 1);
+        object.insert(QStringLiteral("componentType"), componentType);
+        object.insert(QStringLiteral("count"), count);
+        object.insert(QStringLiteral("type"), QString::fromLatin1(type));
+        accessors.append(object);
+        return accessors.size() - 1;
+    };
+    const int position = accessor(positions, 36, 5126, 3, "VEC3",
+                                  {{QStringLiteral("min"), QJsonArray{0, 0, 0}}, {QStringLiteral("max"), QJsonArray{1, 2, 0}}});
+    const int joint = accessor(joints, 12, 5121, 3, "VEC4");
+    const int weight = accessor(weights, 48, 5126, 3, "VEC4");
+    const int bind = accessor(bindPoses, 128, 5126, 2, "MAT4");
+    const int time = accessor(times, 8, 5126, 2, "SCALAR", {{QStringLiteral("min"), QJsonArray{0}}, {QStringLiteral("max"), QJsonArray{1}}});
+    const int turn = accessor(turns, 32, 5126, 2, "VEC4");
+
+    const QJsonObject gltf{
+        {QStringLiteral("asset"), QJsonObject{{QStringLiteral("version"), QStringLiteral("2.0")}}},
+        {QStringLiteral("scene"), 0},
+        {QStringLiteral("scenes"), QJsonArray{QJsonObject{{QStringLiteral("nodes"), QJsonArray{0, 2}}}}},
+        {QStringLiteral("nodes"),
+         QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("Root")}, {QStringLiteral("children"), QJsonArray{1}}},
+                    QJsonObject{{QStringLiteral("name"), QStringLiteral("Tip")}, {QStringLiteral("translation"), QJsonArray{0, 1, 0}}},
+                    QJsonObject{{QStringLiteral("name"), QStringLiteral("Body")}, {QStringLiteral("mesh"), 0}, {QStringLiteral("skin"), 0}}}},
+        {QStringLiteral("meshes"),
+         QJsonArray{QJsonObject{{QStringLiteral("primitives"),
+                                 QJsonArray{QJsonObject{{QStringLiteral("attributes"),
+                                                         QJsonObject{{QStringLiteral("POSITION"), position},
+                                                                     {QStringLiteral("JOINTS_0"), joint},
+                                                                     {QStringLiteral("WEIGHTS_0"), weight}}}}}}}}},
+        {QStringLiteral("skins"),
+         QJsonArray{QJsonObject{{QStringLiteral("joints"), QJsonArray{0, 1}}, {QStringLiteral("inverseBindMatrices"), bind}}}},
+        {QStringLiteral("animations"),
+         QJsonArray{QJsonObject{
+             {QStringLiteral("name"), QStringLiteral("Wave")},
+             {QStringLiteral("samplers"), QJsonArray{QJsonObject{{QStringLiteral("input"), time}, {QStringLiteral("output"), turn}}}},
+             {QStringLiteral("channels"),
+              QJsonArray{QJsonObject{{QStringLiteral("sampler"), 0},
+                                     {QStringLiteral("target"), QJsonObject{{QStringLiteral("node"), 1}, {QStringLiteral("path"), QStringLiteral("rotation")}}}}}}}}},
+        {QStringLiteral("accessors"), accessors},
+        {QStringLiteral("bufferViews"), views},
+        {QStringLiteral("buffers"),
+         QJsonArray{QJsonObject{{QStringLiteral("byteLength"), buffer.size()},
+                                {QStringLiteral("uri"), QStringLiteral("data:application/octet-stream;base64,")
+                                                            + QString::fromLatin1(buffer.toBase64())}}}},
+    };
+    const QString path = QDir(folder).filePath(QStringLiteral("waving.gltf"));
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return {};
+    file.write(QJsonDocument(gltf).toJson());
+    return path;
+}
+
+ui::ModelLoader *TestPreview::loaderIn(QQuickView &view)
+{
+    ui::ModelLoader::registerTypes();
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(200, 200);
+    QQmlComponent component(view.engine());
+    component.setData("import QtQuick\nimport QtQuick3D\nimport GitEase.Models\n"
+                      "View3D { property alias loader: l; PerspectiveCamera { z: 600 } ModelLoader { id: l } }",
+                      QUrl());
+    auto *scene = qobject_cast<QQuickItem *>(component.create());
+    if (!scene) {
+        qWarning().noquote() << component.errorString();
+        return nullptr;
+    }
+    view.setContent(QUrl(), &component, scene);
+    view.show();
+    return scene->property("loader").value<ui::ModelLoader *>();
+}
+
+void TestPreview::skinnedFbxModelsStandWhereTheFilePutsThem()
+{
+    // Found 2026-10-19: a skinned FBX showed tiny, turned and at the origin, because Qt draws a
+    // skinned model by its bones alone and assimp's FBX bind poses leave out where the model
+    // stands. Each bone in its rest pose, times its bind pose, must now give the model's own
+    // placement, as it does for a glTF file.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = writeSkinnedFbx(dir.path());
+    QVERIFY(!path.isEmpty());
+    QQuickView view;
+    ui::ModelLoader *loader = loaderIn(view);
+    QVERIFY(loader);
+    loader->setSource(QUrl::fromLocalFile(path));
+    QCOMPARE(loader->status(), ui::ModelLoader::Status::Success);
+    QCOMPARE(loader->boneCount(), 2);
+    QCOMPARE(loader->boneLines().size(), 2); // one line, from the root bone to the tip
+
+    int skinned = 0;
+    for (QQuick3DModel *model : loader->findChildren<QQuick3DModel *>()) {
+        QQuick3DSkin *skin = model->skin();
+        if (!skin)
+            continue;
+        ++skinned;
+        QQmlListProperty<QQuick3DNode> joints = skin->joints();
+        const QList<QMatrix4x4> poses = skin->inverseBindPoses();
+        QCOMPARE(poses.size(), joints.count(&joints));
+        const QMatrix4x4 placement = model->sceneTransform();
+        QVERIFY(!placement.isIdentity());
+        for (int i = 0; i < poses.size(); ++i) {
+            const QMatrix4x4 drawn = joints.at(&joints, i)->sceneTransform() * poses[i];
+            for (int cell = 0; cell < 16; ++cell)
+                QVERIFY2(std::abs(drawn.constData()[cell] - placement.constData()[cell]) < 1e-3f, qPrintable(QString::number(cell)));
+        }
+    }
+    QCOMPARE(skinned, 1);
+}
+
+void TestPreview::animationsArePosedFromOutside()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = writeAnimatedGltf(dir.path());
+    QVERIFY(!path.isEmpty());
+    QQuickView view;
+    ui::ModelLoader *loader = loaderIn(view);
+    QVERIFY(loader);
+    loader->setSource(QUrl::fromLocalFile(path));
+    QCOMPARE(loader->status(), ui::ModelLoader::Status::Success);
+    QCOMPARE(loader->animations(), QStringList{QStringLiteral("Wave")});
+    QCOMPARE(loader->boneCount(), 2);
+
+    // Nothing moves until an animation is chosen: the tip stands straight up from the root.
+    const auto tipEnd = [loader] {
+        const QList<QVector3D> lines = loader->boneLines();
+        return lines.size() == 2 ? lines[1] : QVector3D(-99, -99, -99);
+    };
+    QTest::qWait(300);
+    QVERIFY(qFuzzyCompare(tipEnd(), QVector3D(0, 1, 0)));
+    QCOMPARE(loader->animationLength(), 0.0);
+
+    // Chosen and posed at its end, the tip has turned a quarter turn, which moves no bone joint
+    // but turns the tip; half way it is half turned. The length is the file's, in milliseconds.
+    QSignalSpy posed(loader, &ui::ModelLoader::posed);
+    loader->setAnimation(QStringLiteral("Wave"));
+    QVERIFY(std::abs(loader->animationLength() - 1000.0) < 1.0);
+    const auto tipTurn = [loader] {
+        // The tip is the bone standing one up from the root.
+        for (QQuick3DNode *node : loader->findChildren<QQuick3DNode *>()) {
+            if (qFuzzyCompare(node->position(), QVector3D(0, 1, 0)))
+                return node->eulerRotation().z();
+        }
+        return -999.0f;
+    };
+    loader->setTime(500);
+    QVERIFY2(std::abs(tipTurn() - 45.0f) < 1.0f, qPrintable(QString::number(tipTurn())));
+    loader->setTime(5000); // past the end it rests on the last frame
+    QVERIFY2(std::abs(tipTurn() - 90.0f) < 1.0f, qPrintable(QString::number(tipTurn())));
+    QVERIFY(posed.count() >= 3);
+
+    // Back to the rest pose: the tip stands straight again, and stays so whatever the time.
+    loader->setAnimation(QString());
+    QVERIFY2(std::abs(tipTurn()) < 0.01f, qPrintable(QString::number(tipTurn())));
+    loader->setTime(250);
+    QVERIFY2(std::abs(tipTurn()) < 0.01f, qPrintable(QString::number(tipTurn())));
+}
+
+void TestPreview::theAnimationBarPlaysBothSidesTogether()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString waving = writeAnimatedGltf(dir.path());
+    const QString skinned = writeSkinnedFbx(dir.path());
+    ui::ModelCompareView view;
+    view.resize(640, 400);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto *scene = view.findChild<QQuickWidget *>();
+    QVERIFY(scene && scene->rootObject());
+    QQuickItem *root = scene->rootObject();
+
+    // A model with an animation plays it at once, on both sides, with the bar under the scene.
+    view.showModels(waving, waving, QStringLiteral("before"), QStringLiteral("now"));
+    QTRY_COMPARE(root->property("animationName").toString(), QStringLiteral("Wave"));
+    QVERIFY(root->property("playing").toBool());
+    QTRY_VERIFY(root->property("animationTime").toReal() > 0);
+    const QList<ui::ModelLoader *> loaders = root->findChildren<ui::ModelLoader *>();
+    QVERIFY(loaders.size() >= 2);
+    for (const ui::ModelLoader *loader : loaders) {
+        if (loader->status() == ui::ModelLoader::Status::Success)
+            QCOMPARE(loader->animation(), QStringLiteral("Wave"));
+    }
+    QToolButton *bones = nullptr;
+    for (QToolButton *button : view.findChildren<QToolButton *>()) {
+        if (button->text() == core::L(QStringLiteral("modelCompare.bones")))
+            bones = button;
+    }
+    QVERIFY(bones && bones->isVisibleTo(&view));
+    bones->setChecked(true);
+    QVERIFY(root->property("showBones").toBool());
+    QTest::qWait(300);
+    if (const QString shots = qEnvironmentVariable("GITEASE_SHOTS"); !shots.isEmpty())
+        view.grab().save(QDir(shots).filePath(QStringLiteral("model-animation.png")));
+    bones->setChecked(false);
+
+    // The summary counts the bones and animations.
+    QString summary;
+    for (const QLabel *label : view.findChildren<QLabel *>()) {
+        if (label->text().contains(core::L(QStringLiteral("modelCompare.stat.triangles"))))
+            summary = label->text();
+    }
+    QTRY_VERIFY2(summary.contains(core::L(QStringLiteral("modelCompare.stat.bones"))), qPrintable(summary));
+
+    // A model without animations hides the play button but keeps the bones.
+    view.showModels({}, skinned, QStringLiteral("before"), QStringLiteral("now"));
+    QTRY_COMPARE(root->property("animationNames").toStringList(), QStringList());
+    QCOMPARE(root->property("animationName").toString(), QString());
+    QTRY_VERIFY(bones->isVisibleTo(&view));
+    if (const QString shots = qEnvironmentVariable("GITEASE_SHOTS"); !shots.isEmpty()) {
+        bones->setChecked(true);
+        QTest::qWait(300);
+        view.grab().save(QDir(shots).filePath(QStringLiteral("model-skinned-fbx.png")));
+        bones->setChecked(false);
+    }
+    view.clear();
 }
 
 void TestPreview::materialsShowOnABallInEveryMode()

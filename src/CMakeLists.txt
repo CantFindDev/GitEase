@@ -290,6 +290,7 @@ add_library(gitease_ui STATIC
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp
     ui/widgets/ModelCompareView.h    ui/widgets/ModelCompareView.cpp
     ui/widgets/ModelMeasure.h        ui/widgets/ModelMeasure.cpp
+    ui/widgets/ModelLoader.h         ui/widgets/ModelLoader.cpp
     ui/widgets/AudioCompareView.h    ui/widgets/AudioCompareView.cpp
     ui/widgets/MidiRollView.h        ui/widgets/MidiRollView.cpp
     ui/media/PianoPlayer.h           ui/media/PianoPlayer.cpp
@@ -309,6 +310,8 @@ target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settin
                                          # the 3D importer, read directly to measure a model (ModelMeasure)
                                          Qt6::Quick3DAssetImportPrivate Qt6::Quick3DAssetUtilsPrivate
                                          Qt6::Quick3DUtilsPrivate
+                                         # the 3D viewer's own loader: skins placed, animations played together (ModelLoader)
+                                         Qt6::Quick3DPrivate Qt6::Quick3DRuntimeRenderPrivate Qt6::QuickTimelinePrivate
                                          # off-screen drawing for 3D thumbnails (ModelThumbnailer)
                                          Qt6::GuiPrivate)
 gitease_enable_warnings(gitease_ui)

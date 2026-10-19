@@ -362,6 +362,14 @@
       "file": "sun.svg",
       "what": "lighting a 3D model, or showing it flat without light"
     },
+    "animation": {
+      "file": "animation.svg",
+      "what": "choosing which of a 3D model's animations plays: a strip of film"
+    },
+    "bones": {
+      "file": "bones.svg",
+      "what": "drawing a 3D model's bones (its skeleton) over it"
+    },
     "material": {
       "file": "material.svg",
       "what": "showing a 3D model with its own materials"

@@ -604,7 +604,7 @@
     "cantPlay": "GitEase can't play this video. It may be damaged, or saved in a format this computer doesn't know."
   },
   "modelCompare": {
-    "accessibleName": "3D model comparison. The arrow keys turn the models, plus and minus zoom, Home shows them whole again.",
+    "accessibleName": "3D model comparison. The arrow keys turn the models, plus and minus zoom, Home shows them whole again, Space plays or pauses an animation.",
     "howToMove": "Drag to turn, right-drag to move, scroll to zoom, double-click to see it whole again.",
     "newModel": "New model",
     "deletedModel": "Deleted model",
@@ -622,14 +622,27 @@
       "same": "{label} {value}",
       "changed": "{label} {before} → {after}",
       "change": "({change})",
-      "hint": "Triangles and vertices are what a 3D program has to draw; fewer usually means a lighter, faster model. Parts are the separate pieces the file is made of."
+      "hint": "Triangles and vertices are what a 3D program has to draw; fewer usually means a lighter, faster model. Parts are the separate pieces the file is made of.",
+      "bones": "Bones",
+      "animations": "Animations"
     },
     "noMaterial": "No material",
     "materialHint": "Material shows the model's own materials, No material plain grey; Light turns the lighting on or off, Wireframe draws the edges over it",
     "deletedMaterial": "Deleted material",
     "newMaterial": "New material",
     "material": "Material",
-    "light": "Light"
+    "light": "Light",
+    "play": "Play",
+    "pause": "Pause",
+    "playHint": "Play or pause the animation on both models together (Space).",
+    "animation": "Animation",
+    "animationHint": "Choose which of the model's animations to play. Rest pose shows the model standing as it was built, without moving.",
+    "restPose": "Rest pose",
+    "position": "Where in the animation",
+    "positionHint": "Drag to move through the animation on both models at once.",
+    "bones": "Bones",
+    "bonesHint": "Draw the model's bones over it, so you can see how its skeleton moves it.",
+    "unnamedAnimation": "Animation {number}"
   },
   "history": {
     "loadingFiles": "Loading the snapshot's files…",

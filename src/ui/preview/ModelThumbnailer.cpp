@@ -2,6 +2,7 @@
 
 #include "core/log/Log.h"
 #include "core/preview/FileKinds.h"
+#include "ui/widgets/ModelLoader.h"
 #include "ui/widgets/ModelMeasure.h"
 
 #include <QCoreApplication>
@@ -110,6 +111,7 @@ bool ModelThumbnailer::ensureRenderer()
         return false;
     m_window->setRenderTarget(QQuickRenderTarget::fromRhiRenderTarget(m_target.get()));
 
+    ModelLoader::registerTypes();
     m_engine = std::make_unique<QQmlEngine>();
     QQmlComponent component(m_engine.get(), QUrl(QStringLiteral("qrc:/gitease/ModelThumbnail.qml")));
     m_scene = qobject_cast<QQuickItem *>(component.create());

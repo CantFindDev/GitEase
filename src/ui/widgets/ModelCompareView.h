@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QStringList>
 
 #include <optional>
 
@@ -9,8 +10,11 @@
 #include <QWidget>
 
 class QLabel;
+class QMenu;
 class QQuickWidget;
 class QHBoxLayout;
+class QSlider;
+class QToolButton;
 
 namespace gitease::core {
 struct UnityMaterial;
@@ -22,7 +26,8 @@ class SegmentedToggle;
 
 // Two 3D models compared side by side (ui/qml/ModelCompare.qml), turned and zoomed together.
 // The scene is Qt Quick 3D; this widget owns the buttons above it, the summary of what changed,
-// and every word and colour the scene shows, so the QML file never holds a sentence or a colour.
+// the animation bar under it (play, which animation, where in it, the bones), and every word and
+// colour the scene shows, so the QML file never holds a sentence or a colour.
 class ModelCompareView final : public QWidget {
     Q_OBJECT
 public:
@@ -51,13 +56,20 @@ signals:
     void zoomChanged();
 
 private slots:
-    // One side's loader finished. A slot, because the scene's QML signal is only known by name.
-    void onSideLoaded(bool after, bool ok, const QString &error);
+    // One side's loader finished, with how many bones and animations the model has. A slot,
+    // because the scene's QML signal is only known by name.
+    void onSideLoaded(bool after, bool ok, const QString &error, int bones, int animations);
+    // Shows, hides and fills the animation bar from what the scene knows now.
+    void updateAnimationBar();
+    // Moves the bar's slider and time to where the animation is now; every frame while it plays.
+    void updateAnimationTime();
 
 private:
     struct Side {
         QString file;      // what this side shows, empty when it doesn't exist
         ModelFacts facts;
+        int bones = 0;      // from the scene, which reads them as it opens the file
+        int animations = 0;
         bool exists = false;
         bool measured = false;
     };
@@ -74,11 +86,23 @@ private:
     // Hands the scene the theme's colours and spacing, which may have been reloaded meanwhile.
     void applyTheme();
 
+    // Plays or pauses the animation, or chooses `name` ("" for the rest pose) and plays it.
+    void togglePlaying();
+    void chooseAnimation(const QString &name);
+
     QQuickWidget *m_scene;
     QLabel *m_summary;
     QLabel *m_unavailable; // shown instead of the scene when Qt Quick 3D could not start
     QHBoxLayout *m_buttons; ///< the summary and Wireframe, then the zoom controls the Viewer lends it
     SegmentedToggle *m_materialMode; ///< Material or No material, then Light and Wireframe on or off; models and balls alike
+    QWidget *m_animationBar;     ///< under the scene, only for models with animations or bones
+    QToolButton *m_play;
+    QToolButton *m_animationButton; ///< which animation, as a menu of the models' animations
+    QMenu *m_animationMenu;
+    QSlider *m_animationPosition;
+    QLabel *m_animationTime;
+    QToolButton *m_bones;
+    QStringList m_knownAnimations; ///< the scene's animation names when the bar was last filled
     Side m_before;
     Side m_after;
 };

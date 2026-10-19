@@ -4,7 +4,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick3D
-import QtQuick3D.AssetUtils
+import GitEase.Models
 
 Item {
     id: root
@@ -28,11 +28,38 @@ Item {
     // roughness; null for a model.
     property var beforeSphere: null
     property var afterSphere: null
+    // The bones of a skinned model, drawn over it in boneColor.
+    property bool showBones: false
+    property color boneColor: "white"
+    // The animation both sides are posed by (empty: their rest pose), where in it they are, in
+    // milliseconds, and whether that moves on by itself. A side without that animation stands
+    // still; a shorter one rests on its last frame until the longer one starts again.
+    property string animationName: ""
+    property real animationTime: 0
+    property bool playing: false
+    // Every animation either side has, the newer side's first, and the longer one's length.
+    readonly property var animationNames: {
+        const names = []
+        for (const view of [afterView, beforeView]) {
+            if (!view.visible)
+                continue
+            for (const name of view.animations)
+                if (names.indexOf(name) < 0)
+                    names.push(name)
+        }
+        return names
+    }
+    readonly property real animationLength: Math.max(beforeView.visible ? beforeView.animationLength : 0,
+                                                     afterView.visible ? afterView.animationLength : 0)
+    // How many bones the sides' skins have, the larger.
+    readonly property int boneCount: Math.max(beforeView.visible ? beforeView.boneCount : 0,
+                                              afterView.visible ? afterView.boneCount : 0)
     property int gap: 12     // the theme's spacing, so the two sides sit apart like everything else
     property int margin: 8
 
-    // One loader finished: whether the model opened, and what went wrong if not.
-    signal sideLoaded(bool after, bool ok, string error)
+    // One loader finished: whether the model opened, what went wrong if not, and how many bones
+    // and animations it has.
+    signal sideLoaded(bool after, bool ok, string error, int bones, int animations)
 
     // ---- the one camera both sides share ----
     readonly property real defaultYaw: 35
@@ -99,6 +126,12 @@ Item {
         zoom = Math.max(0.05, Math.min(50, zoom * factor))
     }
 
+    // Moves the animation on while playing, starting again after the longer side's end.
+    FrameAnimation {
+        running: root.playing && root.animationLength > 0 && root.visible
+        onTriggered: root.animationTime = (root.animationTime + frameTime * 1000) % root.animationLength
+    }
+
     Keys.onPressed: (event) => {
         switch (event.key) {
         case Qt.Key_Left: orbit(10, 0); break
@@ -108,6 +141,11 @@ Item {
         case Qt.Key_Plus: case Qt.Key_Equal: zoomBy(1.2); break
         case Qt.Key_Minus: zoomBy(1 / 1.2); break
         case Qt.Key_Home: case Qt.Key_0: fit(); break
+        case Qt.Key_Space:
+            if (animationName === "")
+                return
+            playing = !playing
+            break
         default: return
         }
         event.accepted = true
@@ -127,6 +165,9 @@ Item {
         property var originals: [] // each loaded part's own materials: [{model, materials}]
         readonly property alias pivotRight: pivot.right
         readonly property alias pivotUp: pivot.up
+        readonly property var animations: loader.animations
+        readonly property real animationLength: loader.animationLength
+        readonly property int boneCount: loader.boneCount
 
         visible: source.toString() !== "" || hasSphere
 
@@ -214,16 +255,18 @@ Item {
                 brightness: 0.2
             }
 
-            RuntimeLoader {
+            ModelLoader {
                 id: loader
                 source: side.hasSphere ? "" : side.source
+                animation: root.animationName
+                time: root.animationTime
                 onStatusChanged: {
-                    if (status === RuntimeLoader.Success) {
+                    if (status === ModelLoader.Success) {
                         side.originals = []
                         side.applyMaterialMode()
-                        root.sideLoaded(side.isAfter, true, "")
-                    } else if (status === RuntimeLoader.Error) {
-                        root.sideLoaded(side.isAfter, false, errorString)
+                        root.sideLoaded(side.isAfter, true, "", boneCount, animations.length)
+                    } else if (status === ModelLoader.Error) {
+                        root.sideLoaded(side.isAfter, false, errorString, 0, 0)
                     }
                 }
             }
@@ -311,11 +354,13 @@ Item {
                 lighting: PrincipledMaterial.NoLighting
             }
 
-            RuntimeLoader {
+            ModelLoader {
                 id: edgeLoader
                 source: root.wireframe && !side.hasSphere ? side.source : ""
+                animation: root.animationName
+                time: root.animationTime
                 onStatusChanged: {
-                    if (status !== RuntimeLoader.Success)
+                    if (status !== ModelLoader.Success)
                         return
                     const paint = (node) => {
                         if (!node)
@@ -334,6 +379,50 @@ Item {
                 visible: side.hasSphere
                 source: "#Sphere"
                 materials: [ink]
+            }
+        }
+
+        // The bones, over the surface and the edges: a pointed shape from each bone to the one it
+        // hangs from, following the model as it moves.
+        View3D {
+            anchors.fill: parent
+            visible: root.showBones && loader.boneCount > 0
+            camera: boneCamera
+            environment: SceneEnvironment {
+                backgroundMode: SceneEnvironment.Transparent
+                antialiasingMode: SceneEnvironment.MSAA
+                antialiasingQuality: SceneEnvironment.High
+            }
+
+            Node {
+                position: root.center.plus(root.panOffset)
+                eulerRotation: Qt.vector3d(root.pitch, root.yaw, 0)
+                PerspectiveCamera {
+                    id: boneCamera
+                    position: Qt.vector3d(0, 0, root.distance)
+                    fieldOfView: root.fieldOfView
+                    clipNear: camera.clipNear
+                    clipFar: camera.clipFar
+
+                    DirectionalLight {
+                        eulerRotation: Qt.vector3d(-25, -20, 0)
+                    }
+                }
+            }
+            DirectionalLight {
+                eulerRotation: Qt.vector3d(60, -150, 0)
+                brightness: 0.4
+            }
+
+            Model {
+                geometry: BoneShapes { loader: loader }
+                materials: [
+                    PrincipledMaterial {
+                        baseColor: root.boneColor
+                        roughness: 0.6
+                        cullMode: Material.NoCulling
+                    }
+                ]
             }
         }
 

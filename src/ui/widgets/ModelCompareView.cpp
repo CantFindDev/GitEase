@@ -5,12 +5,17 @@
 #include "ui/components/Inputs.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
+#include "ui/widgets/ModelLoader.h"
 
 #include <QColor>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QMenu>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QToolButton>
 #include <QMetaObject>
 #include <QQmlError>
 #include <QQmlProperty>
@@ -39,6 +44,25 @@ QString dimensions(const ModelFacts &facts)
                     {QStringLiteral("z"), number(size.z())}});
 }
 
+// "0:01.2": where in an animation, to a tenth of a second.
+QString clock(qreal ms)
+{
+    const qint64 tenths = qint64(std::max<qreal>(ms, 0) / 100);
+    const qint64 minutes = tenths / 600;
+    const qint64 seconds = tenths / 10 % 60;
+    return QStringLiteral("%1:%2%3%4")
+        .arg(minutes)
+        .arg(seconds, 2, 10, QLatin1Char('0'))
+        .arg(QLocale().decimalPoint())
+        .arg(tenths % 10);
+}
+
+// The animation chosen last, whether the rest pose was, and whether it played, kept for every
+// model shown until GitEase closes, like the viewer's other choices.
+QString s_chosenAnimation;
+bool s_restPose = false;
+bool s_playing = true;
+
 // "12,400": a count grouped the way the person's language groups it.
 QString grouped(qint64 count)
 {
@@ -53,12 +77,21 @@ ModelCompareView::ModelCompareView(QWidget *parent)
     , m_summary(new QLabel(this))
     , m_unavailable(new QLabel(this))
     , m_materialMode(new SegmentedToggle(this))
+    , m_animationBar(new QWidget(this))
+    , m_play(new QToolButton(m_animationBar))
+    , m_animationButton(new QToolButton(m_animationBar))
+    , m_animationMenu(new QMenu(m_animationButton))
+    , m_animationPosition(new QSlider(Qt::Horizontal, m_animationBar))
+    , m_animationTime(new QLabel(m_animationBar))
+    , m_bones(new QToolButton(m_animationBar))
 {
+    ModelLoader::registerTypes();
     // Material or No material slides; Light and Wireframe turn on and off beside it, in any mix. The
     // choices hold for every model shown until GitEase closes.
     static int chosenSurface = 0;
     static bool chosenLight = true;
     static bool chosenWireframe = false;
+    static bool chosenBones = false;
     m_materialMode->addOption(QStringLiteral("material"), core::L(QStringLiteral("modelCompare.material")));
     m_materialMode->addOption(QStringLiteral("clay"), core::L(QStringLiteral("modelCompare.noMaterial")));
     const int light = m_materialMode->addToggle(QStringLiteral("sun"), core::L(QStringLiteral("modelCompare.light")));
@@ -92,7 +125,8 @@ ModelCompareView::ModelCompareView(QWidget *parent)
         m_materialMode->setEnabled(false);
     } else {
         QQuickItem *root = m_scene->rootObject();
-        connect(root, SIGNAL(sideLoaded(bool, bool, QString)), this, SLOT(onSideLoaded(bool, bool, QString)));
+        connect(root, SIGNAL(sideLoaded(bool, bool, QString, int, int)), this,
+                SLOT(onSideLoaded(bool, bool, QString, int, int)));
         root->setProperty("useMaterials", chosenSurface == 0);
         root->setProperty("lit", chosenLight);
         root->setProperty("wireframe", chosenWireframe);
@@ -110,7 +144,58 @@ ModelCompareView::ModelCompareView(QWidget *parent)
             }
         });
         QQmlProperty(root, QStringLiteral("zoom")).connectNotifySignal(this, SIGNAL(zoomChanged()));
+        root->setProperty("showBones", chosenBones);
+        for (const char *name : {"animationNames", "animationName", "playing", "boneCount"})
+            QQmlProperty(root, QString::fromLatin1(name)).connectNotifySignal(this, SLOT(updateAnimationBar()));
+        for (const char *name : {"animationLength", "animationTime"})
+            QQmlProperty(root, QString::fromLatin1(name)).connectNotifySignal(this, SLOT(updateAnimationTime()));
     }
+
+    // The animation bar: play, which animation, where in it, and the bones, like the video player's.
+    m_play->setAutoRaise(true);
+    m_play->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_play->setToolTip(core::L(QStringLiteral("modelCompare.playHint")));
+    connect(m_play, &QToolButton::clicked, this, &ModelCompareView::togglePlaying);
+    m_animationButton->setAutoRaise(true);
+    m_animationButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_animationButton->setIcon(themeIcon(QStringLiteral("animation")));
+    m_animationButton->setPopupMode(QToolButton::InstantPopup);
+    m_animationButton->setMenu(m_animationMenu);
+    m_animationButton->setToolTip(core::L(QStringLiteral("modelCompare.animationHint")));
+    m_animationButton->setAccessibleName(core::L(QStringLiteral("modelCompare.animation")));
+    m_animationPosition->setAccessibleName(core::L(QStringLiteral("modelCompare.position")));
+    m_animationPosition->setToolTip(core::L(QStringLiteral("modelCompare.positionHint")));
+    m_animationPosition->setSingleStep(100);
+    m_animationPosition->setPageStep(1000);
+    connect(m_animationPosition, &QSlider::valueChanged, this, [this](int ms) {
+        if (QQuickItem *root = m_scene->rootObject())
+            root->setProperty("animationTime", qreal(ms));
+    });
+    m_animationTime->setForegroundRole(QPalette::PlaceholderText);
+    m_animationTime->setFont(themeMonoFont(QStringLiteral("sm")));
+    m_bones->setAutoRaise(true);
+    m_bones->setCheckable(true);
+    m_bones->setChecked(chosenBones);
+    m_bones->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_bones->setIcon(themeIcon(QStringLiteral("bones")));
+    m_bones->setText(core::L(QStringLiteral("modelCompare.bones")));
+    m_bones->setToolTip(core::L(QStringLiteral("modelCompare.bonesHint")));
+    connect(m_bones, &QToolButton::toggled, this, [this](bool on) {
+        chosenBones = on;
+        if (QQuickItem *root = m_scene->rootObject())
+            root->setProperty("showBones", on);
+    });
+    auto *animation = new QHBoxLayout(m_animationBar);
+    const int barMargin = themeSpace(QStringLiteral("md"));
+    animation->setContentsMargins(barMargin, 0, barMargin, themeSpace(QStringLiteral("xs")));
+    animation->setSpacing(themeSpace(QStringLiteral("sm")));
+    animation->addWidget(m_play);
+    animation->addWidget(m_animationButton);
+    animation->addWidget(m_animationPosition, 1);
+    animation->addWidget(m_animationTime);
+    animation->addWidget(m_bones);
+    animation->addStretch(); // keeps Bones at the left when a model has bones but no animation
+    m_animationBar->hide();
 
     m_buttons = new QHBoxLayout;
     auto *buttons = m_buttons;
@@ -130,6 +215,7 @@ ModelCompareView::ModelCompareView(QWidget *parent)
     layout->addWidget(m_summary);
     layout->addWidget(m_scene, 1);
     layout->addWidget(m_unavailable, 1);
+    layout->addWidget(m_animationBar);
 }
 
 void ModelCompareView::showModels(const QString &beforeFile, const QString &afterFile, const QString &beforeTitle,
@@ -151,6 +237,7 @@ void ModelCompareView::showModels(const QString &beforeFile, const QString &afte
     root->setProperty("afterMessage", m_after.exists ? loading : QString());
     root->setProperty("beforeSphere", QVariant());
     root->setProperty("afterSphere", QVariant());
+    root->setProperty("animationTime", 0.0);
     root->setProperty("beforeSource", m_before.exists ? QUrl::fromLocalFile(beforeFile) : QUrl());
     root->setProperty("afterSource", m_after.exists ? QUrl::fromLocalFile(afterFile) : QUrl());
     QMetaObject::invokeMethod(root, "fit");
@@ -220,6 +307,8 @@ void ModelCompareView::prepare(Side &side, const QString &file)
     side.exists = !file.isEmpty();
     side.measured = false;
     side.facts = {};
+    side.bones = 0;
+    side.animations = 0;
 }
 
 void ModelCompareView::measure(bool after)
@@ -237,10 +326,13 @@ void ModelCompareView::measure(bool after)
     updateSummary();
 }
 
-void ModelCompareView::onSideLoaded(bool after, bool ok, const QString &error)
+void ModelCompareView::onSideLoaded(bool after, bool ok, const QString &error, int bones, int animations)
 {
     if (!ok)
         qCInfo(core::logUi).noquote() << "3D model could not be opened:" << error;
+    Side &side = after ? m_after : m_before;
+    side.bones = ok ? bones : 0;
+    side.animations = ok ? animations : 0;
     if (QQuickItem *root = m_scene->rootObject()) {
         root->setProperty(after ? "afterMessage" : "beforeMessage",
                           ok ? QString() : core::L(QStringLiteral("modelCompare.cantOpen")));
@@ -296,6 +388,24 @@ void ModelCompareView::updateSummary()
     parts << stat(QStringLiteral("triangles"), &ModelFacts::triangles);
     parts << stat(QStringLiteral("vertices"), &ModelFacts::vertices);
     parts << stat(QStringLiteral("parts"), &ModelFacts::parts);
+    // Bones and animations only for models that have them, as the scene counted them.
+    const auto counted = [&](const QString &labelKey, int Side::*field) {
+        const int was = m_before.*field;
+        const int now = m_after.*field;
+        if ((before ? was : 0) == 0 && (after ? now : 0) == 0)
+            return;
+        const QString label = core::L(QStringLiteral("modelCompare.stat.") + labelKey).toHtmlEscaped();
+        if (before && after && was != now) {
+            parts << core::L(QStringLiteral("modelCompare.stat.changed"),
+                             {{QStringLiteral("label"), label}, {QStringLiteral("before"), grouped(was)},
+                              {QStringLiteral("after"), QStringLiteral("<b>%1</b>").arg(grouped(now))}});
+        } else {
+            parts << core::L(QStringLiteral("modelCompare.stat.same"),
+                             {{QStringLiteral("label"), label}, {QStringLiteral("value"), QStringLiteral("<b>%1</b>").arg(grouped(after ? now : was))}});
+        }
+    };
+    counted(QStringLiteral("bones"), &Side::bones);
+    counted(QStringLiteral("animations"), &Side::animations);
     const QString size = core::L(QStringLiteral("modelCompare.stat.size")).toHtmlEscaped();
     if (before && after && dimensions(m_before.facts) != dimensions(m_after.facts)) {
         parts << core::L(QStringLiteral("modelCompare.stat.changed"),
@@ -308,11 +418,100 @@ void ModelCompareView::updateSummary()
     m_summary->setText(parts.join(QStringLiteral(" &nbsp;&middot;&nbsp; ")));
 }
 
+void ModelCompareView::updateAnimationBar()
+{
+    QQuickItem *root = m_scene->rootObject();
+    if (!root)
+        return;
+    const QStringList names = root->property("animationNames").toStringList();
+    if (names != m_knownAnimations) {
+        // A model with other animations: the one chosen last if it has it, else its first, playing
+        // as last time, so a moving model is seen moving; or the rest pose, if that was chosen.
+        m_knownAnimations = names;
+        const QString wanted = names.isEmpty() || s_restPose ? QString()
+                             : names.contains(s_chosenAnimation) ? s_chosenAnimation : names.first();
+        if (root->property("animationName").toString() != wanted) {
+            // Playing first: the change of animation calls this again, which reads it back.
+            root->setProperty("playing", s_playing);
+            root->setProperty("animationName", wanted);
+            return;
+        }
+    }
+    const QString current = root->property("animationName").toString();
+    if (!current.isEmpty())
+        s_playing = root->property("playing").toBool();
+
+    const int bones = root->property("boneCount").toInt();
+    m_animationBar->setVisible(!names.isEmpty() || bones > 0);
+    m_bones->setVisible(bones > 0);
+    const bool animated = !current.isEmpty();
+    const bool playing = animated && root->property("playing").toBool();
+    m_play->setVisible(!names.isEmpty());
+    m_play->setEnabled(animated);
+    m_play->setIcon(themeIcon(playing ? QStringLiteral("pause") : QStringLiteral("play")));
+    m_play->setText(core::L(playing ? QStringLiteral("modelCompare.pause") : QStringLiteral("modelCompare.play")));
+    m_animationButton->setVisible(!names.isEmpty());
+    m_animationButton->setText(animated ? current : core::L(QStringLiteral("modelCompare.restPose")));
+
+    m_animationMenu->clear();
+    const auto addChoice = [this, &current](const QString &text, const QString &name) {
+        QAction *action = m_animationMenu->addAction(text);
+        action->setCheckable(true);
+        action->setChecked(name == current);
+        connect(action, &QAction::triggered, this, [this, name] { chooseAnimation(name); });
+    };
+    addChoice(core::L(QStringLiteral("modelCompare.restPose")), QString());
+    m_animationMenu->addSeparator();
+    for (const QString &name : names)
+        addChoice(name, name);
+
+    m_animationPosition->setVisible(animated);
+    m_animationTime->setVisible(animated);
+    updateAnimationTime();
+}
+
+void ModelCompareView::updateAnimationTime()
+{
+    QQuickItem *root = m_scene->rootObject();
+    if (!root)
+        return;
+    const qreal length = root->property("animationLength").toReal();
+    const qreal time = root->property("animationTime").toReal();
+    {
+        const QSignalBlocker blocker(m_animationPosition);
+        m_animationPosition->setRange(0, int(length));
+        m_animationPosition->setValue(int(time));
+    }
+    m_animationTime->setText(clock(time) + QStringLiteral(" / ") + clock(length));
+}
+
+void ModelCompareView::togglePlaying()
+{
+    if (QQuickItem *root = m_scene->rootObject())
+        root->setProperty("playing", !root->property("playing").toBool());
+}
+
+void ModelCompareView::chooseAnimation(const QString &name)
+{
+    QQuickItem *root = m_scene->rootObject();
+    if (!root)
+        return;
+    // Remembered for the next model, so it doesn't start moving again after the rest pose.
+    s_restPose = name.isEmpty();
+    if (!name.isEmpty())
+        s_chosenAnimation = name;
+    root->setProperty("animationTime", 0.0);
+    if (!name.isEmpty())
+        root->setProperty("playing", true);
+    root->setProperty("animationName", name);
+}
+
 void ModelCompareView::applyTheme()
 {
     QQuickItem *root = m_scene->rootObject();
     if (!root)
         return;
+    root->setProperty("boneColor", themeColor(QStringLiteral("color.accent.text")));
     root->setProperty("backgroundColor", themeColor(QStringLiteral("color.bg.canvas")));
     root->setProperty("textColor", themeColor(QStringLiteral("color.text.primary")));
     root->setProperty("mutedColor", themeColor(QStringLiteral("color.text.muted")));
