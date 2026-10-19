@@ -22,3 +22,7 @@ third_party/downloads/
 
 # Packaged releases (tools/package-windows.ps1)
 dist/
+
+# Per-machine Claude Code settings (Headroom rewrites these with each computer's paths)
+.claude/settings.local.json
+.claude/.headroom_wrap_*
