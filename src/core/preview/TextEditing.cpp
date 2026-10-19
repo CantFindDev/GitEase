@@ -1,7 +1,5 @@
 #include "core/preview/TextEditing.h"
 
-#include <QFileInfo>
-#include <QHash>
 #include <QStringDecoder>
 
 namespace gitease::core::TextEditing {
@@ -70,35 +68,6 @@ QByteArray encode(const TextFile &file)
     if (file.bom)
         bytes.prepend(kBom);
     return bytes;
-}
-
-Syntax syntaxFor(const QString &fileName)
-{
-    static const QHash<QString, Syntax> byEnding{
-        {QStringLiteral("c"), Syntax::CLike},      {QStringLiteral("h"), Syntax::CLike},
-        {QStringLiteral("cpp"), Syntax::CLike},    {QStringLiteral("hpp"), Syntax::CLike},
-        {QStringLiteral("cc"), Syntax::CLike},     {QStringLiteral("cs"), Syntax::CLike},
-        {QStringLiteral("java"), Syntax::CLike},   {QStringLiteral("js"), Syntax::CLike},
-        {QStringLiteral("ts"), Syntax::CLike},     {QStringLiteral("jsx"), Syntax::CLike},
-        {QStringLiteral("tsx"), Syntax::CLike},    {QStringLiteral("go"), Syntax::CLike},
-        {QStringLiteral("rs"), Syntax::CLike},     {QStringLiteral("swift"), Syntax::CLike},
-        {QStringLiteral("kt"), Syntax::CLike},     {QStringLiteral("gd"), Syntax::Python},
-        {QStringLiteral("shader"), Syntax::CLike}, {QStringLiteral("hlsl"), Syntax::CLike},
-        {QStringLiteral("glsl"), Syntax::CLike},   {QStringLiteral("css"), Syntax::CLike},
-        {QStringLiteral("py"), Syntax::Python},    {QStringLiteral("sh"), Syntax::Shell},
-        {QStringLiteral("bash"), Syntax::Shell},   {QStringLiteral("ps1"), Syntax::Shell},
-        {QStringLiteral("json"), Syntax::Json},    {QStringLiteral("md"), Syntax::Markdown},
-        {QStringLiteral("markdown"), Syntax::Markdown}, {QStringLiteral("ini"), Syntax::Ini},
-        {QStringLiteral("cfg"), Syntax::Ini},      {QStringLiteral("toml"), Syntax::Ini},
-        {QStringLiteral("yml"), Syntax::Yaml},     {QStringLiteral("yaml"), Syntax::Yaml},
-        {QStringLiteral("xml"), Syntax::Xml},      {QStringLiteral("html"), Syntax::Xml},
-        {QStringLiteral("svg"), Syntax::Xml},      {QStringLiteral("tscn"), Syntax::Ini},
-        {QStringLiteral("lua"), Syntax::Lua},
-    };
-    const QString name = QFileInfo(fileName).fileName().toLower();
-    if (name == QLatin1StringView(".gitignore") || name == QLatin1StringView(".gitattributes"))
-        return Syntax::Shell;
-    return byEnding.value(QFileInfo(name).suffix(), Syntax::Plain);
 }
 
 } // namespace gitease::core::TextEditing

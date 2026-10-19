@@ -55,16 +55,6 @@ private slots:
         QVERIFY(!TextEditing::decode(QByteArray("a\0b", 3)));
         QVERIFY(!TextEditing::decode("caf\xE9"));
     }
-
-    void choosesColouringByEnding()
-    {
-        QCOMPARE(TextEditing::syntaxFor(QStringLiteral("Assets/Scripts/Player.cs")), Syntax::CLike);
-        QCOMPARE(TextEditing::syntaxFor(QStringLiteral("player.gd")), Syntax::Python);
-        QCOMPARE(TextEditing::syntaxFor(QStringLiteral("README.MD")), Syntax::Markdown);
-        QCOMPARE(TextEditing::syntaxFor(QStringLiteral(".gitignore")), Syntax::Shell);
-        QCOMPARE(TextEditing::syntaxFor(QStringLiteral("notes.txt")), Syntax::Plain);
-        QCOMPARE(TextEditing::syntaxFor(QStringLiteral("Makefile")), Syntax::Plain);
-    }
 };
 
 QTEST_GUILESS_MAIN(TestTextEditing)

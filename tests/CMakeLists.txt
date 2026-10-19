@@ -39,6 +39,7 @@ gitease_add_test(tst_layout          SOURCES tst_layout.cpp          LIBRARIES g
 gitease_add_test(tst_people          SOURCES tst_people.cpp          LIBRARIES gitease_core)
 gitease_add_test(tst_inspector       SOURCES tst_inspector.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_theme           SOURCES tst_theme.cpp           LIBRARIES gitease_ui)
+gitease_add_test(tst_syntaxcolours   SOURCES tst_syntaxcolours.cpp   LIBRARIES gitease_ui)
 gitease_add_test(tst_icons           SOURCES tst_icons.cpp           LIBRARIES gitease_ui)
 gitease_add_test(tst_regions         SOURCES tst_regions.cpp         LIBRARIES gitease_ui)
 gitease_add_test(tst_pianoplayer     SOURCES tst_pianoplayer.cpp     LIBRARIES gitease_ui)

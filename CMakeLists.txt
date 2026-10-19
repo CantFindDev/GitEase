@@ -41,6 +41,7 @@ include(cmake/BundledRuntime.cmake)
 include(cmake/Resources.cmake)
 include(cmake/AppIcons.cmake)
 include(cmake/MacSigning.cmake)
+include(cmake/KSyntaxHighlighting.cmake)
 
 add_subdirectory(src)
 

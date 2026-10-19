@@ -1212,7 +1212,7 @@ void DiffView::showChosenView()
         m_zoom->hide();
         return;
     case ViewerKind::TextDiff:
-        m_text->showHunks(diff.hunks, diff.asFile);
+        m_text->showHunks(diff.hunks, diff.asFile, diff.file.path);
         releaseMedia(m_text);
         m_stack->setCurrentWidget(m_text);
         m_caption->setVisible(labelled);

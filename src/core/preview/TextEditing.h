@@ -20,9 +20,6 @@ struct TextFile {
     bool operator==(const TextFile &) const = default;
 };
 
-/// How the built-in editor colours a file.
-enum class Syntax { Plain, CLike, Python, Shell, Json, Markdown, Ini, Yaml, Xml, Lua };
-
 /// Deciding what the built-in editor may change, and reading and writing the text. Pure.
 namespace TextEditing {
 
@@ -40,9 +37,6 @@ EditBlock check(qint64 size, const QByteArray &head, bool reservedByOther);
 std::optional<TextFile> decode(const QByteArray &bytes);
 /// `file` as bytes, with its line ends, byte order mark and final newline as they were read.
 QByteArray encode(const TextFile &file);
-
-/// The colouring for a file named `fileName`, by its ending.
-Syntax syntaxFor(const QString &fileName);
 
 } // namespace TextEditing
 

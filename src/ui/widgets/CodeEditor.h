@@ -1,39 +1,20 @@
 #pragma once
 
-#include "core/preview/TextEditing.h"
+#include <KSyntaxHighlighting/SyntaxHighlighter>
 
 #include <QPlainTextEdit>
-#include <QRegularExpression>
-#include <QSyntaxHighlighter>
-#include <QTextCharFormat>
 
 namespace gitease::ui {
 
-/// Colours a text file by kind (docs/07, In-house editor): comments, strings, numbers, keywords,
-/// headings and keys. Deliberately simple: no language server, no parsing beyond one line, except
-/// block comments.
-class SyntaxHighlighter final : public QSyntaxHighlighter {
+/// Colours a text file by its language (docs/07, In-house editor), through SyntaxColours.
+class SyntaxHighlighter final : public KSyntaxHighlighting::SyntaxHighlighter {
     Q_OBJECT
 public:
-    SyntaxHighlighter(QTextDocument *document, core::Syntax syntax);
+    /// Colours `document` as the language of a file named `fileName`; plain when there is none.
+    SyntaxHighlighter(QTextDocument *document, const QString &fileName);
 
 protected:
-    void highlightBlock(const QString &text) override;
-
-private:
-    /// One pattern and the colour token its matches get.
-    struct Rule {
-        QRegularExpression pattern;
-        QString token;
-    };
-
-    /// The format for colour `token`, read from the theme each time so a theme change shows.
-    static QTextCharFormat format(const QString &token);
-
-    core::Syntax m_syntax;
-    QList<Rule> m_rules;
-    QRegularExpression m_blockStart; ///< empty when the syntax has no block comments
-    QRegularExpression m_blockEnd;
+    void applyFormat(int offset, int length, const KSyntaxHighlighting::Format &format) override;
 };
 
 /// A plain-text editor with line numbers in a gutter, for the built-in editor.

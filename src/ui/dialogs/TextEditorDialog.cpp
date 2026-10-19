@@ -49,7 +49,7 @@ TextEditorDialog::TextEditorDialog(const QString &absolutePath, const QString &d
 {
     setWindowFlag(Qt::WindowMaximizeButtonHint, true);
     m_notice->hide();
-    new SyntaxHighlighter(m_editor->document(), core::TextEditing::syntaxFor(absolutePath));
+    new SyntaxHighlighter(m_editor->document(), absolutePath);
 
     m_find->setPlaceholderText(core::L(QStringLiteral("editor.findPlaceholder")));
     m_find->setClearButtonEnabled(true);

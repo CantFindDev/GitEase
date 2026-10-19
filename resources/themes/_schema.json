@@ -38,6 +38,8 @@
     "color.syntax.keyword": "color",
     "color.syntax.heading": "color",
     "color.syntax.key": "color",
+    "color.syntax.function": "color",
+    "color.syntax.type": "color",
     "color.syntax.findMatch": "color",
     "color.presence.online": "color",
     "color.presence.idle": "color",

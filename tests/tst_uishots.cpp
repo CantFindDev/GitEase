@@ -111,6 +111,17 @@ private slots:
         write(root, QStringLiteral("README.md"), "# Moonlit Harbor\n\nAn illustrated story about a lighthouse keeper.\n");
         write(root, QStringLiteral("chapters/chapter-1.md"), "# Chapter one\n\nThe harbour was quiet.\n");
         write(root, QStringLiteral("notes/outline.txt"), "1. The harbour at night\n2. The storm\n");
+        write(root, QStringLiteral("tools/export_pages.py"),
+              "# Writes every chapter out as a page for the printer.\n"
+              "import pathlib\n\n"
+              "PAGE_WIDTH = 148  # millimetres\n\n"
+              "def export(folder: str) -> int:\n"
+              "    \"\"\"Returns how many pages were written.\"\"\"\n"
+              "    count = 0\n"
+              "    for chapter in sorted(pathlib.Path(folder).glob(\"*.md\")):\n"
+              "        print(f\"Exporting {chapter.name}\")\n"
+              "        count += 1\n"
+              "    return count\n");
         commit(root, ada(), 120, QStringLiteral("First draft of chapter one"));
         writePicture(root, QStringLiteral("art/cover.png"), QColor(28, 58, 110), QColor(240, 200, 120));
         commit(root, mert(), 100, QStringLiteral("feat: Cover sketch"));
@@ -125,6 +136,20 @@ private slots:
         runGit(root, {QStringLiteral("branch"), QStringLiteral("new-ending")});
         write(root, QStringLiteral("chapters/chapter-1.md"), "# Chapter one\n\nThe harbour was quiet. Fog rolled in from the sea.\n");
         write(root, QStringLiteral("chapters/chapter-2.md"), "# Chapter two\n\nThe storm arrives before midnight.\n");
+        write(root, QStringLiteral("tools/export_pages.py"),
+              "# Writes every chapter out as a page for the printer.\n"
+              "import pathlib\n\n"
+              "PAGE_WIDTH = 148  # millimetres\n"
+              "BLEED = 3.5\n\n"
+              "def export(folder: str, skip_drafts: bool = True) -> int:\n"
+              "    \"\"\"Returns how many pages were written.\"\"\"\n"
+              "    count = 0\n"
+              "    for chapter in sorted(pathlib.Path(folder).glob(\"*.md\")):\n"
+              "        if skip_drafts and chapter.stem.endswith(\"-draft\"):\n"
+              "            continue\n"
+              "        print(f\"Exporting {chapter.name} with {BLEED} mm bleed\")\n"
+              "        count += 1\n"
+              "    return count\n");
         writePicture(root, QStringLiteral("art/cover.png"), QColor(12, 30, 70), QColor(250, 210, 120));
         write(second.root(), QStringLiteral("README.md"), "# Paper Boats\n");
         commit(second.root(), ada(), 24 * 26, QStringLiteral("Start"));
@@ -246,6 +271,8 @@ private slots:
         save(window, QStringLiteral("07-picture-chosen"));
         pick(window, QStringLiteral("chapters/chapter-1.md"));
         save(window, QStringLiteral("07-text-chosen"));
+        pick(window, QStringLiteral("tools/export_pages.py"));
+        save(window, QStringLiteral("07-code-chosen"));
 
         // A snapshot in History.
         GitService reader(executable);

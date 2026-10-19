@@ -319,7 +319,7 @@ void TestTheme::shippedThemesMeetContrast()
                    QStringLiteral("text"), QStringLiteral("code"), QStringLiteral("archive"), QStringLiteral("unreal")});
     inks += under(QStringLiteral("color.syntax."),
                   {QStringLiteral("comment"), QStringLiteral("string"), QStringLiteral("number"), QStringLiteral("keyword"),
-                   QStringLiteral("heading"), QStringLiteral("key")});
+                   QStringLiteral("heading"), QStringLiteral("key"), QStringLiteral("function"), QStringLiteral("type")});
     inks += under(QStringLiteral("color.notice."),
                   {QStringLiteral("info"), QStringLiteral("warning"), QStringLiteral("neutral")});
     for (const QString &name : {QStringLiteral("dark"), QStringLiteral("light")}) {

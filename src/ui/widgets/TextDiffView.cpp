@@ -1,5 +1,6 @@
 #include "ui/widgets/TextDiffView.h"
 #include "ui/theme/Theme.h"
+#include "ui/widgets/SyntaxColours.h"
 
 #include "core/i18n/Localization.h"
 
@@ -8,6 +9,7 @@
 #include <QPaintEvent>
 #include <QToolTip>
 #include <QPainter>
+#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QTextLayout>
 
@@ -47,9 +49,44 @@ private:
 
 } // namespace
 
+/// Gives every shown line the language colours worked out for it in showHunks.
+class TextDiffView::Colours final : public QSyntaxHighlighter {
+public:
+    explicit Colours(QTextDocument *document)
+        : QSyntaxHighlighter(document)
+    {
+    }
+
+    /// The coloured pieces of every shown line, in block order; each line's text starts `shift`
+    /// characters in, after its +/- marker.
+    void setLines(QList<QList<SyntaxColours::Span>> lines, int shift)
+    {
+        m_lines = std::move(lines);
+        m_shift = shift;
+    }
+
+protected:
+    void highlightBlock(const QString &text) override
+    {
+        const int line = currentBlock().blockNumber();
+        if (line >= m_lines.size())
+            return;
+        for (const SyntaxColours::Span &span : m_lines.at(line)) {
+            const int start = m_shift + span.start;
+            if (start < text.size())
+                setFormat(start, std::min(span.length, int(text.size()) - start), SyntaxColours::formatFor(span.format));
+        }
+    }
+
+private:
+    QList<QList<SyntaxColours::Span>> m_lines;
+    int m_shift = 0;
+};
+
 TextDiffView::TextDiffView(QWidget *parent)
     : QPlainTextEdit(parent)
     , m_gutter(new DiffGutter(this))
+    , m_colours(new Colours(document()))
 {
     setReadOnly(true);
     setFont(themeMonoFont(QStringLiteral("md")));
@@ -64,6 +101,7 @@ TextDiffView::TextDiffView(QWidget *parent)
     connect(&Theme::instance(), &Theme::changed, this, [this] {
         updateGutterWidth();
         m_gutter->update();
+        m_colours->rehighlight();
     });
     updateGutterWidth();
 }
@@ -73,6 +111,10 @@ namespace {
 /// The most characters of one line the viewer lays out. Unity and other tools write lines of millions
 /// of characters (a font atlas, baked data); laying one out froze the window for minutes.
 constexpr qsizetype kMaxShownLineLength = 2000;
+
+/// Above this many characters in all, changes are shown without language colours, which would hold
+/// up the window.
+constexpr qsizetype kMaxColouredCharacters = 4 * 1024 * 1024;
 
 /// `text` as the viewer shows it: a very long line cut to its start, saying how much more there is.
 QString shownLine(const QString &text)
@@ -85,7 +127,7 @@ QString shownLine(const QString &text)
 
 } // namespace
 
-void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks, bool asFile)
+void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks, bool asFile, const QString &fileName)
 {
     // Translucent colors blend with whatever the theme's background is.
     const QColor addedColor(46, 160, 67, 60);
@@ -131,6 +173,7 @@ void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks, bool asFile)
     m_digits = int(QString::number(std::max(highest, 1)).size());
     updateGutterWidth();
 
+    m_colours->setLines(colourLines(hunks, asFile, fileName), asFile ? 0 : 2);
     setPlainText(lines.join(QLatin1Char('\n')));
 
     QList<QTextEdit::ExtraSelection> selections;
@@ -150,6 +193,43 @@ void TextDiffView::showHunks(const QList<core::DiffHunk> &hunks, bool asFile)
     }
     setExtraSelections(selections);
     moveCursor(QTextCursor::Start);
+}
+
+QList<QList<SyntaxColours::Span>> TextDiffView::colourLines(const QList<core::DiffHunk> &hunks, bool asFile, const QString &fileName)
+{
+    const KSyntaxHighlighting::Definition language = SyntaxColours::definitionFor(fileName);
+    if (!language.isValid())
+        return {};
+    qsizetype characters = 0;
+    for (const core::DiffHunk &hunk : hunks) {
+        for (const core::DiffLine &line : hunk.lines)
+            characters += std::min(line.text.size(), kMaxShownLineLength);
+    }
+    if (characters > kMaxColouredCharacters)
+        return {};
+
+    // Removed lines carry on from the file as it was, added ones from the file as it is now. Each hunk
+    // starts afresh: the lines between hunks aren't shown, so the state they left is unknown.
+    SyntaxColours::LineColourer colourer(language);
+    QList<QList<SyntaxColours::Span>> coloured;
+    for (const core::DiffHunk &hunk : hunks) {
+        if (!coloured.isEmpty() || hunk.oldStart > 1 || hunk.newStart > 1)
+            coloured.append(QList<SyntaxColours::Span>()); // the "⋯" line between hunks
+        KSyntaxHighlighting::State before;
+        KSyntaxHighlighting::State now;
+        for (const core::DiffLine &line : hunk.lines) {
+            const QString text = line.text.left(kMaxShownLineLength);
+            if (asFile || line.type == core::DiffLine::Type::Added) {
+                coloured.append(colourer.colour(text, now));
+            } else if (line.type == core::DiffLine::Type::Removed) {
+                coloured.append(colourer.colour(text, before));
+            } else {
+                coloured.append(colourer.colour(text, now));
+                before = now;
+            }
+        }
+    }
+    return coloured;
 }
 
 int TextDiffView::gutterWidth() const

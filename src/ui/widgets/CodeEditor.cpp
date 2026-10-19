@@ -1,6 +1,7 @@
 #include "ui/widgets/CodeEditor.h"
 
 #include "ui/theme/Theme.h"
+#include "ui/widgets/SyntaxColours.h"
 
 #include <QPainter>
 #include <QTextBlock>
@@ -26,140 +27,19 @@ private:
     CodeEditor *m_editor;
 };
 
-/// `words` as one alternation that only matches whole words.
-QRegularExpression wordsPattern(const char *words)
-{
-    return QRegularExpression(QStringLiteral("\\b(?:") + QString::fromLatin1(words).replace(QLatin1Char(' '), QLatin1Char('|'))
-                              + QStringLiteral(")\\b"));
-}
-
 } // namespace
 
-SyntaxHighlighter::SyntaxHighlighter(QTextDocument *document, core::Syntax syntax)
-    : QSyntaxHighlighter(document)
-    , m_syntax(syntax)
+SyntaxHighlighter::SyntaxHighlighter(QTextDocument *document, const QString &fileName)
+    : KSyntaxHighlighting::SyntaxHighlighter(document)
 {
-    using core::Syntax;
-    const QRegularExpression number(QStringLiteral("\\b(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d+)?)\\b"));
-    const QRegularExpression doubleQuoted(QStringLiteral("\"(?:[^\"\\\\]|\\\\.)*\""));
-    const QRegularExpression singleQuoted(QStringLiteral("'(?:[^'\\\\]|\\\\.)*'"));
-    const QString keyword = QStringLiteral("color.syntax.keyword");
-    const QString string = QStringLiteral("color.syntax.string");
-    const QString comment = QStringLiteral("color.syntax.comment");
-    const QString numberToken = QStringLiteral("color.syntax.number");
-    const QString heading = QStringLiteral("color.syntax.heading");
-    const QString key = QStringLiteral("color.syntax.key");
-
-    switch (syntax) {
-    case Syntax::CLike:
-        m_rules = {{wordsPattern("if else for while do switch case break continue return class struct enum namespace public private "
-                                 "protected static const constexpr virtual override void int float double bool char auto var let "
-                                 "function new delete true false null nullptr this import export from using template typename "
-                                 "interface extends implements fn pub mut impl match async await try catch throw finally"),
-                    keyword},
-                   {number, numberToken}, {doubleQuoted, string}, {singleQuoted, string},
-                   {QRegularExpression(QStringLiteral("^\\s*#\\s*\\w+")), keyword},
-                   {QRegularExpression(QStringLiteral("//.*$")), comment}};
-        m_blockStart = QRegularExpression(QStringLiteral("/\\*"));
-        m_blockEnd = QRegularExpression(QStringLiteral("\\*/"));
-        break;
-    case Syntax::Python:
-        m_rules = {{wordsPattern("def class if elif else for while return import from as with try except finally raise pass break "
-                                 "continue lambda yield True False None and or not in is func var extends signal export onready"),
-                    keyword},
-                   {number, numberToken}, {doubleQuoted, string}, {singleQuoted, string},
-                   {QRegularExpression(QStringLiteral("#.*$")), comment}};
-        break;
-    case Syntax::Shell:
-        m_rules = {{wordsPattern("if then else elif fi for while do done case esac function return in export local echo"), keyword},
-                   {QRegularExpression(QStringLiteral("\\$\\{?\\w+\\}?")), key},
-                   {doubleQuoted, string}, {singleQuoted, string},
-                   {QRegularExpression(QStringLiteral("(?:^|\\s)#.*$")), comment}};
-        break;
-    case Syntax::Json:
-        m_rules = {{number, numberToken}, {wordsPattern("true false null"), keyword}, {doubleQuoted, string},
-                   {QRegularExpression(QStringLiteral("\"(?:[^\"\\\\]|\\\\.)*\"(?=\\s*:)")), key}};
-        break;
-    case Syntax::Markdown:
-        m_rules = {{QRegularExpression(QStringLiteral("^#{1,6}\\s.*$")), heading},
-                   {QRegularExpression(QStringLiteral("`[^`]+`")), string},
-                   {QRegularExpression(QStringLiteral("\\[[^\\]]*\\]\\([^)]*\\)")), key},
-                   {QRegularExpression(QStringLiteral("^\\s*(?:[-*+]|\\d+\\.)\\s")), keyword}};
-        break;
-    case Syntax::Ini:
-        m_rules = {{QRegularExpression(QStringLiteral("^\\s*\\[[^\\]]*\\]")), heading},
-                   {QRegularExpression(QStringLiteral("^\\s*[\\w.\\-/]+(?=\\s*=)")), key},
-                   {number, numberToken}, {doubleQuoted, string},
-                   {QRegularExpression(QStringLiteral("^\\s*[;#].*$")), comment}};
-        break;
-    case Syntax::Yaml:
-        m_rules = {{QRegularExpression(QStringLiteral("^\\s*-?\\s*[\\w.\\-\"']+(?=\\s*:)")), key},
-                   {number, numberToken}, {wordsPattern("true false null yes no"), keyword},
-                   {doubleQuoted, string}, {singleQuoted, string},
-                   {QRegularExpression(QStringLiteral("(?:^|\\s)#.*$")), comment}};
-        break;
-    case Syntax::Xml:
-        m_rules = {{QRegularExpression(QStringLiteral("</?[\\w:.\\-]+")), keyword},
-                   {QRegularExpression(QStringLiteral("\\b[\\w:.\\-]+(?==)")), key},
-                   {doubleQuoted, string}, {singleQuoted, string}};
-        m_blockStart = QRegularExpression(QStringLiteral("<!--"));
-        m_blockEnd = QRegularExpression(QStringLiteral("-->"));
-        break;
-    case Syntax::Lua:
-        m_rules = {{wordsPattern("and break do else elseif end false for function goto if in local nil not or repeat return then "
-                                 "true until while"),
-                    keyword},
-                   {number, numberToken}, {doubleQuoted, string}, {singleQuoted, string},
-                   {QRegularExpression(QStringLiteral("--.*$")), comment}};
-        break;
-    case Syntax::Plain:
-        break;
-    }
+    setDefinition(SyntaxColours::definitionFor(fileName));
     connect(&Theme::instance(), &Theme::changed, this, &QSyntaxHighlighter::rehighlight);
 }
 
-QTextCharFormat SyntaxHighlighter::format(const QString &token)
+void SyntaxHighlighter::applyFormat(int offset, int length, const KSyntaxHighlighting::Format &format)
 {
-    QTextCharFormat chosen;
-    chosen.setForeground(themeColor(token));
-    if (token == QLatin1StringView("color.syntax.heading"))
-        chosen.setFontWeight(QFont::Bold);
-    if (token == QLatin1StringView("color.syntax.comment"))
-        chosen.setFontItalic(true);
-    return chosen;
-}
-
-void SyntaxHighlighter::highlightBlock(const QString &text)
-{
-    for (const Rule &rule : std::as_const(m_rules)) {
-        const QTextCharFormat chosen = format(rule.token);
-        for (auto match = rule.pattern.globalMatch(text); match.hasNext();) {
-            const QRegularExpressionMatch found = match.next();
-            setFormat(int(found.capturedStart()), int(found.capturedLength()), chosen);
-        }
-    }
-
-    setCurrentBlockState(0);
-    if (m_blockStart.pattern().isEmpty())
-        return;
-    const QTextCharFormat commentFormat = format(QStringLiteral("color.syntax.comment"));
-    qsizetype start = 0;
-    qsizetype searchFrom = 0;
-    if (previousBlockState() != 1) {
-        const QRegularExpressionMatch opening = m_blockStart.match(text);
-        start = opening.hasMatch() ? opening.capturedStart() : -1;
-        searchFrom = opening.capturedEnd();
-    }
-    while (start >= 0) {
-        const QRegularExpressionMatch end = m_blockEnd.match(text, searchFrom);
-        const qsizetype length = end.hasMatch() ? end.capturedEnd() - start : text.size() - start;
-        if (!end.hasMatch())
-            setCurrentBlockState(1);
-        setFormat(int(start), int(length), commentFormat);
-        const QRegularExpressionMatch next = m_blockStart.match(text, start + length);
-        start = next.hasMatch() ? next.capturedStart() : -1;
-        searchFrom = next.capturedEnd();
-    }
+    if (length > 0)
+        setFormat(offset, length, SyntaxColours::formatFor(format));
 }
 
 CodeEditor::CodeEditor(QWidget *parent)

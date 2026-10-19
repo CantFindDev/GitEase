@@ -297,12 +297,13 @@ add_library(gitease_ui STATIC
     ui/widgets/VideoCompareView.h    ui/widgets/VideoCompareView.cpp
     ui/widgets/SnapshotComposer.h    ui/widgets/SnapshotComposer.cpp
     ui/widgets/TextDiffView.h        ui/widgets/TextDiffView.cpp
+    ui/widgets/SyntaxColours.h       ui/widgets/SyntaxColours.cpp
     ui/widgets/FileVersionDelegate.h ui/widgets/FileVersionDelegate.cpp
     ui/widgets/FileTileDelegate.h    ui/widgets/FileTileDelegate.cpp
     ui/components/FileListControls.h ui/components/FileListControls.cpp
     ui/components/ProjectBadge.h     ui/components/ProjectBadge.cpp
 )
-target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings gitease_psd
+target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settings gitease_psd gitease_ksyntaxhighlighting
                                  PRIVATE Qt6::Concurrent Qt6::Svg Qt6::Multimedia Qt6::MultimediaWidgets gitease_tsf gitease_gif
                                          Qt6::Quick Qt6::QuickWidgets
                                          # the 3D importer, read directly to measure a model (ModelMeasure)

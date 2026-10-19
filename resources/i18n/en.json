@@ -3790,6 +3790,8 @@
       "syntax_keyword": "Text: special words",
       "syntax_heading": "Text: headings",
       "syntax_key": "Text: names of settings",
+      "syntax_function": "Text: names of actions",
+      "syntax_type": "Text: kinds of value",
       "syntax_findMatch": "Text: found word",
       "diff_gutterBg": "Line numbers",
       "diff_addedBg": "Added line",

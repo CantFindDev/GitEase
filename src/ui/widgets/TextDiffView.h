@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/FileDiff.h"
+#include "ui/widgets/SyntaxColours.h"
 
 #include <QList>
 #include <QPlainTextEdit>
@@ -14,8 +15,9 @@ class TextDiffView final : public QPlainTextEdit {
 public:
     explicit TextDiffView(QWidget *parent = nullptr);
 
-    /// Shows `hunks` as changes; with `asFile`, as one file as it is: numbered lines, no colouring.
-    void showHunks(const QList<core::DiffHunk> &hunks, bool asFile = false);
+    /// Shows `hunks` as changes; with `asFile`, as one file as it is: numbered lines, no change colours.
+    /// The text is coloured as the language of a file named `fileName`, if it has one.
+    void showHunks(const QList<core::DiffHunk> &hunks, bool asFile = false, const QString &fileName = {});
 
     /// Paints the numbers of the lines in view into the gutter widget.
     void paintGutter(QPaintEvent *event);
@@ -34,9 +36,16 @@ private:
         int after = 0;
     };
 
+    class Colours;
+
+    /// The language colours of every line showHunks shows, in the same order; empty when the file has
+    /// no language or is too big to colour without holding up the window.
+    static QList<QList<SyntaxColours::Span>> colourLines(const QList<core::DiffHunk> &hunks, bool asFile,
+                                                         const QString &fileName);
     void updateGutterWidth();
 
     QWidget *m_gutter;
+    Colours *m_colours;
     QList<LineNumbers> m_numbers; ///< one per text block, in block order
     bool m_twoColumns = true;
     int m_digits = 1;
