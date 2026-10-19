@@ -33,6 +33,13 @@ cp "$repo/resources/licenses/LICENSES.md" "$stage/GitEase.app/Contents/Resources
 "$deploy" "$stage/GitEase.app" -qmldir="$repo/src/ui/qml" -always-overwrite 2> >(grep -v 'no file at .*\(libpq\|libmimerapi\|libiodbc\)' >&2)
 # GitEase uses no database: Qt's database plugins (and the libraries they look for) stay out.
 rm -rf "$stage/GitEase.app/Contents/PlugIns/sqldrivers"
+# macdeployqt leaves out Qt Quick 3D's model importer, which opens every FBX, OBJ and glTF: without
+# it each model says it can't be opened. Its frameworks are already in the bundle; it only needs to find them.
+qtplugins="$(dirname "$(dirname "$deploy")")/plugins"
+mkdir -p "$stage/GitEase.app/Contents/PlugIns/assetimporters"
+cp "$qtplugins/assetimporters/libassimp.dylib" "$stage/GitEase.app/Contents/PlugIns/assetimporters/"
+install_name_tool -add_rpath @loader_path/../../Frameworks \
+    "$stage/GitEase.app/Contents/PlugIns/assetimporters/libassimp.dylib" 2>/dev/null || true
 # macdeployqt changed the programs inside: sign the whole app again, with the same certificate as the
 # builds when this Mac has one ("GitEase Developer", docs/11), else ad hoc so it still starts.
 identity="${GITEASE_SIGN_IDENTITY:-}"
