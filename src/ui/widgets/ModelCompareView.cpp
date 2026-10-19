@@ -1,12 +1,15 @@
 #include "ui/widgets/ModelCompareView.h"
 #include "core/i18n/Localization.h"
 #include "core/log/Log.h"
+#include "core/fs/PreviewFiles.h"
 #include "core/preview/UnityMaterial.h"
 #include "ui/components/Inputs.h"
+#include "ui/preview/SurfaceMap.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/ModelLoader.h"
 
+#include <QBuffer>
 #include <QColor>
 #include <QFileInfo>
 #include <QFutureWatcher>
@@ -68,7 +71,9 @@ bool s_playing = true;
 
 // What the scene needs to draw a Unity material (on a ball or on a model's part), with each texture
 // found through its id; a texture that isn't in the project (or isn't a picture Qt reads) is left off.
-QVariantMap lookOf(const core::UnityMaterial &material, const QHash<QString, QString> &assets)
+// With `surface`, the metallic, smoothness and occlusion maps are made into the one picture Qt reads
+// them from (SurfaceMap), which reads files: only off the GUI thread.
+QVariantMap lookOf(const core::UnityMaterial &material, const QHash<QString, QString> &assets, bool surface)
 {
     const auto picture = [&assets](const core::UnityTexture &texture) -> QVariant {
         const QString file = assets.value(texture.guid);
@@ -76,7 +81,8 @@ QVariantMap lookOf(const core::UnityMaterial &material, const QHash<QString, QSt
     };
     const auto colour = [](const core::UnityColor &c) { return QColor::fromRgbF(float(c.r), float(c.g), float(c.b), float(c.a)); };
     QVariantMap map;
-    map.insert(QStringLiteral("baseColor"), colour(material.baseColor));
+    // The alpha goes in as `opacity`, and only for a see-through surface: Qt multiplies the colour's too.
+    map.insert(QStringLiteral("baseColor"), colour({material.baseColor.r, material.baseColor.g, material.baseColor.b, 1.0}));
     map.insert(QStringLiteral("baseMap"), picture(material.baseMap));
     map.insert(QStringLiteral("tiling"), QVector2D(float(material.baseMap.scale.x()), float(material.baseMap.scale.y())));
     map.insert(QStringLiteral("offset"), QVector2D(float(material.baseMap.offset.x()), float(material.baseMap.offset.y())));
@@ -86,8 +92,24 @@ QVariantMap lookOf(const core::UnityMaterial &material, const QHash<QString, QSt
     map.insert(QStringLiteral("emissionMap"), picture(material.emissionMap));
     map.insert(QStringLiteral("metalness"), material.metallic);
     map.insert(QStringLiteral("roughness"), 1.0 - material.smoothness);
+    map.insert(QStringLiteral("heightMap"), picture(material.heightMap));
+    map.insert(QStringLiteral("height"), material.height);
     map.insert(QStringLiteral("unlit"), material.unlit);
-    map.insert(QStringLiteral("opacity"), material.opacity);
+    map.insert(QStringLiteral("opacity"), material.transparent ? material.opacity : 1.0);
+    map.insert(QStringLiteral("alphaMode"), material.transparent ? QStringLiteral("blend")
+                                            : material.cutout    ? QStringLiteral("mask")
+                                                                 : QStringLiteral("opaque"));
+    map.insert(QStringLiteral("cutoff"), material.cutoff);
+    map.insert(QStringLiteral("doubleSided"), material.doubleSided);
+    if (surface) {
+        const QImage made = SurfaceMap::make(material, assets);
+        QByteArray png;
+        QBuffer buffer(&png);
+        if (!made.isNull() && buffer.open(QIODevice::WriteOnly) && made.save(&buffer, "PNG")) {
+            if (const QString file = core::PreviewFiles::store(png, QStringLiteral("png")); !file.isEmpty())
+                map.insert(QStringLiteral("surfaceMap"), QUrl::fromLocalFile(file));
+        }
+    }
     return map;
 }
 
@@ -249,6 +271,7 @@ ModelCompareView::ModelCompareView(QWidget *parent)
 void ModelCompareView::showModels(const QString &beforeFile, const QString &afterFile, const QString &beforeTitle,
                                   const QString &afterTitle)
 {
+    ++m_materialsShown;
     prepare(m_before, beforeFile);
     prepare(m_after, afterFile);
     updateSummary();
@@ -281,7 +304,8 @@ void ModelCompareView::showMaterials(const std::optional<core::UnityMaterial> &b
     if (!root)
         return;
     applyTheme();
-    const auto look = [&assets](const core::UnityMaterial &material) { return lookOf(material, assets); };
+    const auto look = [&assets](const core::UnityMaterial &material) { return lookOf(material, assets, false); };
+    const int shown = ++m_materialsShown;
     root->setProperty("beforeSource", QUrl());
     root->setProperty("afterSource", QUrl());
     root->setProperty("beforeTitle", after ? beforeTitle : core::L(QStringLiteral("modelCompare.deletedMaterial")));
@@ -297,6 +321,21 @@ void ModelCompareView::showMaterials(const std::optional<core::UnityMaterial> &b
                                       Q_ARG(QVariant, QVector3D(50, 50, 50)));
     }
     QMetaObject::invokeMethod(root, "fit");
+
+    // The balls show at once; their metallic, smoothness and occlusion maps follow from the background.
+    for (const bool side : {false, true}) {
+        const std::optional<core::UnityMaterial> &material = side ? after : before;
+        if (!material || !SurfaceMap::needed(*material))
+            continue;
+        auto *watcher = new QFutureWatcher<QVariantMap>(this);
+        connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, side, shown] {
+            watcher->deleteLater();
+            if (QQuickItem *root = m_scene->rootObject(); root && shown == m_materialsShown)
+                root->setProperty(side ? "afterSphere" : "beforeSphere", watcher->result());
+        });
+        const core::UnityMaterial copy = *material;
+        watcher->setFuture(QtConcurrent::run([copy, assets] { return lookOf(copy, assets, true); }));
+    }
 }
 
 void ModelCompareView::setUnityProject(const QString &model, const QHash<QString, QString> &assets)
@@ -325,23 +364,26 @@ void ModelCompareView::findUnityMaterials(bool after)
     const QString file = side.file;
     const QString model = m_unityModel;
     const QHash<QString, QString> assets = m_assets;
-    auto *watcher = new QFutureWatcher<QHash<QString, core::UnityMaterial>>(this);
-    connect(watcher, &QFutureWatcher<QHash<QString, core::UnityMaterial>>::finished, this, [this, watcher, after, file, assets] {
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, after, file] {
         watcher->deleteLater();
         QQuickItem *root = m_scene->rootObject();
         if (!root || (after ? m_after : m_before).file != file)
             return;
-        const QHash<QString, core::UnityMaterial> found = watcher->result();
+        QMetaObject::invokeMethod(root, "setLooks", Q_ARG(QVariant, after), Q_ARG(QVariant, watcher->result()));
+    });
+    watcher->setFuture(QtConcurrent::run([model, wanted, assets] {
+        const QHash<QString, core::UnityMaterial> found = core::UnityMaterials::forModel(model, wanted, assets);
         QVariantMap looks;
         for (auto it = found.cbegin(); it != found.cend(); ++it)
-            looks.insert(it.key(), lookOf(it.value(), assets));
-        QMetaObject::invokeMethod(root, "setLooks", Q_ARG(QVariant, after), Q_ARG(QVariant, looks));
-    });
-    watcher->setFuture(QtConcurrent::run([model, wanted, assets] { return core::UnityMaterials::forModel(model, wanted, assets); }));
+            looks.insert(it.key(), lookOf(it.value(), assets, true));
+        return looks;
+    }));
 }
 
 void ModelCompareView::clear()
 {
+    ++m_materialsShown;
     if (QQuickItem *root = m_scene->rootObject()) {
         root->setProperty("beforeSphere", QVariant());
         root->setProperty("afterSphere", QVariant());

@@ -29,6 +29,11 @@ Item {
             backgroundMode: SceneEnvironment.Transparent
             antialiasingMode: SceneEnvironment.MSAA
             antialiasingQuality: SceneEnvironment.VeryHigh
+            lightProbe: Texture { source: "studio.hdr" }
+            probeExposure: 0.8
+            probeOrientation: Qt.vector3d(0, 35, 0)
+            tonemapMode: SceneEnvironment.TonemapModeLinear
+            specularAAEnabled: true
         }
 
         Node {
@@ -43,18 +48,10 @@ Item {
                 clipFar: root.distance + root.radius * 4
 
                 DirectionalLight {
-                    eulerRotation: Qt.vector3d(-25, -20, 0)
-                    brightness: 0.75
+                    eulerRotation: Qt.vector3d(-40, -35, 0)
+                    brightness: 0.8
                 }
             }
-        }
-        DirectionalLight {
-            eulerRotation: Qt.vector3d(-70, 30, 0)
-            brightness: 0.35
-        }
-        DirectionalLight {
-            eulerRotation: Qt.vector3d(60, -150, 0)
-            brightness: 0.2
         }
 
         // In its rest pose: a thumbnail never plays an animation.

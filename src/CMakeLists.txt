@@ -255,6 +255,7 @@ add_library(gitease_ui STATIC
     ui/widgets/BinaryCard.h          ui/widgets/BinaryCard.cpp
     ui/preview/ThumbnailService.h    ui/preview/ThumbnailService.cpp
     ui/preview/ModelThumbnailer.h    ui/preview/ModelThumbnailer.cpp
+    ui/preview/SurfaceMap.h          ui/preview/SurfaceMap.cpp
     ui/widgets/FileTreeDelegate.h    ui/widgets/FileTreeDelegate.cpp
     ui/widgets/FileTableHeader.h     ui/widgets/FileTableHeader.cpp
     ui/widgets/NoteCardView.h        ui/widgets/NoteCardView.cpp
@@ -319,7 +320,8 @@ target_link_libraries(gitease_ui PUBLIC Qt6::Widgets gitease_core gitease_settin
 gitease_enable_warnings(gitease_ui)
 # The 3D viewer's scene. It is compiled in rather than read from resources/, because it is code,
 # not wording or colours: every word and colour it shows is handed to it from C++.
-qt_add_resources(gitease_ui "gitease_qml" PREFIX "/gitease" BASE ui/qml FILES ui/qml/ModelCompare.qml ui/qml/ModelThumbnail.qml)
+qt_add_resources(gitease_ui "gitease_qml" PREFIX "/gitease" BASE ui/qml FILES ui/qml/ModelCompare.qml ui/qml/ModelThumbnail.qml
+                  ui/qml/studio.hdr)
 
 # ---- the application ----
 configure_file(app/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/app/version.h" @ONLY)

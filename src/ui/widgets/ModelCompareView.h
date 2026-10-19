@@ -114,6 +114,7 @@ private:
     Side m_after;
     QString m_unityModel;              ///< the model's file in its Unity project, or empty
     QHash<QString, QString> m_assets;  ///< that project's files by id
+    int m_materialsShown = 0;          ///< counts showMaterials calls, so a late surface map for an earlier one is dropped
 };
 
 } // namespace gitease::ui

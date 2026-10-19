@@ -42,6 +42,9 @@ struct UnityShader {
     QString metallic;
     QString smoothness;
     QString metallicMap;
+    QString smoothnessMap;      ///< the texture wired into Smoothness: the metallic map's alpha when it is the same one
+    bool cutout = false;        ///< pixels under the alpha clip threshold are left out
+    bool doubleSided = false;   ///< both faces are drawn
     QHash<QString, UnityColor> colors;   ///< every colour's default, by property name
     QHash<QString, QString> textures;    ///< every texture's default asset id; empty for none
     QHash<QString, double> floats;       ///< every number's default
@@ -65,7 +68,24 @@ struct UnityMaterial {
     UnityTexture emissionMap;
     double metallic = 0.0;
     double smoothness = 0.5;
-    UnityTexture metallicMap;   ///< _MetallicGlossMap, or HDRP's _MaskMap
+    /// _MetallicGlossMap (metallic in red, smoothness in alpha), or HDRP's _MaskMap (occlusion in
+    /// green as well). Where a map is read, its value v becomes low + (high - low) * v of each range.
+    UnityTexture metallicMap;
+    bool maskSmoothness = false;          ///< the metallic map's alpha is the smoothness
+    bool maskOcclusion = false;           ///< the metallic map's green is the occlusion (HDRP)
+    bool smoothnessFromBaseAlpha = false; ///< the base map's alpha is the smoothness ("Albedo Alpha")
+    QPointF metallicRange{0.0, 1.0};
+    QPointF smoothnessRange{0.0, 1.0};
+    QPointF occlusionRange{0.0, 1.0};
+    UnityTexture occlusionMap;            ///< _OcclusionMap, read from its green
+    UnityTexture heightMap;               ///< _ParallaxMap, read from its green
+    double height = 0.0;                  ///< how deep the height map looks (_Parallax)
+    bool transparent = false;             ///< drawn see-through by its alpha
+    bool cutout = false;                  ///< pixels whose alpha is under `cutoff` are left out
+    double cutoff = 0.5;
+    bool doubleSided = false;             ///< both faces are drawn
+    QStringList keywords;                 ///< the shader keywords turned on (_EMISSION, ...)
+    bool listsKeywords = false;           ///< the file says which keywords are on (keywords may be empty)
     QHash<QString, UnityColor> colors;     ///< every colour the file lists, by property name
     QHash<QString, UnityTexture> textures; ///< every texture slot, set or not
     QHash<QString, double> floats;         ///< every number

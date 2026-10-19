@@ -3,6 +3,7 @@
 #include "core/model/FileDiff.h"
 #include "core/preview/UnityMaterial.h"
 #include "core/resources/ResourcePaths.h"
+#include "ui/preview/SurfaceMap.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/ImageCompareView.h"
@@ -164,6 +165,70 @@ Material:
             "      name: M_Camel\n    second: {fileID: 2100000, guid: ABCD, type: 2}\n  - first:\n      type: UnityEngine:Mesh\n"
             "      name: SM_Camel\n    second: {fileID: 0, guid: ffff, type: 2}\n  materials:\n    materialImportMode: 2\n");
         QCOMPARE(assigned, (QHash<QString, QString>{{QStringLiteral("M_Camel"), QStringLiteral("abcd")}}));
+    }
+
+    void unityMaterialsKeepTheirMapsAndModes()
+    {
+        // URP Lit: a metallic map with smoothness in its alpha scaled by _Smoothness, an occlusion map,
+        // cut out, both faces, and an emission colour that stays dark while _EMISSION is off.
+        const QByteArray urp = "Material:\n  m_Name: Leaves\n  m_ValidKeywords:\n  - _ALPHATEST_ON\n  - _NORMALMAP\n"
+                               "  m_InvalidKeywords: []\n  m_SavedProperties:\n    m_TexEnvs:\n"
+                               "    - _BaseMap:\n        m_Texture: {fileID: 2800000, guid: aaaa, type: 3}\n"
+                               "    - _MetallicGlossMap:\n        m_Texture: {fileID: 2800000, guid: bbbb, type: 3}\n"
+                               "    - _OcclusionMap:\n        m_Texture: {fileID: 2800000, guid: cccc, type: 3}\n"
+                               "    m_Floats:\n    - _AlphaClip: 1\n    - _Cull: 0\n    - _Cutoff: 0.3\n"
+                               "    - _OcclusionStrength: 0.5\n    - _Smoothness: 0.8\n    - _Surface: 0\n"
+                               "    m_Colors:\n    - _EmissionColor: {r: 1, g: 0, b: 0, a: 1}\n";
+        const core::UnityMaterial leaves = core::UnityMaterials::parse(urp);
+        QVERIFY(leaves.listsKeywords);
+        QCOMPARE(leaves.keywords, (QStringList{QStringLiteral("_ALPHATEST_ON"), QStringLiteral("_NORMALMAP")}));
+        QVERIFY(leaves.cutout);
+        QVERIFY(!leaves.transparent);
+        QCOMPARE(leaves.cutoff, 0.3);
+        QVERIFY(leaves.doubleSided);
+        QCOMPARE(leaves.emission, (core::UnityColor{0, 0, 0, 1}));
+        QCOMPARE(leaves.metallicMap.guid, QStringLiteral("bbbb"));
+        QVERIFY(leaves.maskSmoothness);
+        QVERIFY(!leaves.maskOcclusion);
+        QCOMPARE(leaves.smoothnessRange, QPointF(0, 0.8));
+        QCOMPARE(leaves.occlusionMap.guid, QStringLiteral("cccc"));
+        QCOMPARE(leaves.occlusionRange, QPointF(0.5, 1));
+        QVERIFY(ui::SurfaceMap::needed(leaves));
+
+        // HDRP: the mask map carries occlusion too, each part remapped; Built-in's Fade is see-through.
+        const core::UnityMaterial hdrp = core::UnityMaterials::parse(
+            "Material:\n  m_SavedProperties:\n    m_TexEnvs:\n    - _MaskMap:\n        m_Texture: {fileID: 2800000, guid: dddd, type: 3}\n"
+            "    m_Floats:\n    - _DoubleSidedEnable: 1\n    - _SmoothnessRemapMax: 0.6\n    - _AORemapMin: 0.2\n");
+        QVERIFY(hdrp.maskSmoothness && hdrp.maskOcclusion);
+        QCOMPARE(hdrp.smoothnessRange, QPointF(0, 0.6));
+        QCOMPARE(hdrp.occlusionRange, QPointF(0.2, 1));
+        QVERIFY(hdrp.doubleSided);
+        const core::UnityMaterial fade = core::UnityMaterials::parse(
+            "Material:\n  m_ShaderKeywords: _EMISSION\n  m_SavedProperties:\n    m_Floats:\n    - _Mode: 2\n"
+            "    m_Colors:\n    - _Color: {r: 1, g: 1, b: 1, a: 0.5}\n    - _EmissionColor: {r: 0, g: 1, b: 0, a: 1}\n");
+        QVERIFY(fade.transparent);
+        QCOMPARE(fade.opacity, 0.5);
+        QCOMPARE(fade.emission, (core::UnityColor{0, 1, 0, 1}));
+        QVERIFY(!ui::SurfaceMap::needed(fade));
+
+        // The made picture: metallic from red, roughness from alpha within the range, occlusion
+        // from the occlusion map's green within its range.
+        QTemporaryDir dir;
+        QImage mask(4, 4, QImage::Format_ARGB32);
+        mask.fill(qRgba(255, 0, 0, 255));
+        QImage occlusion(4, 4, QImage::Format_ARGB32);
+        occlusion.fill(qRgba(0, 0, 0, 255));
+        QVERIFY(mask.save(dir.filePath(QStringLiteral("mask.png"))));
+        QVERIFY(occlusion.save(dir.filePath(QStringLiteral("ao.png"))));
+        const QHash<QString, QString> assets{{QStringLiteral("bbbb"), dir.filePath(QStringLiteral("mask.png"))},
+                                             {QStringLiteral("cccc"), dir.filePath(QStringLiteral("ao.png"))}};
+        const QImage made = ui::SurfaceMap::make(leaves, assets);
+        QCOMPARE(made.size(), QSize(4, 4));
+        const QRgb pixel = made.pixel(1, 1);
+        QCOMPARE(qRed(pixel), 255);
+        QCOMPARE(qGreen(pixel), 51);  // 1 - 0.8
+        QCOMPARE(qBlue(pixel), 128);  // 0.5 + 0.5 * 0
+        QVERIFY(ui::SurfaceMap::make(leaves, {}).isNull());
     }
 
     void initTestCase();

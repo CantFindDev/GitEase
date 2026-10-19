@@ -164,22 +164,46 @@ Item {
         event.accepted = true
     }
 
+    // A map of a Unity material, tiled like its base map, as every map is in Unity's Lit shaders.
+    component MapTexture: Texture {
+        property Texture base
+        scaleU: base ? base.scaleU : 1
+        scaleV: base ? base.scaleV : 1
+        positionU: base ? base.positionU : 0
+        positionV: base ? base.positionV : 0
+    }
+
     // A Unity material as Qt draws it, from a look (see beforeSphere): on a ball, or on a model's
-    // part in place of the material the model file holds.
+    // part in place of the material the model file holds. Metalness, roughness and occlusion come
+    // from one made picture (surfaceMap: red, green and blue), which then carries the numbers too.
     component LookMaterial: PrincipledMaterial {
         id: lookMaterial
         property var look: ({})
+        readonly property bool hasSurface: !!look.surfaceMap
         lighting: root.lit && !look.unlit ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
         baseColor: look.baseColor || "white"
         baseColorMap: look.baseMap ? baseTexture : null
-        metalness: look.metalness !== undefined ? look.metalness : 0
-        roughness: look.roughness !== undefined ? look.roughness : 0.5
+        metalness: hasSurface ? 1 : (look.metalness !== undefined ? look.metalness : 0)
+        roughness: hasSurface ? 1 : (look.roughness !== undefined ? look.roughness : 0.5)
+        metalnessMap: hasSurface ? surfaceTexture : null
+        metalnessChannel: Material.R
+        roughnessMap: hasSurface ? surfaceTexture : null
+        roughnessChannel: Material.G
+        occlusionMap: hasSurface ? surfaceTexture : null
+        occlusionChannel: Material.B
+        occlusionAmount: 1
         normalMap: look.normalMap ? normalTexture : null
         normalStrength: look.normalStrength !== undefined ? look.normalStrength : 1
+        heightMap: look.heightMap ? heightTexture : null
+        heightChannel: Material.G
+        heightAmount: look.height || 0
         emissiveFactor: look.emission ? Qt.vector3d(look.emission.r, look.emission.g, look.emission.b) : Qt.vector3d(0, 0, 0)
         emissiveMap: look.emissionMap ? emissionTexture : null
         opacity: look.opacity !== undefined ? look.opacity : 1
-        alphaMode: opacity < 1 ? PrincipledMaterial.Blend : PrincipledMaterial.Default
+        alphaMode: look.alphaMode === "blend" ? PrincipledMaterial.Blend
+                 : look.alphaMode === "mask" ? PrincipledMaterial.Mask : PrincipledMaterial.Opaque
+        alphaCutoff: look.cutoff !== undefined ? look.cutoff : 0.5
+        cullMode: look.doubleSided ? Material.NoCulling : Material.BackFaceCulling
         Texture {
             id: baseTexture
             source: lookMaterial.look.baseMap || ""
@@ -188,17 +212,25 @@ Item {
             positionU: lookMaterial.look.offset ? lookMaterial.look.offset.x : 0
             positionV: lookMaterial.look.offset ? lookMaterial.look.offset.y : 0
         }
-        Texture {
+        MapTexture {
             id: normalTexture
+            base: baseTexture
             source: lookMaterial.look.normalMap || ""
-            scaleU: baseTexture.scaleU
-            scaleV: baseTexture.scaleV
         }
-        Texture {
+        MapTexture {
             id: emissionTexture
+            base: baseTexture
             source: lookMaterial.look.emissionMap || ""
-            scaleU: baseTexture.scaleU
-            scaleV: baseTexture.scaleV
+        }
+        MapTexture {
+            id: surfaceTexture
+            base: baseTexture
+            source: lookMaterial.look.surfaceMap || ""
+        }
+        MapTexture {
+            id: heightTexture
+            base: baseTexture
+            source: lookMaterial.look.heightMap || ""
         }
     }
     Component {
@@ -296,11 +328,20 @@ Item {
         View3D {
             anchors.fill: parent
             camera: camera
+            // Lit the way an engine lights it: by the studio around it (studio.hdr, made by
+            // tools/make-studio-light.py), which turns with the camera so the side you look at is
+            // always the lit one, plus one lamp for shape. Light from a picture spreads reflections
+            // the way Unity's does; lamps alone give small hard highlights on black, which looks glossy.
             environment: SceneEnvironment {
                 backgroundMode: SceneEnvironment.Color
                 clearColor: root.backgroundColor
                 antialiasingMode: SceneEnvironment.MSAA
                 antialiasingQuality: SceneEnvironment.High
+                lightProbe: Texture { source: "studio.hdr" }
+                probeExposure: 0.8
+                probeOrientation: Qt.vector3d(0, root.yaw, 0)
+                tonemapMode: SceneEnvironment.TonemapModeLinear
+                specularAAEnabled: true
             }
 
             Node {
@@ -318,21 +359,13 @@ Item {
                     clipNear: Math.max(root.distance - root.radius * 4, root.distance / 1000)
                     clipFar: root.distance + root.radius * 4
 
-                    // Light from just over the viewer's shoulder, so the side facing you is lit.
+                    // From above and to the left of the viewer, like the studio's key light:
+                    // highlights fall on the model's edges, not the middle of what you look at.
                     DirectionalLight {
-                        eulerRotation: Qt.vector3d(-25, -20, 0)
-                        brightness: 0.75
+                        eulerRotation: Qt.vector3d(-40, -35, 0)
+                        brightness: 0.8
                     }
                 }
-            }
-            // A softer light from above and one from below, so no side of the model is black.
-            DirectionalLight {
-                eulerRotation: Qt.vector3d(-70, 30, 0)
-                brightness: 0.35
-            }
-            DirectionalLight {
-                eulerRotation: Qt.vector3d(60, -150, 0)
-                brightness: 0.2
             }
 
             ModelLoader {

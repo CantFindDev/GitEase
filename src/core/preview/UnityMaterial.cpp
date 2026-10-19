@@ -59,8 +59,10 @@ QString colourOf(const UnityMaterial &material, const UnityShader &shader, const
     return {};
 }
 
-/// See colourOf. A texture slot the material lists but leaves empty takes no default: someone emptied it.
-bool textureOf(const UnityMaterial &material, const UnityShader &shader, const QStringList &names, UnityTexture *out)
+/// See colourOf; `chosen` gets the slot's name. A texture slot the material lists but leaves empty
+/// takes no default: someone emptied it.
+bool textureOf(const UnityMaterial &material, const UnityShader &shader, const QStringList &names, UnityTexture *out,
+               QString *chosen = nullptr)
 {
     for (const QString &name : names) {
         UnityTexture texture = material.textures.value(name);
@@ -68,6 +70,8 @@ bool textureOf(const UnityMaterial &material, const UnityShader &shader, const Q
             texture.guid = shader.textures.value(name);
         if (!texture.guid.isEmpty()) {
             *out = texture;
+            if (chosen)
+                *chosen = name;
             return true;
         }
     }
@@ -84,6 +88,26 @@ bool numberOf(const UnityMaterial &material, const UnityShader &shader, const QS
         }
     }
     return false;
+}
+
+/// The number `name` from Unity's own Lit shaders (Built-in, URP, HDRP), or `fallback`. A shader in
+/// the project counts it only when it declares it: a material keeps the numbers of every shader it
+/// ever had, and a leftover "_Mode" from the Standard shader means nothing to a custom one.
+double litNumber(const UnityMaterial &material, const UnityShader &shader, const char *name, double fallback)
+{
+    const QString key = QString::fromLatin1(name);
+    if (shader.ok && !shader.floats.contains(key))
+        return fallback;
+    return material.floats.contains(key) ? material.floats.value(key) : shader.floats.value(key, fallback);
+}
+
+/// See litNumber, for a texture slot.
+bool litTexture(const UnityMaterial &material, const UnityShader &shader, const char *name, UnityTexture *out)
+{
+    const QString key = QString::fromLatin1(name);
+    if (shader.ok && !shader.textures.contains(key))
+        return false;
+    return textureOf(material, shader, {key}, out);
 }
 
 /// `names` as a list, for the standard names Unity's pipelines use.
@@ -141,24 +165,87 @@ void choose(UnityMaterial &material, const UnityShader &shader)
     const bool marked = shader.markedColor && colour == shader.baseColor.value(0);
     if (!material.baseMap.guid.isEmpty() && !isUsualName(colour) && !marked)
         material.baseColor = {};
-    // A see-through surface: the colour's alpha, and less again for glass that shows what is behind it.
-    material.opacity = shader.transparent ? std::clamp(material.baseColor.a * shader.opacity, 0.0, 1.0) : 1.0;
+    // See-through or cut out: the shader's own settings, else the Lit shaders' (Built-in _Mode 1 is
+    // Cutout and 2 and 3 Fade and Transparent; URP _Surface and _AlphaClip; HDRP _SurfaceType and
+    // _AlphaCutoffEnable).
+    const double mode = litNumber(material, shader, "_Mode", 0);
+    material.transparent = shader.transparent || mode >= 2 || litNumber(material, shader, "_Surface", 0) == 1
+                           || litNumber(material, shader, "_SurfaceType", 0) == 1;
+    // The colour's alpha, and less again for glass that shows what is behind it.
+    material.opacity = material.transparent ? std::clamp(material.baseColor.a * shader.opacity, 0.0, 1.0) : 1.0;
+    material.cutout = !material.transparent
+                      && (shader.cutout || mode == 1 || litNumber(material, shader, "_AlphaClip", 0) >= 0.5
+                          || litNumber(material, shader, "_AlphaCutoffEnable", 0) >= 0.5);
+    material.cutoff = std::clamp(litNumber(material, shader, "_Cutoff", litNumber(material, shader, "_AlphaCutoff", 0.5)), 0.0, 1.0);
+    // URP's _Cull 0 is Both; HDRP says it with _DoubleSidedEnable.
+    material.doubleSided = shader.doubleSided || litNumber(material, shader, "_Cull", 2) == 0
+                           || litNumber(material, shader, "_DoubleSidedEnable", 0) >= 0.5;
     material.normalMap = {};
     textureOf(material, shader, one(shader.normalMap) + namesOf({"_BumpMap", "_NormalMap"}), &material.normalMap);
     material.normalStrength = 1.0;
     numberOf(material, shader, namesOf({"_BumpScale", "_NormalScale"}), &material.normalStrength);
     material.emission = {0.0, 0.0, 0.0, 1.0};
-    colourOf(material, shader, one(shader.emission) + namesOf({"_EmissionColor", "_EmissiveColor"}), &material.emission);
+    const QString emission = colourOf(material, shader, one(shader.emission) + namesOf({"_EmissionColor", "_EmissiveColor"}), &material.emission);
     material.emissionMap = {};
     textureOf(material, shader, one(shader.emissionMap) + namesOf({"_EmissionMap", "_EmissiveColorMap"}), &material.emissionMap);
+    // Built-in and URP Lit glow only with the _EMISSION keyword on; the colour stays in the file when it is off.
+    if (!shader.ok && material.listsKeywords && emission == QLatin1StringView("_EmissionColor")
+        && !material.keywords.contains(QLatin1StringView("_EMISSION"))) {
+        material.emission = {0.0, 0.0, 0.0, 1.0};
+        material.emissionMap = {};
+    }
     material.metallic = 0.0;
     numberOf(material, shader, one(shader.metallic) + namesOf({"_Metallic"}), &material.metallic);
     material.metallic = std::clamp(material.metallic, 0.0, 1.0);
     material.smoothness = 0.5;
     numberOf(material, shader, one(shader.smoothness) + namesOf({"_Smoothness", "_Glossiness"}), &material.smoothness);
     material.smoothness = std::clamp(material.smoothness, 0.0, 1.0);
+
+    // Metallic, smoothness and occlusion from textures. The Lit shaders read metallic from the map's
+    // red and smoothness from its alpha (or the base map's alpha, "Albedo Alpha"), scaled by
+    // _Smoothness in URP and _GlossMapScale in Built-in; HDRP's mask map remaps each between a low
+    // and a high value and carries the occlusion in its green.
     material.metallicMap = {};
-    textureOf(material, shader, one(shader.metallicMap) + namesOf({"_MetallicGlossMap", "_MaskMap"}), &material.metallicMap);
+    QString mask;
+    textureOf(material, shader, one(shader.metallicMap) + namesOf({"_MetallicGlossMap", "_MaskMap"}), &material.metallicMap, &mask);
+    const bool hdrp = mask == QLatin1StringView("_MaskMap");
+    const double scale = std::clamp(material.floats.contains(QStringLiteral("_Smoothness")) ? material.smoothness
+                                                                                               : litNumber(material, shader, "_GlossMapScale", 1),
+                                    0.0, 1.0);
+    material.metallicRange = {0.0, 1.0};
+    material.smoothnessRange = {0.0, scale};
+    material.occlusionRange = {0.0, 1.0};
+    material.maskOcclusion = false;
+    material.maskSmoothness = false;
+    if (!material.metallicMap.guid.isEmpty()) {
+        if (shader.ok && !shader.metallicMap.isEmpty()) {
+            // A graph's own map: smoothness from its alpha only when the graph wires it there too.
+            material.maskSmoothness = shader.smoothnessMap == shader.metallicMap;
+            material.smoothnessRange = {0.0, 1.0};
+        } else if (hdrp) {
+            material.maskSmoothness = true;
+            material.maskOcclusion = true;
+            material.metallicRange = {litNumber(material, shader, "_MetallicRemapMin", 0), litNumber(material, shader, "_MetallicRemapMax", 1)};
+            material.smoothnessRange = {litNumber(material, shader, "_SmoothnessRemapMin", 0),
+                                        litNumber(material, shader, "_SmoothnessRemapMax", 1)};
+            material.occlusionRange = {litNumber(material, shader, "_AORemapMin", 0), litNumber(material, shader, "_AORemapMax", 1)};
+        } else {
+            material.maskSmoothness = true;
+        }
+    }
+    material.smoothnessFromBaseAlpha = !hdrp && !material.baseMap.guid.isEmpty()
+                                       && litNumber(material, shader, "_SmoothnessTextureChannel", 0) == 1;
+    if (material.smoothnessFromBaseAlpha)
+        material.maskSmoothness = false;
+    material.occlusionMap = {};
+    if (!material.maskOcclusion && litTexture(material, shader, "_OcclusionMap", &material.occlusionMap)) {
+        const double strength = std::clamp(litNumber(material, shader, "_OcclusionStrength", 1), 0.0, 1.0);
+        material.occlusionRange = {1.0 - strength, 1.0};
+    }
+    material.heightMap = {};
+    material.height = 0.0;
+    if (litTexture(material, shader, "_ParallaxMap", &material.heightMap))
+        material.height = std::clamp(litNumber(material, shader, "_Parallax", 0.02), 0.0, 0.1);
 }
 
 /// What a Shader Graph draws with: its properties' defaults, and for each block of the surface the
@@ -172,8 +259,17 @@ UnityShader fromGraph(const ShaderGraph &graph)
     for (const ShaderGraphTarget &target : graph.targets) {
         shader.unlit = shader.unlit || target.subTarget.contains(QLatin1StringView("Unlit"));
         for (const auto &[setting, value] : target.settings) {
+            const bool on = value == QLatin1StringView("1") || value == QLatin1StringView("true");
             if (setting == QLatin1StringView("m_SurfaceType") && value == QLatin1StringView("1"))
                 shader.transparent = true;
+            // URP and Built-in say m_AlphaClip and m_RenderFace (0 is Both); HDRP m_AlphaTest and
+            // m_DoubleSidedMode (anything but 0 draws both faces).
+            else if ((setting == QLatin1StringView("m_AlphaClip") || setting == QLatin1StringView("m_AlphaTest")) && on)
+                shader.cutout = true;
+            else if ((setting == QLatin1StringView("m_RenderFace") && value == QLatin1StringView("0"))
+                     || (setting == QLatin1StringView("m_DoubleSidedMode") && value != QLatin1StringView("0"))
+                     || (setting == QLatin1StringView("m_TwoSided") && on))
+                shader.doubleSided = true;
         }
     }
     // Glass: a see-through graph that draws what is behind it (Scene Color) looks clear in Unity.
@@ -264,6 +360,7 @@ UnityShader fromGraph(const ShaderGraph &graph)
     shader.metallic = wiredInto(".Metallic", 1).numbers.value(0);
     shader.metallicMap = wiredInto(".Metallic", 3).textures.value(0);
     shader.smoothness = wiredInto(".Smoothness", 1).numbers.value(0);
+    shader.smoothnessMap = wiredInto(".Smoothness", 3).textures.value(0);
     return shader;
 }
 
@@ -338,7 +435,7 @@ UnityMaterial UnityMaterials::parse(const QByteArray &text)
     if (lines.isEmpty() || !text.contains("Material:"))
         return material;
 
-    enum class Section { None, Textures, Floats, Colors };
+    enum class Section { None, Textures, Floats, Colors, Keywords };
     Section section = Section::None;
     QString textureName; // the texture slot whose m_Texture / m_Scale / m_Offset lines follow
     QHash<QString, UnityTexture> textures;
@@ -351,11 +448,25 @@ UnityMaterial UnityMaterials::parse(const QByteArray &text)
         if (line.endsWith(QLatin1Char('\r')))
             line.chop(1);
         const QString trimmed = line.trimmed();
+        if (section == Section::Keywords && !trimmed.startsWith(QLatin1StringView("- ")))
+            section = Section::None;
         if (trimmed.startsWith(QLatin1StringView("m_Name:")) && material.name.isEmpty())
             material.name = trimmed.mid(7).trimmed();
         else if (trimmed.startsWith(QLatin1StringView("m_Shader:")) && material.shaderGuid.isEmpty())
             material.shaderGuid = guidIn(trimmed);
-        else if (trimmed == QLatin1StringView("m_TexEnvs:"))
+        else if (trimmed.startsWith(QLatin1StringView("m_ShaderKeywords:"))) {
+            // Before Unity 2021.2: "m_ShaderKeywords: _EMISSION _NORMALMAP".
+            material.listsKeywords = true;
+            material.keywords << trimmed.mid(17).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        } else if (trimmed.startsWith(QLatin1StringView("m_ValidKeywords:"))) {
+            // Since 2021.2 a list of its own, "[]" when empty.
+            material.listsKeywords = true;
+            section = Section::Keywords;
+            continue;
+        } else if (section == Section::Keywords && trimmed.startsWith(QLatin1StringView("- "))) {
+            material.keywords << trimmed.mid(2).trimmed();
+            continue;
+        } else if (trimmed == QLatin1StringView("m_TexEnvs:"))
             section = Section::Textures;
         else if (trimmed == QLatin1StringView("m_Floats:"))
             section = Section::Floats;
