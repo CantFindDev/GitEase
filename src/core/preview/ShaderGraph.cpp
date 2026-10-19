@@ -478,6 +478,7 @@ ShaderGraph ShaderGraphs::parse(const QByteArray &text)
         node.title = object.value(QLatin1StringView("m_Name")).toString();
         node.group = refId(object.value(QLatin1StringView("m_Group")));
         node.context = contextOf.value(id);
+        node.descriptor = object.value(QLatin1StringView("m_SerializedDescriptor")).toString();
         const QJsonObject drawState = object.value(QLatin1StringView("m_DrawState")).toObject();
         node.expanded = drawState.value(QLatin1StringView("m_Expanded")).toBool(true);
         const QJsonObject rect = drawState.value(QLatin1StringView("m_Position")).toObject();

@@ -36,6 +36,11 @@ public:
     // An empty file means that side doesn't exist (new or deleted model).
     void showModels(const QString &beforeFile, const QString &afterFile, const QString &beforeTitle,
                     const QString &afterTitle);
+    /// Draws the models' parts with the materials a Unity project gives them: `model` is the
+    /// model's file in the project, whose .meta and nearby .mat files are read; `assets` the
+    /// project's files by id (UnityMaterials::assetsByGuid). An empty `model` draws the materials
+    /// the model file itself holds. Call it before showModels, and again when `assets` arrive.
+    void setUnityProject(const QString &model, const QHash<QString, QString> &assets);
     // Lets go of both models, for when the preview moves on to something else.
     void clear();
     /// Shows Unity materials on balls: `before` and/or `after` (an empty one has no side). `assets`
@@ -83,6 +88,8 @@ private:
     void measure(bool after);
     // "Size was 2 × 1.5 × 0.8, now 2 × 1.8 × 0.8 · Triangles: was 12, now 40".
     void updateSummary();
+    // Finds the Unity materials for one side's parts, off the GUI thread, and hands them to the scene.
+    void findUnityMaterials(bool after);
     // Hands the scene the theme's colours and spacing, which may have been reloaded meanwhile.
     void applyTheme();
 
@@ -105,6 +112,8 @@ private:
     QStringList m_knownAnimations; ///< the scene's animation names when the bar was last filled
     Side m_before;
     Side m_after;
+    QString m_unityModel;              ///< the model's file in its Unity project, or empty
+    QHash<QString, QString> m_assets;  ///< that project's files by id
 };
 
 } // namespace gitease::ui

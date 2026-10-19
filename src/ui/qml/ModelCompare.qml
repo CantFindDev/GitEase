@@ -24,8 +24,8 @@ Item {
     property bool useMaterials: true
     property bool lit: true
     // A material shown on a sphere instead of a model (a Unity .mat): an object with baseColor,
-    // baseMap, tiling, offset, normalMap, normalStrength, emission, emissionMap, metalness and
-    // roughness; null for a model.
+    // baseMap, tiling, offset, normalMap, normalStrength, emission, emissionMap, metalness,
+    // roughness, unlit and opacity; null for a model.
     property var beforeSphere: null
     property var afterSphere: null
     // The bones of a skinned model, drawn over it in boneColor.
@@ -121,6 +121,19 @@ Item {
         pitch = Math.max(-89, Math.min(89, pitch - dPitch))
     }
 
+    // The names one side's model file gives its materials.
+    function materialNames(after) {
+        return (after ? afterView : beforeView).materialNames
+    }
+
+    // Draws one side's parts with the project's own materials: `looks` holds a look like a ball's
+    // by the name of the file's material it replaces.
+    function setLooks(after, looks) {
+        const view = after ? afterView : beforeView
+        view.looks = looks || ({})
+        view.applyMaterialMode()
+    }
+
     // Moves the camera nearer or further by `factor`.
     function zoomBy(factor) {
         zoom = Math.max(0.05, Math.min(50, zoom * factor))
@@ -151,6 +164,48 @@ Item {
         event.accepted = true
     }
 
+    // A Unity material as Qt draws it, from a look (see beforeSphere): on a ball, or on a model's
+    // part in place of the material the model file holds.
+    component LookMaterial: PrincipledMaterial {
+        id: lookMaterial
+        property var look: ({})
+        lighting: root.lit && !look.unlit ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
+        baseColor: look.baseColor || "white"
+        baseColorMap: look.baseMap ? baseTexture : null
+        metalness: look.metalness !== undefined ? look.metalness : 0
+        roughness: look.roughness !== undefined ? look.roughness : 0.5
+        normalMap: look.normalMap ? normalTexture : null
+        normalStrength: look.normalStrength !== undefined ? look.normalStrength : 1
+        emissiveFactor: look.emission ? Qt.vector3d(look.emission.r, look.emission.g, look.emission.b) : Qt.vector3d(0, 0, 0)
+        emissiveMap: look.emissionMap ? emissionTexture : null
+        opacity: look.opacity !== undefined ? look.opacity : 1
+        alphaMode: opacity < 1 ? PrincipledMaterial.Blend : PrincipledMaterial.Default
+        Texture {
+            id: baseTexture
+            source: lookMaterial.look.baseMap || ""
+            scaleU: lookMaterial.look.tiling ? lookMaterial.look.tiling.x : 1
+            scaleV: lookMaterial.look.tiling ? lookMaterial.look.tiling.y : 1
+            positionU: lookMaterial.look.offset ? lookMaterial.look.offset.x : 0
+            positionV: lookMaterial.look.offset ? lookMaterial.look.offset.y : 0
+        }
+        Texture {
+            id: normalTexture
+            source: lookMaterial.look.normalMap || ""
+            scaleU: baseTexture.scaleU
+            scaleV: baseTexture.scaleV
+        }
+        Texture {
+            id: emissionTexture
+            source: lookMaterial.look.emissionMap || ""
+            scaleU: baseTexture.scaleU
+            scaleV: baseTexture.scaleV
+        }
+    }
+    Component {
+        id: lookMaterialMaker
+        LookMaterial {}
+    }
+
     // One side: a scene of its own with a camera that follows the shared numbers.
     component SideView: Item {
         id: side
@@ -163,6 +218,9 @@ Item {
         property bool isAfter: false
         property var extent: null // {lo, hi}, set through root.setExtent
         property var originals: [] // each loaded part's own materials: [{model, materials}]
+        property var looks: ({}) // the project's own materials by the name of the file's material, set through root.setLooks
+        property var lookMaterials: ({}) // the LookMaterial made for each of those names
+        readonly property var materialNames: loader.materials
         readonly property alias pivotRight: pivot.right
         readonly property alias pivotUp: pivot.up
         readonly property var animations: loader.animations
@@ -197,11 +255,25 @@ Item {
                     entry.model.materials = [clay]
                     continue
                 }
-                entry.model.materials = entry.materials
+                const shown = []
                 for (const material of entry.materials) {
+                    const look = material ? side.looks[material.objectName] : undefined
+                    if (look) {
+                        let made = side.lookMaterials[material.objectName]
+                        if (!made) {
+                            made = lookMaterialMaker.createObject(loader, {look: look})
+                            side.lookMaterials[material.objectName] = made
+                        } else {
+                            made.look = look
+                        }
+                        shown.push(made)
+                        continue
+                    }
                     if (material && material.lighting !== undefined)
                         material.lighting = root.lit ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
+                    shown.push(material)
                 }
+                entry.model.materials = shown
             }
         }
         Connections {
@@ -211,7 +283,15 @@ Item {
         }
         Layout.fillWidth: true
         Layout.fillHeight: true
-        onSourceChanged: { extent = null; originals = [] }
+        onSourceChanged: { extent = null; originals = []; forgetLooks() }
+
+        // Lets go of the project's materials, for another file.
+        function forgetLooks() {
+            for (const name in lookMaterials)
+                lookMaterials[name].destroy()
+            lookMaterials = ({})
+            looks = ({})
+        }
 
         View3D {
             anchors.fill: parent
@@ -263,6 +343,7 @@ Item {
                 onStatusChanged: {
                     if (status === ModelLoader.Success) {
                         side.originals = []
+                        side.forgetLooks()
                         side.applyMaterialMode()
                         root.sideLoaded(side.isAfter, true, "", boneCount, animations.length)
                     } else if (status === ModelLoader.Error) {
@@ -284,38 +365,9 @@ Item {
                 visible: side.hasSphere
                 source: "#Sphere"
                 materials: [root.useMaterials ? sphereMaterial : clay]
-                PrincipledMaterial {
+                LookMaterial {
                     id: sphereMaterial
-                    readonly property var look: side.sphere || ({})
-                    lighting: root.lit ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
-                    baseColor: look.baseColor || "white"
-                    baseColorMap: look.baseMap ? baseTexture : null
-                    metalness: look.metalness !== undefined ? look.metalness : 0
-                    roughness: look.roughness !== undefined ? look.roughness : 0.5
-                    normalMap: look.normalMap ? normalTexture : null
-                    normalStrength: look.normalStrength !== undefined ? look.normalStrength : 1
-                    emissiveFactor: look.emission ? Qt.vector3d(look.emission.r, look.emission.g, look.emission.b) : Qt.vector3d(0, 0, 0)
-                    emissiveMap: look.emissionMap ? emissionTexture : null
-                }
-                Texture {
-                    id: baseTexture
-                    source: sphereMaterial.look.baseMap || ""
-                    scaleU: sphereMaterial.look.tiling ? sphereMaterial.look.tiling.x : 1
-                    scaleV: sphereMaterial.look.tiling ? sphereMaterial.look.tiling.y : 1
-                    positionU: sphereMaterial.look.offset ? sphereMaterial.look.offset.x : 0
-                    positionV: sphereMaterial.look.offset ? sphereMaterial.look.offset.y : 0
-                }
-                Texture {
-                    id: normalTexture
-                    source: sphereMaterial.look.normalMap || ""
-                    scaleU: baseTexture.scaleU
-                    scaleV: baseTexture.scaleV
-                }
-                Texture {
-                    id: emissionTexture
-                    source: sphereMaterial.look.emissionMap || ""
-                    scaleU: baseTexture.scaleU
-                    scaleV: baseTexture.scaleV
+                    look: side.sphere || ({})
                 }
             }
             } // sceneRoot

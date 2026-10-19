@@ -1,4 +1,5 @@
 #include "core/preview/ShaderGraph.h"
+#include "core/preview/UnityMaterial.h"
 #include "support/ShaderGraphDemo.h"
 
 #include <QDir>
@@ -428,6 +429,26 @@ private slots:
         QCOMPARE(changes.notes.size(), 1);
         QVERIFY(changes.targets.isEmpty());
         QCOMPARE(now.node(QStringLiteral("node-speed"))->title, QStringLiteral("Wave Speed"));
+    }
+
+    /// A material on a Shader Graph is drawn with the properties wired into the graph's blocks:
+    /// the made-up ocean's Base Color is a blend of its deep and shallow colours, the nearest first
+    /// in the file's order, and its normal map is "_WaveNormals" through a Sample Texture 2D.
+    void aMaterialFollowsItsGraph()
+    {
+        const UnityShader shader = UnityMaterials::parseShader(QStringLiteral("Ocean.shadergraph"), gitease::test::demoShaderGraph(true));
+        QVERIFY(shader.ok);
+        QVERIFY(!shader.unlit);
+        QCOMPARE(shader.baseColor, (QStringList{QStringLiteral("_DeepColour"), QStringLiteral("_ShallowColour")}));
+        QCOMPARE(shader.normalMap, QStringLiteral("_WaveNormals"));
+        QCOMPARE(shader.floats.value(QStringLiteral("_WaveSpeed")), 0.8);
+        // A material that never changed the colour gets the graph's default; one that did, its own.
+        const UnityMaterial untouched = UnityMaterials::withShader(UnityMaterials::parse("Material:\n  m_Name: Ocean\n"), shader);
+        QCOMPARE(untouched.baseColor, (UnityColor{0.04, 0.18, 0.34, 1}));
+        const UnityMaterial changed = UnityMaterials::withShader(
+            UnityMaterials::parse("Material:\n  m_SavedProperties:\n    m_Colors:\n    - _DeepColour: {r: 1, g: 0, b: 0, a: 1}\n"), shader);
+        QCOMPARE(changed.baseColor, (UnityColor{1, 0, 0, 1}));
+        QVERIFY(!UnityMaterials::parseShader(QStringLiteral("Ocean.shadergraph"), "not a graph").ok);
     }
 
     void namesThingsInWords()

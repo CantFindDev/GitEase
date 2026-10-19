@@ -28,6 +28,7 @@ class ModelLoader : public QQuick3DNode {
     Q_PROPERTY(QString errorString READ errorString NOTIFY statusChanged)
     Q_PROPERTY(QStringList animations READ animations NOTIFY statusChanged)
     Q_PROPERTY(int boneCount READ boneCount NOTIFY statusChanged)
+    Q_PROPERTY(QStringList materials READ materials NOTIFY statusChanged)
     Q_PROPERTY(QString animation READ animation WRITE setAnimation NOTIFY animationChanged)
     Q_PROPERTY(qreal animationLength READ animationLength NOTIFY animationChanged)
     Q_PROPERTY(qreal time READ time WRITE setTime NOTIFY timeChanged)
@@ -49,6 +50,8 @@ public:
     QStringList animations() const;
     /// How many bones the model's skins move.
     int boneCount() const { return int(m_bones.size()); }
+    /// The names the file gives its materials, each once; every material object is named after its own.
+    QStringList materials() const { return m_materials; }
 
     /// The animation asked for; empty, or a name the file lacks, stands the model in its rest pose.
     QString animation() const { return m_wanted; }
@@ -112,6 +115,7 @@ private:
     QList<Clip> m_clips;
     QList<Rest> m_rest;
     QList<Bone> m_bones;
+    QStringList m_materials;
     QString m_wanted;
     int m_current = -1; ///< m_wanted's place in m_clips, or -1
     qreal m_time = 0;

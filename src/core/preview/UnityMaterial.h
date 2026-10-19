@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QPointF>
 #include <QString>
+#include <QStringList>
 
 namespace gitease::core {
 
@@ -23,12 +24,39 @@ struct UnityTexture {
     QPointF offset{0.0, 0.0};
 };
 
+/// Which of a shader's properties make up the parts of a surface GitEase draws, and the defaults a
+/// material that never changed a property gets. Read from a Shader Graph (by following the wires
+/// back from its Base Color, Emission, ... blocks) or from a hand-written .shader file's Properties.
+/// A part's name is empty when the shader gives none.
+struct UnityShader {
+    bool ok = false;            ///< the text read as a shader
+    bool unlit = false;         ///< it draws without light
+    bool transparent = false;   ///< it is drawn see-through, by its alpha
+    double opacity = 1.0;       ///< how much of the alpha shows: less for glass that draws what is behind it
+    QStringList baseColor;      ///< the colours that feed the surface's colour, the likeliest first
+    bool markedColor = false;   ///< the first of them is marked as the surface's colour ([MainColor])
+    QStringList baseMap;        ///< the textures that do
+    QString normalMap;
+    QString emission;
+    QString emissionMap;
+    QString metallic;
+    QString smoothness;
+    QString metallicMap;
+    QHash<QString, UnityColor> colors;   ///< every colour's default, by property name
+    QHash<QString, QString> textures;    ///< every texture's default asset id; empty for none
+    QHash<QString, double> floats;       ///< every number's default
+};
+
 /// What a Unity .mat file says about how a surface looks, read from its text (YAML). Built-in,
 /// URP and HDRP names are all understood: _BaseColor or _Color, _BaseMap, _BaseColorMap or _MainTex,
-/// and so on. Anything a shader adds beyond these is left out of the preview.
+/// and so on. A custom shader's own names come from the shader (UnityMaterials::withShader); without
+/// it, a colour and a texture are guessed from their names ("_TintColor", "_AlbedoTex").
 struct UnityMaterial {
     bool ok = false;            ///< the text read as a Unity material
     QString name;
+    QString shaderGuid;         ///< the shader's asset id; empty or all zeros for Unity's built-in ones
+    bool unlit = false;         ///< its shader draws without light
+    double opacity = 1.0;       ///< 1 opaque; less for a see-through shader
     UnityColor baseColor;
     UnityTexture baseMap;
     UnityTexture normalMap;
@@ -38,6 +66,9 @@ struct UnityMaterial {
     double metallic = 0.0;
     double smoothness = 0.5;
     UnityTexture metallicMap;   ///< _MetallicGlossMap, or HDRP's _MaskMap
+    QHash<QString, UnityColor> colors;     ///< every colour the file lists, by property name
+    QHash<QString, UnityTexture> textures; ///< every texture slot, set or not
+    QHash<QString, double> floats;         ///< every number
 };
 
 /// Reading Unity materials and finding their textures. The reading is pure; the search reads files.
@@ -47,11 +78,33 @@ public:
     static bool isMaterialPath(const QString &path);
     /// The material written in `text`; `ok` is false when it isn't one.
     static UnityMaterial parse(const QByteArray &text);
+    /// The shader written in `text`, a Shader Graph when `path` ends in ".shadergraph", else a
+    /// .shader file's code; `ok` is false when it reads as neither.
+    static UnityShader parseShader(const QString &path, const QByteArray &text);
+    /// `material` drawn the way `shader` draws it: the shader's own property names pick the colour,
+    /// textures and numbers, a property the file doesn't list takes the shader's default, and
+    /// Unity's usual names fill in what the shader doesn't say.
+    static UnityMaterial withShader(const UnityMaterial &material, const UnityShader &shader);
+    /// The materials a model's .meta text assigns by hand ("externalObjects"): asset id by the
+    /// material's name in the model file.
+    static QHash<QString, QString> modelMaterials(const QByteArray &metaText);
     /// The asset id ("guid: ...") a .meta file's text gives its asset, or empty.
     static QString guidOfMeta(const QByteArray &metaText);
     /// Every asset under `root` by the id its .meta gives it (absolute paths), skipping .git and
     /// Unity's own Library, Temp and Logs folders. Reads every .meta file: run it off the GUI thread.
     static QHash<QString, QString> assetsByGuid(const QString &root);
+    /// The shader with the asset id `guid`, read from its file found through `assets`; `ok` is false
+    /// for one that isn't in the project (Unity's own) or isn't a shader. Reads a file.
+    static UnityShader readShader(const QString &guid, const QHash<QString, QString> &assets);
+    /// The material in the .mat file `path` drawn the way its shader draws it, the shader found
+    /// through `assets` (Unity's built-in ones are not in the project and are read by their names).
+    /// Reads files.
+    static UnityMaterial read(const QString &path, const QHash<QString, QString> &assets);
+    /// For each of `names`, the material in the model file `model` (the copy in the project) the
+    /// way Unity picks it: assigned in the model's .meta, else a .mat file of that name, the one
+    /// nearest the model first. A name with neither is left out. Reads files: run it off the GUI thread.
+    static QHash<QString, UnityMaterial> forModel(const QString &model, const QStringList &names,
+                                                  const QHash<QString, QString> &assets);
 };
 
 } // namespace gitease::core

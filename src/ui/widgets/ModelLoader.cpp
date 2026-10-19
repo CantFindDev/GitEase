@@ -151,6 +151,7 @@ void ModelLoader::load()
     m_clips.clear();
     m_rest.clear();
     m_bones.clear();
+    m_materials.clear();
     m_current = -1;
     m_status = Status::Empty;
     m_error.clear();
@@ -173,6 +174,15 @@ void ModelLoader::load()
             m_root = new QQuick3DNode(this);
             QSSGRuntimeUtils::createScene(*m_root, scene);
             m_assetId = scene.id;
+            // Qt leaves the materials nameless; their names in the file find the project's own
+            // materials for them (a Unity .mat of the same name).
+            for (QSSGSceneDesc::Node *resource : scene.resources) {
+                if (resource && resource->nodeType == QSSGSceneDesc::Node::Type::Material && resource->obj && !resource->name.isEmpty()) {
+                    resource->obj->setObjectName(QString::fromUtf8(resource->name));
+                    if (!m_materials.contains(resource->obj->objectName()))
+                        m_materials.append(resource->obj->objectName());
+                }
+            }
 
             placeSkinnedModels(*m_root, m_source.path().endsWith(QStringLiteral(".fbx"), Qt::CaseInsensitive));
 

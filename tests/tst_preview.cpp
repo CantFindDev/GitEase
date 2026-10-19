@@ -112,6 +112,60 @@ Material:
         QCOMPARE(core::UnityMaterials::guidOfMeta("fileFormatVersion: 2\nguid: ABCdef0123\nTextureImporter:\n"), QStringLiteral("abcdef0123"));
     }
 
+    void materialsFollowTheirShader()
+    {
+        // A custom shader's own names: the material keeps "_GlassColor", which nothing in Unity's
+        // usual list names; the shader marks it [MainColor] and its picture [MainTexture].
+        const QByteArray mat = "%YAML 1.1\n--- !u!21 &2100000\nMaterial:\n  m_Name: Glass\n"
+                               "  m_Shader: {fileID: 4800000, guid: aaaa, type: 3}\n  m_SavedProperties:\n"
+                               "    m_TexEnvs:\n    - _Pattern:\n        m_Texture: {fileID: 2800000, guid: bbbb, type: 3}\n"
+                               "        m_Scale: {x: 1, y: 1}\n        m_Offset: {x: 0, y: 0}\n"
+                               "    m_Floats:\n    - _Shine: 0.2\n"
+                               "    m_Colors:\n    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}\n"
+                               "    - _GlassColor: {r: 0.25, g: 0.5, b: 1, a: 1}\n";
+        const core::UnityMaterial material = core::UnityMaterials::parse(mat);
+        QCOMPARE(material.shaderGuid, QStringLiteral("aaaa"));
+        QCOMPARE(material.baseColor, (core::UnityColor{1, 1, 1, 1})); // a leftover _BaseColor, without the shader
+        const core::UnityShader shader = core::UnityMaterials::parseShader(
+            QStringLiteral("Glass.shader"),
+            "Shader \"Custom/Glass Unlit\"\n{\n  Properties\n  {\n"
+            "    [MainColor] _GlassColor (\"Glass\", Color) = (1, 1, 1, 1)\n"
+            "    [MainTexture] _Pattern (\"Pattern\", 2D) = \"white\" {}\n"
+            "    [Normal] _Bumps (\"Bumps\", 2D) = \"bump\" {}\n"
+            "    _Shine (\"Shine\", Range(0, 1)) = 0.5\n  }\n  SubShader { Pass { } }\n}\n");
+        QVERIFY(shader.ok);
+        QVERIFY(shader.unlit);
+        QCOMPARE(shader.baseColor, QStringList{QStringLiteral("_GlassColor")});
+        QCOMPARE(shader.baseMap, QStringList{QStringLiteral("_Pattern")});
+        QCOMPARE(shader.normalMap, QStringLiteral("_Bumps"));
+        QCOMPARE(shader.floats.value(QStringLiteral("_Shine")), 0.5);
+        const core::UnityMaterial drawn = core::UnityMaterials::withShader(material, shader);
+        QVERIFY(drawn.unlit);
+        QCOMPARE(drawn.baseColor, (core::UnityColor{0.25, 0.5, 1, 1}));
+        QCOMPARE(drawn.baseMap.guid, QStringLiteral("bbbb"));
+
+        // No shader in the project: a colour and a picture are guessed from their names, and a
+        // shadow colour is never taken for the surface's.
+        const core::UnityMaterial guessed = core::UnityMaterials::parse(
+            "Material:\n  m_SavedProperties:\n    m_TexEnvs:\n    - _NoiseTex:\n        m_Texture: {fileID: 2800000, guid: cccc, type: 3}\n"
+            "    - _AlbedoTex:\n        m_Texture: {fileID: 2800000, guid: dddd, type: 3}\n"
+            "    m_Colors:\n    - _ShadowColor: {r: 0, g: 0, b: 0, a: 1}\n    - _TintColor: {r: 0, g: 1, b: 0, a: 1}\n");
+        QCOMPARE(guessed.baseMap.guid, QStringLiteral("dddd"));
+        // A custom colour over a texture is left off: it is as often a blend or a shadow as a tint.
+        QCOMPARE(guessed.baseColor, (core::UnityColor{1, 1, 1, 1}));
+        const core::UnityMaterial plain = core::UnityMaterials::parse(
+            "Material:\n  m_SavedProperties:\n    m_Colors:\n    - _ShadowColor: {r: 0, g: 0, b: 0, a: 1}\n"
+            "    - Color_1B2A4228: {r: 0, g: 1, b: 0, a: 1}\n");
+        QCOMPARE(plain.baseColor, (core::UnityColor{0, 1, 0, 1}));
+
+        // The materials a model's .meta assigns by hand, by their name in the model file.
+        const QHash<QString, QString> assigned = core::UnityMaterials::modelMaterials(
+            "ModelImporter:\n  externalObjects:\n  - first:\n      type: UnityEngine:Material\n      assembly: UnityEngine.CoreModule\n"
+            "      name: M_Camel\n    second: {fileID: 2100000, guid: ABCD, type: 2}\n  - first:\n      type: UnityEngine:Mesh\n"
+            "      name: SM_Camel\n    second: {fileID: 0, guid: ffff, type: 2}\n  materials:\n    materialImportMode: 2\n");
+        QCOMPARE(assigned, (QHash<QString, QString>{{QStringLiteral("M_Camel"), QStringLiteral("abcd")}}));
+    }
+
     void initTestCase();
 
     void markdownIsOfferedRenderedAndRemembered();
@@ -120,6 +174,7 @@ Material:
     void photoshopPackedAndCmyk();
     void modelsOpenAgainAndAgainWithoutTrouble();
     void materialsShowOnABallInEveryMode();
+    void modelsWearTheirUnityMaterials();
     void skinnedFbxModelsStandWhereTheFilePutsThem();
     void animationsArePosedFromOutside();
     void theAnimationBarPlaysBothSidesTogether();
@@ -804,6 +859,56 @@ void TestPreview::materialsShowOnABallInEveryMode()
     modes->setCurrentIndex(0);
     modes->setToggled(2, true);
     modes->setToggled(3, false);
+}
+
+void TestPreview::modelsWearTheirUnityMaterials()
+{
+    // A model in a Unity project wears the .mat its .meta assigns, drawn the way that material's
+    // own shader draws it: here a hand-written shader whose [MainColor] is "_Tint", which the
+    // material never changed, so the shader's red default shows.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto write = [&dir](const QString &name, const QByteArray &text) {
+        QFile file(dir.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+    };
+    QVERIFY(write(QStringLiteral("Rock.obj"), "mtllib Rock.mtl\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nusemtl M_Rock\nf 1 2 3\nf 1 3 4\n"));
+    QVERIFY(write(QStringLiteral("Rock.mtl"), "newmtl M_Rock\nKd 1 1 1\n"));
+    QVERIFY(write(QStringLiteral("Rock.obj.meta"), "fileFormatVersion: 2\nguid: 11111111111111111111111111111111\nModelImporter:\n"
+                                                   "  externalObjects:\n  - first:\n      type: UnityEngine:Material\n"
+                                                   "      assembly: UnityEngine.CoreModule\n      name: M_Rock\n"
+                                                   "    second: {fileID: 2100000, guid: 22222222222222222222222222222222, type: 2}\n"
+                                                   "  materials:\n    materialImportMode: 2\n"));
+    QVERIFY(write(QStringLiteral("Stone.mat"), "%YAML 1.1\n--- !u!21 &2100000\nMaterial:\n  m_Name: Stone\n"
+                                               "  m_Shader: {fileID: 4800000, guid: 33333333333333333333333333333333, type: 3}\n"
+                                               "  m_SavedProperties:\n    m_TexEnvs: []\n    m_Floats: []\n    m_Colors: []\n"));
+    QVERIFY(write(QStringLiteral("Stone.mat.meta"), "fileFormatVersion: 2\nguid: 22222222222222222222222222222222\n"));
+    QVERIFY(write(QStringLiteral("Tinted.shader"), "Shader \"Custom/Tinted\"\n{\n    Properties\n    {\n"
+                                                   "        [MainColor] _Tint (\"Tint\", Color) = (1, 0, 0, 1)\n    }\n}\n"));
+    QVERIFY(write(QStringLiteral("Tinted.shader.meta"), "fileFormatVersion: 2\nguid: 33333333333333333333333333333333\n"));
+
+    const QString rock = dir.filePath(QStringLiteral("Rock.obj"));
+    ui::ModelCompareView view;
+    view.resize(640, 400);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setUnityProject(rock, core::UnityMaterials::assetsByGuid(dir.path()));
+    view.showModels({}, rock, QStringLiteral("before"), QStringLiteral("now"));
+    QQuickItem *root = view.findChild<QQuickWidget *>()->rootObject();
+    QVERIFY(root);
+    const auto shownColour = [root]() -> QColor {
+        for (QQuick3DModel *model : root->findChildren<QQuick3DModel *>()) {
+            QQmlListProperty<QQuick3DMaterial> materials = model->materials();
+            QQuick3DMaterial *first = materials.count(&materials) > 0 ? materials.at(&materials, 0) : nullptr;
+            if (model->visible() && first && QString::fromLatin1(first->metaObject()->className()).startsWith(QLatin1StringView("LookMaterial")))
+                return first->property("baseColor").value<QColor>();
+        }
+        return {};
+    };
+    QTRY_COMPARE(shownColour(), QColor(Qt::red));
+    if (const QString shots = qEnvironmentVariable("GITEASE_SHOTS"); !shots.isEmpty())
+        view.grab().save(QDir(shots).filePath(QStringLiteral("model-unity-material.png")));
+    view.clear();
 }
 
 void TestPreview::aHugeLineDoesNotFreezeTheViewer()

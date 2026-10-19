@@ -43,6 +43,7 @@
 #include <QDateTime>
 #include <QMessageBox>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QGuiApplication>
@@ -70,6 +71,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 
 namespace gitease::ui {
 namespace {
@@ -161,6 +163,28 @@ std::pair<QString, QString> stateOf(core::ChangeKind kind)
         return {QStringLiteral("eye-off"), core::L(QStringLiteral("inspector.state.leftOut"))};
     }
     return {};
+}
+
+/// A Unity project's files by their id (UnityMaterials::assetsByGuid), by the project's folder.
+QHash<QString, QHash<QString, QString>> &unityAssets()
+{
+    static QHash<QString, QHash<QString, QString>> known;
+    return known;
+}
+
+/// Reads the files of the project in `root` by their id in the background, once per project, and
+/// calls `ready` on `owner`'s thread when they are in unityAssets(); nothing when they already are.
+void readUnityAssets(QObject *owner, const QString &root, const std::function<void()> &ready)
+{
+    if (root.isEmpty() || unityAssets().contains(root))
+        return;
+    auto *watcher = new QFutureWatcher<QHash<QString, QString>>(owner);
+    QObject::connect(watcher, &QFutureWatcher<QHash<QString, QString>>::finished, owner, [watcher, root, ready] {
+        unityAssets().insert(root, watcher->result());
+        watcher->deleteLater();
+        ready();
+    });
+    watcher->setFuture(QtConcurrent::run([root] { return core::UnityMaterials::assetsByGuid(root); }));
 }
 
 } // namespace
@@ -1268,7 +1292,19 @@ void DiffView::showChosenView()
     case ViewerKind::Model3D: {
         ModelCompareView *model = modelView();
         releaseMedia(model);
+        // A model in a Unity project wears the project's materials, found through its .meta file.
+        const QString root = m_backend && m_backend->state() ? m_backend->state()->root() : QString();
+        const QString inProject = root.isEmpty() ? QString() : QDir(root).filePath(diff.file.path);
+        const bool unity = !inProject.isEmpty() && QFileInfo::exists(inProject + QStringLiteral(".meta"));
+        model->setUnityProject(unity ? inProject : QString(), unityAssets().value(root));
         model->showModels(diff.beforeFile, diff.afterFile, before, after);
+        if (unity) {
+            QPointer<ModelCompareView> shown(model);
+            readUnityAssets(this, root, [shown, inProject, root] {
+                if (shown)
+                    shown->setUnityProject(inProject, unityAssets().value(root));
+            });
+        }
         m_stack->setCurrentWidget(model);
         m_caption->hide();
         updateZoomReadout();
@@ -1288,24 +1324,26 @@ void DiffView::showChosenView()
         m_stack->setCurrentWidget(model);
         m_caption->hide();
         updateZoomReadout();
-        // Textures are found by the ids in the project's .meta files, read once per project in the
-        // background; the balls show their colours at once and their pictures when that is done.
+        // Textures and shaders are found by the ids in the project's .meta files, read once per
+        // project in the background; the balls show their colours at once, and their pictures and
+        // their shader's own colours when that is done.
         const QString root = m_backend && m_backend->state() ? m_backend->state()->root() : QString();
-        static QHash<QString, QHash<QString, QString>> known;
-        model->showMaterials(was, now, known.value(root), before, after);
-        if (root.isEmpty() || known.contains(root))
-            return;
+        const auto show = [was, now, before, after](ModelCompareView *view, const QHash<QString, QString> &assets) {
+            const auto dressed = [&assets](std::optional<core::UnityMaterial> material) {
+                if (material)
+                    material = core::UnityMaterials::withShader(*material, core::UnityMaterials::readShader(material->shaderGuid, assets));
+                return material;
+            };
+            view->showMaterials(dressed(was), dressed(now), assets, before, after);
+        };
+        show(model, unityAssets().value(root));
         QPointer<DiffView> self(this);
         QPointer<ModelCompareView> shown(model);
         const QString path = diff.file.path;
-        auto *watcher = new QFutureWatcher<QHash<QString, QString>>(this);
-        connect(watcher, &QFutureWatcher<QHash<QString, QString>>::finished, this, [=] {
-            known.insert(root, watcher->result());
-            watcher->deleteLater();
+        readUnityAssets(this, root, [=] {
             if (self && shown && self->m_diff.file.path == path && self->m_stack->currentWidget() == shown)
-                shown->showMaterials(was, now, known.value(root), before, after);
+                show(shown, unityAssets().value(root));
         });
-        watcher->setFuture(QtConcurrent::run([root] { return core::UnityMaterials::assetsByGuid(root); }));
         return;
     }
     case ViewerKind::ShaderGraph: {
@@ -1316,21 +1354,14 @@ void DiffView::showChosenView()
         // Texture names come from the project's .meta files, read once per project in the
         // background, as for materials; the graph shows at once and names its textures when done.
         const QString root = m_backend && m_backend->state() ? m_backend->state()->root() : QString();
-        static QHash<QString, QHash<QString, QString>> known;
-        graph->setAssets(known.value(root));
+        graph->setAssets(unityAssets().value(root));
         graph->showGraphs(diff.beforeData, diff.afterData);
         updateZoomReadout();
-        if (root.isEmpty() || known.contains(root))
-            return;
         QPointer<ShaderGraphView> shown(graph);
-        auto *watcher = new QFutureWatcher<QHash<QString, QString>>(this);
-        connect(watcher, &QFutureWatcher<QHash<QString, QString>>::finished, this, [=] {
-            known.insert(root, watcher->result());
-            watcher->deleteLater();
+        readUnityAssets(this, root, [shown, root] {
             if (shown)
-                shown->setAssets(known.value(root));
+                shown->setAssets(unityAssets().value(root));
         });
-        watcher->setFuture(QtConcurrent::run([root] { return core::UnityMaterials::assetsByGuid(root); }));
         return;
     }
     case ViewerKind::Binary:

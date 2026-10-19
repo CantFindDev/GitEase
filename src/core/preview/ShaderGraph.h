@@ -40,6 +40,7 @@ struct ShaderGraphNode {
     QString group;              ///< the id of the group it sits in, or empty
     bool expanded = true;       ///< false: collapsed, showing only its connected ports
     QString context;            ///< "vertex" or "fragment" for a block of the master stack
+    QString descriptor;         ///< a block's slot in the stack: "SurfaceDescription.BaseColor"
     QList<ShaderGraphPort> ports;
     QList<std::pair<QString, QString>> settings; ///< the node's other fields, name and value as text, by name
     QString subGraphGuid;       ///< the sub graph a SubGraphNode uses
