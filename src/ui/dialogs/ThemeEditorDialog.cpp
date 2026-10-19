@@ -11,6 +11,7 @@
 #include "ui/components/SettingsParts.h"
 #include "ui/theme/Theme.h"
 #include "ui/theme/ThemeFiles.h"
+#include "ui/widgets/CodeEditor.h"
 #include "ui/widgets/ColorPicker.h"
 
 #include <QHBoxLayout>
@@ -217,6 +218,7 @@ ThemeEditorDialog::ThemeEditorDialog(const QString &customTheme, QWidget *parent
     , m_slotName(new QLabel(this))
     , m_slotGroup(mutedLabel(QString(), QStringLiteral("sm"), this))
     , m_picker(new ColorPicker(this))
+    , m_codeSample(new CodeEditor(this))
     , m_putBack(new PillButton(QString(), PillButton::Variant::Ghost, this))
     , m_rename(new PillButton(core::L(QStringLiteral("themeEditor.renameMore")), PillButton::Variant::Secondary, this))
     , m_remove(new PillButton(core::L(QStringLiteral("themeEditor.removeMore")), PillButton::Variant::Ghost, this))
@@ -282,6 +284,15 @@ ThemeEditorDialog::ThemeEditorDialog(const QString &customTheme, QWidget *parent
     m_putBack->setIconName(QStringLiteral("undo"));
     connect(m_putBack, &QPushButton::clicked, this, [this] { colourEdited(m_draft.presetColor(m_token)); });
     connect(m_picker, &ColorPicker::colorEdited, this, &ThemeEditorDialog::colourEdited);
+    // A code colour is chosen: a short piece of code shows all of them as the theme draws them now.
+    m_codeSample->setReadOnly(true);
+    m_codeSample->setFont(themeMonoFont(QStringLiteral("sm")));
+    m_codeSample->setPlainText(core::L(QStringLiteral("themeEditor.codeSample")));
+    m_codeSample->setAccessibleName(core::L(QStringLiteral("themeEditor.codeSampleName")));
+    m_codeSample->setFocusPolicy(Qt::NoFocus);
+    m_codeSample->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_codeSample->hide();
+    new SyntaxHighlighter(m_codeSample->document(), QStringLiteral("sample.cs"));
     auto *pickerSide = new QWidget(this);
     pickerSide->setFixedWidth(kPickerWidth);
     auto *pickerLayout = new QVBoxLayout(pickerSide);
@@ -292,6 +303,8 @@ ThemeEditorDialog::ThemeEditorDialog(const QString &customTheme, QWidget *parent
     pickerLayout->addSpacing(themeSpace(QStringLiteral("sm")));
     pickerLayout->addWidget(m_picker);
     pickerLayout->addWidget(m_putBack, 0, Qt::AlignLeft);
+    // The sample takes the height left over; without it the picker stays at the top.
+    pickerLayout->addWidget(m_codeSample, 100);
     pickerLayout->addStretch(1);
 
     // ---- Keeping it ----
@@ -476,10 +489,14 @@ void ThemeEditorDialog::chooseSlot(const QString &token)
         return;
     m_token = token;
     m_slotName->setText(slotLabel(token));
+    bool code = false;
     for (const ThemeSlotGroup &group : m_draft.groups()) {
-        if (group.tokens.contains(token))
+        if (group.tokens.contains(token)) {
             m_slotGroup->setText(core::L(QStringLiteral("themeEditor.groupHint.%1").arg(group.id)));
+            code = group.id == QStringLiteral("code");
+        }
     }
+    m_codeSample->setVisible(code);
     m_picker->setColor(m_draft.color(token));
     refreshButtons();
 }

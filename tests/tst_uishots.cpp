@@ -317,6 +317,16 @@ private slots:
                     button->click();
             }
             QTest::qWait(300);
+            // A code colour chosen: the sample of code shows under the picker.
+            if (auto *list = dialog.findChild<QListView *>()) {
+                const QString comments = core::L(QStringLiteral("themeEditor.slot.syntax_comment"));
+                for (int row = 0; row < list->model()->rowCount(); ++row) {
+                    if (list->model()->index(row, 0).data().toString() == comments)
+                        list->setCurrentIndex(list->model()->index(row, 0));
+                }
+            }
+            QTest::qWait(300);
+            save(&dialog, QStringLiteral("10-theme-editor-code"));
         }
         {
             ui::ProjectSettingsDialog dialog(reader, true, {}, window);

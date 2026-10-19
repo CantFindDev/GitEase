@@ -55,10 +55,11 @@ QString tokenFor(KSyntaxHighlighting::Theme::TextStyle style)
     using Style = KSyntaxHighlighting::Theme::TextStyle;
     switch (style) {
     case Style::Keyword:
+        return QStringLiteral("color.syntax.keyword");
     case Style::ControlFlow:
     case Style::Import:
     case Style::Preprocessor:
-        return QStringLiteral("color.syntax.keyword");
+        return QStringLiteral("color.syntax.control");
     case Style::Function:
         return QStringLiteral("color.syntax.function");
     case Style::DataType:

@@ -36,6 +36,7 @@
     "color.syntax.string": "color",
     "color.syntax.number": "color",
     "color.syntax.keyword": "color",
+    "color.syntax.control": "color",
     "color.syntax.heading": "color",
     "color.syntax.key": "color",
     "color.syntax.function": "color",

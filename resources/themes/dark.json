@@ -69,14 +69,15 @@
       "purple": "#C084FC"
     },
     "syntax": {
-      "comment": "#A3A9B4",
-      "string": "#A5D6A7",
-      "number": "#F9C97C",
-      "keyword": "#93B4FF",
-      "heading": "#F0F2F5",
-      "key": "#C4B5FD",
-      "function": "#5EEAD4",
-      "type": "#F9A8D4",
+      "comment": "#8CB579",
+      "string": "#D49F89",
+      "number": "#B5CEA8",
+      "keyword": "#79B0DE",
+      "control": "#CE99CA",
+      "heading": "#79B0DE",
+      "key": "#9CDCFE",
+      "function": "#DCDCAA",
+      "type": "#4EC9B0",
       "findMatch": "#5C4A1E"
     },
     "presence": {

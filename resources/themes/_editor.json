@@ -14,7 +14,8 @@
     { "id": "kinds", "tokens": ["color.kind.picture", "color.kind.video", "color.kind.model", "color.kind.audio", "color.kind.text", "color.kind.code", "color.kind.archive", "color.kind.unreal"] },
     { "id": "people", "tokens": ["color.presence.online", "color.presence.idle", "color.presence.dnd", "color.presence.invisible", "color.presence.offline", "color.avatar", "color.onAvatar"] },
     { "id": "charts", "tokens": ["color.series", "color.seriesOther"] },
-    { "id": "text", "tokens": ["color.syntax.comment", "color.syntax.string", "color.syntax.number", "color.syntax.keyword", "color.syntax.heading", "color.syntax.key", "color.syntax.function", "color.syntax.type", "color.syntax.findMatch", "color.diff.gutterBg", "color.diff.addedBg", "color.diff.removedBg"] },
+    { "id": "code", "tokens": ["color.syntax.comment", "color.syntax.string", "color.syntax.number", "color.syntax.keyword", "color.syntax.control", "color.syntax.function", "color.syntax.type", "color.syntax.key", "color.syntax.heading"] },
+    { "id": "text", "tokens": ["color.syntax.findMatch", "color.diff.gutterBg", "color.diff.addedBg", "color.diff.removedBg"] },
     { "id": "viewers", "tokens": ["color.checker.light", "color.checker.dark", "color.backdrop.white", "color.backdrop.grey", "color.backdrop.black", "color.audio.wave"] },
     { "id": "window", "tokens": ["color.window.close", "color.window.minimise", "color.window.zoom", "color.window.glyph", "color.window.inactive"] }
   ]

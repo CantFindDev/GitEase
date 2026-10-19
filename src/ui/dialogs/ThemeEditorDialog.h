@@ -13,6 +13,7 @@ class QTimer;
 
 namespace gitease::ui {
 
+class CodeEditor;
 class ColorPicker;
 class PillButton;
 class SearchField;
@@ -82,6 +83,7 @@ private:
     QLabel *m_slotName;
     QLabel *m_slotGroup;
     ColorPicker *m_picker;
+    CodeEditor *m_codeSample; ///< shown while a code colour is chosen
     PillButton *m_putBack;
     PillButton *m_rename;
     PillButton *m_remove;
