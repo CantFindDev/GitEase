@@ -529,6 +529,66 @@ void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repository
     });
 }
 
+void addPutAsideAgainSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                           const QString &versionName, std::shared_ptr<QString> keptRef)
+{
+    auto newer = std::make_shared<QString>();
+    addPutAsideSteps(operation, repositoryRoot, reason, versionName, newer);
+    operation.addAction([repositoryRoot, reason, versionName, keptRef, newer](ScriptedGitOperation &op) {
+        if (newer->isEmpty())
+            return; // the folder already matches the snapshot again
+        if (keptRef->isEmpty()) {
+            *keptRef = *newer;
+            return;
+        }
+        const QString older = *keptRef;
+        // The older work goes back onto the folder, which matches its snapshot, so nothing can clash.
+        const GitCommand apply = command(repositoryRoot, {QStringLiteral("stash"), QStringLiteral("apply"), older});
+        op.addCommand(apply, [apply](ScriptedGitOperation &step, const GitResult &result) {
+            if (!result.succeeded())
+                step.failWith(apply, result);
+        });
+        // The files changed meanwhile then take their newest content, kept or new.
+        auto lay = [repositoryRoot](ScriptedGitOperation &step, const QString &source, const QByteArray &zeroList) {
+            if (zeroList.isEmpty())
+                return;
+            GitCommand restore = command(repositoryRoot, {QStringLiteral("restore"), QStringLiteral("--source=") + source,
+                                                          QStringLiteral("--worktree"), QStringLiteral("--pathspec-from-file=-"),
+                                                          QStringLiteral("--pathspec-file-nul")});
+            restore.extraEnvironment.insert(QStringLiteral("GIT_LITERAL_PATHSPECS"), QStringLiteral("1"));
+            restore.standardInput = zeroList;
+            step.addCommand(restore, [restore](ScriptedGitOperation &next, const GitResult &result) {
+                if (!result.succeeded())
+                    next.failWith(restore, result);
+            });
+        };
+        const GitCommand changed{{QStringLiteral("diff"), QStringLiteral("--name-only"), QStringLiteral("-z"), QStringLiteral("--no-renames"),
+                                  QStringLiteral("HEAD"), *newer},
+                                 repositoryRoot};
+        op.addCommand(changed, [lay, newer](ScriptedGitOperation &step, const GitResult &result) {
+            if (result.succeeded())
+                lay(step, *newer, result.standardOutput);
+        });
+        const GitCommand added{{QStringLiteral("ls-tree"), QStringLiteral("-r"), QStringLiteral("-z"), QStringLiteral("--name-only"),
+                                *newer + QStringLiteral("^3")},
+                               repositoryRoot};
+        op.addCommand(added, [lay, newer](ScriptedGitOperation &step, const GitResult &result) {
+            if (result.succeeded()) // fails when nothing new was kept
+                lay(step, *newer + QStringLiteral("^3"), result.standardOutput);
+        });
+        // Both are inside the one put aside next, so they go.
+        auto combined = std::make_shared<QString>();
+        addPutAsideSteps(op, repositoryRoot, reason, versionName, combined);
+        op.addAction([repositoryRoot, keptRef, newer, older, combined](ScriptedGitOperation &step) {
+            if (combined->isEmpty())
+                return;
+            for (const QString &ref : {older, *newer})
+                step.addCommand(command(repositoryRoot, {QStringLiteral("update-ref"), QStringLiteral("-d"), ref}));
+            *keptRef = *combined;
+        });
+    });
+}
+
 namespace {
 
 /// One path of a tree as git lists it; an all-zero mode means the path is absent on that side.

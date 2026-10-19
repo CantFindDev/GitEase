@@ -16,7 +16,9 @@
 #include "core/service/ServiceSteps.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 
 #include <memory>
 
@@ -170,25 +172,45 @@ void GitService::addLargeFileListSteps(ScriptedGitOperation &operation, const QS
         file.close();
     });
 
-    // Save it as its own snapshot, so everyone gets the same setup with the next sync.
-    operation.addCommand(addOwnFilesCommand(root, {attributesFile()}));
-    const GitCommand staged = writeCommand(root, {QStringLiteral("diff"), QStringLiteral("--cached"),
-                                                  QStringLiteral("--quiet"), QStringLiteral("--"),
-                                                  attributesFile()});
-    // `diff --cached --quiet` leaves with 1 when there is something to save, 0 when there isn't.
-    auto hasChange = std::make_shared<bool>(false);
-    operation.addCommand(staged, [hasChange](ScriptedGitOperation &, const GitResult &result) {
-        *hasChange = result.started && !result.crashed && result.exitCode == 1;
+    // Save it, so everyone gets the same setup with the next sync. A separate list of staged files holds
+    // only this change; it goes into the latest snapshot while that one is on this computer only.
+    const bool hasSnapshot = m_state->status().hasFirstSnapshot();
+    const QString indexPath = QDir(m_state->localFolder()).filePath(QStringLiteral("big-file-index"));
+    const QMap<QString, QString> separateIndex{{QStringLiteral("GIT_INDEX_FILE"), indexPath}};
+    operation.addAction([indexPath](ScriptedGitOperation &) {
+        QDir().mkpath(QFileInfo(indexPath).path());
+        QFile::remove(indexPath);
     });
+    GitCommand readTree = writeCommand(root, hasSnapshot ? QStringList{QStringLiteral("read-tree"), QStringLiteral("HEAD")}
+                                                         : QStringList{QStringLiteral("read-tree"), QStringLiteral("--empty")});
+    readTree.extraEnvironment.insert(separateIndex);
+    operation.addCommand(readTree);
+    GitCommand addList = addOwnFilesCommand(root, {attributesFile()});
+    addList.extraEnvironment.insert(separateIndex);
+    operation.addCommand(addList);
 
-    operation.addAction([root, hasChange, message](ScriptedGitOperation &self) {
-        if (!*hasChange)
-            return; // already set up this way; nothing is saved and nothing is lost
-        const QString summary = LargeFileTypes::summarize(LargeFileTypes::trackedPatterns(readAttributes(root)));
-        const QString named = summary.isEmpty()
-            ? L(QStringLiteral("snapshotMessage.bigFileSetup"))
-            : L(QStringLiteral("snapshotMessage.bigFileSetupFor"), {{QStringLiteral("kinds"), summary}});
-        addCommitSteps(self, root, message.isEmpty() ? named : message, {attributesFile()});
+    // `diff --cached --quiet` leaves with 1 when there is something to save, 0 when there isn't.
+    auto hasChange = std::make_shared<bool>(!hasSnapshot);
+    if (hasSnapshot) {
+        GitCommand staged = writeCommand(root, {QStringLiteral("diff"), QStringLiteral("--cached"), QStringLiteral("--quiet"),
+                                                QStringLiteral("HEAD"), QStringLiteral("--"), attributesFile()});
+        staged.extraEnvironment.insert(separateIndex);
+        operation.addCommand(staged, [hasChange](ScriptedGitOperation &, const GitResult &result) {
+            *hasChange = result.started && !result.crashed && result.exitCode == 1;
+        });
+    }
+
+    operation.addAction([this, root, hasChange, message, separateIndex, indexPath](ScriptedGitOperation &self) {
+        if (*hasChange) {
+            const QString summary = LargeFileTypes::summarize(LargeFileTypes::trackedPatterns(readAttributes(root)));
+            const QString named = summary.isEmpty()
+                ? L(QStringLiteral("snapshotMessage.bigFileSetup"))
+                : L(QStringLiteral("snapshotMessage.bigFileSetupFor"), {{QStringLiteral("kinds"), summary}});
+            addSaveIntoLatestSteps(self, root, message.isEmpty() ? named : message, separateIndex);
+            self.addCommand(addOwnFilesCommand(root, {attributesFile()}));
+        }
+        // Without a change it is already set up this way; nothing is saved and nothing is lost.
+        self.addAction([indexPath](ScriptedGitOperation &) { QFile::remove(indexPath); });
     });
 }
 

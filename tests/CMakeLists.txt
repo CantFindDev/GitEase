@@ -28,6 +28,7 @@ gitease_add_test(tst_noterefs        SOURCES tst_noterefs.cpp        LIBRARIES g
 gitease_add_test(tst_audiopreview    SOURCES tst_audiopreview.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_notes           SOURCES tst_notes.cpp           LIBRARIES gitease_core)
 gitease_add_test(tst_backupretention SOURCES tst_backupretention.cpp LIBRARIES gitease_core)
+gitease_add_test(tst_openrepairs     SOURCES tst_openrepairs.cpp     LIBRARIES gitease_core)
 gitease_add_test(tst_drafts          SOURCES tst_drafts.cpp          LIBRARIES gitease_core)
 gitease_add_test(tst_actionlog       SOURCES tst_actionlog.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_snapshottags    SOURCES tst_snapshottags.cpp    LIBRARIES gitease_core)
@@ -68,6 +69,8 @@ gitease_add_test(tst_manual          SOURCES tst_manual.cpp          LIBRARIES g
 set_tests_properties(tst_versions PROPERTIES TIMEOUT 300) # dozens of real repositories, each a few seconds on Windows
 gitease_add_test(tst_online          SOURCES tst_online.cpp          LIBRARIES gitease_core Qt6::Concurrent)
 set_tests_properties(tst_online PROPERTIES TIMEOUT 300) # a local "online" copy per test, about 150 s on Windows
+gitease_add_test(tst_stress          SOURCES tst_stress.cpp          LIBRARIES gitease_core)
+set_tests_properties(tst_stress PROPERTIES TIMEOUT 600) # thousands of files, switched and put aside over and over
 gitease_add_test(tst_merge           SOURCES tst_merge.cpp           LIBRARIES gitease_core)
 gitease_add_test(tst_console         SOURCES tst_console.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_largefiles      SOURCES tst_largefiles.cpp      LIBRARIES gitease_core)

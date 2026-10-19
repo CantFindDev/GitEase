@@ -10,6 +10,7 @@
 #include "core/model/BringBack.h"
 #include "core/parsing/LogParser.h"
 #include "core/safety/BackupRetention.h"
+#include "core/safety/OpenRepairs.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/DiffLoader.h"
 #include "core/service/GitOperation.h"
@@ -26,15 +27,6 @@ namespace gitease::core {
 namespace {
 
 using namespace ServiceSteps;
-
-// Put-aside work that GitEase brings back by itself when the user returns.
-bool isAutomaticReason(const QString &reason)
-{
-    return reason == QLatin1StringView("switch") || reason == QLatin1StringView("visit")
-           || reason == QLatin1StringView("bring-in") || reason == QLatin1StringView("line-up")
-           || reason == QLatin1StringView("sync") || reason == QLatin1StringView("big-files")
-           || reason == QLatin1StringView("reverse") || reason == QLatin1StringView("rewind");
-}
 
 /// Measures every safety copy into `sizes`, newest first. Never fails the operation: what can't be
 /// read counts as nothing.
@@ -332,7 +324,7 @@ void GitService::addAutoBringBackSteps(ScriptedGitOperation &operation, const QS
     operation.addAction([this, root, version, allowMovedBase, head, entries](ScriptedGitOperation &step) {
         for (const PutAsideEntry &entry : std::as_const(*entries)) { // newest first
             if (entry.kind != PutAsideEntry::Kind::PutAside || entry.versionName != version || !entry.canBringBack()
-                || !isAutomaticReason(entry.reason))
+                || !isAutomaticPutAsideReason(entry.reason))
                 continue;
             const bool sameBase = entry.baseId == *head;
             // These leave the version pointing at different snapshots than the work was taken from.

@@ -410,6 +410,48 @@ private slots:
         QCOMPARE(LargeFileTypes::trackedPatterns(repo.readFile(QStringLiteral(".gitattributes"))), QStringList{QStringLiteral("*.exr")});
     }
 
+    void theListGoesIntoTheLatestSnapshotWhileItIsOnThisComputerOnly()
+    {
+        TempRepo repo(QStringLiteral("katlanmış"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("notes.txt"), "one\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("notes.txt"), "two\n");
+        repo.commitAll(QStringLiteral("Second chapter"));
+        open(repo.root());
+        const QByteArray second = repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed();
+
+        const QByteArray written("*.txt text\n");
+        run(m_service->saveLargeFileList(written));
+
+        QCOMPARE(repo.git({QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("HEAD")}).trimmed(), QByteArray("2"));
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")})).trimmed(),
+                 QStringLiteral("Second chapter"));
+        QCOMPARE(repo.git({QStringLiteral("show"), QStringLiteral("HEAD:.gitattributes")}), written);
+        QCOMPARE(repo.git({QStringLiteral("show"), QStringLiteral("HEAD:notes.txt")}), QByteArray("two\n"));
+        QVERIFY(m_service->state()->status().files.isEmpty());
+        QVERIFY(repo.git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QStringLiteral("refs/gitease/before-fold/")})
+                    .contains(second));
+    }
+
+    void theListMakesItsOwnSnapshotWhenTheLatestIsOnline()
+    {
+        TempRepo repo(QStringLiteral("çevrimiçi"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("notes.txt"), "one\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("notes.txt"), "two\n");
+        repo.commitAll(QStringLiteral("Second chapter"));
+        repo.git({QStringLiteral("update-ref"), QStringLiteral("refs/remotes/origin/main"), QStringLiteral("HEAD")});
+        open(repo.root());
+
+        run(m_service->saveLargeFileList("*.txt text\n"));
+
+        QCOMPARE(repo.git({QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("HEAD")}).trimmed(), QByteArray("3"));
+        QCOMPARE(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD~1")}), repo.git({QStringLiteral("rev-parse"), QStringLiteral("origin/main")}));
+        QVERIFY(m_service->state()->status().files.isEmpty());
+    }
+
     void storesAMatchingFileOutsideTheHistory()
     {
         if (!m_hasLfs)

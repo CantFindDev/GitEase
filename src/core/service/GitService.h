@@ -383,6 +383,15 @@ private:
     static constexpr const char *kBringBackRest = "refs/gitease/pending/bring-back-rest";
     // Brings back the newest work that was put aside automatically when leaving `version`.
     // Unless `allowMovedBase`, only work based on exactly the current snapshot is brought back.
+    /// Runs `move` (a switch) after the unsaved work went aside as `kept`. When it fails because a program
+    /// changed files meanwhile (GE-206) and `mayRetry`, those go aside too, joined into `kept`, and it is tried
+    /// once more; on failure `undo` runs, the work comes back and the error is shown.
+    void addMoveFolderSteps(ScriptedGitOperation &operation, const QString &root, const GitCommand &move, const QString &reason,
+                            const QString &leaving, std::shared_ptr<QString> kept, bool mayRetry,
+                            std::function<void(ScriptedGitOperation &)> undo);
+    /// After opening: clears what a GitEase stopped half-way left behind and gives back work it never
+    /// returned (OpenRepairs), then reads the status again.
+    void addOpenRepairSteps(ScriptedGitOperation &operation, const QString &root);
     void addAutoBringBackSteps(ScriptedGitOperation &operation, const QString &root, const QString &version,
                                bool allowMovedBase);
 
@@ -407,7 +416,7 @@ private:
     /// and gives the unsaved work back.
     void addReplayDoneSteps(ScriptedGitOperation &operation, const QString &root, const QString &version, bool syncPending);
 
-    // Writes the shared list of big file kinds (.gitattributes) and saves it as its own snapshot.
+    // Writes the shared list of big file kinds (.gitattributes) and saves it (addSaveIntoLatestSteps).
     // Does nothing at all when the file already says exactly this.
     void addLargeFileTypeSteps(ScriptedGitOperation &operation, const QString &root,
                                const QStringList &add, const QStringList &remove);

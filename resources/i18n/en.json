@@ -2212,7 +2212,7 @@
     },
     "err_changedWhileSwitching": {
       "title": "Another program changed files while switching",
-      "message": "GitEase had put your work aside, but another program changed {files} right after. Nothing was switched and your work is back where it was.",
+      "message": "GitEase had put your work aside, but another program kept changing {files}, even after a second try. Nothing was switched and your work is back where it was.",
       "suggestion": "Close the program that keeps changing these files (an editor, a game engine or a tool running in this folder), then try again."
     },
     "err_versionCheckedOut": {

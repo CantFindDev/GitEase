@@ -13,6 +13,7 @@
 #include "core/model/FileLock.h"
 #include "core/parsing/LogParser.h"
 #include "core/parsing/StatusParser.h"
+#include "core/safety/OpenRepairs.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/DiffLoader.h"
 #include "core/service/GitOperation.h"
@@ -275,7 +276,24 @@ GitOperation *GitService::openRepository(const QString &root)
     });
     addPersonalVersionSteps(*operation, cleanRoot);
     addStatusSteps(*operation);
+    addOpenRepairSteps(*operation, cleanRoot);
     return enqueue(operation);
+}
+
+void GitService::addOpenRepairSteps(ScriptedGitOperation &operation, const QString &root)
+{
+    operation.addAction([this, root](ScriptedGitOperation &self) {
+        if (m_state->root() != root)
+            return;
+        const OpenRepairs repairs = OpenRepairs::plan(m_state->status(), m_state->putAside());
+        if (repairs.isEmpty())
+            return;
+        for (const QString &setting : repairs.staleSettings)
+            addUnsetConfigSteps(self, root, setting);
+        if (repairs.bringBackStrandedWork)
+            addAutoBringBackSteps(self, root, m_state->status().versionName, repairs.allowMovedBase);
+        addStatusSteps(self);
+    });
 }
 
 void GitService::closeRepository()

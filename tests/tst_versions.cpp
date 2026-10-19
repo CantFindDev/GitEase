@@ -1,6 +1,7 @@
 #include "core/model/BringBack.h"
 #include "core/model/VersionNames.h"
 #include "core/safety/SafetyPoints.h"
+#include "core/service/GitOperation.h"
 #include "core/service/GitService.h"
 #include "core/service/RepositoryState.h"
 #include "platform/IPlatform.h"
@@ -98,6 +99,62 @@ private slots:
     }
 
     // ---- Put aside & bring back ----
+
+    void filesChangedRightAfterPuttingAsideJoinTheSameEntry()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmy unsaved edit\nline three\n");
+        m_repo->writeFile(QStringLiteral("notlar.txt"), "my note\n");
+        refresh();
+
+        const QString root = m_repo->root();
+        ScriptedGitOperation operation(QStringLiteral("test"), GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        auto kept = std::make_shared<QString>();
+        SafetyPoints::addPutAsideSteps(operation, root, QStringLiteral("switch"), QStringLiteral("main"), kept);
+        // A program writes into the folder right after: one file it changes, one it makes.
+        operation.addAction([this](ScriptedGitOperation &) {
+            m_repo->writeFile(QStringLiteral("art/cover.psd"), QByteArray("8BPS\0\1program", 13));
+            m_repo->writeFile(QStringLiteral("önbellek.txt"), "made by a program\n");
+        });
+        SafetyPoints::addPutAsideAgainSteps(operation, root, QStringLiteral("switch"), QStringLiteral("main"), kept);
+        const auto outcome = track(&operation);
+        operation.start();
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000);
+        QVERIFY2(outcome->succeeded(), qPrintable(outcome->error.title() + QLatin1Char('\n') + outcome->error.details));
+
+        refresh();
+        QVERIFY(!state().hasUnsavedChanges());
+        QCOMPARE(m_service->state()->putAside().size(), 1);
+        QCOMPARE(m_service->state()->putAside().first().ref, *kept);
+
+        // Bringing it back gives the folder exactly as it was before the switch.
+        runOk(m_service->bringBack(m_service->state()->putAside().first(), {}, {}));
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nmy unsaved edit\nline three\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("notlar.txt")), QByteArray("my note\n"));
+        QCOMPARE(m_repo->readFile(QStringLiteral("art/cover.psd")), QByteArray("8BPS\0\1program", 13));
+        QCOMPARE(m_repo->readFile(QStringLiteral("önbellek.txt")), QByteArray("made by a program\n"));
+    }
+
+    void openingGivesBackWorkAStoppedSyncLeftAside()
+    {
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nmy unsaved edit\nline three\n");
+        refresh();
+        // As if GitEase quit right after a sync had put the work aside.
+        ScriptedGitOperation operation(QStringLiteral("test"), GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        SafetyPoints::addPutAsideSteps(operation, m_repo->root(), QStringLiteral("sync"), QStringLiteral("main"));
+        const auto outcome = track(&operation);
+        operation.start();
+        QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 60000);
+        QVERIFY(outcome->succeeded());
+        m_repo->git({QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("gitease.syncpending"), QStringLiteral("main")});
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nline two\nline three\n"));
+
+        m_service = std::make_unique<GitService>(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        runOk(m_service->openRepository(m_repo->root()));
+
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nmy unsaved edit\nline three\n"));
+        QVERIFY(m_service->state()->putAside().isEmpty());
+        QVERIFY(state().syncVersion.isEmpty());
+    }
 
     void putAsideAndBringBack()
     {

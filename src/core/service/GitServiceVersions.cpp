@@ -236,26 +236,45 @@ GitOperation *GitService::switchVersion(const QString &name)
     });
 
     const QString leaving = currentVersionForKeeping();
-    SafetyPoints::addPutAsideSteps(*operation, root, status.detached ? QStringLiteral("visit") : QStringLiteral("switch"), leaving);
+    const QString reason = status.detached ? QStringLiteral("visit") : QStringLiteral("switch");
+    auto kept = std::make_shared<QString>();
+    SafetyPoints::addPutAsideSteps(*operation, root, reason, leaving, kept);
 
-    operation->addAction([this, root, leaving, name, branch, haveCopy](ScriptedGitOperation &step) {
+    operation->addAction([this, root, leaving, reason, kept, name, branch, haveCopy](ScriptedGitOperation &step) {
         const GitCommand switchCommand = *haveCopy
             ? writeCommand(root, {QStringLiteral("switch"), branch})
             : writeCommand(root, {QStringLiteral("switch"), QStringLiteral("-c"), branch, QStringLiteral("--track"),
                                   server() + QLatin1Char('/') + name});
-        step.addCommand(switchCommand, [this, root, leaving, switchCommand](ScriptedGitOperation &self, const GitResult &result) {
-            if (result.succeeded())
-                return;
-            // Nothing moved: give the unsaved work straight back, then explain.
-            const UserFacingError error = GitErrorTranslator::changedMeanwhile(GitErrorTranslator::translate(switchCommand, result));
-            addAutoBringBackSteps(self, root, leaving, false);
-            self.addAction([error](ScriptedGitOperation &next) { next.failWith(error); });
-        });
+        addMoveFolderSteps(step, root, switchCommand, reason, leaving, kept, true, {});
     });
     addUnsetConfigSteps(*operation, root, QStringLiteral("visitreturn"));
     addAutoBringBackSteps(*operation, root, name, false);
     addStatusSteps(*operation);
     return enqueue(operation);
+}
+
+void GitService::addMoveFolderSteps(ScriptedGitOperation &operation, const QString &root, const GitCommand &move, const QString &reason,
+                                    const QString &leaving, std::shared_ptr<QString> kept, bool mayRetry,
+                                    std::function<void(ScriptedGitOperation &)> undo)
+{
+    operation.addCommand(move, [this, root, move, reason, leaving, kept, mayRetry, undo](ScriptedGitOperation &self, const GitResult &result) {
+        if (result.succeeded())
+            return;
+        const UserFacingError error = GitErrorTranslator::changedMeanwhile(GitErrorTranslator::translate(move, result));
+        // A program wrote files right after the work was put aside: keep those too, and try once more.
+        if (mayRetry && error.id == QLatin1StringView("err_changedWhileSwitching")) {
+            SafetyPoints::addPutAsideAgainSteps(self, root, reason, leaving, kept);
+            self.addAction([this, root, move, reason, leaving, kept, undo](ScriptedGitOperation &next) {
+                addMoveFolderSteps(next, root, move, reason, leaving, kept, false, undo);
+            });
+            return;
+        }
+        // Nothing moved: give the unsaved work straight back, then explain.
+        if (undo)
+            undo(self);
+        addAutoBringBackSteps(self, root, leaving, false);
+        self.addAction([error](ScriptedGitOperation &next) { next.failWith(error); });
+    });
 }
 
 GitOperation *GitService::renameVersion(const QString &name, const QString &newName)
@@ -322,18 +341,16 @@ GitOperation *GitService::visitSnapshot(const Snapshot &snapshot)
     }
 
     const QString leaving = currentVersionForKeeping();
-    SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("visit"), leaving);
+    auto kept = std::make_shared<QString>();
+    SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("visit"), leaving, kept);
     if (!status.isVisiting() && !leaving.isEmpty())
         addSetConfigSteps(*operation, root, QStringLiteral("visitreturn"), leaving);
 
     const GitCommand detach = writeCommand(root, {QStringLiteral("switch"), QStringLiteral("--detach"), snapshot.id});
-    operation->addCommand(detach, [this, root, leaving, detach](ScriptedGitOperation &self, const GitResult &result) {
-        if (result.succeeded())
-            return;
-        const UserFacingError error = GitErrorTranslator::changedMeanwhile(GitErrorTranslator::translate(detach, result));
-        addUnsetConfigSteps(self, root, QStringLiteral("visitreturn"));
-        addAutoBringBackSteps(self, root, leaving, false);
-        self.addAction([error](ScriptedGitOperation &next) { next.failWith(error); });
+    operation->addAction([this, root, leaving, kept, detach](ScriptedGitOperation &step) {
+        addMoveFolderSteps(step, root, detach, QStringLiteral("visit"), leaving, kept, true, [root](ScriptedGitOperation &self) {
+            addUnsetConfigSteps(self, root, QStringLiteral("visitreturn"));
+        });
     });
     addStatusSteps(*operation);
     return enqueue(operation);

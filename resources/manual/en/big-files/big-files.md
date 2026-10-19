@@ -8,7 +8,8 @@ folder looks exactly the same, only the storing changes.
 
 **Project settings → Big files** lists kinds of file (Photoshop, video, 3D, audio, Unreal and Unity assets…).
 Tick the ones that are big in your project. The choice is saved as its own snapshot, so everyone on the team
-gets the same setup.
+gets the same setup. If your latest snapshot
+is still on this computer only, the change goes into it instead of making a new one.
 
 GitEase also offers it by itself before you save a file of 50 MB or more.
 
@@ -17,7 +18,7 @@ GitEase also offers it by itself before you save a file of 50 MB or more.
 Under the usual kinds, **Project settings… → Big files** has **Another kind of file**: type a file ending (`.exr`),
 a file name, or a folder with a star (`renders/*.bin`) and press **Store alongside**. It joins **Your own kinds**
 below, each with a **Remove** button, the same way a line is added to and taken off [files left
-out](topic:saving/leaving-files-out). Adding or removing a kind is saved as its own snapshot. It counts from the
+out](topic:saving/leaving-files-out). Adding or removing a kind is saved the same way. It counts from the
 next snapshot on: files already saved stay as they are.
 
 In [Advanced mode](topic:advanced/advanced-mode) the page ends with **Edit the .gitattributes file as text**: the

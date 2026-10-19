@@ -78,6 +78,12 @@ void addRevealHiddenFilesSteps(ScriptedGitOperation &operation, const QString &r
 void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
                       const QString &versionName, std::shared_ptr<QString> createdRef = {});
 
+/// After a program changed files in the folder right after `keptRef` was put aside: puts those changes
+/// aside too and joins both into one entry (the older work with the newer files on top), so bringing
+/// back gives the folder as it was. `keptRef` then names the joined entry; empty, it names the new one.
+void addPutAsideAgainSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                           const QString &versionName, std::shared_ptr<QString> keptRef);
+
 /// Saves the whole folder under `ref`, a name the put-aside list does not read, replacing what was there.
 /// Used to put the folder back exactly as it was when a bring-back is cancelled.
 void addKeepStateSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &ref);

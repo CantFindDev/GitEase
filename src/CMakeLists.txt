@@ -92,6 +92,7 @@ add_library(gitease_core STATIC
     core/parsing/VersionParser.h       core/parsing/VersionParser.cpp
     core/safety/SafetyPoints.h         core/safety/SafetyPoints.cpp
     core/safety/BackupRetention.h      core/safety/BackupRetention.cpp
+    core/safety/OpenRepairs.h          core/safety/OpenRepairs.cpp
     core/process/GitCommand.h
     core/process/GitCredentials.h      core/process/GitCredentials.cpp
     core/process/CredentialChannel.h   core/process/CredentialChannel.cpp
