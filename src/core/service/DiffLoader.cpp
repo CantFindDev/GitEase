@@ -1,4 +1,5 @@
 #include "core/service/DiffLoader.h"
+#include "core/preview/ShaderGraph.h"
 #include "core/preview/UnityMaterial.h"
 #include "core/i18n/Localization.h"
 
@@ -31,6 +32,13 @@ int lineCount(const QList<DiffHunk> &hunks)
     for (const DiffHunk &hunk : hunks)
         count += int(hunk.lines.size());
     return count;
+}
+
+// Whether the viewer draws the file from both its whole texts rather than from its changed lines:
+// a Unity material on a ball, a Shader Graph as its graph.
+bool keepsWholeText(const QString &path)
+{
+    return UnityMaterials::isMaterialPath(path) || ShaderGraphs::isShaderGraphPath(path);
 }
 
 bool isLfsPointer(const QList<DiffHunk> &hunks)
@@ -201,10 +209,12 @@ void addNewFileSteps(ScriptedGitOperation &operation, const QString &root, const
             diff->kind = hunk.lines.size() > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
             if (diff->kind == FileDiff::Kind::Text && !hunk.lines.isEmpty())
                 diff->hunks.append(std::move(hunk));
+            else if (ShaderGraphs::isShaderGraphPath(diff->file.path))
+                diff->kind = FileDiff::Kind::Text; // too many lines to list, but the graph is still drawn
         }
         // Pictures need their bytes to be shown at all, and a Markdown file needs its text so the
         // viewer can offer it rendered rather than as a diff (docs/07).
-        if (diff->kind != FileDiff::Kind::Image && !isMarkdownPath(diff->file.path) && !UnityMaterials::isMaterialPath(diff->file.path))
+        if (diff->kind != FileDiff::Kind::Image && !isMarkdownPath(diff->file.path) && !keepsWholeText(diff->file.path))
             diff->afterData.clear();
         onResult(*diff);
     });
@@ -359,8 +369,11 @@ void addTextSteps(ScriptedGitOperation &operation, const QString &root, const Re
             diff->kind = lineCount(parsed->hunks) > kMaxLines ? FileDiff::Kind::TooLarge : FileDiff::Kind::Text;
             if (diff->kind == FileDiff::Kind::Text)
                 diff->hunks = std::move(parsed->hunks);
-            if (diff->kind == FileDiff::Kind::Text && UnityMaterials::isMaterialPath(diff->file.path)) {
-                // Both whole texts, so the viewer can show the material on a ball before and now.
+            else if (ShaderGraphs::isShaderGraphPath(diff->file.path))
+                diff->kind = FileDiff::Kind::Text; // too many lines to list, but the graph is still drawn
+            if (diff->kind == FileDiff::Kind::Text && keepsWholeText(diff->file.path)) {
+                // Both whole texts, so the viewer can show the material on a ball, or the graph,
+                // before and now.
                 const QString beforePath = diff->file.originalPath.isEmpty() ? diff->file.path : diff->file.originalPath;
                 if (diff->file.kind != ChangeKind::New)
                     addSideSteps(op, root, revisions.before, beforePath, Side::Before, kMaxTextBytes, diff);

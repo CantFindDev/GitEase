@@ -374,6 +374,14 @@ void TestTheme::shippedThemesMeetContrast()
                                                       .arg(name).arg(i).arg(ratio, 0, 'f', 2).arg(bg)));
             }
         }
+        // Shader Graph ports sit on a node (card) and their wires on the canvas.
+        for (const QString &bg : {QStringLiteral("color.bg.card"), QStringLiteral("color.bg.canvas")}) {
+            for (const QString &port : {QStringLiteral("float"), QStringLiteral("vector2"), QStringLiteral("vector3"),
+                                        QStringLiteral("vector4"), QStringLiteral("boolean"), QStringLiteral("matrix"),
+                                        QStringLiteral("texture"), QStringLiteral("sampler"), QStringLiteral("gradient"),
+                                        QStringLiteral("other")})
+                check(t, name, QStringLiteral("color.shader.") + port, bg, 3.0);
+        }
         for (const QString &bg : {QStringLiteral("color.bg.card"), QStringLiteral("color.bg.cardHover")}) {
             for (int i = 0; i < t.seriesColorCount(); ++i) {
                 const double ratio = contrast(t.seriesColor(i), t.color(bg));

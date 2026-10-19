@@ -618,7 +618,7 @@
       "src/ui/dialogs/BringBackDialog.cpp:101"
     ],
     "bringBack.copyLabel": [
-      "src/core/service/GitServicePutAside.cpp:226",
+      "src/core/service/GitServicePutAside.cpp:218",
       "src/ui/dialogs/BringBackDialog.cpp:214"
     ],
     "bringBack.doneCopies": [
@@ -805,7 +805,7 @@
     "changes.editHereMore": [
       "src/ui/components/FileMenu.cpp:31",
       "src/ui/views/ChangesView.cpp:1152",
-      "src/ui/widgets/DiffView.cpp:254"
+      "src/ui/widgets/DiffView.cpp:256"
     ],
     "changes.emptyBody": [
       "src/ui/views/ChangesView.cpp:132",
@@ -1041,7 +1041,7 @@
       "src/ui/views/GitConsoleView.cpp:171"
     ],
     "common.someoneElse": [
-      "src/core/service/GitService.cpp:613",
+      "src/core/service/GitService.cpp:631",
       "src/ui/pages/RepositoryPage.cpp:1683",
       "src/ui/pages/RepositoryPage.cpp:1690"
     ],
@@ -1056,7 +1056,7 @@
     ],
     "composer.closeNote": [
       "src/ui/views/TimelineView.cpp:343",
-      "src/ui/widgets/DiffView.cpp:496",
+      "src/ui/widgets/DiffView.cpp:498",
       "src/ui/widgets/SnapshotComposer.cpp:161"
     ],
     "composer.descriptionPlaceholder": [
@@ -1066,7 +1066,7 @@
     ],
     "composer.editNoteDraft": [
       "src/ui/views/TimelineView.cpp:1248",
-      "src/ui/widgets/DiffView.cpp:691",
+      "src/ui/widgets/DiffView.cpp:693",
       "src/ui/widgets/SnapshotComposer.cpp:632",
       "src/ui/widgets/SnapshotComposer.cpp:635"
     ],
@@ -1075,7 +1075,7 @@
     ],
     "composer.leaveNote": [
       "src/ui/views/TimelineView.cpp:349",
-      "src/ui/widgets/DiffView.cpp:192",
+      "src/ui/widgets/DiffView.cpp:194",
       "src/ui/widgets/SnapshotComposer.cpp:81"
     ],
     "composer.leaveNoteRow": [
@@ -1150,24 +1150,24 @@
       "src/ui/widgets/SnapshotComposer.cpp:95"
     ],
     "conflict.side.fromVersion": [
-      "src/core/service/GitServiceVersions.cpp:611"
+      "src/core/service/GitServiceVersions.cpp:628"
     ],
     "conflict.side.onlineCopy": [
-      "src/core/service/GitServiceVersions.cpp:609"
+      "src/core/service/GitServiceVersions.cpp:626"
     ],
     "conflict.side.otherVersion": [
-      "src/core/service/GitServiceVersions.cpp:612"
+      "src/core/service/GitServiceVersions.cpp:629"
     ],
     "conflict.side.putAside": [
-      "src/core/service/GitServiceVersions.cpp:610"
+      "src/core/service/GitServiceVersions.cpp:627"
     ],
     "conflict.theirs": [
-      "src/core/service/DiffLoader.cpp:403",
-      "src/core/service/DiffLoader.cpp:410"
+      "src/core/service/DiffLoader.cpp:416",
+      "src/core/service/DiffLoader.cpp:423"
     ],
     "conflict.yours": [
-      "src/core/service/DiffLoader.cpp:402",
-      "src/core/service/DiffLoader.cpp:409"
+      "src/core/service/DiffLoader.cpp:415",
+      "src/core/service/DiffLoader.cpp:422"
     ],
     "connectServer.address": [
       "src/ui/dialogs/ConnectServerDialog.cpp:71"
@@ -1227,7 +1227,7 @@
       "src/core/console/CommandSafety.cpp:110"
     ],
     "console.risk.broughtChanges": [
-      "src/core/service/GitServiceVersions.cpp:772"
+      "src/core/service/GitServiceVersions.cpp:789"
     ],
     "console.risk.cancelsUnfinishedRebase": [
       "src/core/console/CommandSafety.cpp:248"
@@ -1277,7 +1277,7 @@
       "src/core/console/CommandSafety.cpp:127"
     ],
     "console.risk.goingBack": [
-      "src/core/service/GitServiceVersions.cpp:813"
+      "src/core/service/GitServiceVersions.cpp:830"
     ],
     "console.risk.interactiveOptionsNeedTerminal": [
       "src/core/console/CommandSafety.cpp:147",
@@ -1420,19 +1420,19 @@
       "src/ui/views/GitConsoleView.cpp:203"
     ],
     "diffView.gutterHint": [
-      "src/ui/widgets/TextDiffView.cpp:38"
+      "src/ui/widgets/TextDiffView.cpp:40"
     ],
     "diffView.lineAdded": [
-      "src/ui/widgets/TextDiffView.cpp:182"
+      "src/ui/widgets/TextDiffView.cpp:262"
     ],
     "diffView.lineBoth": [
-      "src/ui/widgets/TextDiffView.cpp:177"
+      "src/ui/widgets/TextDiffView.cpp:257"
     ],
     "diffView.lineOnly": [
-      "src/ui/widgets/TextDiffView.cpp:175"
+      "src/ui/widgets/TextDiffView.cpp:255"
     ],
     "diffView.lineRemoved": [
-      "src/ui/widgets/TextDiffView.cpp:180"
+      "src/ui/widgets/TextDiffView.cpp:260"
     ],
     "download.accountOnHost": [
       "src/ui/dialogs/AddServerDialog.cpp:43",
@@ -1610,39 +1610,40 @@
     ],
     "err_backupFolderFailed": [
       "src/core/safety/SafetyPoints.cpp:162",
-      "src/core/safety/SafetyPoints.cpp:676"
+      "src/core/safety/SafetyPoints.cpp:736"
     ],
     "err_bigFileListNotSaved": [
-      "src/core/service/GitServiceLargeFiles.cpp:167"
+      "src/core/service/GitServiceLargeFiles.cpp:169"
     ],
     "err_combinedFileNotWritten": [
       "src/core/service/GitServiceConflicts.cpp:94",
-      "src/core/service/GitServiceVersions.cpp:695"
+      "src/core/service/GitServiceVersions.cpp:712"
     ],
     "err_fileNotRemoved": [
-      "src/core/service/GitService.cpp:509",
-      "src/core/service/GitService.cpp:777"
+      "src/core/service/GitService.cpp:527",
+      "src/core/service/GitService.cpp:795"
     ],
     "err_fileOpenElsewhere": [
-      "src/core/service/GitService.cpp:726"
+      "src/core/service/GitService.cpp:744"
     ],
     "err_leaveOutListNotSaved": [
-      "src/core/service/GitServiceIgnore.cpp:184",
-      "src/core/service/GitServiceIgnore.cpp:193",
-      "src/core/service/GitServiceIgnore.cpp:331",
-      "src/core/service/GitServiceIgnore.cpp:344"
+      "src/core/service/GitServiceIgnore.cpp:186",
+      "src/core/service/GitServiceIgnore.cpp:195",
+      "src/core/service/GitServiceIgnore.cpp:446",
+      "src/core/service/GitServiceIgnore.cpp:459"
     ],
     "err_otherVersionCopyNotWritten": [
-      "src/core/service/GitService.cpp:1110",
+      "src/core/service/GitService.cpp:1128",
       "src/core/service/GitServiceFiles.cpp:321",
-      "src/core/service/GitServicePutAside.cpp:231",
-      "src/core/service/GitServicePutAside.cpp:509",
-      "src/core/service/GitServiceVersions.cpp:729"
+      "src/core/service/GitServicePutAside.cpp:223",
+      "src/core/service/GitServicePutAside.cpp:501",
+      "src/core/service/GitServiceVersions.cpp:746"
     ],
     "err_producerTagNotSaved": [
       "src/core/service/GitServiceNotes.cpp:448"
     ],
     "err_snapshotMessageNotWritten": [
+      "src/core/service/GitServiceIgnore.cpp:331",
       "src/core/service/ServiceSteps.cpp:95"
     ],
     "errorDialog.copyDetails": [
@@ -2123,7 +2124,7 @@
       "src/core/service/GitServiceActions.cpp:183"
     ],
     "guard_alreadyDecided": [
-      "src/core/service/GitServiceVersions.cpp:625"
+      "src/core/service/GitServiceVersions.cpp:642"
     ],
     "guard_alreadyOnline": [
       "src/core/service/GitServiceOnline.cpp:101"
@@ -2132,32 +2133,32 @@
       "src/core/service/GitServiceConflicts.cpp:63"
     ],
     "guard_bringBackClash": [
-      "src/core/service/GitServicePutAside.cpp:400"
+      "src/core/service/GitServicePutAside.cpp:392"
     ],
     "guard_bringBackUndoEdited": [
-      "src/core/service/GitServicePutAside.cpp:486"
+      "src/core/service/GitServicePutAside.cpp:478"
     ],
     "guard_bringBackUndoMoved": [
-      "src/core/service/GitServicePutAside.cpp:461",
-      "src/core/service/GitServicePutAside.cpp:472"
+      "src/core/service/GitServicePutAside.cpp:453",
+      "src/core/service/GitServicePutAside.cpp:464"
     ],
     "guard_bringInItself": [
-      "src/core/service/GitServiceVersions.cpp:497"
+      "src/core/service/GitServiceVersions.cpp:514"
     ],
     "guard_cantReverseBringIn": [
       "src/core/service/GitServiceWording.cpp:188"
     ],
     "guard_combineTempFileFailed": [
-      "src/core/service/GitServiceVersions.cpp:679"
+      "src/core/service/GitServiceVersions.cpp:696"
     ],
     "guard_conflictMarkersLeft": [
-      "src/core/service/GitServiceVersions.cpp:740"
+      "src/core/service/GitServiceVersions.cpp:757"
     ],
     "guard_decideBeforeDiscarding": [
-      "src/core/service/GitService.cpp:712"
+      "src/core/service/GitService.cpp:730"
     ],
     "guard_decideBeforeSaving": [
-      "src/core/service/GitService.cpp:607",
+      "src/core/service/GitService.cpp:625",
       "src/core/service/GitServiceActions.cpp:74",
       "src/core/service/GitServiceNotes.cpp:176",
       "src/core/service/GitServiceNotes.cpp:202",
@@ -2166,13 +2167,13 @@
       "src/core/service/GitServiceNotes.cpp:429"
     ],
     "guard_decisionsStillOpen": [
-      "src/core/service/GitServiceVersions.cpp:757"
+      "src/core/service/GitServiceVersions.cpp:774"
     ],
     "guard_decisionsWaiting": [
-      "src/core/service/GitService.cpp:203"
+      "src/core/service/GitService.cpp:204"
     ],
     "guard_describeSnapshot": [
-      "src/core/service/GitService.cpp:604"
+      "src/core/service/GitService.cpp:622"
     ],
     "guard_downloadFolderNotCreated": [
       "src/core/service/GitServiceOnline.cpp:71"
@@ -2181,7 +2182,7 @@
       "src/core/service/GitServiceOnline.cpp:65"
     ],
     "guard_filesInTheWay": [
-      "src/core/service/GitServicePutAside.cpp:307"
+      "src/core/service/GitServicePutAside.cpp:299"
     ],
     "guard_firstServerStays": [
       "src/core/service/GitServiceServers.cpp:268"
@@ -2197,29 +2198,29 @@
       "src/core/service/ServiceSteps.cpp:78"
     ],
     "guard_keepBothOneSideDeleted": [
-      "src/core/service/GitServiceVersions.cpp:654",
-      "src/core/service/GitServiceVersions.cpp:706"
+      "src/core/service/GitServiceVersions.cpp:671",
+      "src/core/service/GitServiceVersions.cpp:723"
     ],
     "guard_keepBothTextOnly": [
-      "src/core/service/GitServiceVersions.cpp:670"
+      "src/core/service/GitServiceVersions.cpp:687"
     ],
     "guard_keptBeforeFirstSnapshot": [
-      "src/core/service/GitServicePutAside.cpp:380"
+      "src/core/service/GitServicePutAside.cpp:372"
     ],
     "guard_keptWorkGone": [
-      "src/core/service/GitServicePutAside.cpp:107"
+      "src/core/service/GitServicePutAside.cpp:99"
     ],
     "guard_leftOutElsewhere": [
-      "src/core/service/GitServiceIgnore.cpp:315"
+      "src/core/service/GitServiceIgnore.cpp:430"
     ],
     "guard_leftOutListSame": [
-      "src/core/service/GitServiceLargeFiles.cpp:126"
+      "src/core/service/GitServiceLargeFiles.cpp:128"
     ],
     "guard_lineUpNeedsAnother": [
       "src/core/service/GitServiceLineUp.cpp:37"
     ],
     "guard_manyFilesReserved": [
-      "src/core/service/GitService.cpp:620"
+      "src/core/service/GitService.cpp:638"
     ],
     "guard_mineFirstAcrossBringIn": [
       "src/core/service/GitServiceWording.cpp:699"
@@ -2228,10 +2229,10 @@
       "src/core/service/GitServiceWording.cpp:721"
     ],
     "guard_nameAndEmailNeeded": [
-      "src/core/service/GitService.cpp:1168"
+      "src/core/service/GitService.cpp:1186"
     ],
     "guard_needFirstSnapshot": [
-      "src/core/service/GitService.cpp:210",
+      "src/core/service/GitService.cpp:211",
       "src/core/service/GitServiceWording.cpp:124",
       "src/core/service/GitServiceWording.cpp:182",
       "src/core/service/GitServiceWording.cpp:232"
@@ -2240,25 +2241,25 @@
       "src/core/service/GitServiceVersions.cpp:185"
     ],
     "guard_newVersionToSaveHere": [
-      "src/core/service/GitService.cpp:598"
+      "src/core/service/GitService.cpp:616"
     ],
     "guard_noBigFileKindsTicked": [
-      "src/core/service/GitServiceLargeFiles.cpp:216",
-      "src/core/service/GitServiceLargeFiles.cpp:89"
+      "src/core/service/GitServiceLargeFiles.cpp:238",
+      "src/core/service/GitServiceLargeFiles.cpp:91"
     ],
     "guard_noFileToRestore": [
-      "src/core/service/GitService.cpp:1088",
-      "src/core/service/GitService.cpp:1123",
+      "src/core/service/GitService.cpp:1106",
+      "src/core/service/GitService.cpp:1141",
       "src/core/service/GitServiceFiles.cpp:303"
     ],
     "guard_noFilesTicked": [
-      "src/core/service/GitService.cpp:601"
+      "src/core/service/GitService.cpp:619"
     ],
     "guard_noFilesToDiscard": [
-      "src/core/service/GitService.cpp:710"
+      "src/core/service/GitService.cpp:728"
     ],
     "guard_noVersionToReturnTo": [
-      "src/core/service/GitServiceVersions.cpp:351",
+      "src/core/service/GitServiceVersions.cpp:368",
       "src/core/service/GitServiceWording.cpp:238"
     ],
     "guard_notOnlineYet": [
@@ -2290,7 +2291,7 @@
       "src/core/service/GitServiceNotes.cpp:425"
     ],
     "guard_noteNotWritten": [
-      "src/core/service/GitService.cpp:668",
+      "src/core/service/GitService.cpp:686",
       "src/core/service/GitServiceNotes.cpp:262",
       "src/core/service/GitServiceNotes.cpp:297",
       "src/core/service/GitServiceNotes.cpp:303",
@@ -2304,25 +2305,25 @@
       "src/core/service/GitServiceWording.cpp:692"
     ],
     "guard_nothingToBringBack": [
-      "src/core/service/GitServicePutAside.cpp:404"
+      "src/core/service/GitServicePutAside.cpp:396"
     ],
     "guard_nothingToLeaveOut": [
-      "src/core/service/GitServiceIgnore.cpp:157"
+      "src/core/service/GitServiceIgnore.cpp:159"
     ],
     "guard_nothingToPutAside": [
-      "src/core/service/GitServicePutAside.cpp:359"
+      "src/core/service/GitServicePutAside.cpp:351"
     ],
     "guard_oneFileReserved": [
-      "src/core/service/GitService.cpp:617"
+      "src/core/service/GitService.cpp:635"
     ],
     "guard_onlineBeforeReserving": [
-      "src/core/service/GitServiceLargeFiles.cpp:380"
+      "src/core/service/GitServiceLargeFiles.cpp:402"
     ],
     "guard_openProjectForBigFiles": [
-      "src/core/service/GitServiceLargeFiles.cpp:119",
-      "src/core/service/GitServiceLargeFiles.cpp:206",
-      "src/core/service/GitServiceLargeFiles.cpp:58",
-      "src/core/service/GitServiceLargeFiles.cpp:81"
+      "src/core/service/GitServiceLargeFiles.cpp:121",
+      "src/core/service/GitServiceLargeFiles.cpp:228",
+      "src/core/service/GitServiceLargeFiles.cpp:60",
+      "src/core/service/GitServiceLargeFiles.cpp:83"
     ],
     "guard_openProjectForConsole": [
       "src/core/service/GitServiceActions.cpp:36",
@@ -2331,14 +2332,14 @@
       "src/core/service/GitServiceConsole.cpp:29"
     ],
     "guard_openProjectToLeaveOut": [
-      "src/core/service/GitServiceIgnore.cpp:151",
-      "src/core/service/GitServiceIgnore.cpp:242",
-      "src/core/service/GitServiceIgnore.cpp:309",
-      "src/core/service/GitServiceIgnore.cpp:441",
-      "src/core/service/GitServiceIgnore.cpp:75"
+      "src/core/service/GitServiceIgnore.cpp:153",
+      "src/core/service/GitServiceIgnore.cpp:357",
+      "src/core/service/GitServiceIgnore.cpp:424",
+      "src/core/service/GitServiceIgnore.cpp:556",
+      "src/core/service/GitServiceIgnore.cpp:77"
     ],
     "guard_openProjectToReserve": [
-      "src/core/service/GitServiceLargeFiles.cpp:377"
+      "src/core/service/GitServiceLargeFiles.cpp:399"
     ],
     "guard_overwriteOnlineRejected": [
       "src/core/service/GitServiceWording.cpp:757"
@@ -2350,26 +2351,26 @@
       "src/core/service/GitServiceCoordination.cpp:207"
     ],
     "guard_reservedBySomeoneElse": [
-      "src/core/service/GitServiceLargeFiles.cpp:363"
+      "src/core/service/GitServiceLargeFiles.cpp:385"
     ],
     "guard_returnBeforeBigFileRescue": [
-      "src/core/service/GitServiceLargeFiles.cpp:213"
+      "src/core/service/GitServiceLargeFiles.cpp:235"
     ],
     "guard_returnBeforeBigFileSetup": [
-      "src/core/service/GitServiceLargeFiles.cpp:123",
-      "src/core/service/GitServiceLargeFiles.cpp:86"
+      "src/core/service/GitServiceLargeFiles.cpp:125",
+      "src/core/service/GitServiceLargeFiles.cpp:88"
     ],
     "guard_returnBeforeBringingIn": [
-      "src/core/service/GitServiceVersions.cpp:493"
+      "src/core/service/GitServiceVersions.cpp:510"
     ],
     "guard_returnBeforeFixingWording": [
       "src/core/service/GitServiceWording.cpp:128",
       "src/core/service/GitServiceWording.cpp:410"
     ],
     "guard_returnBeforeLeavingOut": [
-      "src/core/service/GitServiceIgnore.cpp:155",
-      "src/core/service/GitServiceIgnore.cpp:313",
-      "src/core/service/GitServiceIgnore.cpp:445"
+      "src/core/service/GitServiceIgnore.cpp:157",
+      "src/core/service/GitServiceIgnore.cpp:428",
+      "src/core/service/GitServiceIgnore.cpp:560"
     ],
     "guard_returnBeforeLiningUp": [
       "src/core/service/GitServiceLineUp.cpp:29"
@@ -2381,8 +2382,8 @@
       "src/core/service/GitServiceOnline.cpp:98"
     ],
     "guard_returnBeforeRestoring": [
-      "src/core/service/GitService.cpp:1092",
-      "src/core/service/GitService.cpp:1127"
+      "src/core/service/GitService.cpp:1110",
+      "src/core/service/GitService.cpp:1145"
     ],
     "guard_returnBeforeReversing": [
       "src/core/service/GitServiceWording.cpp:186"
@@ -2446,7 +2447,7 @@
       "src/core/service/GitServiceServers.cpp:68"
     ],
     "guard_stillLeftOut": [
-      "src/core/service/GitServiceIgnore.cpp:363"
+      "src/core/service/GitServiceIgnore.cpp:478"
     ],
     "guard_syncBeforeFixingOnline": [
       "src/core/service/GitServiceWording.cpp:443"
@@ -2459,16 +2460,16 @@
     ],
     "guard_versionGone": [
       "src/core/service/GitServiceVersions.cpp:234",
-      "src/core/service/GitServiceVersions.cpp:386"
+      "src/core/service/GitServiceVersions.cpp:403"
     ],
     "guard_versionGoneOnline": [
       "src/core/service/GitServiceOnline.cpp:362"
     ],
     "guard_versionHasOwnSnapshots": [
-      "src/core/service/GitServiceVersions.cpp:295"
+      "src/core/service/GitServiceVersions.cpp:314"
     ],
     "guard_versionInUse": [
-      "src/core/service/GitServiceVersions.cpp:287"
+      "src/core/service/GitServiceVersions.cpp:306"
     ],
     "guard_versionNameRejected": [
       "src/core/service/GitServiceVersions.cpp:45"
@@ -2480,7 +2481,7 @@
       "src/core/service/GitServiceRenames.cpp:82"
     ],
     "guard_versionNeedsName": [
-      "src/core/service/GitServiceVersions.cpp:266"
+      "src/core/service/GitServiceVersions.cpp:285"
     ],
     "guard_wordingAcrossBringIn": [
       "src/core/service/GitServiceWording.cpp:452",
@@ -2605,7 +2606,7 @@
     ],
     "history.giteaseSavesNewSnapshotNothingHistory": [
       "src/ui/views/TimelineView.cpp:1343",
-      "src/ui/widgets/DiffView.cpp:434"
+      "src/ui/widgets/DiffView.cpp:436"
     ],
     "history.goBackSnapshot": [
       "src/ui/views/TimelineView.cpp:1401"
@@ -2635,7 +2636,7 @@
     ],
     "history.makeFileLookExactlyLikeDidQuestion": [
       "src/ui/views/TimelineView.cpp:1340",
-      "src/ui/widgets/DiffView.cpp:431"
+      "src/ui/widgets/DiffView.cpp:433"
     ],
     "history.makeFilesLookExactlyLikeDidQuestion": [
       "src/ui/views/TimelineView.cpp:1341"
@@ -2691,7 +2692,7 @@
     ],
     "history.restoreFile": [
       "src/ui/views/TimelineView.cpp:1345",
-      "src/ui/widgets/DiffView.cpp:435"
+      "src/ui/widgets/DiffView.cpp:437"
     ],
     "history.restoreFileHowHereMore": [
       "src/ui/views/TimelineView.cpp:1319",
@@ -2699,7 +2700,7 @@
     ],
     "history.restoreFileQuestion": [
       "src/ui/views/TimelineView.cpp:1339",
-      "src/ui/widgets/DiffView.cpp:430"
+      "src/ui/widgets/DiffView.cpp:432"
     ],
     "history.restoreFilesHowHereMore": [
       "src/ui/views/TimelineView.cpp:1316"
@@ -2932,79 +2933,79 @@
       "src/ui/widgets/ImageCompareView.cpp:322"
     ],
     "inspector.close": [
-      "src/ui/widgets/DiffView.cpp:176"
+      "src/ui/widgets/DiffView.cpp:178"
     ],
     "inspector.copyLabel": [
-      "src/core/preview/FileKinds.cpp:163"
+      "src/core/preview/FileKinds.cpp:164"
     ],
     "inspector.copyPicture": [
-      "src/ui/widgets/DiffView.cpp:264"
+      "src/ui/widgets/DiffView.cpp:266"
     ],
     "inspector.deletedNote": [
-      "src/ui/widgets/DiffView.cpp:1305"
+      "src/ui/widgets/DiffView.cpp:1343"
     ],
     "inspector.detail.copyId": [
-      "src/ui/widgets/DiffView.cpp:534"
+      "src/ui/widgets/DiffView.cpp:536"
     ],
     "inspector.detail.dimensions": [
-      "src/ui/widgets/DiffView.cpp:515"
+      "src/ui/widgets/DiffView.cpp:517"
     ],
     "inspector.detail.id": [
-      "src/ui/widgets/DiffView.cpp:516"
+      "src/ui/widgets/DiffView.cpp:518"
     ],
     "inspector.detail.idLastSaved": [
-      "src/ui/widgets/DiffView.cpp:1360"
+      "src/ui/widgets/DiffView.cpp:1398"
     ],
     "inspector.detail.kind": [
-      "src/ui/widgets/DiffView.cpp:514"
+      "src/ui/widgets/DiffView.cpp:516"
     ],
     "inspector.detail.size": [
-      "src/ui/widgets/DiffView.cpp:514"
+      "src/ui/widgets/DiffView.cpp:516"
     ],
     "inspector.detail.stored": [
-      "src/ui/widgets/DiffView.cpp:515"
+      "src/ui/widgets/DiffView.cpp:517"
     ],
     "inspector.details": [
-      "src/ui/widgets/DiffView.cpp:507"
+      "src/ui/widgets/DiffView.cpp:509"
     ],
     "inspector.dimensionsChanged": [
-      "src/ui/widgets/DiffView.cpp:1347"
+      "src/ui/widgets/DiffView.cpp:1385"
     ],
     "inspector.dimensionsValue": [
-      "src/ui/widgets/DiffView.cpp:140"
+      "src/ui/widgets/DiffView.cpp:142"
     ],
     "inspector.editWaitingNote": [
-      "src/ui/widgets/DiffView.cpp:633"
+      "src/ui/widgets/DiffView.cpp:635"
     ],
     "inspector.emptyBody": [
-      "src/ui/widgets/DiffView.cpp:823"
+      "src/ui/widgets/DiffView.cpp:825"
     ],
     "inspector.emptyTitle": [
-      "src/ui/widgets/DiffView.cpp:823"
+      "src/ui/widgets/DiffView.cpp:825"
     ],
     "inspector.failedNote": [
-      "src/ui/widgets/DiffView.cpp:898"
+      "src/ui/widgets/DiffView.cpp:900"
     ],
     "inspector.folderBody": [
-      "src/ui/widgets/DiffView.cpp:835"
+      "src/ui/widgets/DiffView.cpp:837"
     ],
     "inspector.folderFilesBody": [
-      "src/ui/widgets/DiffView.cpp:834"
+      "src/ui/widgets/DiffView.cpp:836"
     ],
     "inspector.leaveNoteRow": [
-      "src/ui/widgets/DiffView.cpp:475"
+      "src/ui/widgets/DiffView.cpp:477"
     ],
     "inspector.leaveNoteRowNextSave": [
-      "src/ui/widgets/DiffView.cpp:605"
+      "src/ui/widgets/DiffView.cpp:607"
     ],
     "inspector.more": [
-      "src/ui/widgets/DiffView.cpp:174"
+      "src/ui/widgets/DiffView.cpp:176"
     ],
     "inspector.notes": [
-      "src/ui/widgets/DiffView.cpp:462"
+      "src/ui/widgets/DiffView.cpp:464"
     ],
     "inspector.notesNextSave": [
-      "src/ui/widgets/DiffView.cpp:604"
+      "src/ui/widgets/DiffView.cpp:606"
     ],
     "inspector.open": [
       "src/ui/widgets/BinaryCard.cpp:25"
@@ -3013,102 +3014,102 @@
       "src/ui/widgets/BinaryCard.cpp:40"
     ],
     "inspector.openMenu": [
-      "src/ui/widgets/DiffView.cpp:250"
+      "src/ui/widgets/DiffView.cpp:252"
     ],
     "inspector.popOut": [
-      "src/ui/widgets/DiffView.cpp:175"
+      "src/ui/widgets/DiffView.cpp:177"
     ],
     "inspector.projectFolder": [
       "src/ui/views/ReservedFilesView.cpp:48",
-      "src/ui/widgets/DiffView.cpp:1126",
-      "src/ui/widgets/DiffView.cpp:751"
+      "src/ui/widgets/DiffView.cpp:1128",
+      "src/ui/widgets/DiffView.cpp:753"
     ],
     "inspector.removeWaitingNote": [
-      "src/ui/widgets/DiffView.cpp:634"
+      "src/ui/widgets/DiffView.cpp:636"
     ],
     "inspector.showInFolder": [
-      "src/ui/widgets/DiffView.cpp:259"
+      "src/ui/widgets/DiffView.cpp:261"
     ],
     "inspector.state.conflicted": [
-      "src/ui/widgets/DiffView.cpp:157"
-    ],
-    "inspector.state.deleted": [
-      "src/ui/widgets/DiffView.cpp:153"
-    ],
-    "inspector.state.leftOut": [
       "src/ui/widgets/DiffView.cpp:159"
     ],
-    "inspector.state.modified": [
-      "src/ui/widgets/DiffView.cpp:151"
-    ],
-    "inspector.state.new": [
-      "src/ui/widgets/DiffView.cpp:149"
-    ],
-    "inspector.state.renamed": [
+    "inspector.state.deleted": [
       "src/ui/widgets/DiffView.cpp:155"
     ],
+    "inspector.state.leftOut": [
+      "src/ui/widgets/DiffView.cpp:161"
+    ],
+    "inspector.state.modified": [
+      "src/ui/widgets/DiffView.cpp:153"
+    ],
+    "inspector.state.new": [
+      "src/ui/widgets/DiffView.cpp:151"
+    ],
+    "inspector.state.renamed": [
+      "src/ui/widgets/DiffView.cpp:157"
+    ],
     "inspector.storedNormally": [
-      "src/ui/widgets/DiffView.cpp:1356"
+      "src/ui/widgets/DiffView.cpp:1394"
     ],
     "inspector.storedSeparately": [
-      "src/ui/widgets/DiffView.cpp:1354"
+      "src/ui/widgets/DiffView.cpp:1392"
     ],
     "inspector.tooBigNote": [
-      "src/ui/widgets/DiffView.cpp:1302"
+      "src/ui/widgets/DiffView.cpp:1340"
     ],
     "inspector.versions.bringBackKeepingUnsaved": [
-      "src/ui/widgets/DiffView.cpp:1091"
+      "src/ui/widgets/DiffView.cpp:1093"
     ],
     "inspector.versions.bringBackTip": [
-      "src/ui/widgets/DiffView.cpp:422"
-    ],
-    "inspector.versions.copy": [
-      "src/ui/widgets/DiffView.cpp:207"
-    ],
-    "inspector.versions.copyTip": [
       "src/ui/widgets/DiffView.cpp:424"
     ],
+    "inspector.versions.copy": [
+      "src/ui/widgets/DiffView.cpp:209"
+    ],
+    "inspector.versions.copyTip": [
+      "src/ui/widgets/DiffView.cpp:426"
+    ],
     "inspector.versions.entry": [
-      "src/ui/widgets/DiffView.cpp:1061"
+      "src/ui/widgets/DiffView.cpp:1063"
     ],
     "inspector.versions.heading": [
-      "src/ui/widgets/DiffView.cpp:398"
+      "src/ui/widgets/DiffView.cpp:400"
     ],
     "inspector.versions.nowSide": [
-      "src/ui/widgets/DiffView.cpp:1106"
+      "src/ui/widgets/DiffView.cpp:1108"
     ],
     "inspector.versions.nowUnsaved": [
-      "src/ui/widgets/DiffView.cpp:1034"
+      "src/ui/widgets/DiffView.cpp:1036"
     ],
     "inspector.versions.nowWhen": [
-      "src/ui/widgets/DiffView.cpp:1035"
+      "src/ui/widgets/DiffView.cpp:1037"
     ],
     "inspector.versions.pickerHint": [
-      "src/ui/widgets/DiffView.cpp:408"
+      "src/ui/widgets/DiffView.cpp:410"
     ],
     "inspector.versions.pickerName": [
-      "src/ui/widgets/DiffView.cpp:407"
+      "src/ui/widgets/DiffView.cpp:409"
     ],
     "inspector.versions.statusChanged": [
-      "src/ui/widgets/DiffView.cpp:933"
+      "src/ui/widgets/DiffView.cpp:935"
     ],
     "inspector.versions.statusDeciding": [
-      "src/ui/widgets/DiffView.cpp:941"
+      "src/ui/widgets/DiffView.cpp:943"
     ],
     "inspector.versions.statusDeleted": [
-      "src/ui/widgets/DiffView.cpp:937"
+      "src/ui/widgets/DiffView.cpp:939"
     ],
     "inspector.versions.statusLeftOut": [
-      "src/ui/widgets/DiffView.cpp:945"
+      "src/ui/widgets/DiffView.cpp:947"
     ],
     "inspector.versions.statusNew": [
-      "src/ui/widgets/DiffView.cpp:928"
+      "src/ui/widgets/DiffView.cpp:930"
     ],
     "inspector.versions.thenSide": [
-      "src/ui/widgets/DiffView.cpp:1105"
+      "src/ui/widgets/DiffView.cpp:1107"
     ],
     "inspector.windowTitle": [
-      "src/ui/widgets/DiffView.cpp:1442"
+      "src/ui/widgets/DiffView.cpp:1487"
     ],
     "keptWork.changesPutAside": [
       "src/ui/KeptWorkText.cpp:19"
@@ -3195,16 +3196,16 @@
       "src/ui/KeptWorkText.cpp:21"
     ],
     "kinds.category.%1": [
-      "src/core/preview/FileKinds.cpp:74"
+      "src/core/preview/FileKinds.cpp:75"
     ],
     "kinds.named.%1": [
-      "src/core/preview/FileKinds.cpp:67"
+      "src/core/preview/FileKinds.cpp:68"
     ],
     "kinds.noEnding": [
-      "src/core/preview/FileKinds.cpp:65"
+      "src/core/preview/FileKinds.cpp:66"
     ],
     "kinds.unreal.%1": [
-      "src/core/preview/FileKinds.cpp:137"
+      "src/core/preview/FileKinds.cpp:138"
     ],
     "layout.dropHere": [
       "src/ui/components/RegionSplit.cpp:125"
@@ -3608,68 +3609,101 @@
       "src/ui/dialogs/MergeEditorDialog.cpp:155"
     ],
     "modelCompare.accessibleName": [
-      "src/ui/widgets/ModelCompareView.cpp:83"
+      "src/ui/widgets/ModelCompareView.cpp:116"
+    ],
+    "modelCompare.animation": [
+      "src/ui/widgets/ModelCompareView.cpp:165"
+    ],
+    "modelCompare.animationHint": [
+      "src/ui/widgets/ModelCompareView.cpp:164"
+    ],
+    "modelCompare.bones": [
+      "src/ui/widgets/ModelCompareView.cpp:181"
+    ],
+    "modelCompare.bonesHint": [
+      "src/ui/widgets/ModelCompareView.cpp:182"
     ],
     "modelCompare.cantOpen": [
-      "src/ui/widgets/ModelCompareView.cpp:246"
+      "src/ui/widgets/ModelCompareView.cpp:338"
     ],
     "modelCompare.deletedMaterial": [
-      "src/ui/widgets/ModelCompareView.cpp:192"
+      "src/ui/widgets/ModelCompareView.cpp:279"
     ],
     "modelCompare.deletedModel": [
-      "src/ui/widgets/ModelCompareView.cpp:148"
+      "src/ui/widgets/ModelCompareView.cpp:234"
     ],
     "modelCompare.dimensions": [
-      "src/ui/widgets/ModelCompareView.cpp:36"
+      "src/ui/widgets/ModelCompareView.cpp:41"
     ],
     "modelCompare.howToMove": [
-      "src/ui/widgets/ModelCompareView.cpp:84"
+      "src/ui/widgets/ModelCompareView.cpp:117"
     ],
     "modelCompare.light": [
-      "src/ui/widgets/ModelCompareView.cpp:64"
+      "src/ui/widgets/ModelCompareView.cpp:97"
     ],
     "modelCompare.loading": [
-      "src/ui/widgets/ModelCompareView.cpp:146"
+      "src/ui/widgets/ModelCompareView.cpp:232"
     ],
     "modelCompare.material": [
-      "src/ui/widgets/ModelCompareView.cpp:62"
+      "src/ui/widgets/ModelCompareView.cpp:95"
     ],
     "modelCompare.materialHint": [
-      "src/ui/widgets/ModelCompareView.cpp:66",
-      "src/ui/widgets/ModelCompareView.cpp:67"
+      "src/ui/widgets/ModelCompareView.cpp:100",
+      "src/ui/widgets/ModelCompareView.cpp:99"
     ],
     "modelCompare.newMaterial": [
-      "src/ui/widgets/ModelCompareView.cpp:193"
+      "src/ui/widgets/ModelCompareView.cpp:280"
     ],
     "modelCompare.newModel": [
-      "src/ui/widgets/ModelCompareView.cpp:149"
+      "src/ui/widgets/ModelCompareView.cpp:235"
     ],
     "modelCompare.noMaterial": [
-      "src/ui/widgets/ModelCompareView.cpp:63"
+      "src/ui/widgets/ModelCompareView.cpp:96"
+    ],
+    "modelCompare.pause": [
+      "src/ui/widgets/ModelCompareView.cpp:452"
+    ],
+    "modelCompare.playHint": [
+      "src/ui/widgets/ModelCompareView.cpp:157"
+    ],
+    "modelCompare.position": [
+      "src/ui/widgets/ModelCompareView.cpp:166"
+    ],
+    "modelCompare.positionHint": [
+      "src/ui/widgets/ModelCompareView.cpp:167"
+    ],
+    "modelCompare.restPose": [
+      "src/ui/widgets/ModelCompareView.cpp:454",
+      "src/ui/widgets/ModelCompareView.cpp:463"
     ],
     "modelCompare.stat.change": [
-      "src/ui/widgets/ModelCompareView.cpp:290"
+      "src/ui/widgets/ModelCompareView.cpp:382"
     ],
     "modelCompare.stat.changed": [
-      "src/ui/widgets/ModelCompareView.cpp:281",
-      "src/ui/widgets/ModelCompareView.cpp:301"
+      "src/ui/widgets/ModelCompareView.cpp:373",
+      "src/ui/widgets/ModelCompareView.cpp:399",
+      "src/ui/widgets/ModelCompareView.cpp:411"
     ],
     "modelCompare.stat.hint": [
-      "src/ui/widgets/ModelCompareView.cpp:74"
+      "src/ui/widgets/ModelCompareView.cpp:107"
     ],
     "modelCompare.stat.same": [
-      "src/ui/widgets/ModelCompareView.cpp:272",
-      "src/ui/widgets/ModelCompareView.cpp:278",
-      "src/ui/widgets/ModelCompareView.cpp:305"
+      "src/ui/widgets/ModelCompareView.cpp:364",
+      "src/ui/widgets/ModelCompareView.cpp:370",
+      "src/ui/widgets/ModelCompareView.cpp:403",
+      "src/ui/widgets/ModelCompareView.cpp:415"
     ],
     "modelCompare.stat.size": [
-      "src/ui/widgets/ModelCompareView.cpp:299"
+      "src/ui/widgets/ModelCompareView.cpp:409"
     ],
     "modelCompare.unavailable": [
-      "src/ui/widgets/ModelCompareView.cpp:78"
+      "src/ui/widgets/ModelCompareView.cpp:111"
+    ],
+    "modelCompare.unnamedAnimation": [
+      "src/ui/widgets/ModelLoader.cpp:226"
     ],
     "modelCompare.wireframe": [
-      "src/ui/widgets/ModelCompareView.cpp:65"
+      "src/ui/widgets/ModelCompareView.cpp:98"
     ],
     "notes.aboutFile": [
       "src/ui/views/TimelineView.cpp:1209"
@@ -3693,7 +3727,7 @@
     "notes.boxName": [
       "src/ui/views/NotesView.cpp:276",
       "src/ui/views/TimelineView.cpp:324",
-      "src/ui/widgets/DiffView.cpp:489"
+      "src/ui/widgets/DiffView.cpp:491"
     ],
     "notes.cancelEdit": [
       "src/ui/views/NotesView.cpp:223"
@@ -3712,15 +3746,15 @@
     ],
     "notes.deleteConfirm": [
       "src/ui/views/NotesView.cpp:493",
-      "src/ui/widgets/DiffView.cpp:672"
+      "src/ui/widgets/DiffView.cpp:674"
     ],
     "notes.deleteKeep": [
       "src/ui/views/NotesView.cpp:494",
-      "src/ui/widgets/DiffView.cpp:673"
+      "src/ui/widgets/DiffView.cpp:675"
     ],
     "notes.deleteQuestion": [
       "src/ui/views/NotesView.cpp:491",
-      "src/ui/widgets/DiffView.cpp:670"
+      "src/ui/widgets/DiffView.cpp:672"
     ],
     "notes.deletedTitle": [
       "src/core/service/GitServiceNotes.cpp:370"
@@ -3766,21 +3800,21 @@
     "notes.placeholder": [
       "src/ui/views/NotesView.cpp:275",
       "src/ui/views/TimelineView.cpp:323",
-      "src/ui/widgets/DiffView.cpp:488"
+      "src/ui/widgets/DiffView.cpp:490"
     ],
     "notes.post": [
       "src/ui/views/NotesView.cpp:219",
       "src/ui/views/NotesView.cpp:481",
       "src/ui/views/TimelineView.cpp:331",
-      "src/ui/widgets/DiffView.cpp:195",
-      "src/ui/widgets/DiffView.cpp:685"
+      "src/ui/widgets/DiffView.cpp:197",
+      "src/ui/widgets/DiffView.cpp:687"
     ],
     "notes.removeWaitingBody": [
-      "src/ui/widgets/DiffView.cpp:671"
+      "src/ui/widgets/DiffView.cpp:673"
     ],
     "notes.saveEdit": [
       "src/ui/views/NotesView.cpp:472",
-      "src/ui/widgets/DiffView.cpp:662"
+      "src/ui/widgets/DiffView.cpp:664"
     ],
     "notes.scopeTitle": [
       "src/ui/views/NotesView.cpp:423"
@@ -3798,7 +3832,7 @@
       "src/ui/views/NotesView.cpp:220"
     ],
     "notes.snapshotTitle": [
-      "src/core/service/GitService.cpp:693",
+      "src/core/service/GitService.cpp:711",
       "src/core/service/GitServiceNotes.cpp:187"
     ],
     "notes.tagsSnapshotTitle": [
@@ -3920,37 +3954,37 @@
       "src/core/service/GitServiceServers.cpp:66"
     ],
     "operation.bringingBack": [
-      "src/core/service/GitServicePutAside.cpp:374"
+      "src/core/service/GitServicePutAside.cpp:366"
     ],
     "operation.bringingBackCopy": [
       "src/core/service/GitServiceFiles.cpp:301"
     ],
     "operation.bringingIn": [
-      "src/core/service/GitServiceVersions.cpp:486"
+      "src/core/service/GitServiceVersions.cpp:503"
     ],
     "operation.changingServer": [
       "src/core/service/GitServiceServers.cpp:108"
     ],
     "operation.checkingBigFileSetup": [
-      "src/core/service/GitServiceLargeFiles.cpp:56"
+      "src/core/service/GitServiceLargeFiles.cpp:58"
     ],
     "operation.checkingCaseRenames": [
-      "src/core/service/GitService.cpp:544"
+      "src/core/service/GitService.cpp:562"
     ],
     "operation.checkingFolder": [
-      "src/core/service/GitService.cpp:224"
+      "src/core/service/GitService.cpp:225"
     ],
     "operation.checkingLeaveOut": [
-      "src/core/service/GitServiceIgnore.cpp:73"
+      "src/core/service/GitServiceIgnore.cpp:75"
     ],
     "operation.checkingLeftOut": [
-      "src/core/service/GitServiceIgnore.cpp:240"
+      "src/core/service/GitServiceIgnore.cpp:355"
     ],
     "operation.checkingOnline": [
       "src/core/service/GitServiceOnline.cpp:118"
     ],
     "operation.checkingReservations": [
-      "src/core/service/GitServiceLargeFiles.cpp:333"
+      "src/core/service/GitServiceLargeFiles.cpp:355"
     ],
     "operation.comparingWithOnline": [
       "src/core/service/GitServiceFiles.cpp:130"
@@ -3959,16 +3993,16 @@
       "src/core/service/GitServiceActions.cpp:57"
     ],
     "operation.deletingVersion": [
-      "src/core/service/GitServiceVersions.cpp:284"
+      "src/core/service/GitServiceVersions.cpp:303"
     ],
     "operation.discardingChanges": [
-      "src/core/service/GitService.cpp:708"
+      "src/core/service/GitService.cpp:726"
     ],
     "operation.downloadingProject": [
       "src/core/service/GitServiceOnline.cpp:62"
     ],
     "operation.finishing": [
-      "src/core/service/GitServiceVersions.cpp:754"
+      "src/core/service/GitServiceVersions.cpp:771"
     ],
     "operation.fixingOnlineWording": [
       "src/core/service/GitServiceWording.cpp:403"
@@ -3977,26 +4011,26 @@
       "src/core/service/GitServiceWording.cpp:121"
     ],
     "operation.forgettingKeptWork": [
-      "src/core/service/GitServicePutAside.cpp:537"
+      "src/core/service/GitServicePutAside.cpp:529"
     ],
     "operation.forgettingSafetyCopies": [
-      "src/core/service/GitServicePutAside.cpp:546"
+      "src/core/service/GitServicePutAside.cpp:538"
     ],
     "operation.givingFileBack": [
-      "src/core/service/GitServiceLargeFiles.cpp:357"
+      "src/core/service/GitServiceLargeFiles.cpp:379"
     ],
     "operation.keepingChoice": [
-      "src/core/service/GitServiceVersions.cpp:602"
+      "src/core/service/GitServiceVersions.cpp:619"
     ],
     "operation.leavingOut": [
-      "src/core/service/GitServiceIgnore.cpp:149",
-      "src/core/service/GitServiceIgnore.cpp:307"
+      "src/core/service/GitServiceIgnore.cpp:151",
+      "src/core/service/GitServiceIgnore.cpp:422"
     ],
     "operation.liningUp": [
       "src/core/service/GitServiceLineUp.cpp:22"
     ],
     "operation.loadingActivity": [
-      "src/core/service/GitService.cpp:812",
+      "src/core/service/GitService.cpp:830",
       "src/ui/views/ActivityView.cpp:498"
     ],
     "operation.loadingNotes": [
@@ -4010,56 +4044,56 @@
       "src/core/service/GitServiceServers.cpp:56"
     ],
     "operation.loadingSnapshot": [
-      "src/core/service/GitService.cpp:1045"
+      "src/core/service/GitService.cpp:1063"
     ],
     "operation.loadingTimeline": [
-      "src/core/service/GitService.cpp:841"
+      "src/core/service/GitService.cpp:859"
     ],
     "operation.loadingVersions": [
       "src/core/service/GitServiceOnline.cpp:267",
       "src/core/service/GitServiceVersions.cpp:83"
     ],
     "operation.lookingForChanges": [
-      "src/core/service/GitService.cpp:292"
+      "src/core/service/GitService.cpp:310"
     ],
     "operation.lookingInsideKeptWork": [
-      "src/core/service/GitServicePutAside.cpp:524",
-      "src/core/service/GitServicePutAside.cpp:614"
+      "src/core/service/GitServicePutAside.cpp:516",
+      "src/core/service/GitServicePutAside.cpp:606"
     ],
     "operation.measuringSafetyCopies": [
-      "src/core/service/GitServicePutAside.cpp:567"
+      "src/core/service/GitServicePutAside.cpp:559"
     ],
     "operation.openingBothVersions": [
       "src/core/service/GitServiceConflicts.cpp:30"
     ],
     "operation.openingProject": [
-      "src/core/service/GitService.cpp:267"
+      "src/core/service/GitService.cpp:268"
     ],
     "operation.preparingPreview": [
-      "src/core/service/GitService.cpp:1074",
-      "src/core/service/GitService.cpp:579",
+      "src/core/service/GitService.cpp:1092",
+      "src/core/service/GitService.cpp:597",
       "src/core/service/GitServiceFiles.cpp:172",
       "src/core/service/GitServiceFiles.cpp:254",
       "src/core/service/GitServiceFiles.cpp:290",
-      "src/core/service/GitServicePutAside.cpp:626"
+      "src/core/service/GitServicePutAside.cpp:618"
     ],
     "operation.previewingBringIn": [
-      "src/core/service/GitServiceVersions.cpp:446"
+      "src/core/service/GitServiceVersions.cpp:463"
     ],
     "operation.publishingProject": [
       "src/core/service/GitServiceOnline.cpp:91"
     ],
     "operation.puttingAside": [
-      "src/core/service/GitServicePutAside.cpp:353"
+      "src/core/service/GitServicePutAside.cpp:345"
     ],
     "operation.readingFileHistory": [
       "src/core/service/GitServiceFiles.cpp:198"
     ],
     "operation.readingIdentity": [
-      "src/core/service/GitService.cpp:1150"
+      "src/core/service/GitService.cpp:1168"
     ],
     "operation.recordingRenames": [
-      "src/core/service/GitService.cpp:790"
+      "src/core/service/GitService.cpp:808"
     ],
     "operation.removingServer": [
       "src/core/service/GitServiceServers.cpp:264"
@@ -4068,20 +4102,20 @@
       "src/core/service/GitServiceServers.cpp:96"
     ],
     "operation.renamingVersion": [
-      "src/core/service/GitServiceVersions.cpp:263"
+      "src/core/service/GitServiceVersions.cpp:282"
     ],
     "operation.repairingGiteaseFolder": [
-      "src/core/service/GitService.cpp:489"
+      "src/core/service/GitService.cpp:507"
     ],
     "operation.reservingFile": [
-      "src/core/service/GitServiceLargeFiles.cpp:344"
+      "src/core/service/GitServiceLargeFiles.cpp:366"
     ],
     "operation.restoringFile": [
-      "src/core/service/GitService.cpp:1086",
-      "src/core/service/GitService.cpp:1121"
+      "src/core/service/GitService.cpp:1104",
+      "src/core/service/GitService.cpp:1139"
     ],
     "operation.returningToLatest": [
-      "src/core/service/GitServiceVersions.cpp:344"
+      "src/core/service/GitServiceVersions.cpp:361"
     ],
     "operation.reversingSnapshot": [
       "src/core/service/GitServiceWording.cpp:179"
@@ -4108,8 +4142,8 @@
       "src/core/service/GitServiceNotes.cpp:195"
     ],
     "operation.savingIdentity": [
-      "src/core/service/GitService.cpp:1168",
-      "src/core/service/GitService.cpp:1170"
+      "src/core/service/GitService.cpp:1186",
+      "src/core/service/GitService.cpp:1188"
     ],
     "operation.savingNote": [
       "src/core/service/GitServiceNotes.cpp:169",
@@ -4121,23 +4155,23 @@
       "src/core/service/GitServiceNotes.cpp:422"
     ],
     "operation.savingProjectLook": [
-      "src/core/service/GitServiceIgnore.cpp:431"
+      "src/core/service/GitServiceIgnore.cpp:546"
     ],
     "operation.savingSnapshot": [
-      "src/core/service/GitService.cpp:595"
+      "src/core/service/GitService.cpp:613"
     ],
     "operation.savingTags": [
       "src/core/service/GitServiceNotes.cpp:221"
     ],
     "operation.savingTeamTags": [
-      "src/core/service/GitServiceIgnore.cpp:404"
+      "src/core/service/GitServiceIgnore.cpp:519"
     ],
     "operation.savingVersionColor": [
-      "src/core/service/GitServiceIgnore.cpp:419"
+      "src/core/service/GitServiceIgnore.cpp:534"
     ],
     "operation.settingUpBigFiles": [
-      "src/core/service/GitServiceLargeFiles.cpp:117",
-      "src/core/service/GitServiceLargeFiles.cpp:79"
+      "src/core/service/GitServiceLargeFiles.cpp:119",
+      "src/core/service/GitServiceLargeFiles.cpp:81"
     ],
     "operation.sharingNotes": [
       "src/core/service/GitServiceShared.cpp:383"
@@ -4146,13 +4180,13 @@
       "src/core/service/GitServiceCoordination.cpp:294"
     ],
     "operation.startingToTrack": [
-      "src/core/service/GitService.cpp:259"
+      "src/core/service/GitService.cpp:260"
     ],
     "operation.startingVersion": [
       "src/core/service/GitServiceVersions.cpp:178"
     ],
     "operation.storingBigFiles": [
-      "src/core/service/GitServiceLargeFiles.cpp:204"
+      "src/core/service/GitServiceLargeFiles.cpp:226"
     ],
     "operation.switchingServer": [
       "src/core/service/GitServiceServers.cpp:146"
@@ -4171,10 +4205,10 @@
       "src/core/service/GitServiceOnline.cpp:300"
     ],
     "operation.tidyingSafetyCopies": [
-      "src/core/service/GitServicePutAside.cpp:594"
+      "src/core/service/GitServicePutAside.cpp:586"
     ],
     "operation.undoingBringBack": [
-      "src/core/service/GitServicePutAside.cpp:459"
+      "src/core/service/GitServicePutAside.cpp:451"
     ],
     "operation.undoingRewind": [
       "src/core/service/GitServiceWording.cpp:311"
@@ -4183,7 +4217,7 @@
       "src/core/service/GitServiceWording.cpp:160"
     ],
     "operation.visitingSnapshot": [
-      "src/core/service/GitServiceVersions.cpp:310"
+      "src/core/service/GitServiceVersions.cpp:329"
     ],
     "presence.arrivedBody": [
       "src/ui/pages/RepositoryPage.cpp:316"
@@ -4213,91 +4247,98 @@
       "src/ui/widgets/AppStatusBar.cpp:86"
     ],
     "preview.before": [
-      "src/ui/widgets/DiffView.cpp:1201"
+      "src/ui/widgets/DiffView.cpp:1214"
     ],
     "preview.bothSidesChangedFile": [
-      "src/ui/widgets/DiffView.cpp:1328"
+      "src/ui/widgets/DiffView.cpp:1366"
     ],
     "preview.chooseVersionKeepButtonsAbove": [
-      "src/ui/widgets/DiffView.cpp:1329"
+      "src/ui/widgets/DiffView.cpp:1367"
     ],
     "preview.contentSameOnlyWhetherRunProgram": [
-      "src/ui/widgets/DiffView.cpp:1321"
+      "src/ui/widgets/DiffView.cpp:1359"
     ],
     "preview.fileEmpty": [
-      "src/ui/widgets/DiffView.cpp:1313"
+      "src/ui/widgets/DiffView.cpp:1351"
     ],
     "preview.fileHasNoVisibleChangesRight": [
-      "src/ui/widgets/DiffView.cpp:1332"
+      "src/ui/widgets/DiffView.cpp:1370"
     ],
     "preview.lineCut": [
-      "src/ui/widgets/TextDiffView.cpp:83"
+      "src/ui/widgets/TextDiffView.cpp:125"
     ],
     "preview.loadingPreviewMore": [
-      "src/ui/widgets/DiffView.cpp:886"
+      "src/ui/widgets/DiffView.cpp:888"
     ],
     "preview.materialBall": [
-      "src/ui/widgets/DiffView.cpp:1143"
+      "src/ui/widgets/DiffView.cpp:1155"
     ],
     "preview.materialBallHint": [
-      "src/ui/widgets/DiffView.cpp:1144"
+      "src/ui/widgets/DiffView.cpp:1156"
     ],
     "preview.materialText": [
-      "src/ui/widgets/DiffView.cpp:1146"
+      "src/ui/widgets/DiffView.cpp:1153",
+      "src/ui/widgets/DiffView.cpp:1158"
     ],
     "preview.nothingShow": [
-      "src/ui/widgets/DiffView.cpp:1332"
+      "src/ui/widgets/DiffView.cpp:1370"
     ],
     "preview.now": [
-      "src/ui/widgets/DiffView.cpp:1202"
+      "src/ui/widgets/DiffView.cpp:1215"
     ],
     "preview.onlyFilesPermissionsChanged": [
-      "src/ui/widgets/DiffView.cpp:1320"
+      "src/ui/widgets/DiffView.cpp:1358"
     ],
     "preview.onlyInvisibleLineEndingsChanged": [
-      "src/ui/widgets/DiffView.cpp:1316"
+      "src/ui/widgets/DiffView.cpp:1354"
     ],
     "preview.previouslyFile": [
-      "src/ui/widgets/DiffView.cpp:1325"
+      "src/ui/widgets/DiffView.cpp:1363"
     ],
     "preview.renamedWithoutOtherChanges": [
-      "src/ui/widgets/DiffView.cpp:1324"
+      "src/ui/widgets/DiffView.cpp:1362"
     ],
     "preview.rendered": [
-      "src/ui/widgets/DiffView.cpp:298"
+      "src/ui/widgets/DiffView.cpp:300"
     ],
     "preview.renderedHint": [
-      "src/ui/widgets/DiffView.cpp:299"
-    ],
-    "preview.sideSide": [
-      "src/ui/widgets/DiffView.cpp:1203"
-    ],
-    "preview.sizeBefore": [
-      "src/ui/widgets/DiffView.cpp:119"
-    ],
-    "preview.sizeBiggerBy": [
-      "src/ui/widgets/DiffView.cpp:111"
-    ],
-    "preview.sizeNow": [
-      "src/ui/widgets/DiffView.cpp:121"
-    ],
-    "preview.sizeSame": [
-      "src/ui/widgets/DiffView.cpp:115"
-    ],
-    "preview.sizeSmallerBy": [
-      "src/ui/widgets/DiffView.cpp:113"
-    ],
-    "preview.sizeWasNow": [
-      "src/ui/widgets/DiffView.cpp:105"
-    ],
-    "preview.source": [
       "src/ui/widgets/DiffView.cpp:301"
     ],
+    "preview.shaderGraph": [
+      "src/ui/widgets/DiffView.cpp:1150"
+    ],
+    "preview.shaderGraphHint": [
+      "src/ui/widgets/DiffView.cpp:1151"
+    ],
+    "preview.sideSide": [
+      "src/ui/widgets/DiffView.cpp:1216"
+    ],
+    "preview.sizeBefore": [
+      "src/ui/widgets/DiffView.cpp:121"
+    ],
+    "preview.sizeBiggerBy": [
+      "src/ui/widgets/DiffView.cpp:113"
+    ],
+    "preview.sizeNow": [
+      "src/ui/widgets/DiffView.cpp:123"
+    ],
+    "preview.sizeSame": [
+      "src/ui/widgets/DiffView.cpp:117"
+    ],
+    "preview.sizeSmallerBy": [
+      "src/ui/widgets/DiffView.cpp:115"
+    ],
+    "preview.sizeWasNow": [
+      "src/ui/widgets/DiffView.cpp:107"
+    ],
+    "preview.source": [
+      "src/ui/widgets/DiffView.cpp:303"
+    ],
     "preview.sourceHint": [
-      "src/ui/widgets/DiffView.cpp:302"
+      "src/ui/widgets/DiffView.cpp:304"
     ],
     "preview.textSameOftenHappensWhenFile": [
-      "src/ui/widgets/DiffView.cpp:1317"
+      "src/ui/widgets/DiffView.cpp:1355"
     ],
     "profile.adjustPicture": [
       "src/ui/dialogs/PictureDialog.cpp:49"
@@ -5671,7 +5712,7 @@
       "src/ui/dialogs/ProjectSettingsDialog.cpp:413"
     ],
     "servers.versionOnServer": [
-      "src/core/service/GitServiceVersions.cpp:439",
+      "src/core/service/GitServiceVersions.cpp:456",
       "src/ui/pages/RepositoryPage.cpp:1142"
     ],
     "session.couldntReachHost": [
@@ -5739,8 +5780,8 @@
     ],
     "settings.dark": [
       "src/ui/dialogs/SettingsDialog.cpp:83",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:380",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:565"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:393",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:582"
     ],
     "settings.editConventionsHint": [
       "src/ui/dialogs/SettingsDialog.cpp:322"
@@ -5783,7 +5824,7 @@
     ],
     "settings.light": [
       "src/ui/dialogs/SettingsDialog.cpp:84",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:566"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:583"
     ],
     "settings.nothingFound": [
       "src/ui/dialogs/SettingsDialog.cpp:67"
@@ -5915,6 +5956,182 @@
     ],
     "settings.wordingHint": [
       "src/ui/dialogs/SettingsDialog.cpp:332"
+    ],
+    "shaderGraph.badge.added": [
+      "src/ui/widgets/ShaderGraphView.cpp:349"
+    ],
+    "shaderGraph.badge.changed": [
+      "src/ui/widgets/ShaderGraphView.cpp:353"
+    ],
+    "shaderGraph.badge.moved": [
+      "src/ui/widgets/ShaderGraphView.cpp:355"
+    ],
+    "shaderGraph.badge.removed": [
+      "src/ui/widgets/ShaderGraphView.cpp:351"
+    ],
+    "shaderGraph.before": [
+      "src/ui/widgets/ShaderGraphView.cpp:928"
+    ],
+    "shaderGraph.binding.screenPosition": [
+      "src/ui/widgets/ShaderGraphView.cpp:81"
+    ],
+    "shaderGraph.binding.space": [
+      "src/ui/widgets/ShaderGraphView.cpp:85"
+    ],
+    "shaderGraph.binding.uv": [
+      "src/ui/widgets/ShaderGraphView.cpp:79"
+    ],
+    "shaderGraph.binding.vertexColor": [
+      "src/ui/widgets/ShaderGraphView.cpp:83"
+    ],
+    "shaderGraph.canvasName": [
+      "src/ui/widgets/ShaderGraphView.cpp:117"
+    ],
+    "shaderGraph.changes": [
+      "src/ui/widgets/ShaderGraphView.cpp:930"
+    ],
+    "shaderGraph.count.added": [
+      "src/ui/widgets/ShaderGraphView.cpp:1142"
+    ],
+    "shaderGraph.count.changed": [
+      "src/ui/widgets/ShaderGraphView.cpp:1146"
+    ],
+    "shaderGraph.count.inputs": [
+      "src/ui/widgets/ShaderGraphView.cpp:1154"
+    ],
+    "shaderGraph.count.moved": [
+      "src/ui/widgets/ShaderGraphView.cpp:1148"
+    ],
+    "shaderGraph.count.nodes": [
+      "src/ui/widgets/ShaderGraphView.cpp:1130"
+    ],
+    "shaderGraph.count.notes": [
+      "src/ui/widgets/ShaderGraphView.cpp:1156"
+    ],
+    "shaderGraph.count.removed": [
+      "src/ui/widgets/ShaderGraphView.cpp:1144"
+    ],
+    "shaderGraph.count.settings": [
+      "src/ui/widgets/ShaderGraphView.cpp:1158"
+    ],
+    "shaderGraph.count.wiresAdded": [
+      "src/ui/widgets/ShaderGraphView.cpp:1150"
+    ],
+    "shaderGraph.count.wiresRemoved": [
+      "src/ui/widgets/ShaderGraphView.cpp:1152"
+    ],
+    "shaderGraph.field.noteText": [
+      "src/ui/widgets/ShaderGraphView.cpp:1108"
+    ],
+    "shaderGraph.field.portAdded": [
+      "src/ui/widgets/ShaderGraphView.cpp:1099"
+    ],
+    "shaderGraph.field.portRemoved": [
+      "src/ui/widgets/ShaderGraphView.cpp:1101"
+    ],
+    "shaderGraph.field.reference": [
+      "src/ui/widgets/ShaderGraphView.cpp:1105"
+    ],
+    "shaderGraph.field.renamed": [
+      "src/ui/widgets/ShaderGraphView.cpp:1103"
+    ],
+    "shaderGraph.field.settingAdded": [
+      "src/ui/widgets/ShaderGraphView.cpp:1113"
+    ],
+    "shaderGraph.field.settingRemoved": [
+      "src/ui/widgets/ShaderGraphView.cpp:1115"
+    ],
+    "shaderGraph.field.title": [
+      "src/ui/widgets/ShaderGraphView.cpp:1097"
+    ],
+    "shaderGraph.field.value": [
+      "src/ui/widgets/ShaderGraphView.cpp:1109",
+      "src/ui/widgets/ShaderGraphView.cpp:1116"
+    ],
+    "shaderGraph.field.valueOnly": [
+      "src/ui/widgets/ShaderGraphView.cpp:1090"
+    ],
+    "shaderGraph.fragment": [
+      "src/ui/widgets/ShaderGraphView.cpp:587"
+    ],
+    "shaderGraph.howToMove": [
+      "src/ui/widgets/ShaderGraphView.cpp:118"
+    ],
+    "shaderGraph.inputName": [
+      "src/ui/widgets/ShaderGraphView.cpp:1218"
+    ],
+    "shaderGraph.listName": [
+      "src/ui/widgets/ShaderGraphView.cpp:955"
+    ],
+    "shaderGraph.modeHint": [
+      "src/ui/widgets/ShaderGraphView.cpp:931",
+      "src/ui/widgets/ShaderGraphView.cpp:932"
+    ],
+    "shaderGraph.noTexture": [
+      "src/ui/widgets/ShaderGraphView.cpp:397"
+    ],
+    "shaderGraph.noteName": [
+      "src/ui/widgets/ShaderGraphView.cpp:1227"
+    ],
+    "shaderGraph.nothing": [
+      "src/ui/widgets/ShaderGraphView.cpp:1082"
+    ],
+    "shaderGraph.now": [
+      "src/ui/widgets/ShaderGraphView.cpp:929"
+    ],
+    "shaderGraph.olderUnity": [
+      "src/ui/widgets/ShaderGraphView.cpp:1041"
+    ],
+    "shaderGraph.on": [
+      "src/ui/widgets/ShaderGraphView.cpp:408"
+    ],
+    "shaderGraph.row.added": [
+      "src/ui/widgets/ShaderGraphView.cpp:1183"
+    ],
+    "shaderGraph.row.alsoMoved": [
+      "src/ui/widgets/ShaderGraphView.cpp:1195"
+    ],
+    "shaderGraph.row.changed": [
+      "src/ui/widgets/ShaderGraphView.cpp:1196"
+    ],
+    "shaderGraph.row.moved": [
+      "src/ui/widgets/ShaderGraphView.cpp:1187"
+    ],
+    "shaderGraph.row.removed": [
+      "src/ui/widgets/ShaderGraphView.cpp:1185"
+    ],
+    "shaderGraph.someTexture": [
+      "src/ui/widgets/ShaderGraphView.cpp:399"
+    ],
+    "shaderGraph.space.absoluteWorld": [
+      "src/ui/widgets/ShaderGraphView.cpp:69"
+    ],
+    "shaderGraph.space.object": [
+      "src/ui/widgets/ShaderGraphView.cpp:61"
+    ],
+    "shaderGraph.space.tangent": [
+      "src/ui/widgets/ShaderGraphView.cpp:67"
+    ],
+    "shaderGraph.space.view": [
+      "src/ui/widgets/ShaderGraphView.cpp:63"
+    ],
+    "shaderGraph.space.world": [
+      "src/ui/widgets/ShaderGraphView.cpp:65"
+    ],
+    "shaderGraph.subGraph": [
+      "src/ui/widgets/ShaderGraphView.cpp:1126"
+    ],
+    "shaderGraph.summary.new": [
+      "src/ui/widgets/ShaderGraphView.cpp:1128"
+    ],
+    "shaderGraph.summary.same": [
+      "src/ui/widgets/ShaderGraphView.cpp:1136"
+    ],
+    "shaderGraph.targetName": [
+      "src/ui/widgets/ShaderGraphView.cpp:1236"
+    ],
+    "shaderGraph.vertex": [
+      "src/ui/widgets/ShaderGraphView.cpp:586"
     ],
     "shell.newTab": [
       "src/ui/pages/RepositoryTabs.cpp:449"
@@ -6057,59 +6274,59 @@
       "src/ui/dialogs/SignInDialog.cpp:130"
     ],
     "snapshotMessage.bigFileListEdited": [
-      "src/core/service/GitServiceLargeFiles.cpp:142"
+      "src/core/service/GitServiceLargeFiles.cpp:144"
     ],
     "snapshotMessage.bigFileSetup": [
-      "src/core/service/GitServiceLargeFiles.cpp:189"
+      "src/core/service/GitServiceLargeFiles.cpp:207"
     ],
     "snapshotMessage.bigFileSetupFor": [
-      "src/core/service/GitServiceLargeFiles.cpp:190"
+      "src/core/service/GitServiceLargeFiles.cpp:208"
     ],
     "snapshotMessage.broughtBackFromLeftOut": [
-      "src/core/service/GitServiceIgnore.cpp:287"
+      "src/core/service/GitServiceIgnore.cpp:402"
     ],
     "snapshotMessage.broughtInOnline": [
       "src/core/service/GitServiceLineUp.cpp:90",
       "src/core/service/GitServiceOnline.cpp:436",
-      "src/core/service/GitServiceVersions.cpp:767",
-      "src/core/service/GitServiceVersions.cpp:774"
+      "src/core/service/GitServiceVersions.cpp:784",
+      "src/core/service/GitServiceVersions.cpp:791"
     ],
     "snapshotMessage.broughtInVersion": [
       "src/core/service/GitServiceLineUp.cpp:91",
-      "src/core/service/GitServiceVersions.cpp:510",
-      "src/core/service/GitServiceVersions.cpp:775"
+      "src/core/service/GitServiceVersions.cpp:527",
+      "src/core/service/GitServiceVersions.cpp:792"
     ],
     "snapshotMessage.leftOut": [
-      "src/core/service/GitServiceIgnore.cpp:117"
+      "src/core/service/GitServiceIgnore.cpp:119"
     ],
     "snapshotMessage.leftOutAndForgot": [
-      "src/core/service/GitServiceIgnore.cpp:118"
+      "src/core/service/GitServiceIgnore.cpp:120"
     ],
     "snapshotMessage.leftOutKind": [
-      "src/core/service/GitServiceIgnore.cpp:132"
+      "src/core/service/GitServiceIgnore.cpp:134"
     ],
     "snapshotMessage.leftOutListEdited": [
-      "src/core/service/GitServiceIgnore.cpp:301"
+      "src/core/service/GitServiceIgnore.cpp:416"
     ],
     "snapshotMessage.noLongerLeftOut": [
-      "src/core/service/GitServiceIgnore.cpp:141",
-      "src/core/service/GitServiceIgnore.cpp:294"
+      "src/core/service/GitServiceIgnore.cpp:143",
+      "src/core/service/GitServiceIgnore.cpp:409"
     ],
     "snapshotMessage.noLongerLeftOutMany": [
-      "src/core/service/GitServiceIgnore.cpp:142"
+      "src/core/service/GitServiceIgnore.cpp:144"
     ],
     "snapshotMessage.producerTagRemoved": [
       "src/core/service/GitServiceNotes.cpp:458"
     ],
     "snapshotMessage.projectLook": [
-      "src/core/service/GitServiceIgnore.cpp:433"
+      "src/core/service/GitServiceIgnore.cpp:548"
     ],
     "snapshotMessage.restoredFile": [
-      "src/core/service/GitService.cpp:1114",
-      "src/core/service/GitService.cpp:1139"
+      "src/core/service/GitService.cpp:1132",
+      "src/core/service/GitService.cpp:1157"
     ],
     "snapshotMessage.restoredFiles": [
-      "src/core/service/GitService.cpp:1140"
+      "src/core/service/GitService.cpp:1158"
     ],
     "snapshotMessage.reversed": [
       "src/core/service/GitServiceWording.cpp:215"
@@ -6119,10 +6336,10 @@
     ],
     "snapshotMessage.teamTags": [
       "src/core/notes/Notes.cpp:284",
-      "src/core/service/GitServiceIgnore.cpp:411"
+      "src/core/service/GitServiceIgnore.cpp:526"
     ],
     "snapshotMessage.versionColor": [
-      "src/core/service/GitServiceIgnore.cpp:421"
+      "src/core/service/GitServiceIgnore.cpp:536"
     ],
     "soundTag.cantUseTitle": [
       "src/ui/dialogs/SettingsDialog.cpp:287",
@@ -6281,129 +6498,135 @@
       "src/ui/widgets/TagPicker.cpp:550"
     ],
     "themeEditor.builtIn": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:131"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:132"
     ],
     "themeEditor.close": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:307"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:320"
+    ],
+    "themeEditor.codeSample": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:290"
+    ],
+    "themeEditor.codeSampleName": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:291"
     ],
     "themeEditor.colours": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:264"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:266"
     ],
     "themeEditor.dontSave": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:654"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:671"
     ],
     "themeEditor.group.%1": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:438"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:451"
     ],
     "themeEditor.groupHint.%1": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:481"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:495"
     ],
     "themeEditor.hardToRead": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:528"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:545"
     ],
     "themeEditor.hardToReadTitle": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:528"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:545"
     ],
     "themeEditor.hardToReadWayBack": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:530"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:547"
     ],
     "themeEditor.hue": [
       "src/ui/widgets/ColorPicker.cpp:150"
     ],
     "themeEditor.keepEditing": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:532",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:655"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:549",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:672"
     ],
     "themeEditor.nameOfCopy": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:580"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:597"
     ],
     "themeEditor.nameOfMine": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:579"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:596"
     ],
     "themeEditor.namePrompt": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:560"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:577"
     ],
     "themeEditor.nameTaken": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:569"
-    ],
-    "themeEditor.notSaved": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:549",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:587",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:610"
-    ],
-    "themeEditor.putBackDark": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:520"
-    ],
-    "themeEditor.removeCancel": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:633"
-    ],
-    "themeEditor.removeConfirm": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:632"
-    ],
-    "themeEditor.removeLoses": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:631"
-    ],
-    "themeEditor.removeMore": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:222",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:691"
-    ],
-    "themeEditor.removeQuestion": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:630"
-    ],
-    "themeEditor.removeTitle": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:629"
-    ],
-    "themeEditor.renameMore": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:221",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:690"
-    ],
-    "themeEditor.renameTitle": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:602",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:609"
-    ],
-    "themeEditor.save": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:225"
-    ],
-    "themeEditor.saveAnyway": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:531"
-    ],
-    "themeEditor.saveAsMore": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:224",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:652",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:688"
-    ],
-    "themeEditor.saveAsTitle": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:581",
       "src/ui/dialogs/ThemeEditorDialog.cpp:586"
     ],
+    "themeEditor.notSaved": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:566",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:604",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:627"
+    ],
+    "themeEditor.putBackDark": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:537"
+    ],
+    "themeEditor.removeCancel": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:650"
+    ],
+    "themeEditor.removeConfirm": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:649"
+    ],
+    "themeEditor.removeLoses": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:648"
+    ],
+    "themeEditor.removeMore": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:224",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:708"
+    ],
+    "themeEditor.removeQuestion": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:647"
+    ],
+    "themeEditor.removeTitle": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:646"
+    ],
+    "themeEditor.renameMore": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:223",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:707"
+    ],
+    "themeEditor.renameTitle": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:619",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:626"
+    ],
+    "themeEditor.save": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:227"
+    ],
+    "themeEditor.saveAnyway": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:548"
+    ],
+    "themeEditor.saveAsMore": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:226",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:669",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:705"
+    ],
+    "themeEditor.saveAsTitle": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:598",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:603"
+    ],
     "themeEditor.search": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:214"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:215"
     ],
     "themeEditor.shade": [
       "src/ui/widgets/ColorPicker.cpp:57"
     ],
     "themeEditor.slot.%1": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:364"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:377"
     ],
     "themeEditor.themes": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:237",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:255"
-    ],
-    "themeEditor.themesHint": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:239",
       "src/ui/dialogs/ThemeEditorDialog.cpp:257"
     ],
+    "themeEditor.themesHint": [
+      "src/ui/dialogs/ThemeEditorDialog.cpp:259"
+    ],
     "themeEditor.title": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:229",
-      "src/ui/dialogs/ThemeEditorDialog.cpp:548"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:231",
+      "src/ui/dialogs/ThemeEditorDialog.cpp:565"
     ],
     "themeEditor.undo": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:223"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:225"
     ],
     "themeEditor.unsavedQuestion": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:651"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:668"
     ],
     "themeEditor.unsavedTitle": [
-      "src/ui/dialogs/ThemeEditorDialog.cpp:650"
+      "src/ui/dialogs/ThemeEditorDialog.cpp:667"
     ],
     "themeEditor.written": [
       "src/ui/widgets/ColorPicker.cpp:232"

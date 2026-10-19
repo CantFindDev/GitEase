@@ -2,6 +2,7 @@
 add_library(gitease_test_support STATIC
     support/OperationTracker.h
     support/TempRepo.h support/TempRepo.cpp
+    support/ShaderGraphDemo.h support/ShaderGraphDemo.cpp
 )
 target_include_directories(gitease_test_support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gitease_test_support PUBLIC Qt6::Core Qt6::Test)
@@ -33,6 +34,7 @@ gitease_add_test(tst_drafts          SOURCES tst_drafts.cpp          LIBRARIES g
 gitease_add_test(tst_actionlog       SOURCES tst_actionlog.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_snapshottags    SOURCES tst_snapshottags.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_textediting     SOURCES tst_textediting.cpp     LIBRARIES gitease_core)
+gitease_add_test(tst_shadergraph     SOURCES tst_shadergraph.cpp     LIBRARIES gitease_core)
 gitease_add_test(tst_personalversions SOURCES tst_personalversions.cpp LIBRARIES gitease_core)
 gitease_add_test(tst_giteasefolder   SOURCES tst_giteasefolder.cpp   LIBRARIES gitease_core)
 gitease_add_test(tst_layout          SOURCES tst_layout.cpp          LIBRARIES gitease_core gitease_settings)

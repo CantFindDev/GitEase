@@ -48,6 +48,7 @@ enum class ViewerKind {
     TextDiff,     ///< lines added and removed
     Model3D,
     Material,     ///< a Unity material on a ball, before and now
+    ShaderGraph,  ///< a Unity Shader Graph drawn as its graph, before, now and the changes
     Video,
     Audio,        ///< waveforms before and now, played one side at a time
     Midi,         ///< piano rolls before and now

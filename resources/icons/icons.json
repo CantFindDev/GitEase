@@ -382,6 +382,10 @@
       "file": "wireframe.svg",
       "what": "show a 3D model as its lines: a cube drawn in outline"
     },
+    "shader-graph": {
+      "file": "shader-graph.svg",
+      "what": "showing a Unity Shader Graph as its graph: two boxes joined by a wire"
+    },
     "backdrop": {
       "file": "backdrop.svg",
       "what": "what shows behind a picture: a square with two of its quarters filled, like a transparency grid"

@@ -567,6 +567,8 @@
     "materialBall": "On a ball",
     "materialBallHint": "The material on a ball, before and now; drag to turn it",
     "materialText": "Text",
+    "shaderGraph": "As a graph",
+    "shaderGraphHint": "The Shader Graph drawn as Unity draws it, with what changed marked; drag to move around, scroll to zoom",
     "lineCut": "({count} more characters on this line not shown)"
   },
   "imageCompare": {
@@ -602,6 +604,111 @@
     "muteHint": "Turn the sound on or off. Only the newer video is heard.",
     "resolution": "{width} × {height}",
     "cantPlay": "GitEase can't play this video. It may be damaged, or saved in a format this computer doesn't know."
+  },
+  "shaderGraph": {
+    "before": "Before",
+    "now": "Now",
+    "changes": "Changes",
+    "modeHint": "Show the graph as it was, as it is now, or with what changed marked",
+    "canvasName": "Shader Graph",
+    "howToMove": "Drag to move around, scroll or pinch to zoom, double-click to see all of it. Click a node to choose it.",
+    "listName": "What changed in the graph",
+    "vertex": "Vertex",
+    "fragment": "Fragment",
+    "graph": "Shader Graph",
+    "subGraph": "Sub Graph",
+    "olderUnity": "This graph was saved by an older Unity (before 2020.2), which GitEase can't draw yet. Choose Text to see what changed.",
+    "cantRead": "GitEase couldn't read this file as a Shader Graph. Choose Text to see what changed.",
+    "noTexture": "None",
+    "someTexture": "A texture",
+    "on": "On",
+    "off": "Off",
+    "nothing": "nothing",
+    "inputName": "Property {name}",
+    "noteName": "Sticky note {name}",
+    "targetName": "Graph settings ({name})",
+    "space": {
+      "object": "Object",
+      "view": "View",
+      "world": "World",
+      "tangent": "Tangent",
+      "absoluteWorld": "Absolute World"
+    },
+    "binding": {
+      "space": "{space} Space",
+      "uv": "UV{channel}",
+      "screenPosition": "Screen Position",
+      "vertexColor": "Vertex Color"
+    },
+    "badge": {
+      "added": "New",
+      "removed": "Removed",
+      "changed": "Changed",
+      "moved": "Moved"
+    },
+    "field": {
+      "title": "renamed from {before} to {now}",
+      "portAdded": "new port {name}",
+      "portRemoved": "port {name} removed",
+      "renamed": "{before} renamed to {now}",
+      "reference": "{name}'s name in the shader code was {before}, now {now}",
+      "noteText": "its text changed",
+      "value": "{name} was {before}, now {now}",
+      "valueOnly": "was {before}, now {now}",
+      "settingAdded": "{name} set to {now}",
+      "settingRemoved": "{name} no longer set"
+    },
+    "row": {
+      "added": "{name}: new",
+      "removed": "{name}: removed",
+      "moved": "{name}: moved",
+      "changed": "{name}: {what}",
+      "alsoMoved": "moved"
+    },
+    "summary": {
+      "new": "New {kind} with {nodes}",
+      "deleted": "Deleted {kind}; it had {nodes}",
+      "same": "Nothing in the graph changed; only the way the file is written did"
+    },
+    "count": {
+      "nodes": {
+        "one": "1 node",
+        "other": "{count} nodes"
+      },
+      "added": {
+        "one": "1 node added",
+        "other": "{count} nodes added"
+      },
+      "removed": {
+        "one": "1 node removed",
+        "other": "{count} nodes removed"
+      },
+      "changed": {
+        "one": "1 node changed",
+        "other": "{count} nodes changed"
+      },
+      "moved": {
+        "one": "1 node moved",
+        "other": "{count} nodes moved"
+      },
+      "wiresAdded": {
+        "one": "1 wire added",
+        "other": "{count} wires added"
+      },
+      "wiresRemoved": {
+        "one": "1 wire removed",
+        "other": "{count} wires removed"
+      },
+      "inputs": {
+        "one": "1 property changed",
+        "other": "{count} properties changed"
+      },
+      "notes": {
+        "one": "1 sticky note changed",
+        "other": "{count} sticky notes changed"
+      },
+      "settings": "graph settings changed"
+    }
   },
   "modelCompare": {
     "accessibleName": "3D model comparison. The arrow keys turn the models, plus and minus zoom, Home shows them whole again, Space plays or pauses an animation.",
@@ -3820,6 +3927,16 @@
       "backdrop_grey": "Grey backdrop",
       "backdrop_black": "Black backdrop",
       "audio_wave": "Sound wave",
+      "shader_float": "Shader Graph port: Float",
+      "shader_vector2": "Shader Graph port: Vector 2",
+      "shader_vector3": "Shader Graph port: Vector 3",
+      "shader_vector4": "Shader Graph port: Vector 4",
+      "shader_boolean": "Shader Graph port: Boolean",
+      "shader_matrix": "Shader Graph port: Matrix",
+      "shader_texture": "Shader Graph port: Texture",
+      "shader_sampler": "Shader Graph port: Sampler",
+      "shader_gradient": "Shader Graph port: Gradient",
+      "shader_other": "Shader Graph port: other kinds",
       "window_close": "Close button",
       "window_minimise": "Minimise button",
       "window_zoom": "Zoom button",

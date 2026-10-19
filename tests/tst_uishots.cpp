@@ -12,6 +12,7 @@
 #include "core/service/GitService.h"
 #include "platform/IPlatform.h"
 #include "support/OperationTracker.h"
+#include "support/ShaderGraphDemo.h"
 #include "support/TempRepo.h"
 #include "ui/MainWindow.h"
 #include "ui/ThemeController.h"
@@ -39,6 +40,7 @@
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 #include "ui/views/ActivityView.h"
+#include "ui/widgets/ShaderGraphView.h"
 
 #include <QApplication>
 #include <QDateTime>
@@ -122,6 +124,7 @@ private slots:
               "        print(f\"Exporting {chapter.name}\")\n"
               "        count += 1\n"
               "    return count\n");
+        write(root, QStringLiteral("shaders/Ocean Surface.shadergraph"), test::demoShaderGraph(false));
         commit(root, ada(), 120, QStringLiteral("First draft of chapter one"));
         writePicture(root, QStringLiteral("art/cover.png"), QColor(28, 58, 110), QColor(240, 200, 120));
         commit(root, mert(), 100, QStringLiteral("feat: Cover sketch"));
@@ -151,6 +154,7 @@ private slots:
               "        count += 1\n"
               "    return count\n");
         writePicture(root, QStringLiteral("art/cover.png"), QColor(12, 30, 70), QColor(250, 210, 120));
+        write(root, QStringLiteral("shaders/Ocean Surface.shadergraph"), test::demoShaderGraph(true));
         write(second.root(), QStringLiteral("README.md"), "# Paper Boats\n");
         commit(second.root(), ada(), 24 * 26, QStringLiteral("Start"));
         // Three ways of working for the Activity section: a little every day, one big day, now and then.
@@ -273,6 +277,29 @@ private slots:
         save(window, QStringLiteral("07-text-chosen"));
         pick(window, QStringLiteral("tools/export_pages.py"));
         save(window, QStringLiteral("07-code-chosen"));
+        pick(window, QStringLiteral("shaders/Ocean Surface.shadergraph"));
+        save(window, QStringLiteral("07-shader-graph-chosen"));
+        if (auto *graph = visibleChild<ui::ShaderGraphView>(window)) {
+            save(graph, QStringLiteral("07-shader-graph-changes"));
+            if (auto *mode = graph->findChild<ui::SegmentedToggle *>()) {
+                mode->setCurrentIndex(1);
+                QTest::qWait(300);
+                save(graph, QStringLiteral("07-shader-graph-now"));
+                mode->setCurrentIndex(2);
+            }
+        }
+        {
+            // The viewer on its own at the size of a popped-out window, whole and close up.
+            ui::ShaderGraphView large;
+            large.resize(1400, 860);
+            large.show();
+            large.showGraphs(test::demoShaderGraph(false), test::demoShaderGraph(true));
+            QTest::qWait(800);
+            save(&large, QStringLiteral("07-shader-graph-large"));
+            large.setZoom(1.0);
+            QTest::qWait(600);
+            save(&large, QStringLiteral("07-shader-graph-close"));
+        }
 
         // A snapshot in History.
         GitService reader(executable);

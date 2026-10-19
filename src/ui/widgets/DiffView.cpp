@@ -27,6 +27,8 @@
 #include "ui/widgets/MidiRollView.h"
 #include "ui/widgets/NoteCardView.h"
 #include "ui/widgets/ModelCompareView.h"
+#include "ui/widgets/ShaderGraphView.h"
+#include "core/preview/ShaderGraph.h"
 #include "core/preview/UnityMaterial.h"
 #include "ui/widgets/TextDiffView.h"
 #include "ui/widgets/TimelineDelegate.h"
@@ -1129,7 +1131,9 @@ void DiffView::presentDiff(const core::FileDiff &diff)
     }
     const bool material = core::UnityMaterials::isMaterialPath(diff.file.path) && diff.kind == core::FileDiff::Kind::Text
         && (!diff.afterData.isEmpty() || !diff.beforeData.isEmpty());
-    m_canRender = material || (core::isMarkdownPath(diff.file.path) && !diff.afterData.isEmpty() && diff.kind == core::FileDiff::Kind::Text);
+    const bool shaderGraph = core::ShaderGraphs::isShaderGraphPath(diff.file.path) && diff.kind == core::FileDiff::Kind::Text
+        && (!diff.afterData.isEmpty() || !diff.beforeData.isEmpty());
+    m_canRender = material || shaderGraph || (core::isMarkdownPath(diff.file.path) && !diff.afterData.isEmpty() && diff.kind == core::FileDiff::Kind::Text);
     m_rendered = m_canRender && (m_settings ? m_settings->showsRendered(core::fileEnding(diff.file.path), true) : true);
     updateRenderToggle();
     showChosenView();
@@ -1138,12 +1142,21 @@ void DiffView::presentDiff(const core::FileDiff &diff)
 
 void DiffView::updateRenderToggle()
 {
-    // A Markdown page reads rendered or as its source; a Unity material shows on a ball or as text.
+    // A Markdown page reads rendered or as its source; a Unity material shows on a ball or as text,
+    // a Shader Graph as its graph or as text.
     const bool material = core::UnityMaterials::isMaterialPath(m_diff.file.path);
-    m_renderedButton->setText(core::L(material ? QStringLiteral("preview.materialBall") : QStringLiteral("preview.rendered")));
-    m_renderedButton->setToolTip(core::L(material ? QStringLiteral("preview.materialBallHint") : QStringLiteral("preview.renderedHint")));
-    m_renderedButton->setIcon(themeIcon(material ? QStringLiteral("file-3d") : QStringLiteral("markdown")));
-    m_sourceButton->setText(core::L(material ? QStringLiteral("preview.materialText") : QStringLiteral("preview.source")));
+    const bool shaderGraph = core::ShaderGraphs::isShaderGraphPath(m_diff.file.path);
+    if (shaderGraph) {
+        m_renderedButton->setText(core::L(QStringLiteral("preview.shaderGraph")));
+        m_renderedButton->setToolTip(core::L(QStringLiteral("preview.shaderGraphHint")));
+        m_renderedButton->setIcon(themeIcon(QStringLiteral("shader-graph")));
+        m_sourceButton->setText(core::L(QStringLiteral("preview.materialText")));
+    } else {
+        m_renderedButton->setText(core::L(material ? QStringLiteral("preview.materialBall") : QStringLiteral("preview.rendered")));
+        m_renderedButton->setToolTip(core::L(material ? QStringLiteral("preview.materialBallHint") : QStringLiteral("preview.renderedHint")));
+        m_renderedButton->setIcon(themeIcon(material ? QStringLiteral("file-3d") : QStringLiteral("markdown")));
+        m_sourceButton->setText(core::L(material ? QStringLiteral("preview.materialText") : QStringLiteral("preview.source")));
+    }
     m_renderedButton->setChecked(m_rendered);
     m_sourceButton->setChecked(!m_rendered);
     m_toolbar->setVisible(m_canRender);
@@ -1295,6 +1308,31 @@ void DiffView::showChosenView()
         watcher->setFuture(QtConcurrent::run([root] { return core::UnityMaterials::assetsByGuid(root); }));
         return;
     }
+    case ViewerKind::ShaderGraph: {
+        ShaderGraphView *graph = shaderGraphView();
+        releaseMedia(graph);
+        m_stack->setCurrentWidget(graph);
+        m_caption->hide();
+        // Texture names come from the project's .meta files, read once per project in the
+        // background, as for materials; the graph shows at once and names its textures when done.
+        const QString root = m_backend && m_backend->state() ? m_backend->state()->root() : QString();
+        static QHash<QString, QHash<QString, QString>> known;
+        graph->setAssets(known.value(root));
+        graph->showGraphs(diff.beforeData, diff.afterData);
+        updateZoomReadout();
+        if (root.isEmpty() || known.contains(root))
+            return;
+        QPointer<ShaderGraphView> shown(graph);
+        auto *watcher = new QFutureWatcher<QHash<QString, QString>>(this);
+        connect(watcher, &QFutureWatcher<QHash<QString, QString>>::finished, this, [=] {
+            known.insert(root, watcher->result());
+            watcher->deleteLater();
+            if (shown)
+                shown->setAssets(known.value(root));
+        });
+        watcher->setFuture(QtConcurrent::run([root] { return core::UnityMaterials::assetsByGuid(root); }));
+        return;
+    }
     case ViewerKind::Binary:
         showCard({});
         return;
@@ -1387,6 +1425,8 @@ qreal DiffView::viewerZoom() const
         return m_images->currentZoom();
     if (m_model && m_stack->currentWidget() == m_model)
         return m_model->currentZoom();
+    if (m_shaderGraph && m_stack->currentWidget() == m_shaderGraph)
+        return m_shaderGraph->currentZoom();
     return 0;
 }
 
@@ -1394,6 +1434,8 @@ void DiffView::setViewerZoom(qreal zoom)
 {
     if (m_model && m_stack->currentWidget() == m_model)
         m_model->setZoom(zoom);
+    else if (m_shaderGraph && m_stack->currentWidget() == m_shaderGraph)
+        m_shaderGraph->setZoom(zoom);
     else
         m_images->setZoom(zoom);
 }
@@ -1403,13 +1445,16 @@ void DiffView::updateZoomReadout()
     const qreal zoom = viewerZoom();
     const bool shown = m_hasDiff && zoom > 0;
     const bool onModel = m_model && m_stack->currentWidget() == m_model;
+    const bool onGraph = m_shaderGraph && m_stack->currentWidget() == m_shaderGraph;
     if (shown && onModel)
         m_model->setZoomControls(m_zoom);
+    else if (shown && onGraph)
+        m_shaderGraph->setZoomControls(m_zoom);
     else if (shown)
         m_images->setZoomControls(m_zoom);
     m_zoom->setVisible(shown);
     if (shown)
-        m_zoom->setZoom(zoom, !onModel && m_images->isFitting());
+        m_zoom->setZoom(zoom, !onModel && !onGraph && m_images->isFitting());
 }
 
 void DiffView::releaseMedia(QWidget *next)
@@ -1493,6 +1538,16 @@ VideoCompareView *DiffView::videoView()
         m_stack->addWidget(m_video);
     }
     return m_video;
+}
+
+ShaderGraphView *DiffView::shaderGraphView()
+{
+    if (!m_shaderGraph) {
+        m_shaderGraph = new ShaderGraphView(m_stack);
+        m_stack->addWidget(m_shaderGraph);
+        connect(m_shaderGraph, &ShaderGraphView::zoomChanged, this, &DiffView::updateZoomReadout);
+    }
+    return m_shaderGraph;
 }
 
 ModelCompareView *DiffView::modelView()

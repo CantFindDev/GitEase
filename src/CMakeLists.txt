@@ -59,6 +59,7 @@ add_library(gitease_core STATIC
     core/preview/MidiFile.h            core/preview/MidiFile.cpp
     core/preview/FileKinds.h           core/preview/FileKinds.cpp
     core/preview/UnityMaterial.h       core/preview/UnityMaterial.cpp
+    core/preview/ShaderGraph.h         core/preview/ShaderGraph.cpp
     core/preview/TextEditing.h         core/preview/TextEditing.cpp
     core/preview/EmbeddedPreview.h     core/preview/EmbeddedPreview.cpp
     core/model/Snapshot.h
@@ -289,6 +290,7 @@ add_library(gitease_ui STATIC
     ui/models/TimelineModel.h        ui/models/TimelineModel.cpp
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp
     ui/widgets/ModelCompareView.h    ui/widgets/ModelCompareView.cpp
+    ui/widgets/ShaderGraphView.h     ui/widgets/ShaderGraphView.cpp
     ui/widgets/ModelMeasure.h        ui/widgets/ModelMeasure.cpp
     ui/widgets/ModelLoader.h         ui/widgets/ModelLoader.cpp
     ui/widgets/AudioCompareView.h    ui/widgets/AudioCompareView.cpp

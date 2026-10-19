@@ -16,7 +16,7 @@
     { "id": "charts", "tokens": ["color.series", "color.seriesOther"] },
     { "id": "code", "tokens": ["color.syntax.comment", "color.syntax.string", "color.syntax.number", "color.syntax.keyword", "color.syntax.control", "color.syntax.function", "color.syntax.type", "color.syntax.key", "color.syntax.heading"] },
     { "id": "text", "tokens": ["color.syntax.findMatch", "color.diff.gutterBg", "color.diff.addedBg", "color.diff.removedBg"] },
-    { "id": "viewers", "tokens": ["color.checker.light", "color.checker.dark", "color.backdrop.white", "color.backdrop.grey", "color.backdrop.black", "color.audio.wave"] },
+    { "id": "viewers", "tokens": ["color.checker.light", "color.checker.dark", "color.backdrop.white", "color.backdrop.grey", "color.backdrop.black", "color.audio.wave", "color.shader.float", "color.shader.vector2", "color.shader.vector3", "color.shader.vector4", "color.shader.boolean", "color.shader.matrix", "color.shader.texture", "color.shader.sampler", "color.shader.gradient", "color.shader.other"] },
     { "id": "window", "tokens": ["color.window.close", "color.window.minimise", "color.window.zoom", "color.window.glyph", "color.window.inactive"] }
   ]
 }

@@ -1,5 +1,6 @@
 #include "core/preview/FileKinds.h"
 
+#include "core/preview/ShaderGraph.h"
 #include "core/preview/UnityMaterial.h"
 
 #include "core/i18n/Localization.h"
@@ -173,6 +174,12 @@ ViewerKind viewerFor(const FileDiff &diff, bool renderMarkdown)
             return ViewerKind::Markdown;
         if (renderMarkdown && UnityMaterials::isMaterialPath(diff.file.path) && (!diff.afterData.isEmpty() || !diff.beforeData.isEmpty()))
             return ViewerKind::Material;
+        if (ShaderGraphs::isShaderGraphPath(diff.file.path) && (!diff.afterData.isEmpty() || !diff.beforeData.isEmpty())) {
+            if (renderMarkdown)
+                return ViewerKind::ShaderGraph;
+            if (diff.hunks.isEmpty())
+                return ViewerKind::TooBig; // a graph with more changed lines than the text view lists
+        }
         return diff.hunks.isEmpty() ? ViewerKind::Message : ViewerKind::TextDiff;
     case Kind::Image:
         return ViewerKind::ImageCompare;

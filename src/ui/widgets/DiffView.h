@@ -44,6 +44,7 @@ class ImageCompareView;
 class Skeleton;
 class PillButton;
 class ModelCompareView;
+class ShaderGraphView;
 class TextDiffView;
 class VideoCompareView;
 class AudioCompareView;
@@ -184,6 +185,7 @@ private:
     AudioCompareView *audioView();
     MidiRollView *midiView();
     ModelCompareView *modelView();
+    ShaderGraphView *shaderGraphView();
 
     app::AppSettings *m_settings;
     const platform::IPlatform *m_platform = nullptr;
@@ -244,6 +246,7 @@ private:
     AudioCompareView *m_audio = nullptr;
     MidiRollView *m_midi = nullptr;
     ModelCompareView *m_model = nullptr;
+    ShaderGraphView *m_shaderGraph = nullptr;
 
     core::IGitBackend *m_backend = nullptr;
     core::IGitBackend *m_pictureSource = nullptr;

@@ -87,6 +87,18 @@
       "invisible": "#9EA3AE",
       "offline": "#7C8391"
     },
+    "shader": {
+      "float": "#84E4E7",
+      "vector2": "#9AEF92",
+      "vector3": "#F6FF9A",
+      "vector4": "#FBCBF4",
+      "boolean": "#A897F0",
+      "matrix": "#8FC1DF",
+      "texture": "#FF8B8B",
+      "sampler": "#B8BCC6",
+      "gradient": "#D2D4DA",
+      "other": "#A5A9B4"
+    },
     "audio": {
       "wave": "#F7941D"
     },
@@ -240,6 +252,10 @@
     "audio": {
       "waveHeight": 72,
       "volumeWidth": 96
+    },
+    "shaderGraph": {
+      "listHeight": 112,
+      "canvasMinHeight": 220
     },
     "_note": "Component sizes (docs/ui/02 §3). Every height is a minimum: the real height is the larger of this and the font's own height plus padding, so bigger system text still fits.",
     "topStrip": 36,
