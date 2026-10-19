@@ -22,7 +22,7 @@ available at the links above.
 | FFmpeg (through Qt Multimedia) | GNU LGPL v2.1 or later | <https://ffmpeg.org/legal.html> |
 | assimp (Qt Quick 3D's model importer, `assetimporters/assimp.dll`) | BSD 3-Clause | <https://github.com/assimp/assimp/blob/master/LICENSE> |
 | TinySoundFont | MIT | below |
-| KSyntaxHighlighting 6.24 (KDE Frameworks; colours code) | MIT; its language definitions each under their own licence (mostly MIT or LGPL; about 40, among them Go and JSON, GPL; to confirm before release) | <https://invent.kde.org/frameworks/syntax-highlighting>; texts in `third_party/KSyntaxHighlighting/LICENSES` |
+| KSyntaxHighlighting 6.24 (KDE Frameworks; colours code) | MIT; its language definitions each under their own licence (mostly MIT or LGPL; about 40, among them Go and JSON, GPL, all shipped: the owner, 2026-10-19) | <https://invent.kde.org/frameworks/syntax-highlighting>; texts in `third_party/KSyntaxHighlighting/LICENSES` |
 | gif-h (writes animated GIF profile pictures) | Public domain | <https://github.com/charlietangora/gif-h> |
 
 ## Fonts and sounds
