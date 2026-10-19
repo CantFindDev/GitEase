@@ -111,6 +111,14 @@ bool sameEntries(const core::Timeline &a, const core::Timeline &b)
     return true;
 }
 
+/// What the rail's history depends on: it is loaded again when this changes. Every version's tip,
+/// here and online, is part of it, so an upload marks its snapshots uploaded at once.
+QString loadKey(const core::RepoStatus &status)
+{
+    return status.versionName + QLatin1Char('|') + status.headCommit + QLatin1Char('|') + status.upstream + QLatin1Char('|')
+        + status.versionTips + QLatin1Char('|') + status.sharedCommit;
+}
+
 } // namespace
 
 // ---- Model ----
@@ -866,11 +874,8 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
         reload();
     });
     connect(&m_state, &core::RepositoryState::statusChanged, this, [this] {
-        const core::RepoStatus &status = m_state.status();
-        const QString key = status.versionName + QLatin1Char('|') + status.headCommit + QLatin1Char('|')
-            + status.upstream + QLatin1Char('|') + QString::number(status.behindCount) + QLatin1Char('|') + status.sharedCommit;
         refreshCounts();
-        if (key != m_loadedFor)
+        if (loadKey(m_state.status()) != m_loadedFor)
             reload();
     });
     connect(&m_state, &core::RepositoryState::putAsideChanged, this, &RailTimeline::reload);
@@ -1043,8 +1048,7 @@ void RailTimeline::reload()
     m_loadingFor.start();
     QTimer::singleShot(kPlaceholderDelayMs + 10, viewport(), QOverload<>::of(&QWidget::update));
     const core::RepoStatus &status = m_state.status();
-    m_loadedFor = status.versionName + QLatin1Char('|') + status.headCommit + QLatin1Char('|') + status.upstream
-        + QLatin1Char('|') + QString::number(status.behindCount) + QLatin1Char('|') + status.sharedCommit;
+    m_loadedFor = loadKey(status);
     const QString loading = status.isVisiting() ? QString() : status.versionName;
     QPointer<RailTimeline> self(this);
     onFinished(this, m_backend.loadTimeline(false, [self](const core::Timeline &timeline) {

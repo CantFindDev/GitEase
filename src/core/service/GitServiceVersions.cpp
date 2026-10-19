@@ -247,7 +247,7 @@ GitOperation *GitService::switchVersion(const QString &name)
             if (result.succeeded())
                 return;
             // Nothing moved: give the unsaved work straight back, then explain.
-            const UserFacingError error = GitErrorTranslator::translate(switchCommand, result);
+            const UserFacingError error = GitErrorTranslator::changedMeanwhile(GitErrorTranslator::translate(switchCommand, result));
             addAutoBringBackSteps(self, root, leaving, false);
             self.addAction([error](ScriptedGitOperation &next) { next.failWith(error); });
         });
@@ -330,7 +330,7 @@ GitOperation *GitService::visitSnapshot(const Snapshot &snapshot)
     operation->addCommand(detach, [this, root, leaving, detach](ScriptedGitOperation &self, const GitResult &result) {
         if (result.succeeded())
             return;
-        const UserFacingError error = GitErrorTranslator::translate(detach, result);
+        const UserFacingError error = GitErrorTranslator::changedMeanwhile(GitErrorTranslator::translate(detach, result));
         addUnsetConfigSteps(self, root, QStringLiteral("visitreturn"));
         addAutoBringBackSteps(self, root, leaving, false);
         self.addAction([error](ScriptedGitOperation &next) { next.failWith(error); });

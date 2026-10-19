@@ -40,6 +40,7 @@ void GitService::addLoadServersSteps(ScriptedGitOperation &operation, const QStr
     operation.addAction([this, root, urls, labels, servers](ScriptedGitOperation &self) {
         *servers = Servers::parse(*urls, *labels, server());
         for (qsizetype i = 0; i < servers->size(); ++i) {
+            (*servers)[i].first = servers->at(i).remote == m_state->firstServer();
             self.addCommand(GitCommand{onlineTipArguments(servers->at(i).remote), root}, [servers, i](ScriptedGitOperation &, const GitResult &result) {
                 for (const VersionTip &tip : parseVersionTips(result.standardOutput)) {
                     if (tip.name != QLatin1StringView("HEAD"))
@@ -215,7 +216,16 @@ GitOperation *GitService::switchServer(const QString &remote)
                         });
     });
 
-    operation->addAction([this, root, remote, version, hasSnapshot, target](ScriptedGitOperation &self) {
+    // A move git refuses leaves this computer on the server it was on; `gitease.server` isn't written yet.
+    auto moved = [this, leaving](const GitCommand &command) {
+        return [this, leaving, command](ScriptedGitOperation &step, const GitResult &result) {
+            if (result.succeeded())
+                return;
+            m_state->setServer(leaving);
+            step.failWith(command, result);
+        };
+    };
+    operation->addAction([this, root, remote, version, hasSnapshot, target, moved](ScriptedGitOperation &self) {
         GitCommand move;
         if (target->haveCopy) {
             move = writeCommand(root, {QStringLiteral("switch"), localBranch(version)});
@@ -228,11 +238,12 @@ GitOperation *GitService::switchServer(const QString &remote)
             self.addCommand(GitCommand{{QStringLiteral("rev-parse"), QStringLiteral("-q"), QStringLiteral("--verify"),
                                         QStringLiteral("refs/heads/") + localBranch(main)},
                                        root},
-                            [root, remote, main, copy = localBranch(main)](ScriptedGitOperation &step, const GitResult &result) {
-                                step.addCommand(result.succeeded()
-                                                    ? writeCommand(root, {QStringLiteral("switch"), copy})
-                                                    : writeCommand(root, {QStringLiteral("switch"), QStringLiteral("-c"), copy, QStringLiteral("--track"),
-                                                                          remote + QLatin1Char('/') + main}));
+                            [root, remote, main, copy = localBranch(main), moved](ScriptedGitOperation &step, const GitResult &result) {
+                                const GitCommand open = result.succeeded()
+                                    ? writeCommand(root, {QStringLiteral("switch"), copy})
+                                    : writeCommand(root, {QStringLiteral("switch"), QStringLiteral("-c"), copy, QStringLiteral("--track"),
+                                                          remote + QLatin1Char('/') + main});
+                                step.addCommand(open, moved(open));
                             });
             return;
         } else if (hasSnapshot && !version.isEmpty()) {
@@ -241,7 +252,7 @@ GitOperation *GitService::switchServer(const QString &remote)
         } else {
             return;
         }
-        self.addCommand(move);
+        self.addCommand(move, moved(move));
     });
     operation->addCommand(writeCommand(root, {QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("gitease.server"), remote}));
     addStatusSteps(*operation);
@@ -253,7 +264,7 @@ GitOperation *GitService::removeServer(const QString &remote)
     const QString description = L(QStringLiteral("operation.removingServer"));
     if (remote == server())
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_serverInUse"))));
-    if (remote == PersonalVersions::kFirstServer)
+    if (remote == m_state->firstServer())
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_firstServerStays"))));
     auto *operation = newOperation(description);
     const QString root = m_state->root();

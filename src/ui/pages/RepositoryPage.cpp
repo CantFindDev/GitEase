@@ -1217,8 +1217,34 @@ void RepositoryPage::lineUp(const QStringList &ticked)
     if (status.isVisiting() || status.versionName.isEmpty())
         return;
     LineUpDialog dialog(m_versions, status.versionName, ticked, status.hasOnlineCopy(), this);
-    if (dialog.exec() == QDialog::Accepted)
-        whenSucceeded(this, m_backend.lineUpVersions(dialog.chosen(), true), [] {});
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    const QStringList chosen = dialog.chosen();
+    std::optional<bool> upload = !status.hasOnlineCopy() || !m_settings.askBeforeLineUpUpload() ? std::optional<bool>(true) : askLineUpUpload(chosen);
+    if (upload)
+        whenSucceeded(this, m_backend.lineUpVersions(chosen, *upload), [] {});
+}
+
+std::optional<bool> RepositoryPage::askLineUpUpload(const QStringList &versions)
+{
+    QStringList quoted;
+    for (const QString &version : versions)
+        quoted.append(QLatin1Char('"') + version + QLatin1Char('"'));
+    QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("lineUp.uploadTitle")),
+                    core::L(QStringLiteral("lineUp.uploadQuestion"), {{QStringLiteral("versions"), QLocale().createSeparatedList(quoted)}}),
+                    QMessageBox::Cancel, this);
+    QPushButton *now = box.addButton(core::L(QStringLiteral("lineUp.uploadNow")), QMessageBox::AcceptRole);
+    QPushButton *always = box.addButton(core::L(QStringLiteral("lineUp.uploadAlways")), QMessageBox::AcceptRole);
+    QPushButton *here = box.addButton(core::L(QStringLiteral("lineUp.keepHere")), QMessageBox::RejectRole);
+    box.setDefaultButton(now);
+    box.exec();
+    if (box.clickedButton() == always)
+        m_settings.setAskBeforeLineUpUpload(false);
+    if (box.clickedButton() == now || box.clickedButton() == always)
+        return true;
+    if (box.clickedButton() == here)
+        return false;
+    return std::nullopt;
 }
 
 void RepositoryPage::switchVersion(const QString &name)

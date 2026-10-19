@@ -30,6 +30,42 @@ UserFacingError GitErrorTranslator::translate(const GitCommand &command, const G
 {
     UserFacingError error = classify(result);
     error.details = formatDetails(command, result);
+    if (const QStringList files = filesInTheWay(result.standardError); !files.isEmpty())
+        error.params.insert(QStringLiteral("files"), files.join(QStringLiteral(", ")));
+    return error;
+}
+
+QStringList GitErrorTranslator::filesInTheWay(const QString &standardError)
+{
+    QStringList files;
+    bool listing = false;
+    for (const QString &line : standardError.split(QLatin1Char('\n'))) {
+        if (line.trimmed().endsWith(QLatin1Char(':')) && line.contains(QLatin1StringView("would be"))) {
+            listing = true;
+            continue;
+        }
+        if (!listing)
+            continue;
+        if (!line.startsWith(QLatin1Char('\t'))) {
+            listing = false;
+            continue;
+        }
+        const QString path = line.trimmed();
+        if (!path.isEmpty() && !files.contains(path))
+            files.append(path);
+    }
+    return files;
+}
+
+UserFacingError GitErrorTranslator::changedMeanwhile(UserFacingError error)
+{
+    if (error.id != QLatin1StringView("err_unsavedChangesInWay") || !error.params.contains(QStringLiteral("files")))
+        return error;
+    if (const ErrorEntry *entry = ErrorCatalog::find(QStringLiteral("GE-206"))) {
+        UserFacingError changed = ErrorCatalog::toError(*entry, error.params);
+        changed.details = error.details;
+        return changed;
+    }
     return error;
 }
 

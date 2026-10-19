@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <memory>
 
 using namespace gitease;
@@ -408,6 +409,30 @@ private slots:
         QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed(), head);
         QCOMPARE(m_repo->readFile(QStringLiteral("cover.txt")), QByteArray("unsaved green\n"));
         QCOMPARE(m_repo->readFile(QStringLiteral("other.txt")), QByteArray("x\n"));
+    }
+
+    void rewindingKeepsTheSnapshotsItTakesOffAsASafetyBackup()
+    {
+        m_repo->writeFile(QStringLiteral("cover.txt"), "blue\n");
+        m_repo->commitAll(QStringLiteral("Blue cover"));
+        m_repo->writeFile(QStringLiteral("cover.txt"), "red\n");
+        m_repo->writeFile(QStringLiteral("other.txt"), "x\n");
+        m_repo->commitAll(QStringLiteral("Red cover"));
+        refresh();
+        const QByteArray tree = m_repo->git({QStringLiteral("rev-parse"), QStringLiteral("HEAD^{tree}")}).trimmed();
+
+        const Snapshot blue = *findSnapshot(loadTimeline(false), QStringLiteral("Blue cover"));
+        const auto rewound = track(m_service->rewindVersion(blue));
+        QTRY_VERIFY_WITH_TIMEOUT(rewound->finished, 30000);
+        QVERIFY2(rewound->succeeded(), qPrintable(rewound->error.title() + rewound->error.details));
+
+        const QList<PutAsideEntry> kept = m_service->state()->putAside();
+        const auto backup = std::find_if(kept.cbegin(), kept.cend(), [](const PutAsideEntry &entry) { return entry.reason == QLatin1StringView("rewound"); });
+        QVERIFY(backup != kept.cend());
+        QCOMPARE(backup->kind, PutAsideEntry::Kind::Backup);
+        QCOMPARE(backup->baseId, blue.id);
+        QCOMPARE(backup->versionName, QStringLiteral("main"));
+        QCOMPARE(m_repo->git({QStringLiteral("rev-parse"), backup->id + QStringLiteral("^{tree}")}).trimmed(), tree);
     }
 
     void undoingARewindIsRefusedOnceSomethingWasSavedSince()

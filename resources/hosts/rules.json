@@ -805,12 +805,29 @@
       ]
     },
     {
+      "id": "err_changedWhileSwitching",
+      "code": "GE-206",
+      "kind": "NotAllowed",
+      "topic": "files",
+      "severity": "blocking",
+      "order": 372,
+      "phrases": [],
+      "keywords": [
+        "another",
+        "program",
+        "changed",
+        "switch",
+        "editor",
+        "open"
+      ]
+    },
+    {
       "id": "err_newFilesInWay",
       "code": "GE-204",
       "kind": "NotAllowed",
       "topic": "files",
       "severity": "blocking",
-      "order": 380,
+      "order": 365,
       "phrases": [
         "untracked working tree files would be",
         "untracked files would be overwritten",

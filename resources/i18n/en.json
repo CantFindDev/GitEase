@@ -806,6 +806,7 @@
     "keptWhileBigFilesMovedOwn": "kept while big files were moved to their own storage",
     "keptWhileUndoingSnapshot": "kept while a snapshot was undone",
     "keptWhenVersionRewound": "kept when the version was rewound",
+    "snapshotsTakenOffByRewind": "the snapshots taken off when the version was rewound",
     "keptWhileBringingAnotherVersion": "kept while bringing in another version",
     "keptWhileLiningUpVersions": "kept while lining up versions",
     "keptWhileBringingOtherWorkBack": "kept while bringing other work back",
@@ -1364,6 +1365,8 @@
     "safetyBackupsHint": "GitEase takes a safety backup before discarding or restoring files. Once there are more than this, or they need more space, the oldest are forgotten. Work you put aside is never forgotten.",
     "backupsKeep": "Keep the last:",
     "backupsSpace": "Space they may use:",
+    "askBeforeLineUpUpload": "Ask before lining up uploads versions",
+    "askBeforeLineUpUploadHint": "Only on this computer: your team still decides for themselves.",
     "backupsNoLimit": "No limit",
     "groupTags": "Tags and conventions",
     "editTagsButton": "Edit…",
@@ -1517,6 +1520,11 @@
   },
   "lineUp": {
     "window": "Line up versions",
+    "uploadTitle": "Upload the lined-up versions?",
+    "uploadQuestion": "After lining up, {versions} are uploaded together, so everyone online sees them change. Upload them, or keep them lined up on this computer for now?",
+    "uploadNow": "Upload",
+    "uploadAlways": "Upload, and don't ask again",
+    "keepHere": "Keep on this computer",
     "intro": "Every version you switch on ends on the same snapshot as \"{version}\", holding everything each of them has. Your unsaved work is kept safe while this happens.",
     "currentHint": "You're working on this one; everything comes here first",
     "onlyOnlineHint": "Only online so far",
@@ -2201,6 +2209,11 @@
       "title": "Unsaved changes are in the way",
       "message": "Some files you changed would be replaced by this action.",
       "suggestion": "Save a snapshot or put your work aside first, then try again."
+    },
+    "err_changedWhileSwitching": {
+      "title": "Another program changed files while switching",
+      "message": "GitEase had put your work aside, but another program changed {files} right after. Nothing was switched and your work is back where it was.",
+      "suggestion": "Close the program that keeps changing these files (an editor, a game engine or a tool running in this folder), then try again."
     },
     "err_versionCheckedOut": {
       "title": "You can't delete the version you're on",

@@ -86,6 +86,10 @@ public:
     // Whether the composer's main button saves and then syncs; "Save" alone unless chosen (Q-UI-4).
     bool saveAndSync() const;
     void setSaveAndSync(bool on);
+    /// Whether lining versions up asks before it uploads them; on until this person chose "don't ask
+    /// again". Kept on this computer only, never shared with the team.
+    bool askBeforeLineUpUpload() const;
+    void setAskBeforeLineUpUpload(bool ask);
     /// The description height the person dragged the composer to, in pixels; 0 follows the text.
     int composerDescriptionHeight() const;
     void setComposerDescriptionHeight(int height);

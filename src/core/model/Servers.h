@@ -12,6 +12,7 @@ struct ServerInfo {
     QString url;
     QString label;   ///< what people see: chosen by them, else from the address ("GitHub", "GitLab", a host name)
     bool chosen = false; ///< the one this computer syncs with
+    bool first = false;  ///< the first server (Servers::firstServer), which can't be removed
     QStringList versions; ///< its versions as last fetched, for "Bring in from…"
     bool copyOnly = false; ///< a backup: Sync sends to it after the server in use, never takes from it
 
@@ -46,6 +47,21 @@ QString joinSource(const QString &remote, const QString &version);
 /// The servers in `git config --get-regexp` output for `^remote\..*\.url$` ("remote.<name>.url <url>"
 /// per line) and for `^gitease-server\.` (labels and copy-only marks), with `chosen` marked; origin first.
 QList<ServerInfo> parse(const QString &urls, const QString &labels, const QString &chosen);
+
+/// The remotes in the same `^remote\..*\.url$` output that have an address, in the order git lists them.
+/// A remote with only fetch rules and no address can't be reached and is left out.
+QStringList remotesWithAddress(const QString &urls);
+
+/// The server whose personal copies keep the plain names (PersonalVersions): "origin" when it is among
+/// `remotes`, else the first of them, so a project whose only remote has another name still works. Empty without remotes.
+QString firstServer(const QStringList &remotes);
+
+/// The server this computer syncs with: `chosen` while it is among `remotes`, else firstServer().
+QString inUse(const QStringList &remotes, const QString &chosen);
+
+/// The remotes in `git config --get-regexp ^remote\.` output that have no address and nothing but
+/// GitEase's own fetch rules (`+refs/gitease/...`): left behind by GitEase, safe to remove.
+QStringList abandonedRemotes(const QString &remoteConfig);
 
 } // namespace Servers
 

@@ -375,7 +375,7 @@ void ProjectSettingsDialog::showServers(const QList<core::ServerInfo> &servers)
                 whenSucceeded(this, m_backend.setServerLabel(remote, name), [this] { reloadServers(); });
         });
         line->addWidget(rename);
-        if (!server.chosen && remote != QLatin1StringView("origin")) {
+        if (!server.chosen && !server.first) {
             auto *remove = new PillButton(core::L(QStringLiteral("servers.remove")), PillButton::Variant::Ghost, buttons);
             remove->setIconName(QStringLiteral("close"));
             remove->setInkToken(QStringLiteral("color.action.discard"));

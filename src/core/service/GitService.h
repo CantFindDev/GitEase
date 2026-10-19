@@ -246,6 +246,11 @@ private:
     /// A `change` that changes nothing fails with `unchangedError`.
     GitOperation *changeIgnoreList(const QString &listPath, std::function<QByteArray(const QByteArray &)> change,
                                    const QString &message, const QStringList &mustShow, const QString &unchangedError);
+    /// Saves what the separate list of staged files in `environment` holds. When the latest snapshot is on
+    /// this computer only, on no other version and has no notes or tags, the change goes into it instead
+    /// (and a snapshot left with no change is taken off), its old tip kept under refs/gitease/before-fold/.
+    void addSaveIntoLatestSteps(ScriptedGitOperation &operation, const QString &root, const QString &message,
+                                const QMap<QString, QString> &environment);
 
     /// The local branch that is this person's copy of `version` (docs/03).
     QString localBranch(const QString &version) const;
@@ -256,6 +261,8 @@ private:
     void addPersonalVersionSteps(ScriptedGitOperation &operation, const QString &root);
     /// Adopts a plain branch `version` made by another program meanwhile, when there is no copy of it yet.
     void addAdoptPlainVersionSteps(ScriptedGitOperation &operation, const QString &root, const QString &version);
+    /// Gives the first server's copies named `gitease/<id>@<server>/` their plain names where nothing is lost.
+    void addFoldFirstServerCopySteps(ScriptedGitOperation &operation, const QString &root, const QString &id, const QStringList &branches);
 
     /// The history lock as this computer last fetched it: the commit holding it, and what it says.
     struct LockState {
@@ -415,8 +422,10 @@ private:
     // Reads locks from the online copy into the state. Never fails the operation it is part of.
     void addLockSteps(ScriptedGitOperation &operation, const QString &root);
 
-    /// The git remote of the server this computer syncs with ("origin" unless another was chosen).
+    /// The git remote of the server this computer syncs with (the first server unless another was chosen).
     QString server() const;
+    /// The server as PersonalVersions names copies: empty for the first server, whatever its remote is called.
+    QString copiesServer() const;
     /// The chosen server's copy of `version`, refs/remotes/<server>/<version>.
     QString onlineRef(const QString &version) const;
 

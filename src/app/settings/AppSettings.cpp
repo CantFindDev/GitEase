@@ -283,6 +283,16 @@ void AppSettings::setSaveAndSync(bool on)
     m_settings.setValue(QStringLiteral("composer/saveAndSync"), on);
 }
 
+bool AppSettings::askBeforeLineUpUpload() const
+{
+    return m_settings.value(QStringLiteral("backups/askBeforeLineUpUpload"), true).toBool();
+}
+
+void AppSettings::setAskBeforeLineUpUpload(bool ask)
+{
+    m_settings.setValue(QStringLiteral("backups/askBeforeLineUpUpload"), ask);
+}
+
 int AppSettings::composerDescriptionHeight() const
 {
     return std::max(0, m_settings.value(QStringLiteral("composer/descriptionHeight"), 0).toInt());

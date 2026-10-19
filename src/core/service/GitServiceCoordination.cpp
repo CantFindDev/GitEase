@@ -23,21 +23,29 @@ namespace gitease::core {
 
 using namespace ServiceSteps;
 
+// The server is read when the steps run (switching server changes it on the way), and a remote with
+// no address is left alone: fetch rules alone would make git list it as a remote nothing can reach.
 void GitService::addFetchRefspecSteps(ScriptedGitOperation &operation, const QString &root)
 {
-    const QString remote = server();
-    const QString key = QStringLiteral("remote.%1.fetch").arg(remote);
-    auto present = std::make_shared<QStringList>();
-    operation.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get-all"), key}, root},
-                         [present](ScriptedGitOperation &, const GitResult &result) {
-                             if (result.succeeded())
-                                 *present = QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-                         });
-    operation.addAction([root, remote, key, present](ScriptedGitOperation &self) {
-        for (const QString &spec : Coordination::fetchRefspecs(remote)) {
-            if (!present->contains(spec))
-                self.addCommand(writeCommand(root, {QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--add"), key, spec}));
-        }
+    operation.addAction([this, root](ScriptedGitOperation &self) {
+        const QString remote = server();
+        const QString key = QStringLiteral("remote.%1.fetch").arg(remote);
+        self.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("remote.%1.url").arg(remote)}, root},
+                        [root, remote, key](ScriptedGitOperation &step, const GitResult &address) {
+                            if (!address.succeeded() || firstLine(address.standardOutput).isEmpty())
+                                return;
+                            step.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--get-all"), key}, root},
+                                            [root, remote, key](ScriptedGitOperation &next, const GitResult &result) {
+                                                const QStringList present = result.succeeded()
+                                                    ? QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts)
+                                                    : QStringList();
+                                                for (const QString &spec : Coordination::fetchRefspecs(remote)) {
+                                                    if (!present.contains(spec))
+                                                        next.addCommand(writeCommand(root, {QStringLiteral("config"), QStringLiteral("--local"),
+                                                                                            QStringLiteral("--add"), key, spec}));
+                                                }
+                                            });
+                        });
     });
 }
 

@@ -63,6 +63,15 @@ void addCreateFoldingSteps(ScriptedGitOperation &operation, const QString &repos
 /// in its foldedCount. Order is kept.
 QList<PutAsideEntry> foldForTimeline(const QList<PutAsideEntry> &entries);
 
+/// The paths in `git ls-files -v -z` output that git was told to stop looking at (skip-worktree `S`, or
+/// assume-unchanged, a lowercase letter); as a NUL-separated list for `update-index -z --stdin`.
+QByteArray hiddenFiles(const QByteArray &lsFilesVerbose);
+
+/// Makes git look at every file again: clears skip-worktree and assume-unchanged, which hide a file's
+/// changes from Changed files and from putting work aside while still blocking a switch. Files are not
+/// touched. A sparse project keeps them (they are how it leaves folders out).
+void addRevealHiddenFilesSteps(ScriptedGitOperation &operation, const QString &repositoryRoot);
+
 // Moves all unsaved changes (including new files) out of the project folder into refs/gitease/aside/,
 // leaving the folder exactly like the current snapshot. Does nothing if there are no changes;
 // `createdRef` then stays empty. Needs at least one snapshot.
@@ -72,6 +81,11 @@ void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repository
 /// Saves the whole folder under `ref`, a name the put-aside list does not read, replacing what was there.
 /// Used to put the folder back exactly as it was when a bring-back is cancelled.
 void addKeepStateSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &ref);
+
+/// Keeps the files of snapshot `tip` as a safety backup on `base`, so bringing it back gives every change
+/// from `base` to `tip` as unsaved work. Used for the snapshots a rewind takes off a version.
+void addKeepSnapshotsSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                           const QString &versionName, const QString &base, const QString &tip);
 
 /// The two halves of a kept entry, as stash-shaped commits; an id is empty when that half holds nothing.
 struct Split {

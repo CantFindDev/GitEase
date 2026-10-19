@@ -220,8 +220,54 @@ private slots:
         run(m_service->stopLeavingOut({QStringLiteral("*.tmp"), QStringLiteral("build/")}));
         QCOMPARE(repo.readFile(QStringLiteral(".gitignore")), QByteArray("build/\n"));
         QCOMPARE(m_service->state()->status().files.size(), 1);
+        // Undoing the only change of a snapshot on this computer alone takes that snapshot off.
         QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")})).trimmed(),
-                 QStringLiteral("Stop leaving out 2 kinds of file"));
+                 QStringLiteral("First"));
+        QVERIFY(!repo.git({QStringLiteral("for-each-ref"), QStringLiteral("refs/gitease/before-fold/")}).trimmed().isEmpty());
+    }
+
+    void leavingOutGoesIntoTheLatestSnapshotWhileItIsOnThisComputerOnly()
+    {
+        TempRepo repo(QStringLiteral("katla"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("story.txt"), "one\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("story.txt"), "two\n");
+        repo.commitAll(QStringLiteral("Second chapter"));
+        open(repo.root());
+        const QByteArray second = repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")}).trimmed();
+        const QByteArray date = repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%ad")});
+
+        run(m_service->ignorePath(QStringLiteral("*.tmp"), false));
+        run(m_service->ignorePath(QStringLiteral("*.log"), false));
+
+        QCOMPARE(repo.git({QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("HEAD")}).trimmed(), QByteArray("2"));
+        QCOMPARE(QString::fromUtf8(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%s")})).trimmed(),
+                 QStringLiteral("Second chapter"));
+        QCOMPARE(repo.git({QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--format=%ad")}), date);
+        QCOMPARE(repo.git({QStringLiteral("show"), QStringLiteral("HEAD:story.txt")}), QByteArray("two\n"));
+        const QByteArray list = repo.git({QStringLiteral("show"), QStringLiteral("HEAD:.gitignore")});
+        QVERIFY(list.contains("*.tmp") && list.contains("*.log"));
+        QVERIFY(m_service->state()->status().files.isEmpty());
+        QVERIFY(repo.git({QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QStringLiteral("refs/gitease/before-fold/")})
+                    .contains(second));
+    }
+
+    void leavingOutMakesItsOwnSnapshotWhenTheLatestIsOnline()
+    {
+        TempRepo repo(QStringLiteral("çevrimiçi"));
+        QVERIFY(repo.isValid());
+        repo.writeFile(QStringLiteral("story.txt"), "one\n");
+        repo.commitAll(QStringLiteral("First"));
+        repo.writeFile(QStringLiteral("story.txt"), "two\n");
+        repo.commitAll(QStringLiteral("Second chapter"));
+        repo.git({QStringLiteral("update-ref"), QStringLiteral("refs/remotes/origin/main"), QStringLiteral("HEAD")});
+        open(repo.root());
+
+        run(m_service->ignorePath(QStringLiteral("*.tmp"), false));
+
+        QCOMPARE(repo.git({QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("HEAD")}).trimmed(), QByteArray("3"));
+        QCOMPARE(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD~1")}), repo.git({QStringLiteral("rev-parse"), QStringLiteral("origin/main")}));
     }
 
     void leavesANewFileOutAndSavesTheList()

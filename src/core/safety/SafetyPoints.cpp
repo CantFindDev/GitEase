@@ -424,9 +424,78 @@ void addKeepStateSteps(ScriptedGitOperation &operation, const QString &repositor
     addCreateStepsAt(operation, repositoryRoot, QStringLiteral("pending"), {}, ref, {});
 }
 
+void addKeepSnapshotsSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
+                           const QString &versionName, const QString &base, const QString &tip)
+{
+    auto indexCommit = std::make_shared<QString>();
+    GitCommand index = command(repositoryRoot, {QStringLiteral("commit-tree"), base + QStringLiteral("^{tree}"), QStringLiteral("-p"), base,
+                                                QStringLiteral("-m"), QStringLiteral("GitEase index")});
+    setGitEaseIdentity(index);
+    operation.addCommand(index, [indexCommit, index](ScriptedGitOperation &op, const GitResult &result) {
+        if (!result.succeeded())
+            op.failWith(index, result);
+        else
+            *indexCommit = firstLine(result.standardOutput);
+    });
+    auto commit = std::make_shared<QString>();
+    operation.addAction([repositoryRoot, reason, versionName, base, tip, indexCommit, commit](ScriptedGitOperation &op) {
+        GitCommand backup = command(repositoryRoot, {QStringLiteral("commit-tree"), tip + QStringLiteral("^{tree}"), QStringLiteral("-p"), base,
+                                                     QStringLiteral("-p"), *indexCommit, QStringLiteral("-m"),
+                                                     makeMessage(PutAsideEntry::Kind::Backup, reason, versionName)});
+        setGitEaseIdentity(backup);
+        op.addCommand(backup, [commit, backup](ScriptedGitOperation &op2, const GitResult &result) {
+            if (!result.succeeded())
+                op2.failWith(backup, result);
+            else
+                *commit = firstLine(result.standardOutput);
+        });
+    });
+    addStoreRefSteps(operation, repositoryRoot, makeRefName(reason, QDateTime::currentDateTime()), commit, {});
+}
+
+QByteArray hiddenFiles(const QByteArray &lsFilesVerbose)
+{
+    QByteArray hidden;
+    for (const QByteArray &entry : lsFilesVerbose.split('\0')) {
+        if (entry.size() < 3 || entry.at(1) != ' ')
+            continue;
+        const char tag = entry.at(0);
+        if (tag == 'S' || (tag >= 'a' && tag <= 'z')) {
+            hidden += entry.mid(2);
+            hidden += '\0';
+        }
+    }
+    return hidden;
+}
+
+void addRevealHiddenFilesSteps(ScriptedGitOperation &operation, const QString &repositoryRoot)
+{
+    operation.addCommand(GitCommand{{QStringLiteral("config"), QStringLiteral("--bool"), QStringLiteral("core.sparseCheckout")}, repositoryRoot},
+                         [repositoryRoot](ScriptedGitOperation &self, const GitResult &sparse) {
+                             if (sparse.succeeded() && firstLine(sparse.standardOutput) == QLatin1StringView("true"))
+                                 return;
+                             const GitCommand list{{QStringLiteral("ls-files"), QStringLiteral("-v"), QStringLiteral("-z")}, repositoryRoot};
+                             self.addCommand(list, [repositoryRoot](ScriptedGitOperation &step, const GitResult &result) {
+                                 const QByteArray hidden = result.succeeded() ? hiddenFiles(result.standardOutput) : QByteArray();
+                                 if (hidden.isEmpty())
+                                     return;
+                                 // With --stdin git applies only the last of these flags, so each gets its own run.
+                                 for (const QString &flag : {QStringLiteral("--no-skip-worktree"), QStringLiteral("--no-assume-unchanged")}) {
+                                     GitCommand reveal = command(repositoryRoot, {QStringLiteral("update-index"), flag, QStringLiteral("-z"),
+                                                                                  QStringLiteral("--stdin")});
+                                     reveal.standardInput = hidden;
+                                     step.addCommand(reveal, [](ScriptedGitOperation &, const GitResult &) {});
+                                 }
+                             });
+                         });
+}
+
 void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
                       const QString &versionName, std::shared_ptr<QString> createdRef)
 {
+    // A hidden file would stay behind in the folder and then block the move that follows.
+    addRevealHiddenFilesSteps(operation, repositoryRoot);
+
     auto stashBefore = std::make_shared<QString>();
     auto commit = std::make_shared<QString>();
     const GitCommand topStash = command(repositoryRoot, {QStringLiteral("rev-parse"), QStringLiteral("-q"),

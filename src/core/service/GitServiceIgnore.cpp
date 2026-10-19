@@ -14,9 +14,11 @@
 #include "core/service/RepositoryState.h"
 #include "core/service/ServiceSteps.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QSet>
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <memory>
@@ -221,9 +223,9 @@ GitOperation *GitService::leaveOut(const QStringList &lines, bool stopKeeping, c
         });
     }
 
-    operation->addAction([root, message, messageWhenForgetting, forgotten, separateIndex, hasChange, indexPath](ScriptedGitOperation &self) {
+    operation->addAction([this, root, message, messageWhenForgetting, forgotten, separateIndex, hasChange, indexPath](ScriptedGitOperation &self) {
         if (*hasChange) {
-            addCommitAllSteps(self, root, forgotten->isEmpty() ? message : messageWhenForgetting, separateIndex);
+            addSaveIntoLatestSteps(self, root, forgotten->isEmpty() ? message : messageWhenForgetting, separateIndex);
             if (!forgotten->isEmpty())
                 self.addCommand(forgetFromIndex(root, *forgotten, {}));
             self.addCommand(addOwnFilesCommand(root, {ignoreFile()}));
@@ -233,6 +235,119 @@ GitOperation *GitService::leaveOut(const QStringList &lines, bool stopKeeping, c
 
     addStatusSteps(*operation);
     return enqueue(operation);
+}
+
+namespace {
+
+/// What folding a change into the latest snapshot needs to know about it.
+struct LatestSnapshot {
+    QString id;
+    QStringList parents;
+    QString author;
+    QString email;
+    QString date;
+    QString message;
+    QString branch; ///< the full ref of the version it ends
+    QString parentTree;
+    bool foldable = false;
+};
+
+} // namespace
+
+void GitService::addSaveIntoLatestSteps(ScriptedGitOperation &operation, const QString &root, const QString &message,
+                                        const QMap<QString, QString> &environment)
+{
+    auto latest = std::make_shared<LatestSnapshot>();
+    auto tree = std::make_shared<QString>();
+    GitCommand writeTree = writeCommand(root, {QStringLiteral("write-tree")});
+    writeTree.extraEnvironment.insert(environment);
+    operation.addCommand(writeTree, [tree](ScriptedGitOperation &, const GitResult &result) {
+        if (result.succeeded())
+            *tree = firstLine(result.standardOutput);
+    });
+    const GitCommand head{{QStringLiteral("log"), QStringLiteral("-1"), QStringLiteral("--date=raw"),
+                           QStringLiteral("--format=%H%x00%P%x00%an%x00%ae%x00%ad%x00%B"), QStringLiteral("HEAD")},
+                          root};
+    operation.addCommand(head, [latest](ScriptedGitOperation &, const GitResult &result) {
+        const QList<QByteArray> fields = result.standardOutput.split('\0');
+        if (!result.succeeded() || fields.size() < 6)
+            return;
+        latest->id = QString::fromLatin1(fields.at(0)).trimmed();
+        latest->parents = QString::fromLatin1(fields.at(1)).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        latest->author = QString::fromUtf8(fields.at(2));
+        latest->email = QString::fromUtf8(fields.at(3));
+        latest->date = QString::fromLatin1(fields.at(4));
+        latest->message = QString::fromUtf8(fields.at(5)).trimmed();
+        latest->foldable = latest->parents.size() == 1;
+    });
+    operation.addCommand(GitCommand{{QStringLiteral("symbolic-ref"), QStringLiteral("-q"), QStringLiteral("HEAD")}, root},
+                         [latest](ScriptedGitOperation &, const GitResult &result) {
+                             latest->branch = result.succeeded() ? firstLine(result.standardOutput) : QString();
+                             latest->foldable = latest->foldable && latest->branch.startsWith(QLatin1StringView("refs/heads/"));
+                         });
+    operation.addAction([this, root, latest](ScriptedGitOperation &self) {
+        if (!latest->foldable)
+            return;
+        latest->foldable = m_state->notesOn(latest->id).isEmpty() && m_state->tagsOn(latest->id).isEmpty();
+        // On a server, in another version or under a tag, the snapshot stays as it is.
+        const GitCommand elsewhere{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)"), QStringLiteral("--contains"),
+                                    latest->id, QStringLiteral("refs/heads"), QStringLiteral("refs/remotes"), QStringLiteral("refs/tags")},
+                                   root};
+        self.addCommand(elsewhere, [latest](ScriptedGitOperation &, const GitResult &result) {
+            const QStringList refs = QString::fromUtf8(result.standardOutput).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            latest->foldable = latest->foldable && result.succeeded() && refs == QStringList{latest->branch};
+        });
+        self.addAction([root, latest](ScriptedGitOperation &step) {
+            if (!latest->foldable)
+                return;
+            step.addCommand(GitCommand{{QStringLiteral("rev-parse"), latest->parents.constFirst() + QStringLiteral("^{tree}")}, root},
+                            [latest](ScriptedGitOperation &, const GitResult &result) {
+                                latest->parentTree = result.succeeded() ? firstLine(result.standardOutput) : QString();
+                                latest->foldable = latest->foldable && !latest->parentTree.isEmpty();
+                            });
+        });
+    });
+
+    operation.addAction([root, message, environment, latest, tree](ScriptedGitOperation &self) {
+        if (!latest->foldable || tree->isEmpty()) {
+            addCommitAllSteps(self, root, message, environment);
+            return;
+        }
+        const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
+        QString version = latest->branch.mid(QStringLiteral("refs/heads/").size());
+        version.replace(QLatin1Char('/'), QLatin1Char('-'));
+        self.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("refs/gitease/before-fold/%1-%2").arg(stamp, version),
+                                            latest->id, QString()}));
+        if (*tree == latest->parentTree) {
+            // The change undoes everything the snapshot held, so the snapshot is taken off.
+            self.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-m"), QStringLiteral("GitEase: changes cancelled out"),
+                                                latest->branch, latest->parents.constFirst(), latest->id}));
+            return;
+        }
+        const QString combined = latest->message.contains(message) ? latest->message : latest->message + QStringLiteral("\n\n") + message;
+        auto messageDir = std::make_shared<QTemporaryDir>();
+        QFile messageFile(messageDir->filePath(QStringLiteral("message.txt")));
+        if (!messageDir->isValid() || !messageFile.open(QIODevice::WriteOnly) || messageFile.write(combined.toUtf8()) < 0) {
+            self.failWith(problem(UserFacingError::Kind::Unknown, QStringLiteral("err_snapshotMessageNotWritten"), {}, messageFile.errorString()));
+            return;
+        }
+        messageFile.close();
+        GitCommand commit = writeCommand(root, {QStringLiteral("commit-tree"), *tree, QStringLiteral("-p"), latest->parents.constFirst(),
+                                                QStringLiteral("-F"), messageFile.fileName()});
+        commit.extraEnvironment.insert(QStringLiteral("GIT_AUTHOR_NAME"), latest->author);
+        commit.extraEnvironment.insert(QStringLiteral("GIT_AUTHOR_EMAIL"), latest->email);
+        commit.extraEnvironment.insert(QStringLiteral("GIT_AUTHOR_DATE"), latest->date);
+        // Capturing messageDir keeps the message file alive until git has read it.
+        self.addCommand(commit, [root, latest, commit, messageDir](ScriptedGitOperation &step, const GitResult &result) {
+            if (!result.succeeded()) {
+                step.failWith(commit, result);
+                return;
+            }
+            step.addCommand(writeCommand(root, {QStringLiteral("update-ref"), QStringLiteral("-m"),
+                                                QStringLiteral("GitEase: saved into the latest snapshot"), latest->branch,
+                                                firstLine(result.standardOutput), latest->id}));
+        });
+    });
 }
 
 GitOperation *GitService::loadLeftOut(std::function<void(const QList<LeftOutMatch> &)> onResult)
@@ -386,9 +501,9 @@ GitOperation *GitService::changeIgnoreList(const QString &listPath, std::functio
             *hasChange = result.started && !result.crashed && result.exitCode == 1;
         });
     }
-    operation->addAction([root, listPath, message, separateIndex, hasChange, indexPath](ScriptedGitOperation &self) {
+    operation->addAction([this, root, listPath, message, separateIndex, hasChange, indexPath](ScriptedGitOperation &self) {
         if (*hasChange) {
-            addCommitAllSteps(self, root, message, separateIndex);
+            addSaveIntoLatestSteps(self, root, message, separateIndex);
             self.addCommand(addOwnFilesCommand(root, {listPath}));
         }
         self.addAction([indexPath](ScriptedGitOperation &) { QFile::remove(indexPath); });

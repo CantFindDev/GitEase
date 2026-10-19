@@ -283,9 +283,12 @@ GitOperation *GitService::rewindVersion(const Snapshot &snapshot, std::function<
         self.addCommand(writeCommand(root, {QStringLiteral("update-ref"),
                                             QStringLiteral("refs/gitease/before-rewind/%1-%2").arg(stamp, version), *oldTip}));
         const GitCommand move = writeCommand(root, {QStringLiteral("reset"), QStringLiteral("--keep"), QStringLiteral("-q"), snapshot.id});
-        self.addCommand(move, [this, root, version, visiting, move](ScriptedGitOperation &step, const GitResult &result) {
-            if (result.succeeded())
+        self.addCommand(move, [this, root, version, visiting, move, snapshot, oldTip](ScriptedGitOperation &step, const GitResult &result) {
+            if (result.succeeded()) {
+                // The snapshots taken off show in Put aside as a safety backup, so they can be brought back from there.
+                SafetyPoints::addKeepSnapshotsSteps(step, root, QStringLiteral("rewound"), version, snapshot.id, *oldTip);
                 return;
+            }
             const UserFacingError error = GitErrorTranslator::translate(move, result);
             if (!visiting)
                 addAutoBringBackSteps(step, root, version, false);
@@ -570,9 +573,11 @@ GitOperation *GitService::rewindOnlineVersion(const Snapshot &snapshot, const QS
         self.addCommand(writeCommand(root, {QStringLiteral("update-ref"),
                                             QStringLiteral("refs/gitease/before-rewind/%1-%2").arg(stamp, version), *oldTip}));
         const GitCommand move = writeCommand(root, {QStringLiteral("reset"), QStringLiteral("--keep"), QStringLiteral("-q"), snapshot.id});
-        self.addCommand(move, [this, root, version, move, lockCommit](ScriptedGitOperation &step, const GitResult &result) {
-            if (result.succeeded())
+        self.addCommand(move, [this, root, version, move, lockCommit, snapshot, oldTip](ScriptedGitOperation &step, const GitResult &result) {
+            if (result.succeeded()) {
+                SafetyPoints::addKeepSnapshotsSteps(step, root, QStringLiteral("rewound"), version, snapshot.id, *oldTip);
                 return;
+            }
             const UserFacingError error = GitErrorTranslator::translate(move, result);
             addAutoBringBackSteps(step, root, version, false);
             addReleaseLockSteps(step, root, lockCommit);

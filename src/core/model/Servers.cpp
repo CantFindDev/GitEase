@@ -116,4 +116,60 @@ QList<ServerInfo> parse(const QString &urls, const QString &labels, const QStrin
     return servers;
 }
 
+QStringList remotesWithAddress(const QString &urls)
+{
+    QStringList remotes;
+    for (const QString &line : urls.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const qsizetype space = line.indexOf(QLatin1Char(' '));
+        const QString key = line.left(space);
+        if (space < 0 || !key.startsWith(QLatin1StringView("remote.")) || !key.endsWith(QLatin1StringView(".url"))
+            || line.mid(space + 1).trimmed().isEmpty())
+            continue;
+        const QString remote = key.mid(7, key.size() - 11);
+        if (!remote.isEmpty() && !remotes.contains(remote))
+            remotes.append(remote);
+    }
+    return remotes;
+}
+
+QString firstServer(const QStringList &remotes)
+{
+    if (remotes.contains(QLatin1StringView("origin")))
+        return QStringLiteral("origin");
+    return remotes.isEmpty() ? QString() : remotes.constFirst();
+}
+
+QString inUse(const QStringList &remotes, const QString &chosen)
+{
+    return !chosen.isEmpty() && remotes.contains(chosen) ? chosen : firstServer(remotes);
+}
+
+QStringList abandonedRemotes(const QString &remoteConfig)
+{
+    QStringList seen;
+    QStringList kept;
+    for (const QString &line : remoteConfig.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const qsizetype space = line.indexOf(QLatin1Char(' '));
+        const QString key = space < 0 ? line : line.left(space);
+        const QString value = space < 0 ? QString() : line.mid(space + 1).trimmed();
+        const qsizetype dot = key.lastIndexOf(QLatin1Char('.'));
+        if (!key.startsWith(QLatin1StringView("remote.")) || dot <= 7)
+            continue;
+        const QString remote = key.mid(7, dot - 7);
+        const QString name = key.mid(dot + 1);
+        if (!seen.contains(remote))
+            seen.append(remote);
+        const bool ownRule = name.compare(QLatin1StringView("fetch"), Qt::CaseInsensitive) == 0
+                             && value.startsWith(QLatin1StringView("+refs/gitease/"));
+        if (!ownRule && !kept.contains(remote))
+            kept.append(remote);
+    }
+    QStringList abandoned;
+    for (const QString &remote : std::as_const(seen)) {
+        if (!kept.contains(remote))
+            abandoned.append(remote);
+    }
+    return abandoned;
+}
+
 } // namespace gitease::core::Servers

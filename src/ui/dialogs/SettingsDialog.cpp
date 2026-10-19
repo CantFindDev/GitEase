@@ -235,6 +235,10 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         m_settings.setBackupMaxBytes(space->currentData().toLongLong());
     });
     addRow(backups, core::L(QStringLiteral("settings.backupsSpace")), QString(), space);
+    auto *askLineUp = new Switch(this);
+    connect(askLineUp, &Switch::toggled, this, [this](bool on) { m_settings.setAskBeforeLineUpUpload(on); });
+    addRow(backups, core::L(QStringLiteral("settings.askBeforeLineUpUpload")), core::L(QStringLiteral("settings.askBeforeLineUpUploadHint")),
+           askLineUp);
 
     const int sounds = addSection(core::L(QStringLiteral("settings.groupSounds")), core::L(QStringLiteral("settings.notifyHint")),
                                   QStringLiteral("volume-off"));
@@ -342,7 +346,7 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     });
     connect(echo, &Switch::toggled, this, [this](bool on) { m_settings.setEchoCommands(on); });
 
-    m_reload = [this, theme, listThemes, motion, keep, space, advanced, wording, echo, tagsOn, volume, mentions, arrivals, language] {
+    m_reload = [this, theme, listThemes, motion, keep, space, advanced, wording, echo, tagsOn, volume, mentions, arrivals, language, askLineUp] {
         const QSignalBlocker blockLanguage(language);
         const QSignalBlocker blockMentions(mentions);
         const QSignalBlocker blockArrivals(arrivals);
@@ -352,6 +356,7 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         const QSignalBlocker blockMotion(motion);
         const QSignalBlocker blockKeep(keep);
         const QSignalBlocker blockSpace(space);
+        const QSignalBlocker blockAskLineUp(askLineUp);
         const QSignalBlocker blockAdvanced(advanced);
         const QSignalBlocker blockWording(wording);
         const QSignalBlocker blockEcho(echo);
@@ -371,6 +376,7 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
             chosenSpace = space->count() - 1;
         }
         space->setCurrentIndex(chosenSpace);
+        askLineUp->setChecked(m_settings.askBeforeLineUpUpload());
         advanced->setChecked(m_settings.advancedMode());
         wording->setCurrentIndex(m_settings.gitWording() ? 1 : 0);
         echo->setChecked(m_settings.echoCommands());

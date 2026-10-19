@@ -13,6 +13,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
 
 class QComboBox;
 class QLabel;
@@ -180,6 +181,9 @@ protected:
     void bringIn(const QString &name, const QString &shownName = {});
     /// Opens the line-up window with `ticked` switched on and lines the chosen versions up.
     void lineUp(const QStringList &ticked = {});
+    /// Asks whether lining `versions` up uploads them: true uploads, false keeps them on this
+    /// computer, nothing when the question was closed.
+    std::optional<bool> askLineUpUpload(const QStringList &versions);
 
     app::AppSettings &m_settings;
     core::IGitBackend &m_backend;

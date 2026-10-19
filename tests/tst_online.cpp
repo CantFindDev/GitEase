@@ -10,6 +10,7 @@
 #include "core/host/Host.h"
 #include "core/process/CredentialChannel.h"
 #include "core/process/GitCredentials.h"
+#include "core/safety/SafetyPoints.h"
 #include "core/service/GitService.h"
 #include "core/service/OperationQueue.h"
 #include "core/service/RepositoryState.h"
@@ -625,6 +626,29 @@ private slots:
         QCOMPARE(state().aheadCount, 0);
         QCOMPARE(state().behindCount, 0);
         QVERIFY(state().syncVersion.isEmpty());
+    }
+
+    void syncGetsChangesToAFileGitWasToldToSkip()
+    {
+        runOk(m_service->publishProject(m_onlineUrl));
+        teammateSaves(QStringLiteral("story.txt"), "line one\nfrom the teammate\n", QStringLiteral("Teammate story"));
+        // Another tool hid the file from git, then wrote the same new content into it.
+        m_repo->git({QStringLiteral("update-index"), QStringLiteral("--skip-worktree"), QStringLiteral("story.txt")});
+        m_repo->writeFile(QStringLiteral("story.txt"), "line one\nfrom the teammate\n");
+        runOk(m_service->checkOnline());
+
+        runOk(m_service->sync());
+        QCOMPARE(head(), onlineHead());
+        QCOMPARE(m_repo->readFile(QStringLiteral("story.txt")), QByteArray("line one\nfrom the teammate\n"));
+        QVERIFY(!m_repo->git({QStringLiteral("ls-files"), QStringLiteral("-v")}).contains("S story.txt"));
+        QVERIFY(state().files.isEmpty());
+    }
+
+    void hiddenFilesAreFoundInGitsList()
+    {
+        const QByteArray listed("H a.txt\0S b c.txt\0h d.txt\0M e.txt\0", 34);
+        QCOMPARE(SafetyPoints::hiddenFiles(listed), QByteArray("b c.txt\0d.txt\0", 14));
+        QVERIFY(SafetyPoints::hiddenFiles(QByteArray("H a.txt\0", 8)).isEmpty());
     }
 
     void syncReportsTheStepItIsOn()
@@ -1485,6 +1509,48 @@ private slots:
         QCOMPARE(Servers::remoteNameFor(QStringLiteral("https://git.studio.example/a/b.git"), {}), QStringLiteral("studio"));
         QCOMPARE(Servers::remoteNameFor(QStringLiteral("https://gitlab.com/c/d.git"), {QStringLiteral("gitlab")}), QStringLiteral("gitlab-2"));
         QCOMPARE(Servers::remoteNameFor(QStringLiteral("https://origin.example/a.git"), {}), QStringLiteral("server"));
+    }
+
+    void theFirstServerIsOriginElseTheFirstRemoteWithAnAddress()
+    {
+        const QString urls = QStringLiteral("remote.GitHub.url https://github.com/a/b.git\nremote.studio.url https://git.studio.example/b.git\n");
+        const QStringList remotes = Servers::remotesWithAddress(urls + QStringLiteral("remote.empty.url\n"));
+        QCOMPARE(remotes, (QStringList{QStringLiteral("GitHub"), QStringLiteral("studio")}));
+        QCOMPARE(Servers::firstServer(remotes), QStringLiteral("GitHub"));
+        QCOMPARE(Servers::firstServer(remotes + QStringList{QStringLiteral("origin")}), QStringLiteral("origin"));
+        QCOMPARE(Servers::firstServer({}), QString());
+        QCOMPARE(Servers::inUse(remotes, QStringLiteral("studio")), QStringLiteral("studio"));
+        QCOMPARE(Servers::inUse(remotes, QStringLiteral("origin")), QStringLiteral("GitHub"));
+        QCOMPARE(Servers::inUse(remotes, QString()), QStringLiteral("GitHub"));
+
+        const QString config = QStringLiteral("remote.GitHub.url https://github.com/a/b.git\n"
+                                              "remote.GitHub.fetch +refs/heads/*:refs/remotes/GitHub/*\n"
+                                              "remote.origin.fetch +refs/gitease/lock/*:refs/gitease/online/lock/*\n"
+                                              "remote.origin.fetch +refs/gitease/shared/*:refs/gitease/online/shared/*\n"
+                                              "remote.mine.fetch +refs/heads/*:refs/remotes/mine/*\n");
+        QCOMPARE(Servers::abandonedRemotes(config), QStringList{QStringLiteral("origin")});
+    }
+
+    void syncWorksWhenTheOnlyRemoteIsNotOrigin()
+    {
+        m_repo->git({QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("GitHub"), m_onlineUrl});
+        m_repo->git({QStringLiteral("push"), QStringLiteral("-q"), QStringLiteral("GitHub"), QStringLiteral("HEAD:refs/heads/main")});
+        // What an older GitEase left behind: origin with only its own fetch rules, and a copy named after the server.
+        m_repo->git({QStringLiteral("config"), QStringLiteral("--add"), QStringLiteral("remote.origin.fetch"),
+                     QStringLiteral("+refs/gitease/lock/*:refs/gitease/online/lock/*")});
+        const QString id = m_service->state()->personalId();
+        m_repo->git({QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("-c"),
+                     QStringLiteral("gitease/%1@GitHub/main").arg(id)});
+        m_repo->writeFile(QStringLiteral("later.txt"), "later\n");
+        m_repo->commitAll(QStringLiteral("Later"));
+        runOk(m_service->openRepository(m_repo->root()));
+
+        QCOMPARE(m_service->state()->server(), QStringLiteral("GitHub"));
+        QCOMPARE(state().versionName, QStringLiteral("main"));
+        QCOMPARE(state().branch, QStringLiteral("gitease/%1/main").arg(id));
+        QVERIFY(!QString::fromUtf8(m_repo->git({QStringLiteral("remote")})).contains(QStringLiteral("origin")));
+        runOk(m_service->sync());
+        QCOMPARE(onlineHead(), head());
     }
 
     void syncAsksBeforeUploadingAVersionRemovedOnline()

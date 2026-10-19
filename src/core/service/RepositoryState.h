@@ -35,10 +35,13 @@ public:
     /// Versions a teammate renamed that this computer's copies followed (docs/14); said once in a notice.
     QList<RenameRecord> followedRenames() const { return m_followedRenames; }
     void setFollowedRenames(const QList<RenameRecord> &renames) { m_followedRenames = renames; }
-    /// The git remote of the server this computer syncs with (docs/14): "origin" unless another was
-    /// chosen (`gitease.server`). Sync, reservations, presence and the team's records go through it alone.
-    QString server() const { return m_server.isEmpty() ? QStringLiteral("origin") : m_server; }
+    /// The git remote of the server this computer syncs with (docs/14): the first server unless another
+    /// was chosen (`gitease.server`). Sync, reservations, presence and the team's records go through it alone.
+    QString server() const { return m_server.isEmpty() ? firstServer() : m_server; }
     void setServer(const QString &remote) { m_server = remote; }
+    /// The server whose personal copies keep the plain names (`Servers::firstServer`); "origin" before any is known.
+    QString firstServer() const { return m_firstServer.isEmpty() ? QStringLiteral("origin") : m_firstServer; }
+    void setFirstServer(const QString &remote) { m_firstServer = remote; }
     /// The copy-only servers the last Sync couldn't update (changed elsewhere, or out of reach); said in a notice.
     QStringList skippedCopies() const { return m_skippedCopies; }
     void setSkippedCopies(const QStringList &labels) { m_skippedCopies = labels; }
@@ -142,6 +145,7 @@ private:
     QString m_localFolder;
     QString m_personalId;
     QString m_server;
+    QString m_firstServer;
     QStringList m_skippedCopies;
     QStringList m_adoptedVersions;
     QList<RenameRecord> m_followedRenames;

@@ -34,6 +34,32 @@ private slots:
         QVERIFY2(ErrorCatalog::load(), "resources/hosts/rules.json not found");
     }
 
+    void filesInTheWayAreNamed()
+    {
+        const GitResult result = failure("error: Your local changes to the following files would be overwritten by checkout:\n"
+                                         "\t.claude/settings.local.json\n\tArt/kapak çizimi.psd\n"
+                                         "Please commit your changes or stash them before you switch branches.\nAborting");
+        const UserFacingError error = GitErrorTranslator::translate(GitCommand{{QStringLiteral("switch"), QStringLiteral("art")}}, result);
+        QCOMPARE(error.code, QStringLiteral("GE-203"));
+        QCOMPARE(error.params.value(QStringLiteral("files")).toString(), QStringLiteral(".claude/settings.local.json, Art/kapak çizimi.psd"));
+
+        // Right after putting the work aside, those files were changed by another program.
+        const UserFacingError meanwhile = GitErrorTranslator::changedMeanwhile(error);
+        QCOMPARE(meanwhile.code, QStringLiteral("GE-206"));
+        QVERIFY(meanwhile.message().contains(QStringLiteral(".claude/settings.local.json")));
+        QCOMPARE(meanwhile.details, error.details);
+    }
+
+    void untrackedFilesInTheWayAreNotUnsavedChanges()
+    {
+        const GitResult result = failure("error: The following untracked working tree files would be overwritten by checkout:\n"
+                                         "\tAssets/new.png\nPlease move or remove them before you switch branches.\nAborting");
+        const UserFacingError error = GitErrorTranslator::translate(GitCommand{{QStringLiteral("switch"), QStringLiteral("art")}}, result);
+        QCOMPARE(error.code, QStringLiteral("GE-204"));
+        QCOMPARE(error.params.value(QStringLiteral("files")).toString(), QStringLiteral("Assets/new.png"));
+        QCOMPARE(GitErrorTranslator::changedMeanwhile(error).code, QStringLiteral("GE-204"));
+    }
+
     void classification_data()
     {
         QTest::addColumn<QByteArray>("stderrText");
