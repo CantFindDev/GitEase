@@ -19,8 +19,41 @@ struct PeakPair {
 QList<PeakPair> peaksFor(QSpan<const float> samples, int channels, int columns);
 
 /// Folds evenly spaced peaks (say one per block of frames) into `columns`, each the lowest and
-/// highest of the blocks it covers, for drawing a decoded waveform at any width. Pure.
+/// highest of the blocks it covers, for drawing a decoded waveform at any width. When there are more
+/// columns than blocks (a short sound drawn wide) the peaks are blended between neighbouring blocks,
+/// so the outline slopes instead of stepping. Pure.
 QList<PeakPair> foldPeaks(QSpan<const PeakPair> blocks, int columns);
+
+/// Cuts interleaved samples into peaks of equal blocks of frames while a decoder hands over buffers
+/// of any length: a block cut short by the end of a buffer is finished by the next one, so no block
+/// covers less sound than the others (which would draw as a dip). Blocks start one frame long, so a
+/// short sound keeps every sample; each time there are `maxBlocks` of them, neighbouring pairs merge
+/// and blocks become twice as long, so a long sound never holds more than `maxBlocks` pairs.
+class PeakBlocks {
+public:
+    explicit PeakBlocks(int maxBlocks);
+
+    /// Adds the next interleaved samples, `channels` per frame, in order.
+    void add(QSpan<const float> samples, int channels);
+    /// Keeps the last, shorter block once the sound has ended.
+    void finish();
+    const QList<PeakPair> &blocks() const { return m_blocks; }
+    /// How many frames one block covers now.
+    qint64 blockFrames() const { return m_blockFrames; }
+    /// How many frames were added in all.
+    qint64 frames() const { return m_frames; }
+
+private:
+    /// Merges neighbouring blocks, halving their number and doubling their length.
+    void halve();
+
+    qsizetype m_maxBlocks;
+    qint64 m_blockFrames = 1;
+    qint64 m_filled = 0;
+    qint64 m_frames = 0;
+    PeakPair m_current;
+    QList<PeakPair> m_blocks;
+};
 
 /// Accumulates peaks while a decoder hands over buffers, for a sound of `totalFrames` frames.
 class PeakBuilder {

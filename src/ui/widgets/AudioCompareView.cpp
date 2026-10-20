@@ -27,8 +27,6 @@
 namespace gitease::ui {
 namespace {
 
-/// How many frames one coarse peak covers while decoding.
-constexpr int kBlockFrames = 512;
 /// The volume a new viewer starts at, in percent.
 constexpr int kStartVolume = 80;
 
@@ -49,6 +47,14 @@ public:
     void setPlayhead(qint64 ms)
     {
         m_playheadMs = ms;
+        update();
+    }
+
+    /// Drops the folded waveforms, for when other files are shown.
+    void forget()
+    {
+        for (Folded &folded : m_folded)
+            folded = {};
         update();
     }
 
@@ -91,18 +97,29 @@ protected:
             QColor ink = theme.color(QStringLiteral("color.audio.wave"));
             if (shown.at(row) != playing)
                 ink.setAlphaF(float(theme.alpha(QStringLiteral("alpha.notGotYet"), 0.55)));
-            const QList<core::PeakPair> peaks = core::foldPeaks(side.blocks, std::max(1, wave.width()));
-            const qreal middle = wave.center().y();
+            // One column per device pixel, each the lowest and highest sample under it (the way
+            // audiowaveform draws), at least a hairline thick so silence still shows as a line.
+            const qreal ratio = devicePixelRatioF();
+            const int columns = std::max(1, int(wave.width() * ratio));
+            const QList<core::PeakPair> &peaks = foldedPeaks(shown.at(row), columns);
+            const qreal middle = wave.top() + wave.height() / 2.0;
             const qreal half = wave.height() / 2.0 - pad;
+            const qreal hairline = 0.5 / ratio;
             if (!peaks.isEmpty()) {
                 QPainterPath shape;
-                shape.moveTo(wave.left(), middle);
-                for (int x = 0; x < peaks.size(); ++x)
-                    shape.lineTo(wave.left() + x + 0.5, middle - peaks.at(x).high * half);
+                for (int x = 0; x < peaks.size(); ++x) {
+                    const QPointF point(wave.left() + (x + 0.5) / ratio,
+                                        std::min(middle - hairline, middle - peaks.at(x).high * half));
+                    if (x == 0)
+                        shape.moveTo(point);
+                    else
+                        shape.lineTo(point);
+                }
                 for (int x = int(peaks.size()) - 1; x >= 0; --x)
-                    shape.lineTo(wave.left() + x + 0.5, middle - peaks.at(x).low * half);
+                    shape.lineTo(wave.left() + (x + 0.5) / ratio,
+                                 std::max(middle + hairline, middle - peaks.at(x).low * half));
                 shape.closeSubpath();
-                painter.setPen(QPen(ink, 1));
+                painter.setPen(Qt::NoPen);
                 painter.setBrush(ink);
                 painter.drawPath(shape);
             }
@@ -130,8 +147,30 @@ protected:
     }
 
 private:
+    /// One side's peaks folded to a width, kept until more is decoded or the width changes, so
+    /// the playhead moving does not fold the whole sound again.
+    struct Folded {
+        qsizetype blocks = -1;
+        int columns = 0;
+        QList<core::PeakPair> peaks;
+    };
+
+    /// Side `index`'s peaks folded to `columns`, from the cache when nothing changed.
+    const QList<core::PeakPair> &foldedPeaks(int index, int columns)
+    {
+        const QList<core::PeakPair> &blocks = m_view->m_sides[index].peaks.blocks();
+        Folded &folded = m_folded[index];
+        if (folded.blocks != blocks.size() || folded.columns != columns) {
+            folded.blocks = blocks.size();
+            folded.columns = columns;
+            folded.peaks = core::foldPeaks(blocks, columns);
+        }
+        return folded.peaks;
+    }
+
     AudioCompareView *m_view;
     qint64 m_playheadMs = -1;
+    Folded m_folded[2];
 };
 
 AudioCompareView::AudioCompareView(QWidget *parent)
@@ -218,6 +257,7 @@ void AudioCompareView::showAudio(const QString &beforeFile, const QString &after
     m_sides[0].label = beforeLabel.isEmpty() ? core::L(QStringLiteral("audio.before")) : beforeLabel;
     m_sides[1].file = afterFile;
     m_sides[1].label = afterLabel.isEmpty() ? core::L(QStringLiteral("audio.now")) : afterLabel;
+    m_waves->forget();
     for (Side &side : m_sides) {
         if (!side.file.isEmpty())
             decode(side);
@@ -253,11 +293,7 @@ void AudioCompareView::decode(Side &side)
         const int stride = format.bytesPerSample();
         for (qsizetype i = 0; i < m_samples.size(); ++i)
             m_samples[i] = format.normalizedSampleValue(bytes + i * stride);
-        const QSpan<const float> samples(m_samples);
-        for (qsizetype at = 0; at < samples.size(); at += qsizetype(kBlockFrames) * channels) {
-            const QSpan<const float> block = samples.sliced(at, std::min<qsizetype>(qsizetype(kBlockFrames) * channels, samples.size() - at));
-            target->blocks.append(core::peaksFor(block, channels, 1).value(0));
-        }
+        target->peaks.add(m_samples, channels);
         m_waves->update();
     });
     connect(decoder, &QAudioDecoder::durationChanged, this, [this, target](qint64 duration) {
@@ -265,8 +301,9 @@ void AudioCompareView::decode(Side &side)
         updateTransport();
     });
     connect(decoder, &QAudioDecoder::finished, this, [this, decoder, target] {
+        target->peaks.finish();
         if (target->durationMs < 0 && target->sampleRate > 0)
-            target->durationMs = qint64(target->blocks.size()) * kBlockFrames * 1000 / target->sampleRate;
+            target->durationMs = target->peaks.frames() * 1000 / target->sampleRate;
         decoder->deleteLater();
         updateTransport();
         m_waves->update();

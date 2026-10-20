@@ -48,6 +48,46 @@ private slots:
         QVERIFY(foldPeaks({}, 4).isEmpty());
     }
 
+    void blocksCarryOverBufferEdges()
+    {
+        // A decoder's buffers rarely end on a block edge (an MP3 frame is 1152): the block cut short
+        // by one buffer is finished by the next, so every block covers the same amount of sound.
+        QList<float> samples;
+        for (int i = 0; i < 1000; ++i)
+            samples.append(float((i % 37) - 18) / 18.0f);
+        PeakBlocks oneGo(16);
+        oneGo.add(samples, 1);
+        PeakBlocks split(16);
+        split.add(QSpan<const float>(samples).first(333), 1);
+        split.add(QSpan<const float>(samples).sliced(333), 1);
+        QCOMPARE(split.blocks(), oneGo.blocks());
+        QCOMPARE(split.frames(), 1000);
+        // 1000 frames in at most 16 blocks: blocks of 64 frames, 15 full, the 40 left still open.
+        QCOMPARE(split.blockFrames(), 64);
+        QCOMPARE(split.blocks().size(), 15);
+        QCOMPARE(split.blocks().first(), peaksFor(QSpan<const float>(samples).first(64), 1, 1).first());
+        split.finish();
+        QCOMPARE(split.blocks().size(), 16);
+    }
+
+    void blocksKeepEverySampleOfAShortSound()
+    {
+        PeakBlocks ragged(8);
+        ragged.add(QList<float>{0.1f, -0.1f, 0.2f, -0.2f, 0.5f, -0.6f}, 2);
+        QCOMPARE(ragged.blockFrames(), 1);
+        QCOMPARE(ragged.blocks(), (QList<PeakPair>{{-0.1f, 0.1f}, {-0.2f, 0.2f}, {-0.6f, 0.5f}}));
+        QCOMPARE(ragged.frames(), 3);
+    }
+
+    void foldingWiderThanTheBlocksSlopes()
+    {
+        const QList<PeakPair> blocks{{-0.2f, 0.2f}, {-0.6f, 0.6f}};
+        const QList<PeakPair> wide = foldPeaks(blocks, 4);
+        QCOMPARE(wide.first(), blocks.first());
+        QCOMPARE(wide.last(), blocks.last());
+        QVERIFY(wide.at(1).high > 0.2f && wide.at(1).high < wide.at(2).high && wide.at(2).high < 0.6f);
+    }
+
     void emptyOrNonsenseIsSafe()
     {
         QVERIFY(peaksFor({}, 1, 0).isEmpty());

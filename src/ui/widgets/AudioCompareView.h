@@ -39,12 +39,16 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    /// The most peak pairs one side keeps (2 MB): a sound up to six seconds keeps every sample,
+    /// a longer one is folded into blocks that still give many per pixel at any sensible width.
+    static constexpr int kMaxBlocks = 1 << 18;
+
     /// One side: its file, what decoding has found so far, and its waveform drawn from that.
     struct Side {
         QString file;
         QString label;
         QPointer<QAudioDecoder> decoder;
-        QList<core::PeakPair> blocks; ///< one pair per kBlockFrames frames, as decoded
+        core::PeakBlocks peaks{kMaxBlocks}; ///< evenly spaced peaks, as decoded
         qint64 durationMs = -1;
         int sampleRate = 0;
         int channels = 0;
