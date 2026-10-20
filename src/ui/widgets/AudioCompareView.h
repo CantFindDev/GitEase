@@ -62,6 +62,15 @@ private:
     void choosePlayingSide(int side);
     void togglePlaying();
     void seekToFraction(double fraction);
+    /// Starts dragging the playhead (on the waveforms or the seek bar); playing pauses meanwhile.
+    void startScrub();
+    /// Moves the dragged playhead and the time to `fraction` (0 to 1) of the playing side,
+    /// without seeking yet.
+    void scrubTo(double fraction);
+    /// Ends the drag: seeks to where the playhead was let go and plays on if it was playing.
+    void endScrub();
+    /// The playing side's length in milliseconds, from the player once it knows.
+    qint64 playingDuration() const;
     void updateTransport();
     /// "WAV, 44100 Hz, Mono, 00:02.351" for one side, once decoding has found its format.
     static QString factsLine(const Side &side);
@@ -76,7 +85,8 @@ private:
     QLabel *m_time;
     SegmentedToggle *m_which;
     QSlider *m_volume;
-    bool m_seeking = false;
+    qint64 m_scrubMs = -1;        ///< where the dragged playhead is, or -1 while nothing is dragged
+    bool m_playAfterScrub = false; ///< the drag paused playing, which goes on when it ends
     QList<float> m_samples; ///< one decoded buffer as floats, reused from buffer to buffer
 };
 

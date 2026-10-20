@@ -3,6 +3,7 @@
 #include <QHash>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 
 namespace gitease::core {
@@ -72,6 +73,14 @@ private:
 
 /// MIDI channel 10, counted from 0: the General MIDI drum channel.
 constexpr int kDrumChannel = 9;
+/// The most beats a song's grid gets, so a broken time signature cannot make millions.
+constexpr qsizetype kMaxBeats = 100000;
+
+/// A time signature: beats to a bar, and the beat's note as a power of two (2 = quarter).
+struct Meter {
+    int beats;
+    int noteShift;
+};
 
 /// A note while it sounds, before its end has been read.
 struct OpenNote {
@@ -105,6 +114,7 @@ std::optional<MidiSong> readMidi(const QByteArray &data)
         return std::nullopt;
 
     std::map<quint32, quint32> tempoAt{{0, 500000}};
+    std::map<quint32, Meter> meterAt{{0, {4, 2}}};
     QList<TickNote> tickNotes;
     qsizetype at = tracksStart;
     int track = 0;
@@ -124,9 +134,15 @@ std::optional<MidiSong> readMidi(const QByteArray &data)
             if (next == 0xFF) {
                 const quint8 type = events.byte();
                 const quint32 size = events.variable();
-                if (type == 0x51 && size == 3)
+                if (type == 0x51 && size == 3) {
                     tempoAt[tick] = events.bigEndian(3);
-                else
+                } else if (type == 0x58 && size == 4) {
+                    const int beats = events.byte();
+                    const int noteShift = events.byte();
+                    events.skip(2);
+                    if (beats > 0 && noteShift <= 6)
+                        meterAt[tick] = {beats, noteShift};
+                } else
                     events.skip(size);
                 if (type == 0x2F)
                     break;
@@ -194,6 +210,18 @@ std::optional<MidiSong> readMidi(const QByteArray &data)
 
     MidiSong song;
     song.trackCount = track;
+    quint32 endTick = 0;
+    for (const TickNote &note : std::as_const(tickNotes))
+        endTick = std::max(endTick, note.end);
+    // A new time signature takes effect at the next bar line, where a well-made file puts it anyway.
+    quint32 barTick = 0;
+    for (int bar = 1; barTick <= endTick && song.beats.size() < kMaxBeats; ++bar) {
+        const Meter meter = std::prev(meterAt.upper_bound(barTick))->second;
+        const quint32 beatTicks = std::max<quint32>(1, division * 4 >> meter.noteShift);
+        for (int beat = 0; beat < meter.beats; ++beat)
+            song.beats.append({secondsAt(barTick + quint32(beat) * beatTicks), bar, beat == 0});
+        barTick += quint32(meter.beats) * beatTicks;
+    }
     song.notes.reserve(tickNotes.size());
     for (const TickNote &note : std::as_const(tickNotes)) {
         const double start = secondsAt(note.start);

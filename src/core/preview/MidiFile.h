@@ -27,11 +27,22 @@ struct MidiCue {
     bool operator==(const MidiCue &) const = default;
 };
 
+/// A beat of a song's bars, for the piano roll's ruler and grid lines.
+struct MidiBeat {
+    double time = 0;   ///< seconds
+    int bar = 1;       ///< the bar it belongs to, counted from 1
+    bool barStart = false;
+    bool operator==(const MidiBeat &) const = default;
+};
+
 /// The notes of a Standard MIDI File, for a piano roll.
 struct MidiSong {
     int trackCount = 0;
     double length = 0; ///< seconds until the last note ends
     QList<MidiNote> notes;
+    /// Every beat of every bar up to the one the last note ends in, following the file's tempo
+    /// and time signature (4/4 when it names none).
+    QList<MidiBeat> beats;
 };
 
 /// Reads a Standard MIDI File (format 0 or 1, ticks per quarter note): note on/off pairs with

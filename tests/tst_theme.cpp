@@ -390,6 +390,30 @@ void TestTheme::shippedThemesMeetContrast()
             }
             check(t, name, QStringLiteral("color.seriesOther"), bg, 3.0);
         }
+        // The MIDI roll: key names on the white keys, black keys against white ones, and each
+        // note's name in whichever of the two note inks reads better on its track's colour.
+        check(t, name, QStringLiteral("color.piano.keyInk"), QStringLiteral("color.piano.whiteKey"), 4.5);
+        check(t, name, QStringLiteral("color.piano.blackKey"), QStringLiteral("color.piano.whiteKey"), 3.0);
+        for (int i = 0; i < t.versionColorCount(); ++i) {
+            const double ratio = std::max(contrast(t.color(QStringLiteral("color.piano.noteInkDark")), t.versionColor(i)),
+                                          contrast(t.color(QStringLiteral("color.piano.noteInkLight")), t.versionColor(i)));
+            QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1: note names on version %2 are %3").arg(name).arg(i).arg(ratio, 0, 'f', 2)));
+        }
+        // The side that is not playing fades its notes over the rows; their names must still read.
+        const qreal fade = t.alpha(QStringLiteral("alpha.notGotYet"));
+        for (int i = 0; i < t.versionColorCount(); ++i) {
+            for (const QString &bg : {QStringLiteral("color.bg.canvas"), QStringLiteral("color.piano.blackRow")}) {
+                const QColor front = t.versionColor(i);
+                const QColor back = t.color(bg);
+                const QColor seen(int(front.red() * fade + back.red() * (1 - fade)),
+                                  int(front.green() * fade + back.green() * (1 - fade)),
+                                  int(front.blue() * fade + back.blue() * (1 - fade)));
+                const double ratio = std::max(contrast(t.color(QStringLiteral("color.piano.noteInkDark")), seen),
+                                              contrast(t.color(QStringLiteral("color.piano.noteInkLight")), seen));
+                QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1: faded note names on version %2 over %3 are %4")
+                                                      .arg(name).arg(i).arg(bg).arg(ratio, 0, 'f', 2)));
+            }
+        }
         for (int i = 0; i < t.avatarColorCount(); ++i) {
             const double ratio = contrast(t.color(QStringLiteral("color.onAvatar")), t.avatarColor(i));
             QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1: avatar %2 is %3").arg(name).arg(i).arg(ratio, 0, 'f', 2)));

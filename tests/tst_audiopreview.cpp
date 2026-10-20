@@ -129,6 +129,30 @@ private slots:
         QCOMPARE(song->notes.at(1).end, 1.5);
         QCOMPARE(song->length, 1.5);
         QVERIFY(!song->notes.at(0).drum);
+        // No time signature: one bar of 4/4, its beats following the tempo change.
+        const QList<MidiBeat> beats{{0.0, 1, true}, {0.5, 1, false}, {1.5, 1, false}, {2.5, 1, false}};
+        QCOMPARE(song->beats, beats);
+    }
+
+    void beatsFollowTheTimeSignature()
+    {
+        // 3/4 at 120 bpm, one note four quarters long: two bars of three beats.
+        QByteArray track;
+        track += QByteArray::fromHex("00FF580403021808"); // 3/4
+        track += QByteArray::fromHex("00903C64");
+        track += QByteArray::fromHex("8300 3C 00");       // after 384 ticks: off
+        track += QByteArray::fromHex("00FF2F00");
+        QByteArray file = QByteArray::fromHex("4D546864 00000006 0000 0001 0060");
+        file += "MTrk";
+        file += QByteArray::fromHex("000000") + char(track.size());
+        file += track;
+
+        const std::optional<MidiSong> song = readMidi(file);
+        QVERIFY(song);
+        QCOMPARE(song->length, 2.0);
+        const QList<MidiBeat> beats{{0.0, 1, true}, {0.5, 1, false}, {1.0, 1, false},
+                                    {1.5, 2, true}, {2.0, 2, false}, {2.5, 2, false}};
+        QCOMPARE(song->beats, beats);
     }
 
     void pianoCuesFollowTimeAndLeaveDrumsOut()

@@ -102,6 +102,17 @@
     "audio": {
       "wave": "#F7941D"
     },
+    "piano": {
+      "whiteKey": "#D4D7DE",
+      "blackKey": "#15171C",
+      "keyLine": "#8D929C",
+      "keyInk": "#3D414B",
+      "blackRow": "#17191F",
+      "beatLine": "#272A33",
+      "barLine": "#3D4250",
+      "noteInkDark": "#000000",
+      "noteInkLight": "#FFFFFF"
+    },
     "keptWork": "#FF8A80",
     "problem": "#F1915A",
     "attention": "#e07b39",
@@ -252,6 +263,11 @@
     "audio": {
       "waveHeight": 72,
       "volumeWidth": 96
+    },
+    "piano": {
+      "keyboardWidth": 56,
+      "rowHeight": 16,
+      "blackKeyWidth": 34
     },
     "shaderGraph": {
       "listHeight": 112,

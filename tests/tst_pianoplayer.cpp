@@ -37,6 +37,31 @@ private slots:
         player.play();
         QTRY_VERIFY_WITH_TIMEOUT(!player.isPlaying() && player.position() == 0, 6000);
     }
+
+    void keysSoundApartFromTheSong()
+    {
+        ui::PianoPlayer player;
+        core::MidiSong song;
+        song.trackCount = 1;
+        song.length = 1.0;
+        song.notes = {{0, 60, 100, 0.0, 1.0, false}};
+        player.setSong(song);
+        player.releaseKey(60); // letting go of a key never pressed does nothing
+        if (!player.available())
+            QSKIP("no audio output on this machine, or it takes no format the piano can render");
+
+        player.setVolume(0.0f);
+        player.pressKey(64);
+        player.pressKey(200); // not a key: ignored
+        QTest::qWait(100);
+        QVERIFY(!player.isPlaying());
+        QCOMPARE(player.position(), qint64(0));
+        player.play();
+        QTRY_VERIFY_WITH_TIMEOUT(player.position() > 100, 3000);
+        player.releaseKey(64);
+        player.stop();
+        QCOMPARE(player.position(), qint64(0));
+    }
 };
 
 QTEST_MAIN(TestPianoPlayer)

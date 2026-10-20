@@ -32,7 +32,8 @@ constexpr int kStartVolume = 80;
 
 } // namespace
 
-/// The stacked waveforms with the playhead; a click seeks.
+/// The stacked waveforms with the playhead; a click seeks, and dragging moves the playhead with
+/// the mouse and starts from where it is let go.
 class AudioCompareView::Waves final : public QWidget {
 public:
     explicit Waves(AudioCompareView *view)
@@ -140,13 +141,32 @@ protected:
         }
     }
 
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton || width() <= 0)
+            return;
+        m_view->startScrub();
+        m_view->scrubTo(fractionAt(event->position().x()));
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (event->buttons() & Qt::LeftButton)
+            m_view->scrubTo(fractionAt(event->position().x()));
+    }
+
     void mouseReleaseEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::LeftButton && width() > 0)
-            m_view->seekToFraction(std::clamp(event->position().x() / width(), 0.0, 1.0));
+        if (event->button() != Qt::LeftButton)
+            return;
+        m_view->scrubTo(fractionAt(event->position().x()));
+        m_view->endScrub();
     }
 
 private:
+    /// How far across the waveforms `x` is, 0 to 1.
+    double fractionAt(qreal x) const { return width() > 0 ? std::clamp(x / width(), 0.0, 1.0) : 0.0; }
+
     /// One side's peaks folded to a width, kept until more is decoded or the width changes, so
     /// the playhead moving does not fold the whole sound again.
     struct Folded {
@@ -195,10 +215,11 @@ AudioCompareView::AudioCompareView(QWidget *parent)
     connect(m_volume, &QSlider::valueChanged, this, [this](int value) { m_output->setVolume(value / 100.0f); });
     m_seek->setRange(0, 1000);
     m_seek->setAccessibleName(core::L(QStringLiteral("audio.seek")));
-    connect(m_seek, &QSlider::sliderPressed, this, [this] { m_seeking = true; });
+    connect(m_seek, &QSlider::sliderPressed, this, &AudioCompareView::startScrub);
+    connect(m_seek, &QSlider::sliderMoved, this, [this](int value) { scrubTo(value / 1000.0); });
     connect(m_seek, &QSlider::sliderReleased, this, [this] {
-        m_seeking = false;
-        seekToFraction(m_seek->value() / 1000.0);
+        scrubTo(m_seek->value() / 1000.0);
+        endScrub();
     });
     m_time->setFont(themeFont(QStringLiteral("sm")));
     m_time->setForegroundRole(QPalette::PlaceholderText);
@@ -214,6 +235,8 @@ AudioCompareView::AudioCompareView(QWidget *parent)
         updateTransport();
     });
     connect(m_player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
+        if (m_scrubMs >= 0)
+            return;
         m_waves->setPlayhead(position);
         updateTransport();
     });
@@ -345,9 +368,45 @@ void AudioCompareView::togglePlaying()
         m_player->play();
 }
 
+qint64 AudioCompareView::playingDuration() const
+{
+    return m_player->duration() > 0 ? m_player->duration() : m_sides[playingSide()].durationMs;
+}
+
+void AudioCompareView::startScrub()
+{
+    m_playAfterScrub = m_player->playbackState() == QMediaPlayer::PlayingState;
+    if (m_playAfterScrub)
+        m_player->pause();
+    m_scrubMs = m_player->position();
+}
+
+void AudioCompareView::scrubTo(double fraction)
+{
+    if (m_scrubMs < 0)
+        return;
+    m_scrubMs = qint64(fraction * std::max<qint64>(0, playingDuration()));
+    m_waves->setPlayhead(m_scrubMs);
+    updateTransport();
+}
+
+void AudioCompareView::endScrub()
+{
+    if (m_scrubMs < 0)
+        return;
+    const qint64 duration = playingDuration();
+    const double fraction = duration > 0 ? double(m_scrubMs) / duration : 0;
+    m_scrubMs = -1;
+    seekToFraction(fraction);
+    if (m_playAfterScrub)
+        m_player->play();
+    m_playAfterScrub = false;
+    updateTransport();
+}
+
 void AudioCompareView::seekToFraction(double fraction)
 {
-    const qint64 duration = m_player->duration() > 0 ? m_player->duration() : m_sides[playingSide()].durationMs;
+    const qint64 duration = playingDuration();
     if (duration <= 0)
         return;
     m_player->setPosition(qint64(fraction * duration));
@@ -356,13 +415,13 @@ void AudioCompareView::seekToFraction(double fraction)
 
 void AudioCompareView::updateTransport()
 {
-    const bool playing = m_player->playbackState() == QMediaPlayer::PlayingState;
+    const bool playing = m_player->playbackState() == QMediaPlayer::PlayingState || (m_scrubMs >= 0 && m_playAfterScrub);
     m_play->setIconName(playing ? QStringLiteral("pause") : QStringLiteral("play"));
     m_play->setToolTip(core::L(playing ? QStringLiteral("audio.pause") : QStringLiteral("audio.play")));
     const Side &side = m_sides[playingSide()];
     const qint64 duration = m_player->duration() > 0 ? m_player->duration() : side.durationMs;
-    const qint64 position = m_player->position();
-    if (!m_seeking)
+    const qint64 position = m_scrubMs >= 0 ? m_scrubMs : m_player->position();
+    if (!m_seek->isSliderDown())
         m_seek->setValue(duration > 0 ? int(position * 1000 / duration) : 0);
     m_time->setText(clock(position) + QStringLiteral(" / ") + clock(std::max<qint64>(0, duration)));
     m_waves->update();

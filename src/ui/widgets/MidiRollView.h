@@ -15,10 +15,11 @@ class IconButton;
 class PianoPlayer;
 class SegmentedToggle;
 
-// A MIDI file before and now as two stacked piano rolls: each note a bar over time, one colour per
-// track, both on the same time and pitch scale so the change is easy to spot (owner feedback
-// 2026-10-01, CV-4). The transport matches the sound viewer's and plays the chosen side as one
-// piano (PianoPlayer, Q6).
+// A MIDI file before and now as two stacked piano rolls shaped like a music program's: a piano
+// down the left (press a key to hear it), bars along the top, each note a named bar in its track's
+// colour, both sides on the same time and pitch scale so the change is easy to spot (owner feedback
+// 2026-10-01, CV-4; reshaped 2026-10-20). The transport matches the
+// sound viewer's and plays the chosen side as one piano (PianoPlayer, Q6).
 class MidiRollView final : public QWidget {
     Q_OBJECT
 public:
@@ -48,6 +49,15 @@ private:
     /// Hands the chosen side's song to the player, keeping the playhead where it was.
     void choosePlayingSide();
     void togglePlaying();
+    /// Sounds `key` on the piano for a key of the roll held down; false, and the transport says
+    /// so, when the piano cannot sound.
+    bool pressKey(int key);
+    /// Starts dragging the playhead (on the notes, the ruler or the seek bar); playing pauses meanwhile.
+    void startScrub();
+    /// Moves the dragged playhead and the time to `fraction` (0 to 1) of the roll, without seeking yet.
+    void scrubTo(double fraction);
+    /// Ends the drag: seeks to where the playhead was let go and plays on if it was playing.
+    void endScrub();
     /// Moves the playhead to `fraction` (0 to 1) of the longer song, the roll's time scale.
     void seekToFraction(double fraction);
     void updateTransport();
@@ -63,7 +73,8 @@ private:
     QLabel *m_time;
     SegmentedToggle *m_which;
     QSlider *m_volume;
-    bool m_seeking = false;
+    qint64 m_scrubMs = -1;        ///< where the dragged playhead is, or -1 while nothing is dragged
+    bool m_playAfterScrub = false; ///< the drag paused playing, which goes on when it ends
     bool m_pianoMissing = false; ///< the piano could not sound (no bank, or no audio output takes it)
 };
 

@@ -30,6 +30,18 @@ constexpr int kClockMs = 33;
 constexpr int kPianoPreset = 0;
 /// Keys a MIDI note can have.
 constexpr int kKeys = 128;
+/// How hard a key pressed with the mouse is struck, 0 to 1.
+constexpr float kKeyVelocity = 0.8f;
+/// How long the keys' output keeps running after the last key goes up, so the note rings out.
+constexpr int kKeysRestMs = 4000;
+/// The keys' output buffer, in milliseconds: short, so a key sounds as it is pressed.
+constexpr int kKeysBufferMs = 40;
+
+/// Bytes in one frame of `format`: a sample for each channel.
+qint64 frameBytes(const QAudioFormat &format)
+{
+    return qint64(format.channelCount()) * (format.sampleFormat() == QAudioFormat::Float ? qint64(sizeof(float)) : qint64(sizeof(short)));
+}
 
 } // namespace
 
@@ -157,18 +169,92 @@ private:
     bool m_resting = true;
 };
 
+/// Sounds the keys pressed one at a time, apart from the song, on its own copy of the bank. Never
+/// runs dry: silence when no key sounds, until the owner stops its output.
+class PianoPlayer::KeyStream final : public QIODevice {
+public:
+    KeyStream(tsf *synth, const QAudioFormat &format, PianoPlayer *owner)
+        : QIODevice(owner)
+        , m_synth(synth)
+        , m_rate(format.sampleRate())
+        , m_frameBytes(frameBytes(format))
+        , m_float(format.sampleFormat() == QAudioFormat::Float)
+    {
+        tsf_set_output(m_synth, format.channelCount() == 1 ? TSF_MONO : TSF_STEREO_INTERLEAVED, m_rate, 0);
+    }
+
+    ~KeyStream() override { tsf_close(m_synth); }
+
+    void press(int pitch)
+    {
+        const QMutexLocker lock(&m_mutex);
+        tsf_note_off(m_synth, kPianoPreset, pitch);
+        tsf_note_on(m_synth, kPianoPreset, pitch, kKeyVelocity);
+    }
+
+    void release(int pitch)
+    {
+        const QMutexLocker lock(&m_mutex);
+        tsf_note_off(m_synth, kPianoPreset, pitch);
+    }
+
+    /// Cuts every key short, for when the output stops.
+    void silence()
+    {
+        const QMutexLocker lock(&m_mutex);
+        tsf_reset(m_synth);
+    }
+
+    bool isSequential() const override { return true; }
+
+    qint64 bytesAvailable() const override { return QIODevice::bytesAvailable() + qint64(m_rate) * m_frameBytes; }
+
+protected:
+    qint64 readData(char *data, qint64 maxSize) override
+    {
+        const QMutexLocker lock(&m_mutex);
+        const int frames = int(maxSize / m_frameBytes);
+        if (m_float)
+            tsf_render_float(m_synth, reinterpret_cast<float *>(data), frames, 0);
+        else
+            tsf_render_short(m_synth, reinterpret_cast<short *>(data), frames, 0);
+        return qint64(frames) * m_frameBytes;
+    }
+
+    qint64 writeData(const char *, qint64) override { return -1; }
+
+private:
+    QMutex m_mutex;
+    tsf *m_synth;
+    const int m_rate;
+    const qint64 m_frameBytes;
+    const bool m_float;
+};
+
 PianoPlayer::PianoPlayer(QObject *parent)
     : QObject(parent)
     , m_clock(new QTimer(this))
+    , m_keysRest(new QTimer(this))
 {
     m_clock->setInterval(kClockMs);
     connect(m_clock, &QTimer::timeout, this, [this] { emit positionChanged(position()); });
+    m_keysRest->setSingleShot(true);
+    m_keysRest->setInterval(kKeysRestMs);
+    connect(m_keysRest, &QTimer::timeout, this, [this] {
+        if (m_keysDown > 0 || !m_keySink)
+            return;
+        m_keySink->reset();
+        m_keySink->stop();
+        m_keys->silence();
+    });
 }
 
 PianoPlayer::~PianoPlayer()
 {
     if (m_sink)
         m_sink->stop();
+    if (m_keySink)
+        m_keySink->stop();
 }
 
 bool PianoPlayer::available()
@@ -183,6 +269,11 @@ bool PianoPlayer::available()
     tsf *synth = tsf_load_memory(bytes.constData(), int(bytes.size()));
     if (!synth)
         return false;
+    tsf *keys = tsf_copy(synth);
+    if (!keys) {
+        tsf_close(synth);
+        return false;
+    }
     const QAudioDevice device = QMediaDevices::defaultAudioOutput();
     QAudioFormat format = device.preferredFormat();
     if (format.sampleRate() <= 0)
@@ -194,6 +285,7 @@ bool PianoPlayer::available()
     if (!device.isFormatSupported(format))
         format.setChannelCount(2);
     if (device.isNull() || !device.isFormatSupported(format)) {
+        tsf_close(keys);
         tsf_close(synth);
         return false;
     }
@@ -203,6 +295,11 @@ bool PianoPlayer::available()
     m_sink = new QAudioSink(device, format, this);
     m_sink->setVolume(m_volume);
     connect(m_sink, &QAudioSink::stateChanged, this, [this] { emit playingChanged(isPlaying()); });
+    m_keys = new KeyStream(keys, format, this);
+    m_keys->open(QIODevice::ReadOnly);
+    m_keySink = new QAudioSink(device, format, this);
+    m_keySink->setBufferSize(qsizetype(format.sampleRate()) * kKeysBufferMs / 1000 * frameBytes(format));
+    m_keySink->setVolume(m_volume);
     return true;
 }
 
@@ -292,6 +389,29 @@ void PianoPlayer::setVolume(float volume)
     m_volume = volume;
     if (m_sink)
         m_sink->setVolume(volume);
+    if (m_keySink)
+        m_keySink->setVolume(volume);
+}
+
+void PianoPlayer::pressKey(int pitch)
+{
+    if (pitch < 0 || pitch >= kKeys || !available())
+        return;
+    ++m_keysDown;
+    m_keysRest->stop();
+    m_keys->press(pitch);
+    if (m_keySink->state() != QAudio::ActiveState)
+        m_keySink->start(m_keys);
+}
+
+void PianoPlayer::releaseKey(int pitch)
+{
+    if (pitch < 0 || pitch >= kKeys || !m_keys)
+        return;
+    m_keys->release(pitch);
+    m_keysDown = std::max(0, m_keysDown - 1);
+    if (m_keysDown == 0)
+        m_keysRest->start();
 }
 
 void PianoPlayer::finish()
