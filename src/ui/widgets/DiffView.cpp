@@ -1277,7 +1277,7 @@ void DiffView::showChosenView()
         audio->showAudio(diff.beforeFile, diff.afterFile, before, after);
         m_stack->setCurrentWidget(audio);
         m_caption->hide();
-        m_zoom->hide();
+        updateZoomReadout();
         return;
     }
     case ViewerKind::Midi: {
@@ -1286,7 +1286,7 @@ void DiffView::showChosenView()
         midi->showMidi(diff.beforeFile, diff.afterFile, before, after);
         m_stack->setCurrentWidget(midi);
         m_caption->hide();
-        m_zoom->hide();
+        updateZoomReadout();
         return;
     }
     case ViewerKind::Model3D: {
@@ -1458,6 +1458,10 @@ qreal DiffView::viewerZoom() const
         return m_model->currentZoom();
     if (m_shaderGraph && m_stack->currentWidget() == m_shaderGraph)
         return m_shaderGraph->currentZoom();
+    if (m_audio && m_stack->currentWidget() == m_audio)
+        return m_audio->currentZoom();
+    if (m_midi && m_stack->currentWidget() == m_midi)
+        return m_midi->currentZoom();
     return 0;
 }
 
@@ -1467,6 +1471,10 @@ void DiffView::setViewerZoom(qreal zoom)
         m_model->setZoom(zoom);
     else if (m_shaderGraph && m_stack->currentWidget() == m_shaderGraph)
         m_shaderGraph->setZoom(zoom);
+    else if (m_audio && m_stack->currentWidget() == m_audio)
+        m_audio->setZoom(zoom);
+    else if (m_midi && m_stack->currentWidget() == m_midi)
+        m_midi->setZoom(zoom);
     else
         m_images->setZoom(zoom);
 }
@@ -1477,15 +1485,23 @@ void DiffView::updateZoomReadout()
     const bool shown = m_hasDiff && zoom > 0;
     const bool onModel = m_model && m_stack->currentWidget() == m_model;
     const bool onGraph = m_shaderGraph && m_stack->currentWidget() == m_shaderGraph;
+    const bool onAudio = m_audio && m_stack->currentWidget() == m_audio;
+    const bool onMidi = m_midi && m_stack->currentWidget() == m_midi;
     if (shown && onModel)
         m_model->setZoomControls(m_zoom);
     else if (shown && onGraph)
         m_shaderGraph->setZoomControls(m_zoom);
+    else if (shown && onAudio)
+        m_audio->setZoomControls(m_zoom);
+    else if (shown && onMidi)
+        m_midi->setZoomControls(m_zoom);
     else if (shown)
         m_images->setZoomControls(m_zoom);
     m_zoom->setVisible(shown);
+    // A sound or a song fits while all of it shows; zoom 1 there is the whole length, not life size.
+    const bool fitting = onAudio || onMidi ? zoom <= 1 : !onModel && !onGraph && m_images->isFitting();
     if (shown)
-        m_zoom->setZoom(zoom, !onModel && !onGraph && m_images->isFitting());
+        m_zoom->setZoom(zoom, fitting);
 }
 
 void DiffView::releaseMedia(QWidget *next)
@@ -1549,6 +1565,7 @@ AudioCompareView *DiffView::audioView()
     if (!m_audio) {
         m_audio = new AudioCompareView(m_stack);
         m_stack->addWidget(m_audio);
+        connect(m_audio, &AudioCompareView::zoomChanged, this, &DiffView::updateZoomReadout);
     }
     return m_audio;
 }
@@ -1558,6 +1575,7 @@ MidiRollView *DiffView::midiView()
     if (!m_midi) {
         m_midi = new MidiRollView(m_stack);
         m_stack->addWidget(m_midi);
+        connect(m_midi, &MidiRollView::zoomChanged, this, &DiffView::updateZoomReadout);
     }
     return m_midi;
 }

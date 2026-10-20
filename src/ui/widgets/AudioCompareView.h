@@ -1,14 +1,17 @@
 #pragma once
 
 #include "core/preview/AudioPeaks.h"
+#include "core/preview/TimeZoom.h"
 
 #include <QPointer>
 #include <QWidget>
 
 class QAudioDecoder;
 class QAudioOutput;
+class QHBoxLayout;
 class QLabel;
 class QMediaPlayer;
+class QScrollBar;
 class QSlider;
 
 namespace gitease::ui {
@@ -20,6 +23,8 @@ class SegmentedToggle;
 // transport (play/pause, stop, a seek bar, the time), Before | Now to choose which side plays while
 // keeping the playhead, and the volume. Decoding runs in Qt Multimedia's decoder, off this thread;
 // the waveform is folded from coarse peaks (core::AudioPeaks) at whatever width it is drawn.
+// Zooming along time (wheel, pinch, or the Content Viewer's zoom buttons) shows a stretch of both
+// sides with a scroll bar under it, and the view turns the page to keep the playhead in sight.
 class AudioCompareView final : public QWidget {
     Q_OBJECT
 public:
@@ -34,6 +39,16 @@ public:
     void stop();
     /// "0:12" for `ms`; the MIDI viewer's transport shows time the same way.
     static QString clock(qint64 ms);
+
+    /// How many times closer than the whole sound (1 shows all of it), or 0 with nothing shown.
+    qreal currentZoom() const;
+    /// Zooms to `zoom` around the playhead when it is in view; 0 shows the whole sound.
+    void setZoom(qreal zoom);
+    /// Puts the Content Viewer's zoom buttons into the transport row.
+    void setZoomControls(QWidget *controls);
+
+signals:
+    void zoomChanged();
 
 protected:
     void hideEvent(QHideEvent *event) override;
@@ -57,6 +72,16 @@ private:
     class Waves;
 
     void decode(Side &side);
+    /// Zooms by `factor` keeping the point `across` the waveforms (0 to 1) where it is.
+    void zoomBy(qreal factor, qreal across);
+    /// Moves the zoomed view by `views` of its own width.
+    void scrollBy(qreal views);
+    /// The closest zoom: a few hundredths of a second across, whatever the length.
+    qreal maxZoom() const;
+    /// The scroll bar and the waveforms follow a zoom or scroll, and the zoom readout hears of it.
+    void viewMoved();
+    /// Moves the playhead to `ms`, turning the page of a zoomed view to keep it in sight.
+    void showPlayhead(qint64 ms);
     /// The side Before | Now has chosen to play, or the only one there is.
     int playingSide() const;
     void choosePlayingSide(int side);
@@ -77,6 +102,9 @@ private:
 
     Side m_sides[2];
     Waves *m_waves;
+    core::TimeZoom m_timeZoom;
+    QScrollBar *m_pan;         ///< moves along the zoomed waveforms; hidden while all of it shows
+    QHBoxLayout *m_transport;
     QMediaPlayer *m_player;
     QAudioOutput *m_output;
     IconButton *m_play;

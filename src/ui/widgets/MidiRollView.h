@@ -1,12 +1,15 @@
 #pragma once
 
 #include "core/preview/MidiFile.h"
+#include "core/preview/TimeZoom.h"
 
 #include <QWidget>
 
 #include <optional>
 
+class QHBoxLayout;
 class QLabel;
+class QScrollBar;
 class QSlider;
 
 namespace gitease::ui {
@@ -19,7 +22,8 @@ class SegmentedToggle;
 // down the left (press a key to hear it), bars along the top, each note a named bar in its track's
 // colour, both sides on the same time and pitch scale so the change is easy to spot (owner feedback
 // 2026-10-01, CV-4; reshaped 2026-10-20). The transport matches the
-// sound viewer's and plays the chosen side as one piano (PianoPlayer, Q6).
+// sound viewer's and plays the chosen side as one piano (PianoPlayer, Q6). Ctrl and the wheel, a
+// pinch or the Content Viewer's zoom buttons zoom along time like the sound viewer.
 class MidiRollView final : public QWidget {
     Q_OBJECT
 public:
@@ -31,6 +35,16 @@ public:
                   const QString &afterLabel);
     /// Stops playing, for when another file is chosen or the view goes away.
     void stop();
+
+    /// How many times closer than the whole song (1 shows all of it), or 0 with nothing shown.
+    qreal currentZoom() const;
+    /// Zooms to `zoom` around the playhead when it is in view; 0 shows the whole song.
+    void setZoom(qreal zoom);
+    /// Puts the Content Viewer's zoom buttons into the transport row.
+    void setZoomControls(QWidget *controls);
+
+signals:
+    void zoomChanged();
 
 protected:
     void hideEvent(QHideEvent *event) override;
@@ -63,9 +77,22 @@ private:
     void updateTransport();
     /// The roll's time scale in milliseconds: the longer of the two songs.
     qint64 spanMs() const;
+    /// Zooms by `factor` keeping the point `across` the notes (0 to 1) where it is.
+    void zoomBy(qreal factor, qreal across);
+    /// Moves the zoomed view by `views` of its own width.
+    void scrollBy(qreal views);
+    /// The closest zoom: half a second across, whatever the length.
+    qreal maxZoom() const;
+    /// The scroll bar and the roll follow a zoom or scroll, and the zoom readout hears of it.
+    void viewMoved();
+    /// Moves the playhead to `ms`, turning the page of a zoomed view to keep it in sight.
+    void showPlayhead(qint64 ms);
 
     Side m_sides[2];
     Roll *m_roll;
+    core::TimeZoom m_timeZoom;
+    QScrollBar *m_pan;         ///< moves along the zoomed roll; hidden while all of it shows
+    QHBoxLayout *m_transport;
     PianoPlayer *m_player;
     IconButton *m_play;
     IconButton *m_stop;

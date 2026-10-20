@@ -14,12 +14,14 @@
 #include <QLabel>
 #include <QHelpEvent>
 #include <QMouseEvent>
+#include <QNativeGestureEvent>
 #include <QPainter>
 #include <QScrollBar>
 #include <QSet>
 #include <QSlider>
 #include <QToolTip>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +33,14 @@ namespace {
 constexpr qint64 kMaxMidiBytes = 8 * 1024 * 1024;
 /// The volume a new viewer starts at, in percent.
 constexpr int kStartVolume = 80;
+/// How much one notch of the wheel zooms.
+constexpr qreal kWheelZoom = 1.15;
+/// How far one notch of a sideways wheel moves a zoomed view, in views.
+constexpr qreal kWheelScroll = 0.1;
+/// The shortest stretch a zoomed view shows, in milliseconds.
+constexpr qreal kClosestMs = 500;
+/// The scroll bar's steps from the start of the song to the end.
+constexpr int kPanSteps = 100000;
 
 /// The song in `path`, or nothing when it cannot be read as MIDI.
 std::optional<core::MidiSong> readSong(const QString &path)
@@ -103,8 +113,7 @@ protected:
             paintGrid(painter, lane, *side.song, lowest, highest);
             paintNotes(painter, lane, *side.song, lowest, highest, lane.side != playing);
             paintRuler(painter, lane, *side.song);
-            if (m_playheadMs > 0) {
-                const qreal x = xAt(lane, m_playheadMs / 1000.0);
+            if (const qreal x = xAt(lane, m_playheadMs / 1000.0); m_playheadMs > 0 && x >= lane.grid.left() && x <= lane.grid.right() + 1) {
                 painter.setPen(QPen(theme.color(QStringLiteral("color.text.primary")), 1.5));
                 painter.drawLine(QPointF(x, lane.ruler.top()), QPointF(x, lane.grid.bottom() + 1));
             }
@@ -186,10 +195,18 @@ protected:
         updateScroll();
     }
 
+    /// Sideways (or with Shift) moves along a zoomed roll; with Ctrl, or when every key fits, the
+    /// wheel zooms along time around the mouse; otherwise it scrolls the keys.
     void wheelEvent(QWheelEvent *event) override
     {
-        if (m_scroll->isVisible())
+        const QPoint delta = event->angleDelta();
+        if (std::abs(delta.x()) > std::abs(delta.y()) || (event->modifiers() & Qt::ShiftModifier))
+            m_view->scrollBy(-(delta.x() != 0 ? delta.x() : delta.y()) / 120.0 * kWheelScroll);
+        else if ((event->modifiers() & Qt::ControlModifier) || !m_scroll->isVisible())
+            m_view->zoomBy(std::pow(kWheelZoom, delta.y() / 120.0), acrossAt(event->position().x()));
+        else
             QCoreApplication::sendEvent(m_scroll, event);
+        event->accept();
     }
 
     void hideEvent(QHideEvent *event) override
@@ -205,6 +222,17 @@ protected:
 
     bool event(QEvent *event) override
     {
+        if (event->type() == QEvent::NativeGesture) {
+            const auto *gesture = static_cast<QNativeGestureEvent *>(event);
+            if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+                m_view->zoomBy(1 + gesture->value(), acrossAt(gesture->position().x()));
+                return true;
+            }
+            if (gesture->gestureType() == Qt::SmartZoomNativeGesture) {
+                m_view->setZoom(0);
+                return true;
+            }
+        }
         if (event->type() == QEvent::ToolTip) {
             const auto *help = static_cast<QHelpEvent *>(event);
             for (const Lane &lane : lanes()) {
@@ -373,17 +401,31 @@ private:
         m_scroll->setValue(int((highest - middle + 0.5) * row - first.grid.height() / 2.0));
     }
 
-    /// How far across `lane`'s notes `x` is, 0 to 1.
-    static double fractionAt(const Lane &lane, qreal x)
+    /// How far across the notes the point `x` is, 0 to 1; every lane's notes line up.
+    double acrossAt(qreal x) const
     {
-        return lane.grid.width() > 0 ? std::clamp((x - lane.grid.left()) / lane.grid.width(), 0.0, 1.0) : 0.0;
+        const QList<Lane> all = lanes();
+        if (all.isEmpty() || all.constFirst().grid.width() <= 0)
+            return 0.5;
+        const QRect grid = all.constFirst().grid;
+        return std::clamp((x - grid.left()) / grid.width(), 0.0, 1.0);
     }
 
-    /// Where `seconds` falls across `lane`'s notes, on the longer song's time scale.
+    /// How far through the roll the point `x` across `lane`'s notes is, 0 to 1, zoomed or not.
+    double fractionAt(const Lane &lane, qreal x) const
+    {
+        if (lane.grid.width() <= 0)
+            return 0.0;
+        const double across = std::clamp((x - lane.grid.left()) / lane.grid.width(), 0.0, 1.0);
+        return std::clamp(m_view->m_timeZoom.fractionAt(across), 0.0, 1.0);
+    }
+
+    /// Where `seconds` falls across `lane`'s notes, on the longer song's time scale and the zoom;
+    /// left or right of the notes when it is out of view.
     qreal xAt(const Lane &lane, double seconds) const
     {
         const double span = std::max<qint64>(m_view->spanMs(), 1) / 1000.0;
-        return lane.grid.left() + std::min(1.0, seconds / span) * lane.grid.width();
+        return lane.grid.left() + m_view->m_timeZoom.acrossAt(std::min(1.0, seconds / span)) * lane.grid.width();
     }
 
     /// The piano key at `point` in `lane`: a black key where it is drawn, otherwise the white key
@@ -632,6 +674,8 @@ private:
 MidiRollView::MidiRollView(QWidget *parent)
     : QWidget(parent)
     , m_roll(new Roll(this))
+    , m_pan(new QScrollBar(Qt::Horizontal, this))
+    , m_transport(new QHBoxLayout)
     , m_player(new PianoPlayer(this))
     , m_play(new IconButton(QStringLiteral("play"), core::L(QStringLiteral("audio.playPiano")), this, false))
     , m_stop(new IconButton(QStringLiteral("stop"), core::L(QStringLiteral("audio.stop")), this, false))
@@ -641,6 +685,12 @@ MidiRollView::MidiRollView(QWidget *parent)
     , m_volume(new QSlider(Qt::Horizontal, this))
 {
     m_player->setVolume(kStartVolume / 100.0f);
+    m_pan->setAccessibleName(core::L(QStringLiteral("audio.panName")));
+    m_pan->hide();
+    connect(m_pan, &QScrollBar::valueChanged, this, [this](int value) {
+        m_timeZoom.scrollTo(double(value) / kPanSteps);
+        m_roll->update();
+    });
     m_volume->setRange(0, 100);
     m_volume->setValue(kStartVolume);
     m_volume->setMaximumWidth(Theme::instance().size(QStringLiteral("audio.volumeWidth"), 96));
@@ -667,12 +717,12 @@ MidiRollView::MidiRollView(QWidget *parent)
     connect(m_player, &PianoPlayer::positionChanged, this, [this](qint64 position) {
         if (m_scrubMs >= 0)
             return;
-        m_roll->setPlayhead(position);
+        showPlayhead(position);
         updateTransport();
     });
     connect(m_player, &PianoPlayer::playingChanged, this, &MidiRollView::updateTransport);
 
-    auto *transport = new QHBoxLayout;
+    QHBoxLayout *transport = m_transport;
     transport->setSpacing(themeSpace(QStringLiteral("sm")));
     transport->addWidget(m_play);
     transport->addWidget(m_stop);
@@ -690,6 +740,7 @@ MidiRollView::MidiRollView(QWidget *parent)
     layout->setContentsMargins(margin, margin, margin, margin);
     layout->setSpacing(themeSpace(QStringLiteral("sm")));
     layout->addWidget(m_roll, 1);
+    layout->addWidget(m_pan);
     layout->addWidget(m_seek);
     layout->addLayout(transport);
 }
@@ -712,9 +763,11 @@ void MidiRollView::showMidi(const QString &beforeFile, const QString &afterFile,
         m_which->setCurrentIndex(1);
     }
     m_player->stop();
+    m_timeZoom = {};
     choosePlayingSide();
     m_roll->songsChanged();
     m_roll->setPlayhead(0);
+    viewMoved();
     updateTransport();
 }
 
@@ -789,7 +842,7 @@ void MidiRollView::scrubTo(double fraction)
     if (m_scrubMs < 0)
         return;
     m_scrubMs = qint64(fraction * spanMs());
-    m_roll->setPlayhead(m_scrubMs);
+    showPlayhead(m_scrubMs);
     updateTransport();
 }
 
@@ -828,6 +881,70 @@ void MidiRollView::updateTransport()
     if (!m_seek->isSliderDown())
         m_seek->setValue(span > 0 ? int(position * 1000 / span) : 0);
     m_time->setText(AudioCompareView::clock(position) + QStringLiteral(" / ") + AudioCompareView::clock(m_player->duration()));
+}
+
+qreal MidiRollView::currentZoom() const
+{
+    return m_sides[0].song || m_sides[1].song ? m_timeZoom.zoom() : 0;
+}
+
+void MidiRollView::setZoom(qreal zoom)
+{
+    const qint64 span = spanMs();
+    const qint64 position = m_scrubMs >= 0 ? m_scrubMs : m_player->position();
+    const qreal playhead = span > 0 ? m_timeZoom.acrossAt(double(position) / span) : -1;
+    m_timeZoom.zoomTo(zoom <= 0 ? 1 : zoom, playhead >= 0 && playhead <= 1 ? playhead : 0.5, maxZoom());
+    viewMoved();
+}
+
+void MidiRollView::setZoomControls(QWidget *controls)
+{
+    if (m_transport->indexOf(controls) < 0)
+        m_transport->insertWidget(m_transport->indexOf(m_which), controls);
+}
+
+void MidiRollView::zoomBy(qreal factor, qreal across)
+{
+    m_timeZoom.zoomTo(m_timeZoom.zoom() * factor, across, maxZoom());
+    viewMoved();
+}
+
+void MidiRollView::scrollBy(qreal views)
+{
+    m_timeZoom.scrollBy(views);
+    viewMoved();
+}
+
+qreal MidiRollView::maxZoom() const
+{
+    return std::max<qreal>(1, spanMs() / kClosestMs);
+}
+
+void MidiRollView::viewMoved()
+{
+    {
+        const QSignalBlocker quiet(m_pan);
+        const int page = std::max(1, int(std::round(m_timeZoom.span() * kPanSteps)));
+        m_pan->setRange(0, std::max(0, kPanSteps - page));
+        m_pan->setPageStep(page);
+        m_pan->setSingleStep(std::max(1, page / 10));
+        m_pan->setValue(int(std::round(m_timeZoom.start() * kPanSteps)));
+    }
+    m_pan->setVisible(!m_timeZoom.fitting());
+    m_roll->update();
+    emit zoomChanged();
+}
+
+void MidiRollView::showPlayhead(qint64 ms)
+{
+    m_roll->setPlayhead(ms);
+    const qint64 span = spanMs();
+    if (m_timeZoom.fitting() || span <= 0)
+        return;
+    const qreal start = m_timeZoom.start();
+    m_timeZoom.follow(double(ms) / span);
+    if (m_timeZoom.start() != start)
+        viewMoved();
 }
 
 qint64 MidiRollView::spanMs() const

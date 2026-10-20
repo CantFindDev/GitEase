@@ -15,25 +15,38 @@
 #include <QLocale>
 #include <QMediaPlayer>
 #include <QMouseEvent>
+#include <QNativeGestureEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScrollBar>
 #include <QFileInfo>
 #include <QSlider>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gitease::ui {
 namespace {
 
 /// The volume a new viewer starts at, in percent.
 constexpr int kStartVolume = 80;
+/// How much one notch of the wheel zooms.
+constexpr qreal kWheelZoom = 1.15;
+/// How far one notch of a sideways wheel moves a zoomed view, in views.
+constexpr qreal kWheelScroll = 0.1;
+/// The shortest stretch a zoomed view shows, in milliseconds.
+constexpr qreal kClosestMs = 20;
+/// The scroll bar's steps from the start of the sound to the end.
+constexpr int kPanSteps = 100000;
 
 } // namespace
 
 /// The stacked waveforms with the playhead; a click seeks, and dragging moves the playhead with
-/// the mouse and starts from where it is let go.
+/// the mouse and starts from where it is let go. The wheel and a pinch zoom along time around the
+/// mouse, a sideways wheel (or Shift) moves along.
 class AudioCompareView::Waves final : public QWidget {
 public:
     explicit Waves(AudioCompareView *view)
@@ -102,7 +115,7 @@ protected:
             // audiowaveform draws), at least a hairline thick so silence still shows as a line.
             const qreal ratio = devicePixelRatioF();
             const int columns = std::max(1, int(wave.width() * ratio));
-            const QList<core::PeakPair> &peaks = foldedPeaks(shown.at(row), columns);
+            const QList<core::PeakPair> &peaks = foldedPeaks(shown.at(row), columns, m_view->m_timeZoom);
             const qreal middle = wave.top() + wave.height() / 2.0;
             const qreal half = wave.height() / 2.0 - pad;
             const qreal hairline = 0.5 / ratio;
@@ -124,8 +137,9 @@ protected:
                 painter.setBrush(ink);
                 painter.drawPath(shape);
             }
-            if (side.durationMs > 0 && m_playheadMs >= 0) {
-                const qreal x = wave.left() + std::min(1.0, double(m_playheadMs) / side.durationMs) * wave.width();
+            const qreal across = side.durationMs > 0 ? m_view->m_timeZoom.acrossAt(std::min(1.0, double(m_playheadMs) / side.durationMs)) : -1;
+            if (m_playheadMs >= 0 && across >= 0 && across <= 1) {
+                const qreal x = wave.left() + across * wave.width();
                 painter.setPen(QPen(theme.color(QStringLiteral("color.text.primary")), 1.5));
                 painter.drawLine(QPointF(x, wave.top()), QPointF(x, wave.bottom()));
             }
@@ -163,27 +177,62 @@ protected:
         m_view->endScrub();
     }
 
-private:
-    /// How far across the waveforms `x` is, 0 to 1.
-    double fractionAt(qreal x) const { return width() > 0 ? std::clamp(x / width(), 0.0, 1.0) : 0.0; }
+    void wheelEvent(QWheelEvent *event) override
+    {
+        const QPoint delta = event->angleDelta();
+        if (std::abs(delta.x()) > std::abs(delta.y()) || (event->modifiers() & Qt::ShiftModifier))
+            m_view->scrollBy(-(delta.x() != 0 ? delta.x() : delta.y()) / 120.0 * kWheelScroll);
+        else
+            m_view->zoomBy(std::pow(kWheelZoom, delta.y() / 120.0), acrossAt(event->position().x()));
+        event->accept();
+    }
 
-    /// One side's peaks folded to a width, kept until more is decoded or the width changes, so
-    /// the playhead moving does not fold the whole sound again.
+    bool event(QEvent *event) override
+    {
+        if (event->type() == QEvent::NativeGesture) {
+            const auto *gesture = static_cast<QNativeGestureEvent *>(event);
+            if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+                m_view->zoomBy(1 + gesture->value(), acrossAt(gesture->position().x()));
+                return true;
+            }
+            if (gesture->gestureType() == Qt::SmartZoomNativeGesture) {
+                m_view->setZoom(0);
+                return true;
+            }
+        }
+        return QWidget::event(event);
+    }
+
+private:
+    /// How far across the view `x` is, 0 to 1.
+    double acrossAt(qreal x) const { return width() > 0 ? std::clamp(x / width(), 0.0, 1.0) : 0.0; }
+    /// How far through the sound the point `x` across the waveforms is, 0 to 1.
+    double fractionAt(qreal x) const { return std::clamp(m_view->m_timeZoom.fractionAt(acrossAt(x)), 0.0, 1.0); }
+
+    /// One side's peaks folded to a width, kept until more is decoded, the width changes or the
+    /// view zooms or moves, so the playhead moving does not fold the whole sound again.
     struct Folded {
         qsizetype blocks = -1;
         int columns = 0;
+        qreal zoom = 0;
+        qreal start = -1;
         QList<core::PeakPair> peaks;
     };
 
-    /// Side `index`'s peaks folded to `columns`, from the cache when nothing changed.
-    const QList<core::PeakPair> &foldedPeaks(int index, int columns)
+    /// Side `index`'s peaks for the stretch `view` shows, folded to `columns`, from the cache when
+    /// nothing changed.
+    const QList<core::PeakPair> &foldedPeaks(int index, int columns, const core::TimeZoom &view)
     {
         const QList<core::PeakPair> &blocks = m_view->m_sides[index].peaks.blocks();
         Folded &folded = m_folded[index];
-        if (folded.blocks != blocks.size() || folded.columns != columns) {
+        if (folded.blocks != blocks.size() || folded.columns != columns || folded.zoom != view.zoom()
+            || folded.start != view.start()) {
             folded.blocks = blocks.size();
             folded.columns = columns;
-            folded.peaks = core::foldPeaks(blocks, columns);
+            folded.zoom = view.zoom();
+            folded.start = view.start();
+            const double count = double(blocks.size());
+            folded.peaks = core::foldPeaks(blocks, columns, view.start() * count, (view.start() + view.span()) * count);
         }
         return folded.peaks;
     }
@@ -196,6 +245,8 @@ private:
 AudioCompareView::AudioCompareView(QWidget *parent)
     : QWidget(parent)
     , m_waves(new Waves(this))
+    , m_pan(new QScrollBar(Qt::Horizontal, this))
+    , m_transport(new QHBoxLayout)
     , m_player(new QMediaPlayer(this))
     , m_output(new QAudioOutput(this))
     , m_play(new IconButton(QStringLiteral("play"), core::L(QStringLiteral("audio.play")), this, false))
@@ -206,6 +257,12 @@ AudioCompareView::AudioCompareView(QWidget *parent)
     , m_volume(new QSlider(Qt::Horizontal, this))
 {
     m_player->setAudioOutput(m_output);
+    m_pan->setAccessibleName(core::L(QStringLiteral("audio.panName")));
+    m_pan->hide();
+    connect(m_pan, &QScrollBar::valueChanged, this, [this](int value) {
+        m_timeZoom.scrollTo(double(value) / kPanSteps);
+        m_waves->update();
+    });
     m_output->setVolume(kStartVolume / 100.0f);
     m_volume->setRange(0, 100);
     m_volume->setValue(kStartVolume);
@@ -231,19 +288,19 @@ AudioCompareView::AudioCompareView(QWidget *parent)
     connect(m_play, &QToolButton::clicked, this, &AudioCompareView::togglePlaying);
     connect(m_stop, &QToolButton::clicked, this, [this] {
         m_player->stop();
-        m_waves->setPlayhead(0);
+        showPlayhead(0);
         updateTransport();
     });
     connect(m_player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
         if (m_scrubMs >= 0)
             return;
-        m_waves->setPlayhead(position);
+        showPlayhead(position);
         updateTransport();
     });
     connect(m_player, &QMediaPlayer::playbackStateChanged, this, &AudioCompareView::updateTransport);
     connect(m_player, &QMediaPlayer::durationChanged, this, &AudioCompareView::updateTransport);
 
-    auto *transport = new QHBoxLayout;
+    QHBoxLayout *transport = m_transport;
     transport->setSpacing(themeSpace(QStringLiteral("sm")));
     transport->addWidget(m_play);
     transport->addWidget(m_stop);
@@ -261,6 +318,7 @@ AudioCompareView::AudioCompareView(QWidget *parent)
     layout->setContentsMargins(margin, margin, margin, margin);
     layout->setSpacing(themeSpace(QStringLiteral("sm")));
     layout->addWidget(m_waves, 1);
+    layout->addWidget(m_pan);
     layout->addWidget(m_seek);
     layout->addLayout(transport);
 }
@@ -281,6 +339,7 @@ void AudioCompareView::showAudio(const QString &beforeFile, const QString &after
     m_sides[1].file = afterFile;
     m_sides[1].label = afterLabel.isEmpty() ? core::L(QStringLiteral("audio.now")) : afterLabel;
     m_waves->forget();
+    m_timeZoom = {};
     for (Side &side : m_sides) {
         if (!side.file.isEmpty())
             decode(side);
@@ -293,8 +352,8 @@ void AudioCompareView::showAudio(const QString &beforeFile, const QString &after
     }
     choosePlayingSide(afterFile.isEmpty() ? 0 : 1);
     m_waves->setPlayhead(0);
+    viewMoved();
     updateTransport();
-    m_waves->update();
 }
 
 void AudioCompareView::decode(Side &side)
@@ -386,7 +445,7 @@ void AudioCompareView::scrubTo(double fraction)
     if (m_scrubMs < 0)
         return;
     m_scrubMs = qint64(fraction * std::max<qint64>(0, playingDuration()));
-    m_waves->setPlayhead(m_scrubMs);
+    showPlayhead(m_scrubMs);
     updateTransport();
 }
 
@@ -410,7 +469,7 @@ void AudioCompareView::seekToFraction(double fraction)
     if (duration <= 0)
         return;
     m_player->setPosition(qint64(fraction * duration));
-    m_waves->setPlayhead(m_player->position());
+    showPlayhead(m_player->position());
 }
 
 void AudioCompareView::updateTransport()
@@ -425,6 +484,71 @@ void AudioCompareView::updateTransport()
         m_seek->setValue(duration > 0 ? int(position * 1000 / duration) : 0);
     m_time->setText(clock(position) + QStringLiteral(" / ") + clock(std::max<qint64>(0, duration)));
     m_waves->update();
+}
+
+qreal AudioCompareView::currentZoom() const
+{
+    return m_sides[0].file.isEmpty() && m_sides[1].file.isEmpty() ? 0 : m_timeZoom.zoom();
+}
+
+void AudioCompareView::setZoom(qreal zoom)
+{
+    const qint64 duration = playingDuration();
+    const qint64 position = m_scrubMs >= 0 ? m_scrubMs : m_player->position();
+    const qreal playhead = duration > 0 ? m_timeZoom.acrossAt(double(position) / duration) : -1;
+    m_timeZoom.zoomTo(zoom <= 0 ? 1 : zoom, playhead >= 0 && playhead <= 1 ? playhead : 0.5, maxZoom());
+    viewMoved();
+}
+
+void AudioCompareView::setZoomControls(QWidget *controls)
+{
+    if (m_transport->indexOf(controls) < 0)
+        m_transport->insertWidget(m_transport->indexOf(m_which), controls);
+}
+
+void AudioCompareView::zoomBy(qreal factor, qreal across)
+{
+    m_timeZoom.zoomTo(m_timeZoom.zoom() * factor, across, maxZoom());
+    viewMoved();
+}
+
+void AudioCompareView::scrollBy(qreal views)
+{
+    m_timeZoom.scrollBy(views);
+    viewMoved();
+}
+
+qreal AudioCompareView::maxZoom() const
+{
+    const qint64 longest = std::max({qint64(0), m_sides[0].durationMs, m_sides[1].durationMs});
+    return std::max<qreal>(1, longest / kClosestMs);
+}
+
+void AudioCompareView::viewMoved()
+{
+    {
+        const QSignalBlocker quiet(m_pan);
+        const int page = std::max(1, int(std::round(m_timeZoom.span() * kPanSteps)));
+        m_pan->setRange(0, std::max(0, kPanSteps - page));
+        m_pan->setPageStep(page);
+        m_pan->setSingleStep(std::max(1, page / 10));
+        m_pan->setValue(int(std::round(m_timeZoom.start() * kPanSteps)));
+    }
+    m_pan->setVisible(!m_timeZoom.fitting());
+    m_waves->update();
+    emit zoomChanged();
+}
+
+void AudioCompareView::showPlayhead(qint64 ms)
+{
+    m_waves->setPlayhead(ms);
+    const qint64 duration = playingDuration();
+    if (m_timeZoom.fitting() || duration <= 0)
+        return;
+    const qreal start = m_timeZoom.start();
+    m_timeZoom.follow(double(ms) / duration);
+    if (m_timeZoom.start() != start)
+        viewMoved();
 }
 
 void AudioCompareView::stop()

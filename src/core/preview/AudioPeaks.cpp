@@ -1,6 +1,7 @@
 #include "core/preview/AudioPeaks.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace gitease::core {
 
@@ -15,13 +16,22 @@ QList<PeakPair> peaksFor(QSpan<const float> samples, int channels, int columns)
 
 QList<PeakPair> foldPeaks(QSpan<const PeakPair> blocks, int columns)
 {
-    if (columns <= 0 || blocks.empty())
+    return foldPeaks(blocks, columns, 0, double(blocks.size()));
+}
+
+QList<PeakPair> foldPeaks(QSpan<const PeakPair> blocks, int columns, double from, double to)
+{
+    if (columns <= 0 || blocks.empty() || !(to > from))
         return {};
     QList<PeakPair> folded(columns);
     const qsizetype count = qsizetype(blocks.size());
-    if (columns > count) {
+    const double perColumn = (to - from) / columns;
+    if (perColumn < 1) {
         for (int column = 0; column < columns; ++column) {
-            const double at = std::clamp((column + 0.5) * double(count) / columns - 0.5, 0.0, double(count - 1));
+            const double centre = from + (column + 0.5) * perColumn;
+            if (centre < 0 || centre >= double(count))
+                continue;
+            const double at = std::clamp(centre - 0.5, 0.0, double(count - 1));
             const qsizetype first = qsizetype(at);
             const qsizetype next = std::min(first + 1, count - 1);
             const float part = float(at - double(first));
@@ -31,8 +41,8 @@ QList<PeakPair> foldPeaks(QSpan<const PeakPair> blocks, int columns)
         return folded;
     }
     for (int column = 0; column < columns; ++column) {
-        const qsizetype first = qsizetype(qint64(column) * count / columns);
-        const qsizetype last = std::max(first + 1, qsizetype(qint64(column + 1) * count / columns));
+        const qsizetype first = std::max<qsizetype>(0, qsizetype(std::floor(from + column * (to - from) / columns)));
+        const qsizetype last = std::max(first + 1, qsizetype(std::floor(from + (column + 1) * (to - from) / columns)));
         PeakPair &peak = folded[column];
         for (qsizetype i = first; i < last && i < count; ++i) {
             peak.low = std::min(peak.low, blocks[i].low);

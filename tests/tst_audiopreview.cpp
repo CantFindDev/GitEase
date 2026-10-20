@@ -1,12 +1,13 @@
 #include "core/preview/AudioPeaks.h"
 #include "core/preview/MidiFile.h"
+#include "core/preview/TimeZoom.h"
 
 #include <QTest>
 
 using namespace gitease::core;
 
 // The audio viewer's pure parts (docs/ui/fixes/04 CV-4): waveform peaks from samples, and the
-// notes of a MIDI file for the piano roll.
+// notes of a MIDI file for the piano roll, and zooming both along time.
 class TestAudioPreview : public QObject
 {
     Q_OBJECT
@@ -86,6 +87,50 @@ private slots:
         QCOMPARE(wide.first(), blocks.first());
         QCOMPARE(wide.last(), blocks.last());
         QVERIFY(wide.at(1).high > 0.2f && wide.at(1).high < wide.at(2).high && wide.at(2).high < 0.6f);
+    }
+
+    void foldingAStretchOfTheBlocks()
+    {
+        const QList<PeakPair> blocks{{-0.1f, 0.2f}, {-0.5f, 0.1f}, {-0.2f, 0.9f}, {0.0f, 0.3f}};
+        QCOMPARE(foldPeaks(blocks, 2, 0, 4), foldPeaks(blocks, 2));
+        QCOMPARE(foldPeaks(blocks, 1, 2, 4), (QList<PeakPair>{{-0.2f, 0.9f}}));
+        // Zoomed past the blocks: the columns follow the stretch, and past the end stay silent.
+        const QList<PeakPair> close = foldPeaks(blocks, 4, 3, 5);
+        QCOMPARE(close.at(1), blocks.at(3));
+        QCOMPARE(close.at(2), PeakPair{});
+        QVERIFY(foldPeaks(blocks, 4, 2, 2).isEmpty());
+    }
+
+    void zoomingAlongTimeKeepsThePointUnderTheMouse()
+    {
+        TimeZoom zoom;
+        QVERIFY(zoom.fitting());
+        zoom.zoomTo(4, 0.5, 100);
+        QCOMPARE(zoom.span(), 0.25);
+        QCOMPARE(zoom.fractionAt(0.5), 0.5);
+        zoom.zoomTo(8, 0.25, 100);
+        QCOMPARE(zoom.fractionAt(0.25), 0.4375);
+        QCOMPARE(zoom.acrossAt(zoom.fractionAt(0.7)), 0.7);
+        // Never further out than all of it, nor closer than the most, nor past either end.
+        zoom.zoomTo(1000, 0.5, 50);
+        QCOMPARE(zoom.zoom(), 50.0);
+        zoom.scrollBy(100);
+        QCOMPARE(zoom.start() + zoom.span(), 1.0);
+        zoom.zoomTo(0.5, 0.5, 50);
+        QVERIFY(zoom.fitting());
+        QCOMPARE(zoom.start(), 0.0);
+    }
+
+    void zoomedViewFollowsThePlayhead()
+    {
+        TimeZoom zoom;
+        zoom.zoomTo(4, 0, 100);
+        zoom.follow(0.2);
+        QCOMPARE(zoom.start(), 0.0);
+        zoom.follow(0.3);
+        QCOMPARE(zoom.start(), 0.3);
+        zoom.follow(0.95);
+        QCOMPARE(zoom.start(), 0.75);
     }
 
     void emptyOrNonsenseIsSafe()

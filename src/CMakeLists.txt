@@ -57,6 +57,7 @@ add_library(gitease_core STATIC
     core/model/FileTreeModel.h         core/model/FileTreeModel.cpp
     core/preview/AudioPeaks.h          core/preview/AudioPeaks.cpp
     core/preview/MidiFile.h            core/preview/MidiFile.cpp
+    core/preview/TimeZoom.h            core/preview/TimeZoom.cpp
     core/preview/FileKinds.h           core/preview/FileKinds.cpp
     core/preview/UnityMaterial.h       core/preview/UnityMaterial.cpp
     core/preview/ShaderGraph.h         core/preview/ShaderGraph.cpp

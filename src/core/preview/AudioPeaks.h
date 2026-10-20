@@ -23,6 +23,9 @@ QList<PeakPair> peaksFor(QSpan<const float> samples, int channels, int columns);
 /// columns than blocks (a short sound drawn wide) the peaks are blended between neighbouring blocks,
 /// so the outline slopes instead of stepping. Pure.
 QList<PeakPair> foldPeaks(QSpan<const PeakPair> blocks, int columns);
+/// The same for the stretch from block position `from` to `to` (fractions allowed), for a waveform
+/// zoomed in along time; columns past the last block stay at 0. Pure.
+QList<PeakPair> foldPeaks(QSpan<const PeakPair> blocks, int columns, double from, double to);
 
 /// Cuts interleaved samples into peaks of equal blocks of frames while a decoder hands over buffers
 /// of any length: a block cut short by the end of a buffer is finished by the next one, so no block

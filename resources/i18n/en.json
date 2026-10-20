@@ -3494,6 +3494,7 @@
     "pianoMissing": "The piano sound that plays MIDI files is missing from this copy of GitEase",
     "stop": "Stop and go back to the start",
     "seek": "Where in the sound",
+    "panName": "Which part is shown",
     "volume": "Volume",
     "before": "Before",
     "now": "Now",
