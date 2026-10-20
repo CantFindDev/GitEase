@@ -331,13 +331,27 @@ UnityShader fromGraph(const ShaderGraph &graph)
     if (!graph.ok || graph.subGraph)
         return shader;
     shader.ok = true;
-    for (const ShaderGraphTarget &target : graph.targets) {
+    // A graph from before Shader Graph 10 keeps all of this on its master node instead of a target.
+    const ShaderGraphNode *master = nullptr;
+    if (graph.legacy) {
+        master = graph.node(graph.masterNode);
+        for (qsizetype i = 0; !master && i < graph.nodes.size(); ++i) {
+            if (graph.nodes.at(i).type.endsWith(QLatin1StringView("MasterNode")))
+                master = &graph.nodes.at(i);
+        }
+    }
+    QList<ShaderGraphTarget> targets = graph.targets;
+    if (master)
+        targets.append({master->id, master->type, master->type, master->settings});
+    for (const ShaderGraphTarget &target : std::as_const(targets)) {
         shader.unlit = shader.unlit || target.subTarget.contains(QLatin1StringView("Unlit"));
         for (const auto &[setting, value] : target.settings) {
             const bool on = value == QLatin1StringView("1") || value == QLatin1StringView("true");
             if (setting == QLatin1StringView("m_SurfaceType") && value == QLatin1StringView("1"))
                 shader.transparent = true;
-            else if (setting == QLatin1StringView("m_WorkflowMode") && value == QLatin1StringView("0"))
+            // The older PBR master node says m_Model, also 0 for Specular.
+            else if ((setting == QLatin1StringView("m_WorkflowMode") || setting == QLatin1StringView("m_Model"))
+                     && value == QLatin1StringView("0"))
                 shader.specular = true;
             // URP and Built-in say m_AlphaClip and m_RenderFace (0 is Both); HDRP m_AlphaTest and
             // m_DoubleSidedMode (anything but 0 draws both faces).
@@ -375,6 +389,16 @@ UnityShader fromGraph(const ShaderGraph &graph)
         QStringList textures;
         QStringList numbers;
     };
+    // The master node's ports for each block, their names without spaces: "Base Color" is HDRP's,
+    // "Albedo" the PBR master's and "Color" the Unlit master's.
+    static const QHash<QString, QStringList> masterPorts{
+        {QStringLiteral(".BaseColor"), {QStringLiteral("BaseColor"), QStringLiteral("Albedo"), QStringLiteral("Color")}},
+        {QStringLiteral(".NormalTS"), {QStringLiteral("Normal")}},
+        {QStringLiteral(".Emission"), {QStringLiteral("Emission")}},
+        {QStringLiteral(".Metallic"), {QStringLiteral("Metallic")}},
+        {QStringLiteral(".Smoothness"), {QStringLiteral("Smoothness")}},
+        {QStringLiteral(".Specular"), {QStringLiteral("Specular")}},
+    };
     const auto wiredInto = [&](const char *block, int depth) {
         Found found;
         QString start;
@@ -382,11 +406,22 @@ UnityShader fromGraph(const ShaderGraph &graph)
             if (const ShaderGraphNode *node = graph.node(id); node && node->descriptor.endsWith(QLatin1StringView(block)))
                 start = id;
         }
-        if (start.isEmpty())
-            return found;
-        QSet<QString> seen{start};
+        QSet<QString> seen;
         QQueue<std::pair<QString, int>> queue;
-        queue.enqueue({start, 0});
+        if (!start.isEmpty()) {
+            seen.insert(start);
+            queue.enqueue({start, 0});
+        } else if (master) {
+            // Only what is wired into the master node's port for this block.
+            const QStringList names = masterPorts.value(QLatin1StringView(block));
+            for (const ShaderGraphEdge &edge : graph.edges) {
+                const ShaderGraphPort *port = edge.toNode == master->id ? master->port(edge.toPort) : nullptr;
+                if (port && names.contains(QString(port->name).remove(QLatin1Char(' '))) && !seen.contains(edge.fromNode)) {
+                    seen.insert(edge.fromNode);
+                    queue.enqueue({edge.fromNode, 1});
+                }
+            }
+        }
         while (!queue.isEmpty()) {
             const auto [id, distance] = queue.dequeue();
             const ShaderGraphNode *node = graph.node(id);

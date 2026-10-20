@@ -272,10 +272,96 @@ private slots:
         QVERIFY(!ShaderGraphs::parse("{\"m_Type\": \"UnityEditor.ShaderGraph.GraphData\", \"m_Nodes\": [").ok);
         QVERIFY(!ShaderGraphs::parse("{\"name\": \"package\"}").ok);
         QVERIFY(!ShaderGraphs::parse("}{").ok);
-        // Shader Graph before 10 wrote one object with its nodes inside strings: known, not read yet.
-        const ShaderGraph legacy = ShaderGraphs::parse("{\"m_SerializableNodes\": [], \"m_SerializableEdges\": []}");
-        QVERIFY(!legacy.ok);
-        QVERIFY(legacy.legacy);
+        // Shader Graph before 10 wrote one object; one that has it next to more objects is neither.
+        QVERIFY(!ShaderGraphs::parse("{\"m_SerializableNodes\": []}\n{\"m_ObjectId\": \"x\"}").ok);
+        QVERIFY(ShaderGraphs::parse("{\"m_SerializableNodes\": [], \"m_SerializableEdges\": []}").ok);
+    }
+
+    /// A graph from before Shader Graph 10 (Unity 2020.1 and older) reads into the same shapes:
+    /// nodes and their ports from inside their strings, the master node as an ordinary node, the
+    /// property by its guid, the group, the note, and the wires that find both ends.
+    void readsGraphsFromBeforeShaderGraph10()
+    {
+        const ShaderGraph graph = ShaderGraphs::parse(gitease::test::legacyShaderGraph());
+        QVERIFY(graph.ok);
+        QVERIFY(graph.legacy);
+        QVERIFY(!graph.subGraph);
+        QCOMPARE(graph.path, QStringLiteral("Shader Graphs"));
+        QCOMPARE(graph.masterNode, QStringLiteral("master"));
+        QCOMPARE(graph.nodes.size(), 3);
+        QVERIFY(graph.vertex.blocks.isEmpty() && graph.fragment.blocks.isEmpty());
+
+        const ShaderGraphNode *master = graph.node(QStringLiteral("master"));
+        QVERIFY(master);
+        QCOMPARE(master->type, QStringLiteral("PBRMasterNode"));
+        QCOMPARE(master->title, QStringLiteral("PBR Master"));
+        QVERIFY(master->context.isEmpty());
+        QVERIFY(master->group.isEmpty()); // all zeros is no group
+        QCOMPARE(master->port(9)->binding, QStringLiteral("position"));
+        QVERIFY(master->port(0)->isColor);
+        QCOMPARE(master->port(0)->value, (QList<double>{0.5, 0.5, 0.5}));
+        const auto setting = [&](const QString &name) {
+            for (const auto &[key, value] : master->settings) {
+                if (key == name)
+                    return value;
+            }
+            return QStringLiteral("(missing)");
+        };
+        QCOMPARE(setting(QStringLiteral("m_TwoSided")), QStringLiteral("false"));
+        QCOMPARE(setting(QStringLiteral("m_SerializableSubShaders")), QStringLiteral("(missing)"));
+        QCOMPARE(setting(QStringLiteral("m_GuidSerialized")), QStringLiteral("(missing)"));
+
+        const ShaderGraphNode *multiply = graph.node(QStringLiteral("multiply"));
+        QCOMPARE(multiply->rect, QRectF(-400, 0, 130, 100));
+        QCOMPARE(multiply->port(1)->value, (QList<double>{2, 2, 2, 2}));
+        QVERIFY(multiply->port(2)->output);
+        QCOMPARE(multiply->group, graph.groups.first().id);
+
+        const ShaderGraphNode *property = graph.node(QStringLiteral("prop-node"));
+        QCOMPARE(property->title, QStringLiteral("Tint")); // named after its property
+        QCOMPARE(graph.inputs.size(), 1);
+        const ShaderGraphInput &tint = graph.inputs.first();
+        QCOMPARE(tint.id, property->input);
+        QCOMPARE(tint.reference, QStringLiteral("_Tint"));
+        QVERIFY(tint.isColor);
+        QCOMPARE(tint.value, QStringLiteral("1, 0.5, 0, 1"));
+
+        QCOMPARE(graph.edges.size(), 2); // the wire from a node that isn't there is dropped
+        QCOMPARE(graph.groups.first().title, QStringLiteral("Tinting"));
+        QCOMPARE(graph.notes.size(), 1);
+        QVERIFY(graph.notes.first().group.isEmpty());
+        QCOMPARE(graph.notes.first().rect, QRectF(-700, 300, 200, 160));
+
+        // No stack is laid out; the master node gets pins like any node.
+        const ShaderGraphLayout layout = ShaderGraphs::layOut(graph, {}, [](const QString &text) { return text.size() * 7.0; });
+        QVERIFY(layout.vertex.isNull() && layout.fragment.isNull());
+        QVERIFY(layout.pins.value(QStringLiteral("master")).contains(0));
+        QVERIFY(layout.groups.value(graph.groups.first().id).contains(layout.nodes.value(QStringLiteral("multiply"))));
+    }
+
+    void findsWhatChangedInAGraphFromBeforeShaderGraph10()
+    {
+        const ShaderGraph before = ShaderGraphs::parse(gitease::test::legacyShaderGraph());
+        QVERIFY(ShaderGraphs::compare(before, before).isEmpty());
+        const ShaderGraphChanges changes = ShaderGraphs::compare(before, ShaderGraphs::parse(gitease::test::legacyShaderGraph(3.0, true)));
+        QCOMPARE(changes.nodesChanged, 2);
+        QCOMPARE(changes.nodes.value(QStringLiteral("multiply")).fields.first().what, ShaderGraphFieldChange::What::Port);
+        const ShaderGraphFieldChange twoSided = changes.nodes.value(QStringLiteral("master")).fields.first();
+        QCOMPARE(twoSided.name, QStringLiteral("m_TwoSided"));
+        QCOMPARE(twoSided.now, QStringLiteral("true"));
+    }
+
+    /// A material on a graph from before Shader Graph 10 follows what is wired into its master
+    /// node's ports, and the master node's own settings.
+    void aMaterialFollowsAGraphFromBeforeShaderGraph10()
+    {
+        const UnityShader shader = UnityMaterials::parseShader(QStringLiteral("Tint.shadergraph"), gitease::test::legacyShaderGraph(2.0, true));
+        QVERIFY(shader.ok);
+        QVERIFY(!shader.unlit);
+        QVERIFY(!shader.specular);
+        QVERIFY(shader.doubleSided);
+        QCOMPARE(shader.baseColor, QStringList{QStringLiteral("_Tint")});
+        QVERIFY(shader.metallic.isEmpty()); // wired from nothing
     }
 
     void dropsWiresToNodesThatAreNotThere()

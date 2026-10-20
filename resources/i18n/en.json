@@ -617,7 +617,6 @@
     "fragment": "Fragment",
     "graph": "Shader Graph",
     "subGraph": "Sub Graph",
-    "olderUnity": "This graph was saved by an older Unity (before 2020.2), which GitEase can't draw yet. Choose Text to see what changed.",
     "cantRead": "GitEase couldn't read this file as a Shader Graph. Choose Text to see what changed.",
     "noTexture": "None",
     "someTexture": "A texture",

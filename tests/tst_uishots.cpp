@@ -299,6 +299,10 @@ private slots:
             large.setZoom(1.0);
             QTest::qWait(600);
             save(&large, QStringLiteral("07-shader-graph-close"));
+            // A graph from before Shader Graph 10: its master node is a node, no stack.
+            large.showGraphs(test::legacyShaderGraph(2.0, false), test::legacyShaderGraph(3.0, true));
+            QTest::qWait(800);
+            save(&large, QStringLiteral("07-shader-graph-legacy"));
         }
 
         // A snapshot in History.

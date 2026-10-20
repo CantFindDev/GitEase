@@ -507,7 +507,7 @@ void ShaderGraphCanvas::paintNotes(QPainter &painter, const QRectF &visible)
 
 void ShaderGraphCanvas::paintStacks(QPainter &painter, const QRectF &visible)
 {
-    if (m_graph.subGraph)
+    if (m_graph.subGraph || m_graph.legacy)
         return;
     const qreal radius = themeRadius(QStringLiteral("md"));
     const qreal inset = themeSpace(QStringLiteral("sm"));
@@ -1037,8 +1037,7 @@ void ShaderGraphView::present(const Read &read, int generation)
     const bool beforeOk = !m_hasBefore || read.before.ok;
     const bool nowOk = !m_hasNow || read.now.ok;
     if (!beforeOk || !nowOk || (!read.before.ok && !read.now.ok)) {
-        const bool legacy = read.before.legacy || read.now.legacy;
-        m_message->setText(core::L(legacy ? QStringLiteral("shaderGraph.olderUnity") : QStringLiteral("shaderGraph.cantRead")));
+        m_message->setText(core::L(QStringLiteral("shaderGraph.cantRead")));
         m_message->show();
         m_canvas->hide();
         m_list->hide();

@@ -417,73 +417,82 @@
       "src/app/main.cpp:50"
     ],
     "audio.before": [
-      "src/ui/widgets/AudioCompareView.cpp:166",
-      "src/ui/widgets/AudioCompareView.cpp:218",
-      "src/ui/widgets/MidiRollView.cpp:167",
-      "src/ui/widgets/MidiRollView.cpp:210"
+      "src/ui/widgets/AudioCompareView.cpp:226",
+      "src/ui/widgets/AudioCompareView.cpp:280",
+      "src/ui/widgets/MidiRollView.cpp:660",
+      "src/ui/widgets/MidiRollView.cpp:705"
     ],
     "audio.cantRead": [
-      "src/ui/widgets/AudioCompareView.cpp:88",
-      "src/ui/widgets/MidiRollView.cpp:104"
+      "src/ui/widgets/AudioCompareView.cpp:95",
+      "src/ui/widgets/MidiRollView.cpp:100"
     ],
     "audio.channels": [
-      "src/ui/widgets/AudioCompareView.cpp:358"
+      "src/ui/widgets/AudioCompareView.cpp:454"
     ],
     "audio.facts": [
-      "src/ui/widgets/AudioCompareView.cpp:364"
+      "src/ui/widgets/AudioCompareView.cpp:460"
     ],
-    "audio.mono": [
-      "src/ui/widgets/AudioCompareView.cpp:356"
-    ],
-    "audio.noteCount": [
-      "src/ui/widgets/MidiRollView.cpp:98"
-    ],
-    "audio.now": [
-      "src/ui/widgets/AudioCompareView.cpp:167",
-      "src/ui/widgets/AudioCompareView.cpp:220",
-      "src/ui/widgets/MidiRollView.cpp:168",
+    "audio.keysHint": [
       "src/ui/widgets/MidiRollView.cpp:212"
     ],
+    "audio.mono": [
+      "src/ui/widgets/AudioCompareView.cpp:452"
+    ],
+    "audio.noteCount": [
+      "src/ui/widgets/MidiRollView.cpp:95"
+    ],
+    "audio.noteName": [
+      "src/ui/widgets/MidiRollView.cpp:254"
+    ],
+    "audio.noteNames": [
+      "src/ui/widgets/MidiRollView.cpp:56"
+    ],
+    "audio.now": [
+      "src/ui/widgets/AudioCompareView.cpp:227",
+      "src/ui/widgets/AudioCompareView.cpp:282",
+      "src/ui/widgets/MidiRollView.cpp:661",
+      "src/ui/widgets/MidiRollView.cpp:707"
+    ],
     "audio.pause": [
-      "src/ui/widgets/AudioCompareView.cpp:324"
+      "src/ui/widgets/AudioCompareView.cpp:420"
     ],
     "audio.pianoMissing": [
-      "src/ui/widgets/MidiRollView.cpp:285"
+      "src/ui/widgets/MidiRollView.cpp:823"
     ],
     "audio.play": [
-      "src/ui/widgets/AudioCompareView.cpp:142"
+      "src/ui/widgets/AudioCompareView.cpp:201"
     ],
     "audio.playPiano": [
-      "src/ui/widgets/MidiRollView.cpp:144"
+      "src/ui/widgets/MidiRollView.cpp:636"
     ],
     "audio.rollName": [
-      "src/ui/widgets/MidiRollView.cpp:49"
+      "src/ui/widgets/MidiRollView.cpp:61"
     ],
     "audio.seek": [
-      "src/ui/widgets/AudioCompareView.cpp:158",
-      "src/ui/widgets/MidiRollView.cpp:159"
+      "src/ui/widgets/AudioCompareView.cpp:217",
+      "src/ui/widgets/MidiRollView.cpp:651"
     ],
     "audio.stereo": [
-      "src/ui/widgets/AudioCompareView.cpp:357"
+      "src/ui/widgets/AudioCompareView.cpp:453"
     ],
     "audio.stop": [
-      "src/ui/widgets/AudioCompareView.cpp:143",
-      "src/ui/widgets/MidiRollView.cpp:145"
+      "src/ui/widgets/AudioCompareView.cpp:202",
+      "src/ui/widgets/MidiRollView.cpp:637"
     ],
     "audio.volume": [
-      "src/ui/widgets/AudioCompareView.cpp:154",
-      "src/ui/widgets/AudioCompareView.cpp:155",
-      "src/ui/widgets/MidiRollView.cpp:155",
-      "src/ui/widgets/MidiRollView.cpp:156"
+      "src/ui/widgets/AudioCompareView.cpp:213",
+      "src/ui/widgets/AudioCompareView.cpp:214",
+      "src/ui/widgets/MidiRollView.cpp:647",
+      "src/ui/widgets/MidiRollView.cpp:648"
     ],
     "audio.wavesName": [
-      "src/ui/widgets/AudioCompareView.cpp:46"
+      "src/ui/widgets/AudioCompareView.cpp:45"
     ],
     "audio.whichHint": [
-      "src/ui/widgets/AudioCompareView.cpp:168",
-      "src/ui/widgets/AudioCompareView.cpp:169",
-      "src/ui/widgets/MidiRollView.cpp:169",
-      "src/ui/widgets/MidiRollView.cpp:170"
+      "src/ui/widgets/AudioCompareView.cpp:228",
+      "src/ui/widgets/AudioCompareView.cpp:229",
+      "src/ui/widgets/MidiRollView.cpp:662",
+      "src/ui/widgets/MidiRollView.cpp:663"
     ],
     "bigFileOffer.bigFilesMakeProjectSlowHeavy": [
       "src/ui/dialogs/BigFileOfferDialog.cpp:75"
@@ -805,7 +814,7 @@
     "changes.editHereMore": [
       "src/ui/components/FileMenu.cpp:31",
       "src/ui/views/ChangesView.cpp:1152",
-      "src/ui/widgets/DiffView.cpp:256"
+      "src/ui/widgets/DiffView.cpp:280"
     ],
     "changes.emptyBody": [
       "src/ui/views/ChangesView.cpp:132",
@@ -1056,7 +1065,7 @@
     ],
     "composer.closeNote": [
       "src/ui/views/TimelineView.cpp:343",
-      "src/ui/widgets/DiffView.cpp:498",
+      "src/ui/widgets/DiffView.cpp:522",
       "src/ui/widgets/SnapshotComposer.cpp:161"
     ],
     "composer.descriptionPlaceholder": [
@@ -1066,7 +1075,7 @@
     ],
     "composer.editNoteDraft": [
       "src/ui/views/TimelineView.cpp:1248",
-      "src/ui/widgets/DiffView.cpp:693",
+      "src/ui/widgets/DiffView.cpp:717",
       "src/ui/widgets/SnapshotComposer.cpp:632",
       "src/ui/widgets/SnapshotComposer.cpp:635"
     ],
@@ -1075,7 +1084,7 @@
     ],
     "composer.leaveNote": [
       "src/ui/views/TimelineView.cpp:349",
-      "src/ui/widgets/DiffView.cpp:194",
+      "src/ui/widgets/DiffView.cpp:218",
       "src/ui/widgets/SnapshotComposer.cpp:81"
     ],
     "composer.leaveNoteRow": [
@@ -2606,7 +2615,7 @@
     ],
     "history.giteaseSavesNewSnapshotNothingHistory": [
       "src/ui/views/TimelineView.cpp:1343",
-      "src/ui/widgets/DiffView.cpp:436"
+      "src/ui/widgets/DiffView.cpp:460"
     ],
     "history.goBackSnapshot": [
       "src/ui/views/TimelineView.cpp:1401"
@@ -2636,7 +2645,7 @@
     ],
     "history.makeFileLookExactlyLikeDidQuestion": [
       "src/ui/views/TimelineView.cpp:1340",
-      "src/ui/widgets/DiffView.cpp:433"
+      "src/ui/widgets/DiffView.cpp:457"
     ],
     "history.makeFilesLookExactlyLikeDidQuestion": [
       "src/ui/views/TimelineView.cpp:1341"
@@ -2692,7 +2701,7 @@
     ],
     "history.restoreFile": [
       "src/ui/views/TimelineView.cpp:1345",
-      "src/ui/widgets/DiffView.cpp:437"
+      "src/ui/widgets/DiffView.cpp:461"
     ],
     "history.restoreFileHowHereMore": [
       "src/ui/views/TimelineView.cpp:1319",
@@ -2700,7 +2709,7 @@
     ],
     "history.restoreFileQuestion": [
       "src/ui/views/TimelineView.cpp:1339",
-      "src/ui/widgets/DiffView.cpp:432"
+      "src/ui/widgets/DiffView.cpp:456"
     ],
     "history.restoreFilesHowHereMore": [
       "src/ui/views/TimelineView.cpp:1316"
@@ -2933,79 +2942,79 @@
       "src/ui/widgets/ImageCompareView.cpp:322"
     ],
     "inspector.close": [
-      "src/ui/widgets/DiffView.cpp:178"
+      "src/ui/widgets/DiffView.cpp:202"
     ],
     "inspector.copyLabel": [
       "src/core/preview/FileKinds.cpp:164"
     ],
     "inspector.copyPicture": [
-      "src/ui/widgets/DiffView.cpp:266"
+      "src/ui/widgets/DiffView.cpp:290"
     ],
     "inspector.deletedNote": [
-      "src/ui/widgets/DiffView.cpp:1343"
+      "src/ui/widgets/DiffView.cpp:1374"
     ],
     "inspector.detail.copyId": [
-      "src/ui/widgets/DiffView.cpp:536"
+      "src/ui/widgets/DiffView.cpp:560"
     ],
     "inspector.detail.dimensions": [
-      "src/ui/widgets/DiffView.cpp:517"
+      "src/ui/widgets/DiffView.cpp:541"
     ],
     "inspector.detail.id": [
-      "src/ui/widgets/DiffView.cpp:518"
+      "src/ui/widgets/DiffView.cpp:542"
     ],
     "inspector.detail.idLastSaved": [
-      "src/ui/widgets/DiffView.cpp:1398"
+      "src/ui/widgets/DiffView.cpp:1429"
     ],
     "inspector.detail.kind": [
-      "src/ui/widgets/DiffView.cpp:516"
+      "src/ui/widgets/DiffView.cpp:540"
     ],
     "inspector.detail.size": [
-      "src/ui/widgets/DiffView.cpp:516"
+      "src/ui/widgets/DiffView.cpp:540"
     ],
     "inspector.detail.stored": [
-      "src/ui/widgets/DiffView.cpp:517"
+      "src/ui/widgets/DiffView.cpp:541"
     ],
     "inspector.details": [
-      "src/ui/widgets/DiffView.cpp:509"
+      "src/ui/widgets/DiffView.cpp:533"
     ],
     "inspector.dimensionsChanged": [
-      "src/ui/widgets/DiffView.cpp:1385"
+      "src/ui/widgets/DiffView.cpp:1416"
     ],
     "inspector.dimensionsValue": [
-      "src/ui/widgets/DiffView.cpp:142"
+      "src/ui/widgets/DiffView.cpp:144"
     ],
     "inspector.editWaitingNote": [
-      "src/ui/widgets/DiffView.cpp:635"
+      "src/ui/widgets/DiffView.cpp:659"
     ],
     "inspector.emptyBody": [
-      "src/ui/widgets/DiffView.cpp:825"
+      "src/ui/widgets/DiffView.cpp:849"
     ],
     "inspector.emptyTitle": [
-      "src/ui/widgets/DiffView.cpp:825"
+      "src/ui/widgets/DiffView.cpp:849"
     ],
     "inspector.failedNote": [
-      "src/ui/widgets/DiffView.cpp:900"
+      "src/ui/widgets/DiffView.cpp:924"
     ],
     "inspector.folderBody": [
-      "src/ui/widgets/DiffView.cpp:837"
+      "src/ui/widgets/DiffView.cpp:861"
     ],
     "inspector.folderFilesBody": [
-      "src/ui/widgets/DiffView.cpp:836"
+      "src/ui/widgets/DiffView.cpp:860"
     ],
     "inspector.leaveNoteRow": [
-      "src/ui/widgets/DiffView.cpp:477"
+      "src/ui/widgets/DiffView.cpp:501"
     ],
     "inspector.leaveNoteRowNextSave": [
-      "src/ui/widgets/DiffView.cpp:607"
+      "src/ui/widgets/DiffView.cpp:631"
     ],
     "inspector.more": [
-      "src/ui/widgets/DiffView.cpp:176"
+      "src/ui/widgets/DiffView.cpp:200"
     ],
     "inspector.notes": [
-      "src/ui/widgets/DiffView.cpp:464"
+      "src/ui/widgets/DiffView.cpp:488"
     ],
     "inspector.notesNextSave": [
-      "src/ui/widgets/DiffView.cpp:606"
+      "src/ui/widgets/DiffView.cpp:630"
     ],
     "inspector.open": [
       "src/ui/widgets/BinaryCard.cpp:25"
@@ -3014,102 +3023,102 @@
       "src/ui/widgets/BinaryCard.cpp:40"
     ],
     "inspector.openMenu": [
-      "src/ui/widgets/DiffView.cpp:252"
+      "src/ui/widgets/DiffView.cpp:276"
     ],
     "inspector.popOut": [
-      "src/ui/widgets/DiffView.cpp:177"
+      "src/ui/widgets/DiffView.cpp:201"
     ],
     "inspector.projectFolder": [
       "src/ui/views/ReservedFilesView.cpp:48",
-      "src/ui/widgets/DiffView.cpp:1128",
-      "src/ui/widgets/DiffView.cpp:753"
+      "src/ui/widgets/DiffView.cpp:1152",
+      "src/ui/widgets/DiffView.cpp:777"
     ],
     "inspector.removeWaitingNote": [
-      "src/ui/widgets/DiffView.cpp:636"
+      "src/ui/widgets/DiffView.cpp:660"
     ],
     "inspector.showInFolder": [
-      "src/ui/widgets/DiffView.cpp:261"
+      "src/ui/widgets/DiffView.cpp:285"
     ],
     "inspector.state.conflicted": [
-      "src/ui/widgets/DiffView.cpp:159"
-    ],
-    "inspector.state.deleted": [
-      "src/ui/widgets/DiffView.cpp:155"
-    ],
-    "inspector.state.leftOut": [
       "src/ui/widgets/DiffView.cpp:161"
     ],
-    "inspector.state.modified": [
-      "src/ui/widgets/DiffView.cpp:153"
-    ],
-    "inspector.state.new": [
-      "src/ui/widgets/DiffView.cpp:151"
-    ],
-    "inspector.state.renamed": [
+    "inspector.state.deleted": [
       "src/ui/widgets/DiffView.cpp:157"
     ],
+    "inspector.state.leftOut": [
+      "src/ui/widgets/DiffView.cpp:163"
+    ],
+    "inspector.state.modified": [
+      "src/ui/widgets/DiffView.cpp:155"
+    ],
+    "inspector.state.new": [
+      "src/ui/widgets/DiffView.cpp:153"
+    ],
+    "inspector.state.renamed": [
+      "src/ui/widgets/DiffView.cpp:159"
+    ],
     "inspector.storedNormally": [
-      "src/ui/widgets/DiffView.cpp:1394"
+      "src/ui/widgets/DiffView.cpp:1425"
     ],
     "inspector.storedSeparately": [
-      "src/ui/widgets/DiffView.cpp:1392"
+      "src/ui/widgets/DiffView.cpp:1423"
     ],
     "inspector.tooBigNote": [
-      "src/ui/widgets/DiffView.cpp:1340"
+      "src/ui/widgets/DiffView.cpp:1371"
     ],
     "inspector.versions.bringBackKeepingUnsaved": [
-      "src/ui/widgets/DiffView.cpp:1093"
+      "src/ui/widgets/DiffView.cpp:1117"
     ],
     "inspector.versions.bringBackTip": [
-      "src/ui/widgets/DiffView.cpp:424"
+      "src/ui/widgets/DiffView.cpp:448"
     ],
     "inspector.versions.copy": [
-      "src/ui/widgets/DiffView.cpp:209"
+      "src/ui/widgets/DiffView.cpp:233"
     ],
     "inspector.versions.copyTip": [
-      "src/ui/widgets/DiffView.cpp:426"
+      "src/ui/widgets/DiffView.cpp:450"
     ],
     "inspector.versions.entry": [
-      "src/ui/widgets/DiffView.cpp:1063"
+      "src/ui/widgets/DiffView.cpp:1087"
     ],
     "inspector.versions.heading": [
-      "src/ui/widgets/DiffView.cpp:400"
+      "src/ui/widgets/DiffView.cpp:424"
     ],
     "inspector.versions.nowSide": [
-      "src/ui/widgets/DiffView.cpp:1108"
+      "src/ui/widgets/DiffView.cpp:1132"
     ],
     "inspector.versions.nowUnsaved": [
-      "src/ui/widgets/DiffView.cpp:1036"
+      "src/ui/widgets/DiffView.cpp:1060"
     ],
     "inspector.versions.nowWhen": [
-      "src/ui/widgets/DiffView.cpp:1037"
+      "src/ui/widgets/DiffView.cpp:1061"
     ],
     "inspector.versions.pickerHint": [
-      "src/ui/widgets/DiffView.cpp:410"
+      "src/ui/widgets/DiffView.cpp:434"
     ],
     "inspector.versions.pickerName": [
-      "src/ui/widgets/DiffView.cpp:409"
+      "src/ui/widgets/DiffView.cpp:433"
     ],
     "inspector.versions.statusChanged": [
-      "src/ui/widgets/DiffView.cpp:935"
+      "src/ui/widgets/DiffView.cpp:959"
     ],
     "inspector.versions.statusDeciding": [
-      "src/ui/widgets/DiffView.cpp:943"
+      "src/ui/widgets/DiffView.cpp:967"
     ],
     "inspector.versions.statusDeleted": [
-      "src/ui/widgets/DiffView.cpp:939"
+      "src/ui/widgets/DiffView.cpp:963"
     ],
     "inspector.versions.statusLeftOut": [
-      "src/ui/widgets/DiffView.cpp:947"
+      "src/ui/widgets/DiffView.cpp:971"
     ],
     "inspector.versions.statusNew": [
-      "src/ui/widgets/DiffView.cpp:930"
+      "src/ui/widgets/DiffView.cpp:954"
     ],
     "inspector.versions.thenSide": [
-      "src/ui/widgets/DiffView.cpp:1107"
+      "src/ui/widgets/DiffView.cpp:1131"
     ],
     "inspector.windowTitle": [
-      "src/ui/widgets/DiffView.cpp:1487"
+      "src/ui/widgets/DiffView.cpp:1518"
     ],
     "keptWork.changesPutAside": [
       "src/ui/KeptWorkText.cpp:19"
@@ -3609,101 +3618,101 @@
       "src/ui/dialogs/MergeEditorDialog.cpp:155"
     ],
     "modelCompare.accessibleName": [
-      "src/ui/widgets/ModelCompareView.cpp:116"
+      "src/ui/widgets/ModelCompareView.cpp:184"
     ],
     "modelCompare.animation": [
-      "src/ui/widgets/ModelCompareView.cpp:165"
+      "src/ui/widgets/ModelCompareView.cpp:233"
     ],
     "modelCompare.animationHint": [
-      "src/ui/widgets/ModelCompareView.cpp:164"
-    ],
-    "modelCompare.bones": [
-      "src/ui/widgets/ModelCompareView.cpp:181"
-    ],
-    "modelCompare.bonesHint": [
-      "src/ui/widgets/ModelCompareView.cpp:182"
-    ],
-    "modelCompare.cantOpen": [
-      "src/ui/widgets/ModelCompareView.cpp:338"
-    ],
-    "modelCompare.deletedMaterial": [
-      "src/ui/widgets/ModelCompareView.cpp:279"
-    ],
-    "modelCompare.deletedModel": [
-      "src/ui/widgets/ModelCompareView.cpp:234"
-    ],
-    "modelCompare.dimensions": [
-      "src/ui/widgets/ModelCompareView.cpp:41"
-    ],
-    "modelCompare.howToMove": [
-      "src/ui/widgets/ModelCompareView.cpp:117"
-    ],
-    "modelCompare.light": [
-      "src/ui/widgets/ModelCompareView.cpp:97"
-    ],
-    "modelCompare.loading": [
       "src/ui/widgets/ModelCompareView.cpp:232"
     ],
+    "modelCompare.bones": [
+      "src/ui/widgets/ModelCompareView.cpp:249"
+    ],
+    "modelCompare.bonesHint": [
+      "src/ui/widgets/ModelCompareView.cpp:250"
+    ],
+    "modelCompare.cantOpen": [
+      "src/ui/widgets/ModelCompareView.cpp:449"
+    ],
+    "modelCompare.deletedMaterial": [
+      "src/ui/widgets/ModelCompareView.cpp:329"
+    ],
+    "modelCompare.deletedModel": [
+      "src/ui/widgets/ModelCompareView.cpp:303"
+    ],
+    "modelCompare.dimensions": [
+      "src/ui/widgets/ModelCompareView.cpp:47"
+    ],
+    "modelCompare.howToMove": [
+      "src/ui/widgets/ModelCompareView.cpp:185"
+    ],
+    "modelCompare.light": [
+      "src/ui/widgets/ModelCompareView.cpp:165"
+    ],
+    "modelCompare.loading": [
+      "src/ui/widgets/ModelCompareView.cpp:301"
+    ],
     "modelCompare.material": [
-      "src/ui/widgets/ModelCompareView.cpp:95"
+      "src/ui/widgets/ModelCompareView.cpp:163"
     ],
     "modelCompare.materialHint": [
-      "src/ui/widgets/ModelCompareView.cpp:100",
-      "src/ui/widgets/ModelCompareView.cpp:99"
+      "src/ui/widgets/ModelCompareView.cpp:167",
+      "src/ui/widgets/ModelCompareView.cpp:168"
     ],
     "modelCompare.newMaterial": [
-      "src/ui/widgets/ModelCompareView.cpp:280"
+      "src/ui/widgets/ModelCompareView.cpp:330"
     ],
     "modelCompare.newModel": [
-      "src/ui/widgets/ModelCompareView.cpp:235"
+      "src/ui/widgets/ModelCompareView.cpp:304"
     ],
     "modelCompare.noMaterial": [
-      "src/ui/widgets/ModelCompareView.cpp:96"
+      "src/ui/widgets/ModelCompareView.cpp:164"
     ],
     "modelCompare.pause": [
-      "src/ui/widgets/ModelCompareView.cpp:452"
+      "src/ui/widgets/ModelCompareView.cpp:563"
     ],
     "modelCompare.playHint": [
-      "src/ui/widgets/ModelCompareView.cpp:157"
+      "src/ui/widgets/ModelCompareView.cpp:225"
     ],
     "modelCompare.position": [
-      "src/ui/widgets/ModelCompareView.cpp:166"
+      "src/ui/widgets/ModelCompareView.cpp:234"
     ],
     "modelCompare.positionHint": [
-      "src/ui/widgets/ModelCompareView.cpp:167"
+      "src/ui/widgets/ModelCompareView.cpp:235"
     ],
     "modelCompare.restPose": [
-      "src/ui/widgets/ModelCompareView.cpp:454",
-      "src/ui/widgets/ModelCompareView.cpp:463"
+      "src/ui/widgets/ModelCompareView.cpp:565",
+      "src/ui/widgets/ModelCompareView.cpp:574"
     ],
     "modelCompare.stat.change": [
-      "src/ui/widgets/ModelCompareView.cpp:382"
+      "src/ui/widgets/ModelCompareView.cpp:493"
     ],
     "modelCompare.stat.changed": [
-      "src/ui/widgets/ModelCompareView.cpp:373",
-      "src/ui/widgets/ModelCompareView.cpp:399",
-      "src/ui/widgets/ModelCompareView.cpp:411"
+      "src/ui/widgets/ModelCompareView.cpp:484",
+      "src/ui/widgets/ModelCompareView.cpp:510",
+      "src/ui/widgets/ModelCompareView.cpp:522"
     ],
     "modelCompare.stat.hint": [
-      "src/ui/widgets/ModelCompareView.cpp:107"
+      "src/ui/widgets/ModelCompareView.cpp:175"
     ],
     "modelCompare.stat.same": [
-      "src/ui/widgets/ModelCompareView.cpp:364",
-      "src/ui/widgets/ModelCompareView.cpp:370",
-      "src/ui/widgets/ModelCompareView.cpp:403",
-      "src/ui/widgets/ModelCompareView.cpp:415"
+      "src/ui/widgets/ModelCompareView.cpp:475",
+      "src/ui/widgets/ModelCompareView.cpp:481",
+      "src/ui/widgets/ModelCompareView.cpp:514",
+      "src/ui/widgets/ModelCompareView.cpp:526"
     ],
     "modelCompare.stat.size": [
-      "src/ui/widgets/ModelCompareView.cpp:409"
+      "src/ui/widgets/ModelCompareView.cpp:520"
     ],
     "modelCompare.unavailable": [
-      "src/ui/widgets/ModelCompareView.cpp:111"
+      "src/ui/widgets/ModelCompareView.cpp:179"
     ],
     "modelCompare.unnamedAnimation": [
-      "src/ui/widgets/ModelLoader.cpp:226"
+      "src/ui/widgets/ModelLoader.cpp:236"
     ],
     "modelCompare.wireframe": [
-      "src/ui/widgets/ModelCompareView.cpp:98"
+      "src/ui/widgets/ModelCompareView.cpp:166"
     ],
     "notes.aboutFile": [
       "src/ui/views/TimelineView.cpp:1209"
@@ -3727,7 +3736,7 @@
     "notes.boxName": [
       "src/ui/views/NotesView.cpp:276",
       "src/ui/views/TimelineView.cpp:324",
-      "src/ui/widgets/DiffView.cpp:491"
+      "src/ui/widgets/DiffView.cpp:515"
     ],
     "notes.cancelEdit": [
       "src/ui/views/NotesView.cpp:223"
@@ -3746,15 +3755,15 @@
     ],
     "notes.deleteConfirm": [
       "src/ui/views/NotesView.cpp:493",
-      "src/ui/widgets/DiffView.cpp:674"
+      "src/ui/widgets/DiffView.cpp:698"
     ],
     "notes.deleteKeep": [
       "src/ui/views/NotesView.cpp:494",
-      "src/ui/widgets/DiffView.cpp:675"
+      "src/ui/widgets/DiffView.cpp:699"
     ],
     "notes.deleteQuestion": [
       "src/ui/views/NotesView.cpp:491",
-      "src/ui/widgets/DiffView.cpp:672"
+      "src/ui/widgets/DiffView.cpp:696"
     ],
     "notes.deletedTitle": [
       "src/core/service/GitServiceNotes.cpp:370"
@@ -3800,21 +3809,21 @@
     "notes.placeholder": [
       "src/ui/views/NotesView.cpp:275",
       "src/ui/views/TimelineView.cpp:323",
-      "src/ui/widgets/DiffView.cpp:490"
+      "src/ui/widgets/DiffView.cpp:514"
     ],
     "notes.post": [
       "src/ui/views/NotesView.cpp:219",
       "src/ui/views/NotesView.cpp:481",
       "src/ui/views/TimelineView.cpp:331",
-      "src/ui/widgets/DiffView.cpp:197",
-      "src/ui/widgets/DiffView.cpp:687"
+      "src/ui/widgets/DiffView.cpp:221",
+      "src/ui/widgets/DiffView.cpp:711"
     ],
     "notes.removeWaitingBody": [
-      "src/ui/widgets/DiffView.cpp:673"
+      "src/ui/widgets/DiffView.cpp:697"
     ],
     "notes.saveEdit": [
       "src/ui/views/NotesView.cpp:472",
-      "src/ui/widgets/DiffView.cpp:664"
+      "src/ui/widgets/DiffView.cpp:688"
     ],
     "notes.scopeTitle": [
       "src/ui/views/NotesView.cpp:423"
@@ -4247,98 +4256,98 @@
       "src/ui/widgets/AppStatusBar.cpp:86"
     ],
     "preview.before": [
-      "src/ui/widgets/DiffView.cpp:1214"
+      "src/ui/widgets/DiffView.cpp:1238"
     ],
     "preview.bothSidesChangedFile": [
-      "src/ui/widgets/DiffView.cpp:1366"
+      "src/ui/widgets/DiffView.cpp:1397"
     ],
     "preview.chooseVersionKeepButtonsAbove": [
-      "src/ui/widgets/DiffView.cpp:1367"
+      "src/ui/widgets/DiffView.cpp:1398"
     ],
     "preview.contentSameOnlyWhetherRunProgram": [
-      "src/ui/widgets/DiffView.cpp:1359"
+      "src/ui/widgets/DiffView.cpp:1390"
     ],
     "preview.fileEmpty": [
-      "src/ui/widgets/DiffView.cpp:1351"
+      "src/ui/widgets/DiffView.cpp:1382"
     ],
     "preview.fileHasNoVisibleChangesRight": [
-      "src/ui/widgets/DiffView.cpp:1370"
+      "src/ui/widgets/DiffView.cpp:1401"
     ],
     "preview.lineCut": [
       "src/ui/widgets/TextDiffView.cpp:125"
     ],
     "preview.loadingPreviewMore": [
-      "src/ui/widgets/DiffView.cpp:888"
+      "src/ui/widgets/DiffView.cpp:912"
     ],
     "preview.materialBall": [
-      "src/ui/widgets/DiffView.cpp:1155"
+      "src/ui/widgets/DiffView.cpp:1179"
     ],
     "preview.materialBallHint": [
-      "src/ui/widgets/DiffView.cpp:1156"
+      "src/ui/widgets/DiffView.cpp:1180"
     ],
     "preview.materialText": [
-      "src/ui/widgets/DiffView.cpp:1153",
-      "src/ui/widgets/DiffView.cpp:1158"
+      "src/ui/widgets/DiffView.cpp:1177",
+      "src/ui/widgets/DiffView.cpp:1182"
     ],
     "preview.nothingShow": [
-      "src/ui/widgets/DiffView.cpp:1370"
+      "src/ui/widgets/DiffView.cpp:1401"
     ],
     "preview.now": [
-      "src/ui/widgets/DiffView.cpp:1215"
+      "src/ui/widgets/DiffView.cpp:1239"
     ],
     "preview.onlyFilesPermissionsChanged": [
-      "src/ui/widgets/DiffView.cpp:1358"
+      "src/ui/widgets/DiffView.cpp:1389"
     ],
     "preview.onlyInvisibleLineEndingsChanged": [
-      "src/ui/widgets/DiffView.cpp:1354"
+      "src/ui/widgets/DiffView.cpp:1385"
     ],
     "preview.previouslyFile": [
-      "src/ui/widgets/DiffView.cpp:1363"
+      "src/ui/widgets/DiffView.cpp:1394"
     ],
     "preview.renamedWithoutOtherChanges": [
-      "src/ui/widgets/DiffView.cpp:1362"
+      "src/ui/widgets/DiffView.cpp:1393"
     ],
     "preview.rendered": [
-      "src/ui/widgets/DiffView.cpp:300"
+      "src/ui/widgets/DiffView.cpp:324"
     ],
     "preview.renderedHint": [
-      "src/ui/widgets/DiffView.cpp:301"
+      "src/ui/widgets/DiffView.cpp:325"
     ],
     "preview.shaderGraph": [
-      "src/ui/widgets/DiffView.cpp:1150"
+      "src/ui/widgets/DiffView.cpp:1174"
     ],
     "preview.shaderGraphHint": [
-      "src/ui/widgets/DiffView.cpp:1151"
+      "src/ui/widgets/DiffView.cpp:1175"
     ],
     "preview.sideSide": [
-      "src/ui/widgets/DiffView.cpp:1216"
+      "src/ui/widgets/DiffView.cpp:1240"
     ],
     "preview.sizeBefore": [
-      "src/ui/widgets/DiffView.cpp:121"
-    ],
-    "preview.sizeBiggerBy": [
-      "src/ui/widgets/DiffView.cpp:113"
-    ],
-    "preview.sizeNow": [
       "src/ui/widgets/DiffView.cpp:123"
     ],
-    "preview.sizeSame": [
-      "src/ui/widgets/DiffView.cpp:117"
-    ],
-    "preview.sizeSmallerBy": [
+    "preview.sizeBiggerBy": [
       "src/ui/widgets/DiffView.cpp:115"
     ],
+    "preview.sizeNow": [
+      "src/ui/widgets/DiffView.cpp:125"
+    ],
+    "preview.sizeSame": [
+      "src/ui/widgets/DiffView.cpp:119"
+    ],
+    "preview.sizeSmallerBy": [
+      "src/ui/widgets/DiffView.cpp:117"
+    ],
     "preview.sizeWasNow": [
-      "src/ui/widgets/DiffView.cpp:107"
+      "src/ui/widgets/DiffView.cpp:109"
     ],
     "preview.source": [
-      "src/ui/widgets/DiffView.cpp:303"
+      "src/ui/widgets/DiffView.cpp:327"
     ],
     "preview.sourceHint": [
-      "src/ui/widgets/DiffView.cpp:304"
+      "src/ui/widgets/DiffView.cpp:328"
     ],
     "preview.textSameOftenHappensWhenFile": [
-      "src/ui/widgets/DiffView.cpp:1355"
+      "src/ui/widgets/DiffView.cpp:1386"
     ],
     "profile.adjustPicture": [
       "src/ui/dialogs/PictureDialog.cpp:49"
@@ -5984,6 +5993,9 @@
     "shaderGraph.binding.vertexColor": [
       "src/ui/widgets/ShaderGraphView.cpp:83"
     ],
+    "shaderGraph.cantRead": [
+      "src/ui/widgets/ShaderGraphView.cpp:1040"
+    ],
     "shaderGraph.canvasName": [
       "src/ui/widgets/ShaderGraphView.cpp:117"
     ],
@@ -5991,65 +6003,65 @@
       "src/ui/widgets/ShaderGraphView.cpp:930"
     ],
     "shaderGraph.count.added": [
-      "src/ui/widgets/ShaderGraphView.cpp:1142"
+      "src/ui/widgets/ShaderGraphView.cpp:1141"
     ],
     "shaderGraph.count.changed": [
-      "src/ui/widgets/ShaderGraphView.cpp:1146"
+      "src/ui/widgets/ShaderGraphView.cpp:1145"
     ],
     "shaderGraph.count.inputs": [
-      "src/ui/widgets/ShaderGraphView.cpp:1154"
+      "src/ui/widgets/ShaderGraphView.cpp:1153"
     ],
     "shaderGraph.count.moved": [
-      "src/ui/widgets/ShaderGraphView.cpp:1148"
+      "src/ui/widgets/ShaderGraphView.cpp:1147"
     ],
     "shaderGraph.count.nodes": [
-      "src/ui/widgets/ShaderGraphView.cpp:1130"
+      "src/ui/widgets/ShaderGraphView.cpp:1129"
     ],
     "shaderGraph.count.notes": [
-      "src/ui/widgets/ShaderGraphView.cpp:1156"
+      "src/ui/widgets/ShaderGraphView.cpp:1155"
     ],
     "shaderGraph.count.removed": [
-      "src/ui/widgets/ShaderGraphView.cpp:1144"
+      "src/ui/widgets/ShaderGraphView.cpp:1143"
     ],
     "shaderGraph.count.settings": [
-      "src/ui/widgets/ShaderGraphView.cpp:1158"
+      "src/ui/widgets/ShaderGraphView.cpp:1157"
     ],
     "shaderGraph.count.wiresAdded": [
-      "src/ui/widgets/ShaderGraphView.cpp:1150"
+      "src/ui/widgets/ShaderGraphView.cpp:1149"
     ],
     "shaderGraph.count.wiresRemoved": [
-      "src/ui/widgets/ShaderGraphView.cpp:1152"
+      "src/ui/widgets/ShaderGraphView.cpp:1151"
     ],
     "shaderGraph.field.noteText": [
-      "src/ui/widgets/ShaderGraphView.cpp:1108"
+      "src/ui/widgets/ShaderGraphView.cpp:1107"
     ],
     "shaderGraph.field.portAdded": [
-      "src/ui/widgets/ShaderGraphView.cpp:1099"
+      "src/ui/widgets/ShaderGraphView.cpp:1098"
     ],
     "shaderGraph.field.portRemoved": [
-      "src/ui/widgets/ShaderGraphView.cpp:1101"
+      "src/ui/widgets/ShaderGraphView.cpp:1100"
     ],
     "shaderGraph.field.reference": [
-      "src/ui/widgets/ShaderGraphView.cpp:1105"
+      "src/ui/widgets/ShaderGraphView.cpp:1104"
     ],
     "shaderGraph.field.renamed": [
-      "src/ui/widgets/ShaderGraphView.cpp:1103"
+      "src/ui/widgets/ShaderGraphView.cpp:1102"
     ],
     "shaderGraph.field.settingAdded": [
-      "src/ui/widgets/ShaderGraphView.cpp:1113"
+      "src/ui/widgets/ShaderGraphView.cpp:1112"
     ],
     "shaderGraph.field.settingRemoved": [
-      "src/ui/widgets/ShaderGraphView.cpp:1115"
+      "src/ui/widgets/ShaderGraphView.cpp:1114"
     ],
     "shaderGraph.field.title": [
-      "src/ui/widgets/ShaderGraphView.cpp:1097"
+      "src/ui/widgets/ShaderGraphView.cpp:1096"
     ],
     "shaderGraph.field.value": [
-      "src/ui/widgets/ShaderGraphView.cpp:1109",
-      "src/ui/widgets/ShaderGraphView.cpp:1116"
+      "src/ui/widgets/ShaderGraphView.cpp:1108",
+      "src/ui/widgets/ShaderGraphView.cpp:1115"
     ],
     "shaderGraph.field.valueOnly": [
-      "src/ui/widgets/ShaderGraphView.cpp:1090"
+      "src/ui/widgets/ShaderGraphView.cpp:1089"
     ],
     "shaderGraph.fragment": [
       "src/ui/widgets/ShaderGraphView.cpp:587"
@@ -6058,7 +6070,7 @@
       "src/ui/widgets/ShaderGraphView.cpp:118"
     ],
     "shaderGraph.inputName": [
-      "src/ui/widgets/ShaderGraphView.cpp:1218"
+      "src/ui/widgets/ShaderGraphView.cpp:1217"
     ],
     "shaderGraph.listName": [
       "src/ui/widgets/ShaderGraphView.cpp:955"
@@ -6071,34 +6083,31 @@
       "src/ui/widgets/ShaderGraphView.cpp:397"
     ],
     "shaderGraph.noteName": [
-      "src/ui/widgets/ShaderGraphView.cpp:1227"
+      "src/ui/widgets/ShaderGraphView.cpp:1226"
     ],
     "shaderGraph.nothing": [
-      "src/ui/widgets/ShaderGraphView.cpp:1082"
+      "src/ui/widgets/ShaderGraphView.cpp:1081"
     ],
     "shaderGraph.now": [
       "src/ui/widgets/ShaderGraphView.cpp:929"
-    ],
-    "shaderGraph.olderUnity": [
-      "src/ui/widgets/ShaderGraphView.cpp:1041"
     ],
     "shaderGraph.on": [
       "src/ui/widgets/ShaderGraphView.cpp:408"
     ],
     "shaderGraph.row.added": [
-      "src/ui/widgets/ShaderGraphView.cpp:1183"
+      "src/ui/widgets/ShaderGraphView.cpp:1182"
     ],
     "shaderGraph.row.alsoMoved": [
-      "src/ui/widgets/ShaderGraphView.cpp:1195"
+      "src/ui/widgets/ShaderGraphView.cpp:1194"
     ],
     "shaderGraph.row.changed": [
-      "src/ui/widgets/ShaderGraphView.cpp:1196"
+      "src/ui/widgets/ShaderGraphView.cpp:1195"
     ],
     "shaderGraph.row.moved": [
-      "src/ui/widgets/ShaderGraphView.cpp:1187"
+      "src/ui/widgets/ShaderGraphView.cpp:1186"
     ],
     "shaderGraph.row.removed": [
-      "src/ui/widgets/ShaderGraphView.cpp:1185"
+      "src/ui/widgets/ShaderGraphView.cpp:1184"
     ],
     "shaderGraph.someTexture": [
       "src/ui/widgets/ShaderGraphView.cpp:399"
@@ -6119,16 +6128,16 @@
       "src/ui/widgets/ShaderGraphView.cpp:65"
     ],
     "shaderGraph.subGraph": [
-      "src/ui/widgets/ShaderGraphView.cpp:1126"
+      "src/ui/widgets/ShaderGraphView.cpp:1125"
     ],
     "shaderGraph.summary.new": [
-      "src/ui/widgets/ShaderGraphView.cpp:1128"
+      "src/ui/widgets/ShaderGraphView.cpp:1127"
     ],
     "shaderGraph.summary.same": [
-      "src/ui/widgets/ShaderGraphView.cpp:1136"
+      "src/ui/widgets/ShaderGraphView.cpp:1135"
     ],
     "shaderGraph.targetName": [
-      "src/ui/widgets/ShaderGraphView.cpp:1236"
+      "src/ui/widgets/ShaderGraphView.cpp:1235"
     ],
     "shaderGraph.vertex": [
       "src/ui/widgets/ShaderGraphView.cpp:586"

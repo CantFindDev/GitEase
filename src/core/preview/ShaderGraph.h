@@ -106,8 +106,9 @@ struct ShaderGraphStack {
 /// A Unity Shader Graph (.shadergraph) or Sub Graph (.shadersubgraph), as read from its text.
 struct ShaderGraph {
     bool ok = false;            ///< the text read as a Shader Graph
-    bool legacy = false;        ///< written by Shader Graph before 10 (Unity 2020.1 or older): not read yet
+    bool legacy = false;        ///< written by Shader Graph before 10 (Unity 2020.1 or older): the master node is a node, no stack
     bool subGraph = false;
+    QString masterNode;         ///< legacy: the master node the shader is made from
     QString path;               ///< where the Create menu files it ("Sub Graphs")
     QList<ShaderGraphNode> nodes;
     QList<ShaderGraphEdge> edges;
@@ -185,7 +186,7 @@ struct ShaderGraphLayout {
     QHash<QString, QList<int>> shownPorts;         ///< node id -> the ports drawn, inputs then outputs
     QHash<QString, QRectF> groups;
     QHash<QString, QRectF> notes;
-    QRectF vertex;                                 ///< the stack parts; empty in a sub graph
+    QRectF vertex;                                 ///< the stack parts; empty in a sub graph and a legacy graph
     QRectF fragment;
     QRectF bounds;                                 ///< everything
 };

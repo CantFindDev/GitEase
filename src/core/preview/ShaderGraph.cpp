@@ -209,6 +209,10 @@ bool isCommonNodeField(const QString &key)
         QStringLiteral("m_SerializedDescriptor"), QStringLiteral("m_Property"),  QStringLiteral("m_Keyword"),
         QStringLiteral("m_Dropdown"),         QStringLiteral("m_DismissedVersion"), QStringLiteral("m_PropertyGuids"),
         QStringLiteral("m_PropertyIds"),      QStringLiteral("m_ActiveSubTarget"),
+        // Shader Graph before 10
+        QStringLiteral("m_GuidSerialized"),   QStringLiteral("m_GroupGuidSerialized"), QStringLiteral("m_NodeVersion"),
+        QStringLiteral("m_SerializableSlots"), QStringLiteral("m_PropertyGuidSerialized"),
+        QStringLiteral("m_KeywordGuidSerialized"), QStringLiteral("m_SerializableSubShaders"),
     };
     return common.contains(key);
 }
@@ -368,6 +372,117 @@ QList<int> shownPortsOf(const ShaderGraphNode &node, const QSet<std::pair<QStrin
     return inputs + outputs;
 }
 
+/// A rectangle written as {x, y, width, height}.
+QRectF rectOf(const QJsonValue &value)
+{
+    const QJsonObject rect = value.toObject();
+    return QRectF(rect.value(QLatin1StringView("x")).toDouble(), rect.value(QLatin1StringView("y")).toDouble(),
+                  rect.value(QLatin1StringView("width")).toDouble(), rect.value(QLatin1StringView("height")).toDouble());
+}
+
+/// A guid Shader Graph before 10 wrote, empty for its all-zero "none".
+QString legacyGuid(const QJsonValue &value)
+{
+    const QString guid = value.isObject() ? value.toObject().value(QLatin1StringView("m_GuidSerialized")).toString() : value.toString();
+    return std::all_of(guid.cbegin(), guid.cend(), [](QChar c) { return c == QLatin1Char('0') || c == QLatin1Char('-'); }) ? QString() : guid;
+}
+
+/// One entry Shader Graph before 10 wrote as {"typeInfo": {"fullName": …}, "JSONnodeData": "<json>"}:
+/// the object inside the string, with its class name put in as `m_Type` like Shader Graph 10 writes it.
+QJsonObject unwrapLegacy(const QJsonValue &entry)
+{
+    const QJsonObject wrapper = entry.toObject();
+    const QJsonValue data = wrapper.value(QLatin1StringView("JSONnodeData"));
+    QJsonObject object = data.isObject() ? data.toObject() : QJsonDocument::fromJson(data.toString().toUtf8()).object();
+    if (!object.isEmpty())
+        object.insert(QStringLiteral("m_Type"), wrapper.value(QLatin1StringView("typeInfo")).toObject().value(QLatin1StringView("fullName")));
+    return object;
+}
+
+/// A graph written by Shader Graph before 10 (Unity 2020.1 and older): one object with every node,
+/// slot, edge and property in a string of its own. Its master node is an ordinary node on the
+/// canvas, so there is no stack.
+ShaderGraph parseLegacy(const QJsonObject &root)
+{
+    ShaderGraph graph;
+    graph.legacy = true;
+    if (!root.value(QLatin1StringView("m_SerializableNodes")).isArray())
+        return graph;
+    graph.ok = true;
+    graph.path = root.value(QLatin1StringView("m_Path")).toString();
+    graph.masterNode = legacyGuid(root.value(QLatin1StringView("m_ActiveOutputNodeGuidSerialized")));
+
+    const auto readInputs = [&](const char *field, const QString &kind) {
+        for (const QJsonValue &entry : root.value(QLatin1StringView(field)).toArray()) {
+            QJsonObject object = unwrapLegacy(entry);
+            if (object.isEmpty())
+                continue;
+            object.insert(QStringLiteral("m_ObjectId"), legacyGuid(object.value(QLatin1StringView("m_Guid"))));
+            graph.inputs.append(inputOf(object, kind));
+        }
+    };
+    readInputs("m_SerializedProperties", QStringLiteral("property"));
+    readInputs("m_SerializedKeywords", QStringLiteral("keyword"));
+
+    for (const QJsonValue &entry : root.value(QLatin1StringView("m_SerializableNodes")).toArray()) {
+        const QJsonObject object = unwrapLegacy(entry);
+        const QString id = object.value(QLatin1StringView("m_GuidSerialized")).toString();
+        if (id.isEmpty() || graph.nodeIndex.contains(id))
+            continue;
+        ShaderGraphNode node;
+        node.id = id;
+        node.type = shortType(object.value(QLatin1StringView("m_Type")).toString());
+        node.title = object.value(QLatin1StringView("m_Name")).toString();
+        node.group = legacyGuid(object.value(QLatin1StringView("m_GroupGuidSerialized")));
+        const QJsonObject drawState = object.value(QLatin1StringView("m_DrawState")).toObject();
+        node.expanded = drawState.value(QLatin1StringView("m_Expanded")).toBool(true);
+        node.rect = rectOf(drawState.value(QLatin1StringView("m_Position")));
+        for (const QJsonValue &slot : object.value(QLatin1StringView("m_SerializableSlots")).toArray()) {
+            if (const QJsonObject port = unwrapLegacy(slot); !port.isEmpty())
+                node.ports.append(portOf(port));
+        }
+        for (const char *field : {"m_PropertyGuidSerialized", "m_KeywordGuidSerialized"}) {
+            if (const QString input = legacyGuid(object.value(QLatin1StringView(field))); !input.isEmpty())
+                node.input = input;
+        }
+        const QJsonObject subGraph = QJsonDocument::fromJson(object.value(QLatin1StringView("m_SerializedSubGraph")).toString().toUtf8()).object();
+        node.subGraphGuid = subGraph.value(QLatin1StringView("subGraph")).toObject().value(QLatin1StringView("guid")).toString();
+        addSettings(object, {}, 0, node.settings);
+        sortSettings(node.settings);
+        if (node.type == QLatin1StringView("PropertyNode")) {
+            if (const ShaderGraphInput *input = graph.input(node.input))
+                node.title = input->name;
+        }
+        graph.subGraph = graph.subGraph || node.type == QLatin1StringView("SubGraphOutputNode");
+        graph.nodeIndex.insert(id, graph.nodes.size());
+        graph.nodes.append(std::move(node));
+    }
+
+    for (const QJsonValue &entry : root.value(QLatin1StringView("m_SerializableEdges")).toArray()) {
+        const QJsonObject edge = unwrapLegacy(entry);
+        const QJsonObject from = edge.value(QLatin1StringView("m_OutputSlot")).toObject();
+        const QJsonObject to = edge.value(QLatin1StringView("m_InputSlot")).toObject();
+        ShaderGraphEdge wire{from.value(QLatin1StringView("m_NodeGUIDSerialized")).toString(), from.value(QLatin1StringView("m_SlotId")).toInt(),
+                             to.value(QLatin1StringView("m_NodeGUIDSerialized")).toString(), to.value(QLatin1StringView("m_SlotId")).toInt()};
+        if (graph.nodeIndex.contains(wire.fromNode) && graph.nodeIndex.contains(wire.toNode))
+            graph.edges.append(wire);
+    }
+
+    for (const QJsonValue &entry : root.value(QLatin1StringView("m_Groups")).toArray()) {
+        const QJsonObject object = entry.toObject();
+        const QJsonObject position = object.value(QLatin1StringView("m_Position")).toObject();
+        graph.groups.append({legacyGuid(object.value(QLatin1StringView("m_GuidSerialized"))), object.value(QLatin1StringView("m_Title")).toString(),
+                             QPointF(position.value(QLatin1StringView("x")).toDouble(), position.value(QLatin1StringView("y")).toDouble())});
+    }
+    for (const QJsonValue &entry : root.value(QLatin1StringView("m_StickyNotes")).toArray()) {
+        const QJsonObject object = entry.toObject();
+        graph.notes.append({legacyGuid(object.value(QLatin1StringView("m_GuidSerialized"))), object.value(QLatin1StringView("m_Title")).toString(),
+                            object.value(QLatin1StringView("m_Content")).toString(), rectOf(object.value(QLatin1StringView("m_Position"))),
+                            legacyGuid(object.value(QLatin1StringView("m_GroupGuidSerialized")))});
+    }
+    return graph;
+}
+
 } // namespace
 
 const ShaderGraphPort *ShaderGraphNode::port(int portId) const
@@ -432,10 +547,8 @@ ShaderGraph ShaderGraphs::parse(const QByteArray &text)
         else
             objects.insert(object.value(QLatin1StringView("m_ObjectId")).toString(), object);
     }
-    if (root.contains(QLatin1StringView("m_SerializableNodes"))) {
-        graph.legacy = true;
-        return graph;
-    }
+    if (root.contains(QLatin1StringView("m_SerializableNodes")))
+        return parts.size() == 1 ? parseLegacy(root) : graph;
     if (!root.value(QLatin1StringView("m_Type")).toString().endsWith(QLatin1StringView("GraphData"))
         || !root.value(QLatin1StringView("m_Nodes")).isArray())
         return graph;
@@ -820,7 +933,7 @@ ShaderGraphLayout ShaderGraphs::layOut(const ShaderGraph &graph, const ShaderGra
         }
         return box;
     };
-    if (!graph.subGraph) {
+    if (!graph.subGraph && !graph.legacy) {
         layout.vertex = layOutStack(graph.vertex, graph.vertex.position);
         QPointF fragmentAt = graph.fragment.position;
         const bool besideEachOther = fragmentAt.x() >= layout.vertex.right() || fragmentAt.x() + metrics.stackWidth <= layout.vertex.left();
@@ -855,7 +968,7 @@ ShaderGraphLayout ShaderGraphs::layOut(const ShaderGraph &graph, const ShaderGra
         layout.bounds = layout.bounds.united(box);
     for (const QRectF &box : std::as_const(layout.notes))
         layout.bounds = layout.bounds.united(box);
-    if (!graph.subGraph)
+    if (!graph.subGraph && !graph.legacy)
         layout.bounds = layout.bounds.united(layout.vertex).united(layout.fragment);
     return layout;
 }

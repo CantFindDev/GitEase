@@ -317,4 +317,131 @@ QByteArray demoShaderGraph(bool changed)
     return text;
 }
 
+namespace {
+
+/// One entry the way Shader Graph before 10 wrote it: the class name beside the object, and the
+/// object itself as a string of JSON.
+QJsonObject wrapped(const QString &type, const QJsonObject &data)
+{
+    return QJsonObject{{QStringLiteral("typeInfo"), QJsonObject{{QStringLiteral("fullName"), type}}},
+                       {QStringLiteral("JSONnodeData"), QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Indented))}};
+}
+
+/// A slot of a graph from before Shader Graph 10.
+QJsonObject legacySlot(const QString &type, int id, const QString &name, bool output, const QJsonValue &value = {})
+{
+    QJsonObject data{{QStringLiteral("m_Id"), id},
+                     {QStringLiteral("m_DisplayName"), name},
+                     {QStringLiteral("m_SlotType"), output ? 1 : 0},
+                     {QStringLiteral("m_Priority"), 2147483647},
+                     {QStringLiteral("m_Hidden"), false},
+                     {QStringLiteral("m_ShaderOutputName"), name}};
+    if (!value.isUndefined())
+        data.insert(QStringLiteral("m_Value"), value);
+    return wrapped(QStringLiteral("UnityEditor.ShaderGraph.") + type, data);
+}
+
+/// A node of a graph from before Shader Graph 10 at `x`, `y`.
+QJsonObject legacyNode(const QString &guid, const QString &type, const QString &name, double x, double y, const QJsonArray &ports,
+                       const QJsonObject &more = {}, const QString &group = QStringLiteral("00000000000000000000000000000000"))
+{
+    QJsonObject data{
+        {QStringLiteral("m_GuidSerialized"), guid},
+        {QStringLiteral("m_GroupGuidSerialized"), group},
+        {QStringLiteral("m_Name"), name},
+        {QStringLiteral("m_NodeVersion"), 0},
+        {QStringLiteral("m_DrawState"),
+         QJsonObject{{QStringLiteral("m_Expanded"), true},
+                     {QStringLiteral("m_Position"), QJsonObject{{QStringLiteral("serializedVersion"), QStringLiteral("2")},
+                                                                {QStringLiteral("x"), x}, {QStringLiteral("y"), y},
+                                                                {QStringLiteral("width"), 130.0}, {QStringLiteral("height"), 100.0}}}}},
+        {QStringLiteral("m_SerializableSlots"), ports},
+        {QStringLiteral("m_Precision"), 0},
+        {QStringLiteral("m_PreviewExpanded"), true},
+        {QStringLiteral("m_CustomColors"), QJsonObject{{QStringLiteral("m_SerializableColors"), QJsonArray()}}},
+    };
+    for (auto it = more.begin(); it != more.end(); ++it)
+        data.insert(it.key(), it.value());
+    return wrapped(QStringLiteral("UnityEditor.ShaderGraph.") + type, data);
+}
+
+/// An edge of a graph from before Shader Graph 10.
+QJsonObject legacyEdge(const QString &from, int fromPort, const QString &to, int toPort)
+{
+    return wrapped(QStringLiteral("UnityEditor.Graphing.Edge"),
+                   QJsonObject{{QStringLiteral("m_OutputSlot"), QJsonObject{{QStringLiteral("m_SlotId"), fromPort}, {QStringLiteral("m_NodeGUIDSerialized"), from}}},
+                               {QStringLiteral("m_InputSlot"), QJsonObject{{QStringLiteral("m_SlotId"), toPort}, {QStringLiteral("m_NodeGUIDSerialized"), to}}}});
+}
+
+/// A vector value {x, y, z, w}.
+QJsonObject legacyVector(double x, double y, double z, double w)
+{
+    return QJsonObject{{QStringLiteral("x"), x}, {QStringLiteral("y"), y}, {QStringLiteral("z"), z}, {QStringLiteral("w"), w}};
+}
+
+} // namespace
+
+QByteArray legacyShaderGraph(double multiplyB, bool twoSided)
+{
+    const QString tint = QStringLiteral("4f6e0a1b2c3d4e5f60718293a4b5c6d7");
+    const QString group = QStringLiteral("9a8b7c6d5e4f30211203f4e5d6c7b8a9");
+    const QJsonObject color{{QStringLiteral("x"), 0.5}, {QStringLiteral("y"), 0.5}, {QStringLiteral("z"), 0.5}};
+    const QJsonObject root{
+        {QStringLiteral("m_SerializedProperties"),
+         QJsonArray{wrapped(QStringLiteral("UnityEditor.ShaderGraph.Internal.ColorShaderProperty"),
+                            QJsonObject{{QStringLiteral("m_Guid"), QJsonObject{{QStringLiteral("m_GuidSerialized"), tint}}},
+                                        {QStringLiteral("m_Name"), QStringLiteral("Tint")},
+                                        {QStringLiteral("m_DefaultReferenceName"), QStringLiteral("Color_A1B2C3")},
+                                        {QStringLiteral("m_OverrideReferenceName"), QStringLiteral("_Tint")},
+                                        {QStringLiteral("m_Value"), QJsonObject{{QStringLiteral("r"), 1.0}, {QStringLiteral("g"), 0.5},
+                                                                                {QStringLiteral("b"), 0.0}, {QStringLiteral("a"), 1.0}}},
+                                        {QStringLiteral("m_ColorMode"), 0}})}},
+        {QStringLiteral("m_SerializedKeywords"), QJsonArray()},
+        {QStringLiteral("m_SerializableNodes"),
+         QJsonArray{
+             legacyNode(QStringLiteral("master"), QStringLiteral("PBRMasterNode"), QStringLiteral("PBR Master"), 0, 0,
+                        QJsonArray{legacySlot(QStringLiteral("PositionMaterialSlot"), 9, QStringLiteral("Vertex Position"), false),
+                                   legacySlot(QStringLiteral("ColorRGBMaterialSlot"), 0, QStringLiteral("Albedo"), false, color),
+                                   legacySlot(QStringLiteral("Vector1MaterialSlot"), 2, QStringLiteral("Metallic"), false, 0.0)},
+                        QJsonObject{{QStringLiteral("m_SerializableSubShaders"),
+                                     QJsonArray{wrapped(QStringLiteral("UnityEditor.Rendering.Universal.UniversalPBRSubShader"), {})}},
+                                    {QStringLiteral("m_SurfaceType"), 0},
+                                    {QStringLiteral("m_Model"), 1},
+                                    {QStringLiteral("m_TwoSided"), twoSided}}),
+             legacyNode(QStringLiteral("multiply"), QStringLiteral("MultiplyNode"), QStringLiteral("Multiply"), -400, 0,
+                        QJsonArray{legacySlot(QStringLiteral("DynamicValueMaterialSlot"), 0, QStringLiteral("A"), false, legacyVector(0, 0, 0, 0)),
+                                   legacySlot(QStringLiteral("DynamicValueMaterialSlot"), 1, QStringLiteral("B"), false, legacyVector(multiplyB, 2, 2, 2)),
+                                   legacySlot(QStringLiteral("DynamicValueMaterialSlot"), 2, QStringLiteral("Out"), true, legacyVector(0, 0, 0, 0))},
+                        {}, group),
+             legacyNode(QStringLiteral("prop-node"), QStringLiteral("PropertyNode"), QStringLiteral("Property"), -700, 0,
+                        QJsonArray{legacySlot(QStringLiteral("Vector4MaterialSlot"), 0, QStringLiteral("Tint"), true, legacyVector(0, 0, 0, 0))},
+                        QJsonObject{{QStringLiteral("m_PropertyGuidSerialized"), tint}}, group),
+         }},
+        {QStringLiteral("m_Groups"),
+         QJsonArray{QJsonObject{{QStringLiteral("m_GuidSerialized"), group},
+                                {QStringLiteral("m_Title"), QStringLiteral("Tinting")},
+                                {QStringLiteral("m_Position"), QJsonObject{{QStringLiteral("x"), -720.0}, {QStringLiteral("y"), -40.0}}}}}},
+        {QStringLiteral("m_StickyNotes"),
+         QJsonArray{QJsonObject{{QStringLiteral("m_GuidSerialized"), QStringLiteral("5d4c3b2a19f8e7d6c5b4a39281706f5e")},
+                                {QStringLiteral("m_GroupGuidSerialized"), QStringLiteral("00000000000000000000000000000000")},
+                                {QStringLiteral("m_Title"), QStringLiteral("Remember")},
+                                {QStringLiteral("m_Content"), QStringLiteral("Keep the tint subtle")},
+                                {QStringLiteral("m_TextSize"), 0},
+                                {QStringLiteral("m_Theme"), 0},
+                                {QStringLiteral("m_Position"), QJsonObject{{QStringLiteral("serializedVersion"), QStringLiteral("2")},
+                                                                           {QStringLiteral("x"), -700.0}, {QStringLiteral("y"), 300.0},
+                                                                           {QStringLiteral("width"), 200.0}, {QStringLiteral("height"), 160.0}}}}}},
+        {QStringLiteral("m_SerializableEdges"),
+         QJsonArray{legacyEdge(QStringLiteral("prop-node"), 0, QStringLiteral("multiply"), 0),
+                    legacyEdge(QStringLiteral("multiply"), 2, QStringLiteral("master"), 0),
+                    legacyEdge(QStringLiteral("gone"), 0, QStringLiteral("master"), 2)}},
+        {QStringLiteral("m_PreviewData"), QJsonObject{{QStringLiteral("serializedMesh"), QJsonObject{}}}},
+        {QStringLiteral("m_Path"), QStringLiteral("Shader Graphs")},
+        {QStringLiteral("m_ConcretePrecision"), 0},
+        {QStringLiteral("m_ActiveOutputNodeGuidSerialized"), QStringLiteral("master")},
+    };
+    return QJsonDocument(root).toJson(QJsonDocument::Indented);
+}
+
+
 } // namespace gitease::test
