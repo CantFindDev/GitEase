@@ -231,6 +231,149 @@ Material:
         QVERIFY(ui::SurfaceMap::make(leaves, {}).isNull());
     }
 
+    void unityMaterialsKeepSpecularDetailAndCoat()
+    {
+        // Built-in Standard (Specular setup), shader 45 of Unity's own: the colour comes from the map
+        // alone, smoothness from its alpha scaled by _GlossMapScale; a leftover metallic map is unused.
+        const core::UnityMaterial builtIn = core::UnityMaterials::parse(
+            "Material:\n  m_Shader: {fileID: 45, guid: 0000000000000000f000000000000000, type: 0}\n"
+            "  m_ShaderKeywords: _DETAIL_MULX2 _SPECGLOSSMAP\n  m_SavedProperties:\n    m_TexEnvs:\n"
+            "    - _DetailAlbedoMap:\n        m_Texture: {fileID: 2800000, guid: d1, type: 3}\n        m_Scale: {x: 4, y: 4}\n"
+            "        m_Offset: {x: 0, y: 0}\n"
+            "    - _DetailMask:\n        m_Texture: {fileID: 2800000, guid: d2, type: 3}\n"
+            "    - _DetailNormalMap:\n        m_Texture: {fileID: 2800000, guid: d3, type: 3}\n"
+            "    - _MetallicGlossMap:\n        m_Texture: {fileID: 2800000, guid: 01d0, type: 3}\n"
+            "    - _SpecGlossMap:\n        m_Texture: {fileID: 2800000, guid: 5151, type: 3}\n"
+            "    m_Floats:\n    - _DetailNormalMapScale: 0.5\n    - _GlossMapScale: 0.7\n    - _WorkflowMode: 1\n"
+            "    m_Colors:\n    - _SpecColor: {r: 1, g: 0, b: 0, a: 1}\n");
+        QCOMPARE(builtIn.shaderFileId, qint64(45));
+        QVERIFY(builtIn.specular);
+        QCOMPARE(builtIn.specularMap.guid, QStringLiteral("5151"));
+        QCOMPARE(builtIn.specularColor, (core::UnityColor{1, 1, 1, 1}));
+        QVERIFY(builtIn.specularSmoothness);
+        QCOMPARE(builtIn.smoothnessRange, QPointF(0, 0.7));
+        QVERIFY(builtIn.metallicMap.guid.isEmpty());
+        QCOMPARE(builtIn.detailAlbedoMap.guid, QStringLiteral("d1"));
+        QCOMPARE(builtIn.detailAlbedoMap.scale, QPointF(4, 4));
+        QCOMPARE(builtIn.detailNormalMap.guid, QStringLiteral("d3"));
+        QCOMPARE(builtIn.detailNormalScale, 0.5);
+        QCOMPARE(builtIn.detailMask.guid, QStringLiteral("d2"));
+        QCOMPARE(builtIn.detailMaskChannel, 3);
+        QVERIFY(!builtIn.hdrpDetail);
+
+        // URP Lit says Specular with _WorkflowMode 0 and keeps _SpecColor without a map; without its
+        // detail keyword the detail map is not drawn. Complex Lit's clear coat.
+        const core::UnityMaterial urp = core::UnityMaterials::parse(
+            "Material:\n  m_Shader: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}\n"
+            "  m_ValidKeywords:\n  - _SPECULAR_SETUP\n  m_SavedProperties:\n    m_TexEnvs:\n"
+            "    - _DetailAlbedoMap:\n        m_Texture: {fileID: 2800000, guid: d1, type: 3}\n"
+            "    m_Floats:\n    - _ClearCoat: 1\n    - _ClearCoatMask: 0.6\n    - _ClearCoatSmoothness: 0.9\n"
+            "    - _WorkflowMode: 0\n    m_Colors:\n    - _SpecColor: {r: 0.5, g: 0.5, b: 0, a: 1}\n");
+        QVERIFY(urp.specular);
+        QCOMPARE(urp.specularColor, (core::UnityColor{0.5, 0.5, 0, 1}));
+        QVERIFY(urp.detailAlbedoMap.guid.isEmpty());
+        QCOMPARE(urp.coat, 0.6);
+        QCOMPARE(urp.coatSmoothness, 0.9);
+
+        // HDRP: one detail map, masked by the mask map's blue, its tiling on top of the base map's.
+        const core::UnityMaterial hdrp = core::UnityMaterials::parse(
+            "Material:\n  m_ValidKeywords:\n  - _DETAIL_MAP\n  - _MASKMAP\n  m_SavedProperties:\n    m_TexEnvs:\n"
+            "    - _DetailMap:\n        m_Texture: {fileID: 2800000, guid: d0d0, type: 3}\n"
+            "    - _MaskMap:\n        m_Texture: {fileID: 2800000, guid: eeee, type: 3}\n"
+            "    m_Floats:\n    - _CoatMask: 0.3\n    - _DetailSmoothnessScale: 0.4\n    - _MaterialID: 1\n");
+        QVERIFY(!hdrp.specular);
+        QVERIFY(hdrp.hdrpDetail);
+        QVERIFY(hdrp.detailFollowsBase);
+        QCOMPARE(hdrp.detailMask.guid, QStringLiteral("eeee"));
+        QCOMPARE(hdrp.detailMaskChannel, 2);
+        QCOMPARE(hdrp.detailSmoothnessScale, 0.4);
+        QCOMPARE(hdrp.coat, 0.3);
+
+        // A texture's .meta: a greyscale picture made into a normal map, and green turned over.
+        const core::UnityTextureImport bump = core::UnityMaterials::textureImport(
+            "TextureImporter:\n  mipmaps:\n    mipMapMode: 0\n  bumpmap:\n    convertToNormalMap: 1\n    heightScale: 0.1\n"
+            "  textureType: 1\n  flipGreenChannel: 1\n");
+        QVERIFY(bump.normalMap && bump.fromGreyscale && bump.flipGreen);
+        QCOMPARE(bump.bumpiness, 0.1);
+        const core::UnityTextureImport plain = core::UnityMaterials::textureImport(
+            "TextureImporter:\n  bumpmap:\n    convertToNormalMap: 1\n  textureType: 0\n  flipGreenChannel: 1\n");
+        QVERIFY(!plain.normalMap && !plain.fromGreyscale && !plain.flipGreen);
+    }
+
+    void unityDetailAndNormalMapsAreMade()
+    {
+        QTemporaryDir dir;
+        const auto save = [&dir](const QString &name, QRgb fill, const QByteArray &meta = {}) {
+            QImage image(4, 4, QImage::Format_ARGB32);
+            image.fill(fill);
+            const QString file = dir.filePath(name);
+            if (!image.save(file))
+                return QString();
+            if (!meta.isEmpty()) {
+                QFile out(file + QStringLiteral(".meta"));
+                if (!out.open(QIODevice::WriteOnly) || out.write(meta) != meta.size())
+                    return QString();
+            }
+            return file;
+        };
+        const QHash<QString, QString> assets{
+            {QStringLiteral("ba5e"), save(QStringLiteral("base.png"), qRgba(100, 100, 100, 200))},
+            {QStringLiteral("ffff"), save(QStringLiteral("white.png"), qRgba(255, 255, 255, 255))},
+            {QStringLiteral("8888"), save(QStringLiteral("grey.png"), qRgba(128, 128, 128, 255))},
+            {QStringLiteral("0a0a"), save(QStringLiteral("nomask.png"), qRgba(0, 0, 0, 0))},
+            {QStringLiteral("a0a0"), save(QStringLiteral("normal.png"), qRgb(128, 200, 255), "textureType: 1\nflipGreenChannel: 1\n")},
+            {QStringLiteral("f1a7"), save(QStringLiteral("flat.png"), qRgb(128, 128, 255), "textureType: 1\n")},
+            {QStringLiteral("4e16"), save(QStringLiteral("height.png"), qRgb(90, 90, 90), "textureType: 1\nconvertToNormalMap: 1\n")}};
+        for (const QString &file : assets)
+            QVERIFY(!file.isEmpty());
+        const auto material = [](const QByteArray &textures, const QByteArray &keywords = "_DETAIL_MULX2") {
+            return core::UnityMaterials::parse("Material:\n  m_ShaderKeywords: " + keywords + "\n  m_SavedProperties:\n    m_TexEnvs:\n"
+                                               + textures);
+        };
+        const auto slot = [](const char *name, const char *guid) {
+            return QByteArray("    - ") + name + ":\n        m_Texture: {fileID: 2800000, guid: " + guid + ", type: 3}\n";
+        };
+
+        // White detail doubles the colour, grey leaves it as it is, and the mask's alpha holds it
+        // back; the base map's alpha stays.
+        const core::UnityMaterial doubled = material(slot("_MainTex", "ba5e") + slot("_DetailAlbedoMap", "ffff"));
+        QVERIFY(ui::SurfaceMap::needed(doubled));
+        const QImage brighter = ui::SurfaceMap::base(doubled, assets);
+        QCOMPARE(brighter.size(), QSize(4, 4));
+        QCOMPARE(qRed(brighter.pixel(1, 1)), 200);
+        QCOMPARE(qAlpha(brighter.pixel(1, 1)), 200);
+        const QImage same = ui::SurfaceMap::base(material(slot("_MainTex", "ba5e") + slot("_DetailAlbedoMap", "8888")), assets);
+        QVERIFY(std::abs(qRed(same.pixel(2, 2)) - 100) <= 1);
+        const QImage masked = ui::SurfaceMap::base(
+            material(slot("_MainTex", "ba5e") + slot("_DetailAlbedoMap", "ffff") + slot("_DetailMask", "0a0a")), assets);
+        QCOMPARE(qRed(masked.pixel(0, 3)), 100);
+        // Tiled four times across: the made picture is big enough to show it.
+        QByteArray tiled = slot("_DetailAlbedoMap", "ffff");
+        tiled += "        m_Scale: {x: 4, y: 4}\n";
+        QCOMPARE(ui::SurfaceMap::base(material(slot("_MainTex", "ba5e") + tiled), assets).size(), QSize(16, 16));
+        QVERIFY(ui::SurfaceMap::base(material(slot("_MainTex", "ba5e")), assets).isNull());
+
+        // Normal maps: one Qt can read as it is is left alone; green turned over is turned back.
+        QVERIFY(ui::SurfaceMap::normal(material(slot("_BumpMap", "f1a7")), assets).isNull());
+        const QImage flipped = ui::SurfaceMap::normal(material(slot("_BumpMap", "a0a0")), assets);
+        QVERIFY(!flipped.isNull());
+        QVERIFY(qGreen(flipped.pixel(1, 1)) < 128);
+        // A flat height picture makes a flat normal map.
+        const QImage fromHeight = ui::SurfaceMap::normal(material(slot("_BumpMap", "4e16")), assets);
+        QCOMPARE(fromHeight.pixel(1, 1), qRgb(128, 128, 255));
+        // A detail normal over a flat one: the detail's tilt shows.
+        const QImage detailed = ui::SurfaceMap::normal(material(slot("_BumpMap", "f1a7") + slot("_DetailNormalMap", "a0a0")), assets);
+        QVERIFY(qGreen(detailed.pixel(1, 1)) < 128);
+
+        // Specular: green is the smoothness, from the specular map's alpha.
+        const core::UnityMaterial specular = core::UnityMaterials::parse(
+            "Material:\n  m_Shader: {fileID: 45, guid: 0000000000000000f000000000000000, type: 0}\n  m_SavedProperties:\n"
+            "    m_TexEnvs:\n" + slot("_SpecGlossMap", "ba5e") + "    m_Floats:\n    - _GlossMapScale: 1\n");
+        const QImage gloss = ui::SurfaceMap::make(specular, assets);
+        QCOMPARE(qGreen(gloss.pixel(1, 1)), 200);
+        QCOMPARE(qRed(gloss.pixel(1, 1)), 0);
+    }
+
     void initTestCase();
 
     void markdownIsOfferedRenderedAndRemembered();
@@ -240,6 +383,7 @@ Material:
     void modelsOpenAgainAndAgainWithoutTrouble();
     void materialsShowOnABallInEveryMode();
     void modelsWearTheirUnityMaterials();
+    void specularAndDetailedMaterialsShowOnABall();
     void skinnedFbxModelsStandWhereTheFilePutsThem();
     void animationsArePosedFromOutside();
     void theAnimationBarPlaysBothSidesTogether();
@@ -996,6 +1140,65 @@ void TestPreview::aHugeLineDoesNotFreezeTheViewer()
     QVERIFY2(took.elapsed() < 1500, qPrintable(QStringLiteral("took %1 ms").arg(took.elapsed())));
     QVERIFY(view.toPlainText().size() < 10000);
     QVERIFY(view.toPlainText().contains(QStringLiteral("m_Name: Exo2")));
+}
+
+void TestPreview::specularAndDetailedMaterialsShowOnABall()
+{
+    // A Specular workflow material is drawn with Qt's specular-glossy material, a metallic one with
+    // its detail albedo laid over the base map in the background. Saves a picture when GITEASE_SHOTS
+    // names a folder.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QImage checker(64, 64, QImage::Format_ARGB32);
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x)
+            checker.setPixel(x, y, ((x / 8 + y / 8) % 2) ? qRgba(200, 200, 200, 255) : qRgba(40, 40, 40, 120));
+    QImage stripes(16, 16, QImage::Format_RGB32);
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x)
+            stripes.setPixel(x, y, x < 8 ? qRgb(255, 255, 255) : qRgb(40, 40, 40));
+    QVERIFY(checker.save(dir.filePath(QStringLiteral("checker.png"))));
+    QVERIFY(stripes.save(dir.filePath(QStringLiteral("stripes.png"))));
+    const QHash<QString, QString> assets{{QStringLiteral("c0c0"), dir.filePath(QStringLiteral("checker.png"))},
+                                         {QStringLiteral("5757"), dir.filePath(QStringLiteral("stripes.png"))}};
+    const core::UnityMaterial detailed = core::UnityMaterials::parse(
+        "Material:\n  m_ShaderKeywords: _DETAIL_MULX2\n  m_SavedProperties:\n    m_TexEnvs:\n"
+        "    - _MainTex:\n        m_Texture: {fileID: 2800000, guid: c0c0, type: 3}\n"
+        "    - _DetailAlbedoMap:\n        m_Texture: {fileID: 2800000, guid: 5757, type: 3}\n        m_Scale: {x: 6, y: 6}\n"
+        "    m_Floats:\n    - _Glossiness: 0.6\n");
+    const core::UnityMaterial specular = core::UnityMaterials::parse(
+        "Material:\n  m_Shader: {fileID: 45, guid: 0000000000000000f000000000000000, type: 0}\n  m_SavedProperties:\n"
+        "    m_TexEnvs:\n    - _SpecGlossMap:\n        m_Texture: {fileID: 2800000, guid: c0c0, type: 3}\n"
+        "    m_Floats:\n    - _GlossMapScale: 1\n    m_Colors:\n    - _Color: {r: 0.2, g: 0.3, b: 0.8, a: 1}\n");
+    QVERIFY(specular.specular);
+
+    ui::ModelCompareView view;
+    view.resize(720, 420);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.showMaterials(detailed, specular, assets, QStringLiteral("before"), QStringLiteral("now"));
+    QQuickItem *root = view.findChild<QQuickWidget *>()->rootObject();
+    QVERIFY(root);
+    const auto shownKinds = [root] {
+        QStringList kinds;
+        for (QQuick3DModel *model : root->findChildren<QQuick3DModel *>()) {
+            QQmlListProperty<QQuick3DMaterial> materials = model->materials();
+            QQuick3DMaterial *first = materials.count(&materials) > 0 ? materials.at(&materials, 0) : nullptr;
+            if (model->visible() && first)
+                kinds << QString::fromLatin1(first->metaObject()->className()).section(QLatin1Char('_'), 0, 0);
+        }
+        return kinds;
+    };
+    QTRY_VERIFY(shownKinds().contains(QStringLiteral("SpecularLookMaterial")));
+    QVERIFY(shownKinds().contains(QStringLiteral("LookMaterial")));
+    // The made base map, with the detail over it, replaces the file's.
+    QTRY_VERIFY(root->property("beforeSphere").toMap().value(QStringLiteral("baseMap")).toUrl().toLocalFile()
+                != dir.filePath(QStringLiteral("checker.png")));
+    QTRY_VERIFY(!root->property("afterSphere").toMap().value(QStringLiteral("surfaceMap")).toUrl().isEmpty());
+    QTest::qWait(500);
+    if (const QString shots = qEnvironmentVariable("GITEASE_SHOTS"); !shots.isEmpty())
+        view.grab().save(QDir(shots).filePath(QStringLiteral("material-specular-detail.png")));
+    view.clear();
 }
 
 QTEST_MAIN(TestPreview)

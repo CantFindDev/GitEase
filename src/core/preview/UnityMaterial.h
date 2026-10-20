@@ -43,7 +43,10 @@ struct UnityShader {
     QString smoothness;
     QString metallicMap;
     QString smoothnessMap;      ///< the texture wired into Smoothness: the metallic map's alpha when it is the same one
-    bool cutout = false;        ///< pixels under the alpha clip threshold are left out
+    bool specular = false;      ///< the Specular workflow: a specular colour in place of metallic
+    QString specularColor;      ///< the colour wired into Specular
+    QString specularMap;        ///< the texture wired into Specular
+    bool cutout = false;       ///< pixels under the alpha clip threshold are left out
     bool doubleSided = false;   ///< both faces are drawn
     QHash<QString, UnityColor> colors;   ///< every colour's default, by property name
     QHash<QString, QString> textures;    ///< every texture's default asset id; empty for none
@@ -58,7 +61,8 @@ struct UnityMaterial {
     bool ok = false;            ///< the text read as a Unity material
     QString name;
     QString shaderGuid;         ///< the shader's asset id; empty or all zeros for Unity's built-in ones
-    bool unlit = false;         ///< its shader draws without light
+    qint64 shaderFileId = 0;    ///< which of Unity's built-in shaders: 45 is Standard (Specular setup)
+    bool unlit = false;       ///< its shader draws without light
     double opacity = 1.0;       ///< 1 opaque; less for a see-through shader
     UnityColor baseColor;
     UnityTexture baseMap;
@@ -80,7 +84,30 @@ struct UnityMaterial {
     UnityTexture occlusionMap;            ///< _OcclusionMap, read from its green
     UnityTexture heightMap;               ///< _ParallaxMap, read from its green
     double height = 0.0;                  ///< how deep the height map looks (_Parallax)
-    bool transparent = false;             ///< drawn see-through by its alpha
+    /// The Specular workflow (Built-in "Standard (Specular setup)", URP Lit's _WorkflowMode 0, HDRP
+    /// Lit's Specular Color type): the surface's shine has a colour of its own instead of metallic.
+    bool specular = false;
+    UnityColor specularColor{0.2, 0.2, 0.2, 1.0};
+    UnityTexture specularMap;             ///< _SpecGlossMap (smoothness in alpha) or HDRP's _SpecularColorMap
+    bool specularSmoothness = false;      ///< the specular map's alpha is the smoothness
+    /// Detail maps, laid over the surface at their own tiling where the detail mask lets them:
+    /// Built-in and URP's _DetailAlbedoMap and _DetailNormalMap, or HDRP's one _DetailMap (grey
+    /// albedo in red, the normal's y in green, smoothness in blue, its x in alpha).
+    UnityTexture detailAlbedoMap;
+    UnityTexture detailNormalMap;
+    bool hdrpDetail = false;              ///< detailAlbedoMap is HDRP's _DetailMap, which holds all three
+    bool detailFollowsBase = false;       ///< the detail tiling applies on top of the base map's (HDRP)
+    double detailAlbedoScale = 1.0;
+    double detailNormalScale = 1.0;
+    double detailSmoothnessScale = 1.0;
+    UnityTexture detailMask;              ///< where the details show; everywhere when empty
+    int detailMaskChannel = 3;            ///< 0 red .. 3 alpha: _DetailMask's alpha, HDRP's mask map blue
+    /// A clear coat over the surface: URP Complex Lit's _ClearCoatMask, HDRP's _CoatMask; the map's red
+    /// scales it.
+    double coat = 0.0;
+    double coatSmoothness = 1.0;
+    UnityTexture coatMap;
+    bool transparent = false;            ///< drawn see-through by its alpha
     bool cutout = false;                  ///< pixels whose alpha is under `cutoff` are left out
     double cutoff = 0.5;
     bool doubleSided = false;             ///< both faces are drawn
@@ -89,6 +116,14 @@ struct UnityMaterial {
     QHash<QString, UnityColor> colors;     ///< every colour the file lists, by property name
     QHash<QString, UnityTexture> textures; ///< every texture slot, set or not
     QHash<QString, double> floats;         ///< every number
+};
+
+/// How a texture's .meta says Unity imports it, where that changes how it is drawn.
+struct UnityTextureImport {
+    bool normalMap = false;     ///< imported as a normal map (textureType 1)
+    bool fromGreyscale = false; ///< a greyscale height picture Unity turns into a normal map
+    double bumpiness = 0.25;    ///< how strong that normal map is (heightScale)
+    bool flipGreen = false;     ///< the normal map's green is turned over (DirectX style)
 };
 
 /// Reading Unity materials and finding their textures. The reading is pure; the search reads files.
@@ -108,6 +143,8 @@ public:
     /// The materials a model's .meta text assigns by hand ("externalObjects"): asset id by the
     /// material's name in the model file.
     static QHash<QString, QString> modelMaterials(const QByteArray &metaText);
+    /// How the texture .meta text `metaText` imports its picture.
+    static UnityTextureImport textureImport(const QByteArray &metaText);
     /// The asset id ("guid: ...") a .meta file's text gives its asset, or empty.
     static QString guidOfMeta(const QByteArray &metaText);
     /// Every asset under `root` by the id its .meta gives it (absolute paths), skipping .git and

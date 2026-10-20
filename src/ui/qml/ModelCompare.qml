@@ -25,7 +25,8 @@ Item {
     property bool lit: true
     // A material shown on a sphere instead of a model (a Unity .mat): an object with baseColor,
     // baseMap, tiling, offset, normalMap, normalStrength, emission, emissionMap, metalness,
-    // roughness, unlit and opacity; null for a model.
+    // roughness, unlit and opacity, and for the Specular workflow specular, specularColor,
+    // specularMap and glossiness; null for a model.
     property var beforeSphere: null
     property var afterSphere: null
     // The bones of a skinned model, drawn over it in boneColor.
@@ -179,6 +180,7 @@ Item {
     component LookMaterial: PrincipledMaterial {
         id: lookMaterial
         property var look: ({})
+        readonly property bool isSpecular: false
         readonly property bool hasSurface: !!look.surfaceMap
         lighting: root.lit && !look.unlit ? PrincipledMaterial.FragmentLighting : PrincipledMaterial.NoLighting
         baseColor: look.baseColor || "white"
@@ -204,6 +206,10 @@ Item {
                  : look.alphaMode === "mask" ? PrincipledMaterial.Mask : PrincipledMaterial.Opaque
         alphaCutoff: look.cutoff !== undefined ? look.cutoff : 0.5
         cullMode: look.doubleSided ? Material.NoCulling : Material.BackFaceCulling
+        clearcoatAmount: look.coat || 0
+        clearcoatRoughnessAmount: look.coatRoughness || 0
+        clearcoatMap: look.coatMap ? coatTexture : null
+        clearcoatChannel: Material.R
         Texture {
             id: baseTexture
             source: lookMaterial.look.baseMap || ""
@@ -232,10 +238,69 @@ Item {
             base: baseTexture
             source: lookMaterial.look.heightMap || ""
         }
+        MapTexture {
+            id: coatTexture
+            base: baseTexture
+            source: lookMaterial.look.coatMap || ""
+        }
     }
     Component {
         id: lookMaterialMaker
         LookMaterial {}
+    }
+
+    // The same for Unity's Specular workflow: the shine has a colour of its own (specularColor,
+    // specularMap) and its sharpness is glossiness, read from the made picture's green.
+    component SpecularLookMaterial: SpecularGlossyMaterial {
+        id: specularMaterial
+        property var look: ({})
+        readonly property bool isSpecular: true
+        readonly property bool hasSurface: !!look.surfaceMap
+        lighting: root.lit && !look.unlit ? SpecularGlossyMaterial.FragmentLighting : SpecularGlossyMaterial.NoLighting
+        albedoColor: look.baseColor || "white"
+        albedoMap: look.baseMap ? albedoTexture : null
+        specularColor: look.specularColor || Qt.rgba(0.2, 0.2, 0.2, 1)
+        specularMap: look.specularMap ? specularTexture : null
+        glossiness: hasSurface ? 1 : (look.glossiness !== undefined ? look.glossiness : 0.5)
+        glossinessMap: hasSurface ? glossTexture : null
+        glossinessChannel: Material.G
+        occlusionMap: hasSurface ? glossTexture : null
+        occlusionChannel: Material.B
+        occlusionAmount: 1
+        normalMap: look.normalMap ? specularNormalTexture : null
+        normalStrength: look.normalStrength !== undefined ? look.normalStrength : 1
+        heightMap: look.heightMap ? specularHeightTexture : null
+        heightChannel: Material.G
+        heightAmount: look.height || 0
+        emissiveFactor: look.emission ? Qt.vector3d(look.emission.r, look.emission.g, look.emission.b) : Qt.vector3d(0, 0, 0)
+        emissiveMap: look.emissionMap ? specularEmissionTexture : null
+        opacity: look.opacity !== undefined ? look.opacity : 1
+        alphaMode: look.alphaMode === "blend" ? SpecularGlossyMaterial.Blend
+                 : look.alphaMode === "mask" ? SpecularGlossyMaterial.Mask : SpecularGlossyMaterial.Opaque
+        alphaCutoff: look.cutoff !== undefined ? look.cutoff : 0.5
+        cullMode: look.doubleSided ? Material.NoCulling : Material.BackFaceCulling
+        clearcoatAmount: look.coat || 0
+        clearcoatRoughnessAmount: look.coatRoughness || 0
+        clearcoatMap: look.coatMap ? specularCoatTexture : null
+        clearcoatChannel: Material.R
+        Texture {
+            id: albedoTexture
+            source: specularMaterial.look.baseMap || ""
+            scaleU: specularMaterial.look.tiling ? specularMaterial.look.tiling.x : 1
+            scaleV: specularMaterial.look.tiling ? specularMaterial.look.tiling.y : 1
+            positionU: specularMaterial.look.offset ? specularMaterial.look.offset.x : 0
+            positionV: specularMaterial.look.offset ? specularMaterial.look.offset.y : 0
+        }
+        MapTexture { id: specularTexture; base: albedoTexture; source: specularMaterial.look.specularMap || "" }
+        MapTexture { id: glossTexture; base: albedoTexture; source: specularMaterial.look.surfaceMap || "" }
+        MapTexture { id: specularNormalTexture; base: albedoTexture; source: specularMaterial.look.normalMap || "" }
+        MapTexture { id: specularHeightTexture; base: albedoTexture; source: specularMaterial.look.heightMap || "" }
+        MapTexture { id: specularEmissionTexture; base: albedoTexture; source: specularMaterial.look.emissionMap || "" }
+        MapTexture { id: specularCoatTexture; base: albedoTexture; source: specularMaterial.look.coatMap || "" }
+    }
+    Component {
+        id: specularLookMaterialMaker
+        SpecularLookMaterial {}
     }
 
     // One side: a scene of its own with a camera that follows the shared numbers.
@@ -291,9 +356,14 @@ Item {
                 for (const material of entry.materials) {
                     const look = material ? side.looks[material.objectName] : undefined
                     if (look) {
+                        // Made again when the material changed workflow (Metallic or Specular).
                         let made = side.lookMaterials[material.objectName]
+                        if (made && made.isSpecular !== !!look.specular) {
+                            made.destroy()
+                            made = undefined
+                        }
                         if (!made) {
-                            made = lookMaterialMaker.createObject(loader, {look: look})
+                            made = (look.specular ? specularLookMaterialMaker : lookMaterialMaker).createObject(loader, {look: look})
                             side.lookMaterials[material.objectName] = made
                         } else {
                             made.look = look
@@ -397,9 +467,13 @@ Item {
             Model {
                 visible: side.hasSphere
                 source: "#Sphere"
-                materials: [root.useMaterials ? sphereMaterial : clay]
+                materials: [!root.useMaterials ? clay : side.hasSphere && side.sphere.specular ? sphereSpecular : sphereMaterial]
                 LookMaterial {
                     id: sphereMaterial
+                    look: side.sphere || ({})
+                }
+                SpecularLookMaterial {
+                    id: sphereSpecular
                     look: side.sphere || ({})
                 }
             }

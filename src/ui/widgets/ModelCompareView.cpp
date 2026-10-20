@@ -72,7 +72,8 @@ bool s_playing = true;
 // What the scene needs to draw a Unity material (on a ball or on a model's part), with each texture
 // found through its id; a texture that isn't in the project (or isn't a picture Qt reads) is left off.
 // With `surface`, the metallic, smoothness and occlusion maps are made into the one picture Qt reads
-// them from (SurfaceMap), which reads files: only off the GUI thread.
+// them from, and the detail maps laid over the base and normal maps (SurfaceMap), which reads
+// files: only off the GUI thread.
 QVariantMap lookOf(const core::UnityMaterial &material, const QHash<QString, QString> &assets, bool surface)
 {
     const auto picture = [&assets](const core::UnityTexture &texture) -> QVariant {
@@ -101,14 +102,31 @@ QVariantMap lookOf(const core::UnityMaterial &material, const QHash<QString, QSt
                                                                  : QStringLiteral("opaque"));
     map.insert(QStringLiteral("cutoff"), material.cutoff);
     map.insert(QStringLiteral("doubleSided"), material.doubleSided);
+    map.insert(QStringLiteral("specular"), material.specular);
+    map.insert(QStringLiteral("specularColor"), colour(material.specularColor));
+    map.insert(QStringLiteral("specularMap"), picture(material.specularMap));
+    map.insert(QStringLiteral("glossiness"), material.smoothness);
+    map.insert(QStringLiteral("coat"), material.coat);
+    map.insert(QStringLiteral("coatRoughness"), 1.0 - material.coatSmoothness);
+    map.insert(QStringLiteral("coatMap"), picture(material.coatMap));
     if (surface) {
-        const QImage made = SurfaceMap::make(material, assets);
-        QByteArray png;
-        QBuffer buffer(&png);
-        if (!made.isNull() && buffer.open(QIODevice::WriteOnly) && made.save(&buffer, "PNG")) {
-            if (const QString file = core::PreviewFiles::store(png, QStringLiteral("png")); !file.isEmpty())
-                map.insert(QStringLiteral("surfaceMap"), QUrl::fromLocalFile(file));
-        }
+        // Each made picture is stored as a file for Qt's Texture to read, under `key`.
+        const auto keep = [&map](const QImage &made, const char *key) {
+            QByteArray png;
+            QBuffer buffer(&png);
+            if (made.isNull() || !buffer.open(QIODevice::WriteOnly) || !made.save(&buffer, "PNG"))
+                return false;
+            const QString file = core::PreviewFiles::store(png, QStringLiteral("png"));
+            if (file.isEmpty())
+                return false;
+            map.insert(QString::fromLatin1(key), QUrl::fromLocalFile(file));
+            return true;
+        };
+        keep(SurfaceMap::make(material, assets), "surfaceMap");
+        keep(SurfaceMap::base(material, assets), "baseMap");
+        // The made normal map has its strength in it already.
+        if (keep(SurfaceMap::normal(material, assets), "normalMap"))
+            map.insert(QStringLiteral("normalStrength"), 1.0);
     }
     return map;
 }
@@ -322,7 +340,7 @@ void ModelCompareView::showMaterials(const std::optional<core::UnityMaterial> &b
     }
     QMetaObject::invokeMethod(root, "fit");
 
-    // The balls show at once; their metallic, smoothness and occlusion maps follow from the background.
+    // The balls show at once; their made maps (SurfaceMap) follow from the background.
     for (const bool side : {false, true}) {
         const std::optional<core::UnityMaterial> &material = side ? after : before;
         if (!material || !SurfaceMap::needed(*material))

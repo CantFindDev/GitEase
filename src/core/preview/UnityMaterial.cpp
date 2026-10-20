@@ -246,6 +246,81 @@ void choose(UnityMaterial &material, const UnityShader &shader)
     material.height = 0.0;
     if (litTexture(material, shader, "_ParallaxMap", &material.heightMap))
         material.height = std::clamp(litNumber(material, shader, "_Parallax", 0.02), 0.0, 0.1);
+
+    // The Specular workflow: Built-in's Standard (Specular setup) is shader 45 of Unity's own;
+    // URP Lit says _WorkflowMode 0 and HDRP Lit _MaterialID 4. A Built-in material keeps the numbers
+    // of a URP shader it once had, so those count only for a shader that isn't Unity's built-in one.
+    const bool builtIn = material.shaderGuid == QLatin1StringView("0000000000000000f000000000000000");
+    material.specular = shader.specular || (builtIn && material.shaderFileId == 45)
+                        || (!builtIn && (litNumber(material, shader, "_WorkflowMode", 1) == 0
+                                         || litNumber(material, shader, "_MaterialID", 1) == 4));
+    material.specularColor = {0.2, 0.2, 0.2, 1.0};
+    material.specularMap = {};
+    material.specularSmoothness = false;
+    if (material.specular) {
+        material.metallic = 0.0;
+        if (!hdrp) { // only HDRP's mask map still gives smoothness and occlusion
+            material.metallicMap = {};
+            material.maskSmoothness = false;
+        }
+        colourOf(material, shader, one(shader.specularColor) + namesOf({"_SpecColor", "_SpecularColor"}), &material.specularColor);
+        QString map;
+        textureOf(material, shader, one(shader.specularMap) + namesOf({"_SpecGlossMap", "_SpecularColorMap"}), &material.specularMap, &map);
+        // Built-in and URP take the colour from the map alone and the smoothness from its alpha;
+        // HDRP tints the map with the colour.
+        if (map == QLatin1StringView("_SpecGlossMap")) {
+            material.specularColor = {};
+            material.specularSmoothness = !material.smoothnessFromBaseAlpha;
+        }
+    }
+
+    // Detail maps, only on the first UV set (Built-in's _UVSec, HDRP's _UVDetail) and, for Unity's
+    // own shaders, only with their keyword on.
+    material.detailAlbedoMap = {};
+    material.detailNormalMap = {};
+    material.detailMask = {};
+    material.hdrpDetail = false;
+    material.detailFollowsBase = false;
+    const bool detailKeyword = shader.ok || !material.listsKeywords
+                               || std::any_of(material.keywords.cbegin(), material.keywords.cend(), [](const QString &keyword) {
+                                      return keyword == QLatin1StringView("_DETAIL_MULX2") || keyword == QLatin1StringView("_DETAIL_SCALED")
+                                             || keyword == QLatin1StringView("_DETAIL_MAP");
+                                  });
+    if (detailKeyword && litNumber(material, shader, "_UVSec", 0) == 0 && litNumber(material, shader, "_UVDetail", 0) == 0) {
+        if (litTexture(material, shader, "_DetailMap", &material.detailAlbedoMap)) {
+            material.hdrpDetail = true;
+            material.detailFollowsBase = litNumber(material, shader, "_LinkDetailsWithBase", 1) >= 0.5;
+            material.detailAlbedoScale = litNumber(material, shader, "_DetailAlbedoScale", 1);
+            material.detailNormalScale = litNumber(material, shader, "_DetailNormalScale", 1);
+            material.detailSmoothnessScale = litNumber(material, shader, "_DetailSmoothnessScale", 1);
+            if (hdrp && !material.metallicMap.guid.isEmpty()) {
+                material.detailMask = material.metallicMap;
+                material.detailMaskChannel = 2;
+            }
+        } else {
+            litTexture(material, shader, "_DetailAlbedoMap", &material.detailAlbedoMap);
+            litTexture(material, shader, "_DetailNormalMap", &material.detailNormalMap);
+            material.detailAlbedoScale = litNumber(material, shader, "_DetailAlbedoMapScale", 1);
+            material.detailNormalScale = litNumber(material, shader, "_DetailNormalMapScale", 1);
+            if (!material.detailAlbedoMap.guid.isEmpty() || !material.detailNormalMap.guid.isEmpty()) {
+                litTexture(material, shader, "_DetailMask", &material.detailMask);
+                material.detailMaskChannel = 3;
+            }
+        }
+    }
+
+    // A clear coat: URP Complex Lit turns it on with _ClearCoat, HDRP Lit just has a mask above 0.
+    material.coat = 0.0;
+    material.coatSmoothness = 1.0;
+    material.coatMap = {};
+    if (litNumber(material, shader, "_ClearCoat", 0) >= 0.5) {
+        material.coat = std::clamp(litNumber(material, shader, "_ClearCoatMask", 0), 0.0, 1.0);
+        material.coatSmoothness = std::clamp(litNumber(material, shader, "_ClearCoatSmoothness", 1), 0.0, 1.0);
+        litTexture(material, shader, "_ClearCoatMap", &material.coatMap);
+    } else if (const double coat = litNumber(material, shader, "_CoatMask", 0); coat > 0) {
+        material.coat = std::clamp(coat, 0.0, 1.0);
+        litTexture(material, shader, "_CoatMaskMap", &material.coatMap);
+    }
 }
 
 /// What a Shader Graph draws with: its properties' defaults, and for each block of the surface the
@@ -262,6 +337,8 @@ UnityShader fromGraph(const ShaderGraph &graph)
             const bool on = value == QLatin1StringView("1") || value == QLatin1StringView("true");
             if (setting == QLatin1StringView("m_SurfaceType") && value == QLatin1StringView("1"))
                 shader.transparent = true;
+            else if (setting == QLatin1StringView("m_WorkflowMode") && value == QLatin1StringView("0"))
+                shader.specular = true;
             // URP and Built-in say m_AlphaClip and m_RenderFace (0 is Both); HDRP m_AlphaTest and
             // m_DoubleSidedMode (anything but 0 draws both faces).
             else if ((setting == QLatin1StringView("m_AlphaClip") || setting == QLatin1StringView("m_AlphaTest")) && on)
@@ -361,6 +438,10 @@ UnityShader fromGraph(const ShaderGraph &graph)
     shader.metallicMap = wiredInto(".Metallic", 3).textures.value(0);
     shader.smoothness = wiredInto(".Smoothness", 1).numbers.value(0);
     shader.smoothnessMap = wiredInto(".Smoothness", 3).textures.value(0);
+    if (shader.specular) {
+        shader.specularColor = wiredInto(".Specular", 1).colours.value(0);
+        shader.specularMap = wiredInto(".Specular", 3).textures.value(0);
+    }
     return shader;
 }
 
@@ -452,8 +533,11 @@ UnityMaterial UnityMaterials::parse(const QByteArray &text)
             section = Section::None;
         if (trimmed.startsWith(QLatin1StringView("m_Name:")) && material.name.isEmpty())
             material.name = trimmed.mid(7).trimmed();
-        else if (trimmed.startsWith(QLatin1StringView("m_Shader:")) && material.shaderGuid.isEmpty())
+        else if (trimmed.startsWith(QLatin1StringView("m_Shader:")) && material.shaderGuid.isEmpty()) {
+            static const QRegularExpression fileId(QStringLiteral(R"(fileID\s*:\s*(-?[0-9]+))"));
             material.shaderGuid = guidIn(trimmed);
+            material.shaderFileId = fileId.match(trimmed).captured(1).toLongLong();
+        }
         else if (trimmed.startsWith(QLatin1StringView("m_ShaderKeywords:"))) {
             // Before Unity 2021.2: "m_ShaderKeywords: _EMISSION _NORMALMAP".
             material.listsKeywords = true;
@@ -569,6 +653,37 @@ QHash<QString, QString> UnityMaterials::modelMaterials(const QByteArray &metaTex
         }
     }
     return materials;
+}
+
+UnityTextureImport UnityMaterials::textureImport(const QByteArray &metaText)
+{
+    // TextureImporter:
+    //   ...
+    //   convertToNormalMap: 1
+    //   heightScale: 0.25
+    //   textureType: 1
+    //   flipGreenChannel: 1
+    UnityTextureImport import;
+    bool convert = false;
+    static const QRegularExpression field(QStringLiteral(R"(^\s*(textureType|convertToNormalMap|heightScale|flipGreenChannel)\s*:\s*(\S+))"));
+    for (const QByteArray &line : metaText.split('\n')) {
+        const QRegularExpressionMatch match = field.match(QString::fromUtf8(line));
+        if (!match.hasMatch())
+            continue;
+        const QString name = match.captured(1);
+        const QString value = match.captured(2);
+        if (name == QLatin1StringView("textureType"))
+            import.normalMap = value == QLatin1StringView("1");
+        else if (name == QLatin1StringView("convertToNormalMap"))
+            convert = value == QLatin1StringView("1");
+        else if (name == QLatin1StringView("heightScale"))
+            import.bumpiness = std::clamp(value.toDouble(), 0.0, 1.0);
+        else
+            import.flipGreen = value == QLatin1StringView("1");
+    }
+    import.fromGreyscale = import.normalMap && convert;
+    import.flipGreen = import.normalMap && import.flipGreen;
+    return import;
 }
 
 QString UnityMaterials::guidOfMeta(const QByteArray &metaText)
