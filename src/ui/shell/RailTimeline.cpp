@@ -63,6 +63,19 @@ int snapshotRowHeight()
     return titleLineHeight() + Theme::instance().size(QStringLiteral("rowGap"), 2);
 }
 
+/// The height of the line a chosen card adds under its title: who saved it and when.
+int authorLineHeight()
+{
+    return QFontMetrics(themeFont(QStringLiteral("sm"))).height() + themeSpace(QStringLiteral("xs"));
+}
+
+/// Whether the row at `index` is the chosen one, so its card opens up (docs/ui/04 §7).
+bool isChosen(const QStyleOptionViewItem &option, const QModelIndex &index)
+{
+    const auto *view = qobject_cast<const QAbstractItemView *>(option.widget);
+    return view && view->selectionModel() && view->selectionModel()->isSelected(index);
+}
+
 /// The full height of a snapshot row with tags: its title, then its tags.
 int taggedRowHeight()
 {
@@ -75,10 +88,30 @@ int addButtonSide()
     return int(tagChipSize(QStringLiteral("Ag"), themeFont(QStringLiteral("sm"))).height());
 }
 
-/// How far an untagged card's (+) pushes the other right-hand marks to the left.
-int addButtonInset(bool untagged)
+/// A snapshot's date as a card shows it: the time today, "Yesterday", the day this year, else the month.
+QString shortTime(const QDateTime &when, const QDateTime &now)
 {
-    return untagged ? addButtonSide() + themeSpace(QStringLiteral("xs")) : 0;
+    const QLocale locale;
+    if (when.date() == now.date())
+        return locale.toString(when.time(), QLocale::ShortFormat);
+    if (when.date() == now.date().addDays(-1))
+        return core::L(QStringLiteral("historyRow.yesterday"));
+    if (when.date().year() == now.date().year())
+        return locale.toString(when.date(), QStringLiteral("d MMM"));
+    return locale.toString(when.date(), QStringLiteral("MMM yyyy"));
+}
+
+/// The room at the right end of a card's title line for its date, which an untagged card's (+)
+/// takes over under the mouse.
+int dateSlotWidth(const QDateTime &when)
+{
+    return std::max(fittingWidth(themeFont(QStringLiteral("sm")), shortTime(when, QDateTime::currentDateTime())), addButtonSide());
+}
+
+/// How far the date pushes the other right-hand marks to the left.
+int dateInset(const QDateTime &when)
+{
+    return dateSlotWidth(when) + themeSpace(QStringLiteral("xs"));
 }
 
 // A row's facts in the colour of the text around them.
@@ -239,8 +272,8 @@ int RailModel::rowForKept(const QString &ref) const
 Qt::ItemFlags RailModel::flags(const QModelIndex &index) const
 {
     const core::RailRow *row = railRow(index.row());
-    if (!row || !row->selectable())
-        return Qt::ItemIsEnabled; // author headers are read, not picked
+    if (!row)
+        return Qt::ItemIsEnabled;
     return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
 }
 
@@ -259,11 +292,6 @@ QString RailModel::accessibleText(int row) const
             + (m_reservedByYou > 0 ? QStringLiteral(", ") + core::Ln(QStringLiteral("rail.changed.reservedByYou"), m_reservedByYou,
                                                                        {{QStringLiteral("count"), m_reservedByYou}})
                                    : QString());
-    case core::RailRow::Kind::AuthorHeader:
-        return core::Ln(QStringLiteral("rail.row.author"), rail->runLength,
-                        {{QStringLiteral("author"), rail->author},
-                         {QStringLiteral("time"), TimelineDelegate::friendlyTime(rail->when, now)},
-                         {QStringLiteral("count"), rail->runLength}});
     case core::RailRow::Kind::Note:
         if (const core::Note *written = note(row)) {
             QString text = core::L(QStringLiteral("rail.note.accessible"),
@@ -360,10 +388,6 @@ QSize RailDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
             + QFontMetrics(themeFont(QStringLiteral("sm"))).height() + 2 * padding;
         return {width, std::max(56, height) + themeSpace(QStringLiteral("sm"))};
     }
-    case core::RailRow::Kind::AuthorHeader:
-        return {width, theme.rowHeight(QStringLiteral("row.authorHeader"), themeFont(QStringLiteral("md")),
-                                       themeSpace(QStringLiteral("xs")))
-                           + themeSpace(QStringLiteral("xs"))};
     case core::RailRow::Kind::Note: {
         const core::Note *note = model->note(index.row());
         const auto *view = qobject_cast<const QAbstractItemView *>(option.widget);
@@ -381,7 +405,7 @@ QSize RailDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
         break;
     }
     const core::TimelineRow *entry = model->timelineRow(index.row());
-    const int full = entry ? cardRowHeight(*model, *entry) : snapshotRowHeight();
+    const int full = entry ? cardRowHeight(*model, *entry, isChosen(option, index)) : snapshotRowHeight();
     const auto *view = qobject_cast<const RailTimeline *>(option.widget);
     if (!view || !entry)
         return {width, full};
@@ -402,9 +426,6 @@ void RailDelegate::paint(QPainter *painter, const QStyleOptionViewItem &viewOpti
     case core::RailRow::Kind::ChangedFiles:
         paintChangedFiles(painter, option, *model);
         break;
-    case core::RailRow::Kind::AuthorHeader:
-        paintAuthor(painter, option, *row);
-        break;
     case core::RailRow::Kind::Snapshot:
     case core::RailRow::Kind::PutAside: {
         const auto *view = qobject_cast<const RailTimeline *>(option.widget);
@@ -413,7 +434,7 @@ void RailDelegate::paint(QPainter *painter, const QStyleOptionViewItem &viewOpti
         if (grown < 1.0) {
             painter->setClipRect(option.rect);
             painter->setOpacity(grown);
-            option.rect.setHeight(entry ? cardRowHeight(*model, *entry) : snapshotRowHeight());
+            option.rect.setHeight(entry ? cardRowHeight(*model, *entry, option.state.testFlag(QStyle::State_Selected)) : snapshotRowHeight());
         }
         paintSnapshot(painter, option, *model, index.row());
         break;
@@ -483,31 +504,6 @@ void RailDelegate::paintChangedFiles(QPainter *painter, const QStyleOptionViewIt
     }
 }
 
-void RailDelegate::paintAuthor(QPainter *painter, const QStyleOptionViewItem &option, const core::RailRow &row) const
-{
-    const Theme &theme = Theme::instance();
-    const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
-    const QRect rect = option.rect.adjusted(0, themeSpace(QStringLiteral("xs")), 0, 0);
-    const int centre = laneIndent() / 2;
-    paintAvatar(*painter, QRectF(rect.left() + centre - avatar / 2.0, rect.center().y() - avatar / 2.0, avatar, avatar),
-                row.author, row.email);
-    QFont nameFont = themeFont(QStringLiteral("md"));
-    nameFont.setBold(true);
-    const QFontMetrics nameMetrics(nameFont);
-    const int left = rect.left() + laneIndent();
-    const QString time = TimelineDelegate::friendlyTime(row.when, QDateTime::currentDateTime());
-    const QFont timeFont = themeFont(QStringLiteral("sm"));
-    const int timeWidth = QFontMetrics(timeFont).horizontalAdvance(time);
-    const int nameWidth = std::min(fittingWidth(nameFont, row.author), rect.right() - left - timeWidth - 8);
-    painter->setFont(nameFont);
-    painter->setPen(theme.color(QStringLiteral("color.text.primary")));
-    painter->drawText(QRect(left, rect.top(), nameWidth, rect.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                      nameMetrics.elidedText(row.author, Qt::ElideRight, nameWidth));
-    painter->setFont(timeFont);
-    painter->setPen(theme.color(QStringLiteral("color.text.muted")));
-    painter->drawText(QRect(left + nameWidth + 8, rect.top(), timeWidth + 2, rect.height()), Qt::AlignLeft | Qt::AlignVCenter, time);
-}
-
 void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model, int row) const
 {
     const Theme &theme = Theme::instance();
@@ -569,18 +565,30 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
     const bool notUploaded = !kept && entry->notUploaded;
     const QList<core::TagDefinition> tags = kept ? QList<core::TagDefinition>() : model.tagsOn(entry->snapshot.id);
     const bool untagged = !kept && tags.isEmpty();
-    if (untagged)
-        text.setRight(addButtonRect(option.rect, tags).left() - themeSpace(QStringLiteral("xs")));
+    // The (+) shows only under the mouse or on the chosen card; the rest of the time an untagged
+    // card's title line ends in its date there (docs/ui/04 §7).
+    const bool showAdd = style.hoverAmount > 0.5 || style.selected;
+    if (!kept) {
+        const int width = dateSlotWidth(entry->snapshot.when);
+        const QRect slot(text.right() + 1 - width, text.top(), width, text.height());
+        if (!(untagged && showAdd && !style.selected)) {
+            painter->setFont(small);
+            painter->setPen(token("color.text.muted"));
+            painter->drawText(slot, Qt::AlignRight | Qt::AlignVCenter,
+                              shortTime(entry->snapshot.when, QDateTime::currentDateTime()));
+        }
+        text.setRight(slot.left() - themeSpace(QStringLiteral("xs")));
+    }
     if (notUploaded) {
         const int icon = theme.size(QStringLiteral("glyph"), 12);
-        const QRect slot = uploadMarkRect(option.rect, untagged);
+        const QRect slot = uploadMarkRect(option.rect, entry->snapshot.when);
         painter->drawPixmap(QRect(slot.right() + 1 - icon, slot.center().y() - icon / 2, icon, icon),
                             Icons::instance().pixmap(QStringLiteral("publish"), icon, QStringLiteral("color.text.muted")));
         text.setRight(slot.left() - themeSpace(QStringLiteral("xs")));
     }
     if (!kept && rail->noteCount > 0) {
         // The note mark and how many; clicking it opens them in Notes, on their own (docs/06).
-        const QRect toggle = noteToggleRect(option.rect, notUploaded, untagged);
+        const QRect toggle = noteToggleRect(option.rect, entry->snapshot.when, notUploaded);
         const int glyph = theme.size(QStringLiteral("glyph"), 12);
         painter->drawPixmap(QRect(toggle.left(), toggle.center().y() - glyph / 2, glyph, glyph),
                             Icons::instance().pixmap(QStringLiteral("note"), glyph, QStringLiteral("color.state.note")));
@@ -607,6 +615,14 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
         text.setRight(int(at.left()) - 4);
     }
 
+    // Who saved it: their picture leads the title; the name is in the tooltip.
+    if (!kept) {
+        const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
+        paintAvatar(*painter, QRectF(text.left(), text.center().y() - avatar / 2.0, avatar, avatar),
+                    entry->snapshot.authorName, entry->snapshot.authorEmail);
+        text.setLeft(text.left() + avatar + themeSpace(QStringLiteral("sm")));
+    }
+
     const core::TaggedTitle tagged = core::SnapshotTags::parse(entry->snapshot.subject);
     QFont titleFont = themeFont(QStringLiteral("md"));
     const QFontMetrics metrics(titleFont);
@@ -626,8 +642,28 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
     if (kept)
         return;
 
-    const QRect add = addButtonRect(option.rect, tags);
-    qreal x = tagLineRect(option.rect).left();
+    // Chosen, the card opens up as it used to be: who saved it and exactly when, then the tags.
+    const bool expanded = style.selected;
+    if (expanded) {
+        const QRect tagLine = tagLineRect(option.rect, true);
+        const QRect line(tagLine.left(), tagLine.top() - authorLineHeight(), tagLine.width(), authorLineHeight());
+        QFont nameFont = small;
+        nameFont.setBold(true);
+        const QString name = entry->snapshot.authorName;
+        const int nameWidth = std::min(fittingWidth(nameFont, name), line.width() / 2);
+        painter->setFont(nameFont);
+        painter->setPen(token("color.text.primary"));
+        painter->drawText(QRect(line.left(), line.top(), nameWidth, line.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                          QFontMetrics(nameFont).elidedText(name, Qt::ElideRight, nameWidth));
+        const int timeLeft = line.left() + nameWidth + themeSpace(QStringLiteral("sm"));
+        painter->setFont(small);
+        painter->setPen(token("color.text.muted"));
+        painter->drawText(QRect(timeLeft, line.top(), line.right() - timeLeft, line.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                          QFontMetrics(small).elidedText(TimelineDelegate::friendlyTime(entry->snapshot.when, QDateTime::currentDateTime()),
+                                                         Qt::ElideRight, line.right() - timeLeft));
+    }
+    const QRect add = addButtonRect(option.rect, tags, expanded);
+    qreal x = tagLineRect(option.rect, expanded).left();
     for (const core::TagDefinition &tag : tags) {
         const QSizeF size = tagChipSize(tag.name, small);
         if (x + size.width() > add.left())
@@ -635,34 +671,39 @@ void RailDelegate::paintSnapshot(QPainter *painter, const QStyleOptionViewItem &
         paintTagChip(*painter, QRectF(x, add.top(), size.width(), size.height()), tag.name, small, TagLook::resolve(tag.color));
         x += size.width() + themeSpace(QStringLiteral("xs"));
     }
-    paintAddCircle(*painter, add, style.hoverAmount > 0.5 || style.selected);
+    if (showAdd)
+        paintAddCircle(*painter, add, style.hoverAmount > 0.5 || style.selected);
 }
 
-int RailDelegate::cardRowHeight(const RailModel &model, const core::TimelineRow &entry)
+int RailDelegate::cardRowHeight(const RailModel &model, const core::TimelineRow &entry, bool expanded)
 {
-    return entry.isKept || model.tagsOn(entry.snapshot.id).isEmpty() ? snapshotRowHeight() : taggedRowHeight();
+    if (entry.isKept)
+        return snapshotRowHeight();
+    if (expanded)
+        return taggedRowHeight() + authorLineHeight(); // the tag line stays, so the (+) has its place
+    return model.tagsOn(entry.snapshot.id).isEmpty() ? snapshotRowHeight() : taggedRowHeight();
 }
 
-QRect RailDelegate::tagsAreaRect(const QRect &rowRect, const QList<core::TagDefinition> &tags)
+QRect RailDelegate::tagsAreaRect(const QRect &rowRect, const QList<core::TagDefinition> &tags, bool expanded)
 {
-    const QRect add = addButtonRect(rowRect, tags);
-    if (tags.isEmpty()) {
+    const QRect add = addButtonRect(rowRect, tags, expanded);
+    if (tags.isEmpty() && !expanded) {
         const int reach = themeSpace(QStringLiteral("xs"));
         return {add.left() - reach, rowRect.top(), add.width() + 2 * reach, titleLineHeight()};
     }
-    const int left = tagLineRect(rowRect).left();
+    const int left = tagLineRect(rowRect, expanded).left();
     return {left, add.top(), add.right() + 1 - left, add.height()};
 }
 
-QRect RailDelegate::addButtonRect(const QRect &rowRect, const QList<core::TagDefinition> &tags)
+QRect RailDelegate::addButtonRect(const QRect &rowRect, const QList<core::TagDefinition> &tags, bool expanded)
 {
     const QFont small = themeFont(QStringLiteral("sm"));
     const int plus = addButtonSide();
-    if (tags.isEmpty()) {
+    if (tags.isEmpty() && !expanded) {
         const int right = rowRect.right() - themeSpace(QStringLiteral("sm"));
         return {right - plus + 1, rowRect.top() + (titleLineHeight() - plus) / 2, plus, plus};
     }
-    const QRect line = tagLineRect(rowRect);
+    const QRect line = tagLineRect(rowRect, expanded);
     const int room = line.right() - plus;
     int x = line.left();
     for (const core::TagDefinition &tag : tags) {
@@ -686,11 +727,13 @@ QList<core::TagDefinition> RailModel::tagsOn(const QString &snapshotId) const
     return tags;
 }
 
-QRect RailDelegate::tagLineRect(const QRect &rowRect)
+QRect RailDelegate::tagLineRect(const QRect &rowRect, bool expanded)
 {
     const int padding = themeSpace(QStringLiteral("sm"));
-    const int left = rowRect.left() + laneIndent() + padding;
-    return {left, rowRect.top() + titleLineHeight() - padding / 2, rowRect.right() - padding - left, tagLineHeight()};
+    // Under the title, past the author's picture.
+    const int left = rowRect.left() + laneIndent() + padding + Theme::instance().size(QStringLiteral("avatar.sm"), 20) + padding;
+    const int top = rowRect.top() + titleLineHeight() - padding / 2 + (expanded ? authorLineHeight() : 0);
+    return {left, top, rowRect.right() - padding - left, tagLineHeight()};
 }
 
 int RailDelegate::noteHeight(const core::Note &note, int width)
@@ -731,22 +774,22 @@ void RailDelegate::paintNote(QPainter *painter, const QStyleOptionViewItem &opti
                     option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange));
 }
 
-QRect RailDelegate::uploadMarkRect(const QRect &rowRect, bool untagged)
+QRect RailDelegate::uploadMarkRect(const QRect &rowRect, const QDateTime &when)
 {
     const Theme &theme = Theme::instance();
     const QRect rect = rowRect.adjusted(0, 0, 0, -theme.size(QStringLiteral("rowGap"), 2));
     const int width = theme.size(QStringLiteral("glyph"), 12);
-    return {rect.right() - themeSpace(QStringLiteral("sm")) - addButtonInset(untagged) - width + 1, rect.top(), width, titleLineHeight()};
+    return {rect.right() - themeSpace(QStringLiteral("sm")) - dateInset(when) - width + 1, rect.top(), width, titleLineHeight()};
 }
 
-QRect RailDelegate::noteToggleRect(const QRect &rowRect, bool notUploaded, bool untagged)
+QRect RailDelegate::noteToggleRect(const QRect &rowRect, const QDateTime &when, bool notUploaded)
 {
     const Theme &theme = Theme::instance();
     const QRect rect = rowRect.adjusted(0, 0, 0, -theme.size(QStringLiteral("rowGap"), 2));
     const int width = theme.size(QStringLiteral("glyph"), 12) + themeSpace(QStringLiteral("xs"))
         + QFontMetrics(themeFont(QStringLiteral("sm"))).horizontalAdvance(QStringLiteral("99"));
-    const int right = notUploaded ? uploadMarkRect(rowRect, untagged).left() - themeSpace(QStringLiteral("xs")) - 1
-                                  : rect.right() - themeSpace(QStringLiteral("sm")) - addButtonInset(untagged);
+    const int right = notUploaded ? uploadMarkRect(rowRect, when).left() - themeSpace(QStringLiteral("xs")) - 1
+                                  : rect.right() - themeSpace(QStringLiteral("sm")) - dateInset(when);
     return {right - width, rect.top(), width, titleLineHeight()};
 }
 
@@ -798,7 +841,20 @@ void RailDelegate::paintIncomingSnapshot(QPainter *painter, const QStyleOptionVi
         paintFocusRing(*painter, card, theme.radius(QStringLiteral("sm")));
 
     const int padding = themeSpace(QStringLiteral("sm"));
-    const QRect text = card.adjusted(padding, 0, -padding, 0);
+    QRect text = card.adjusted(padding, 0, -padding, 0);
+    // The same picture and date as a snapshot card, faded like the rest of it.
+    painter->save();
+    painter->setOpacity(faded);
+    const int avatar = theme.size(QStringLiteral("avatar.sm"), 20);
+    paintAvatar(*painter, QRectF(text.left(), text.center().y() - avatar / 2.0, avatar, avatar), snapshot->authorName,
+                snapshot->authorEmail);
+    painter->restore();
+    text.setLeft(text.left() + avatar + padding);
+    const QFont small = themeFont(QStringLiteral("sm"));
+    painter->setFont(small);
+    painter->setPen(token("color.text.muted"));
+    painter->drawText(text, Qt::AlignRight | Qt::AlignVCenter, shortTime(snapshot->when, QDateTime::currentDateTime()));
+    text.setRight(text.right() - dateInset(snapshot->when));
     const QFont font = themeFont(QStringLiteral("md"));
     painter->setFont(font);
     painter->setPen(token("color.text.muted"));
@@ -840,6 +896,8 @@ RailTimeline::RailTimeline(core::IGitBackend &backend, QWidget *parent)
     setAttribute(Qt::WA_Hover);
     viewport()->setAutoFillBackground(false);
     setAccessibleName(core::L(QStringLiteral("rail.name")));
+    // The chosen card opens up and the one before closes, so the rows are measured again.
+    connect(selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { scheduleDelayedItemsLayout(); });
     connect(selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &index) {
         if (!m_quiet)
             announce(index);
@@ -1198,15 +1256,16 @@ void RailTimeline::mouseReleaseEvent(QMouseEvent *event)
         const core::RailRow *rail = m_model->railRow(index.row());
         const core::TimelineRow *shown = m_model->timelineRow(index.row());
         if (rail && rail->kind == core::RailRow::Kind::Snapshot && shown && !shown->isKept
-            && RailDelegate::tagsAreaRect(visualRect(index), m_model->tagsOn(shown->snapshot.id)).contains(event->pos())) {
+            && RailDelegate::tagsAreaRect(visualRect(index), m_model->tagsOn(shown->snapshot.id), selectionModel()->isSelected(index))
+                   .contains(event->pos())) {
             const core::Snapshot snapshot = shown->snapshot;
-            const QRect line = RailDelegate::addButtonRect(visualRect(index), m_model->tagsOn(snapshot.id));
+            const QRect line = RailDelegate::addButtonRect(visualRect(index), m_model->tagsOn(snapshot.id), selectionModel()->isSelected(index));
             pickSnapshotTags(this, QRect(viewport()->mapToGlobal(line.topLeft()), line.size()), m_backend, m_state, snapshot);
             event->accept();
             return;
         }
         if (const core::TimelineRow *entry = snapshotWithNotes(index);
-            entry && RailDelegate::noteToggleRect(visualRect(index), entry->notUploaded, m_model->tagsOn(entry->snapshot.id).isEmpty())
+            entry && RailDelegate::noteToggleRect(visualRect(index), entry->snapshot.when, entry->notUploaded)
                          .contains(event->pos())) {
             emit notesRequested(entry->snapshot.id);
             event->accept();

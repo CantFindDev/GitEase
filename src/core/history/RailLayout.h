@@ -32,7 +32,6 @@ struct RailInput {
 struct RailRow {
     enum class Kind {
         ChangedFiles, // the pinned card on top, always first
-        AuthorHeader, // "Mat Newman · 3 days ago" above that person's snapshots
         Snapshot,     // one saved snapshot
         PutAside,     // work put aside or kept in a backup, drawn in the kept-work colour
         IncomingSnapshot, ///< one snapshot online that this computer hasn't got yet
@@ -43,12 +42,11 @@ struct RailRow {
     int timelineRow = -1;         // the row in RailInput::history this came from; -1 for the card
     /// IncomingSnapshot: the index in RailInput::incoming; -1 for every other kind.
     int incomingIndex = -1;
-    QString author;               // AuthorHeader: whose run this is
-    QString email;
-    QDateTime when;               // AuthorHeader: the newest snapshot of the run
-    int runLength = 0;            // AuthorHeader: how many snapshots the run has
-    bool firstInRun = false;      // Snapshot, IncomingSnapshot: the lane starts at this row's node
-    bool lastInRun = false;       // Snapshot, IncomingSnapshot: the lane ends at this row's node
+    QDateTime when;
+    /// Snapshot, IncomingSnapshot: the lane starts or ends at this row's node. A run is every
+    /// snapshot between two pieces of kept work; each card names its own author.
+    bool firstInRun = false;
+    bool lastInRun = false;
     /// Snapshot: where the project folder is. A hidden note snapshot on top hands this to the
     /// snapshot it sits on, whose files the folder holds.
     bool here = false;
@@ -61,13 +59,8 @@ struct RailRow {
     /// Note: the version's lane carries on through this row, to the next note or the next snapshot.
     bool laneThrough = false;
 
-    bool selectable() const { return kind != Kind::AuthorHeader; }
     bool operator==(const RailRow &) const = default;
 };
-
-// Snapshots further apart than this start a new author header, so "Mat, 3 days ago" is never glued
-// to "Mat, 2 months ago".
-constexpr qint64 kRailRunGapSeconds = 24 * 60 * 60;
 
 /// One place in the timeline: a row of the history or a snapshot online not got yet.
 struct RailSlot {
@@ -86,9 +79,8 @@ QList<RailSlot> orderAfterSync(const Timeline &history, int incomingCount);
 
 // Builds the rows the Timeline rail shows (docs/ui/04 §6):
 //  1. the Changed files card, always first, even with nothing changed;
-//  2. then the history with the incoming snapshots in it (orderAfterSync). An author header starts
-//     a run whenever the author changes, the previous snapshot is more than a day older, or kept
-//     work sat in between;
+//  2. then the history with the incoming snapshots in it (orderAfterSync), one row per snapshot;
+//     the lane runs unbroken except where kept work sits in between;
 //  3. kept work appears where the timeline has it, only while showPutAside is on;
 //  4. notes follow their snapshot only for notesOpenFor, and snapshots that only carry a note are
 //     left out.

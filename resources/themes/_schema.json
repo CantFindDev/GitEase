@@ -160,7 +160,6 @@
     "size.row.file": "number",
     "size.row.timeline": "number",
     "size.row.group": "number",
-    "size.row.authorHeader": "number",
     "size.row.picker": "number",
     "size.rowGap": "number",
     "size.column.size": "number",

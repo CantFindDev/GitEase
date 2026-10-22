@@ -2988,10 +2988,6 @@
       }
     },
     "row": {
-      "author": {
-        "one": "{author}, {time}, {count} snapshot",
-        "other": "{author}, {time}, {count} snapshots"
-      },
       "snapshotName": "Snapshot: {title}",
       "snapshotDescription": "by {author}, {time}"
     },

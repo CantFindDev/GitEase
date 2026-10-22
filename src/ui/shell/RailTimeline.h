@@ -107,23 +107,23 @@ public:
 
     /// Where a snapshot card's notes arrow ("▾ 2") sits in its row, for painting and for clicks;
     /// left of the "not uploaded yet" mark when the snapshot has one.
-    /// @param untagged The card has no tags, so the (+) takes the right end of the title line.
-    static QRect noteToggleRect(const QRect &rowRect, bool notUploaded, bool untagged);
-    /// Where the "not uploaded yet" mark sits: the rightmost mark on a card, left of an untagged card's (+).
-    static QRect uploadMarkRect(const QRect &rowRect, bool untagged);
+    static QRect noteToggleRect(const QRect &rowRect, const QDateTime &when, bool notUploaded);
+    /// Where the "not uploaded yet" mark sits: the rightmost mark on a card, left of its date (`when`).
+    static QRect uploadMarkRect(const QRect &rowRect, const QDateTime &when);
     /// The second line of a snapshot card that has tags: the tags, then the (+) that adds one.
-    static QRect tagLineRect(const QRect &rowRect);
+    /// `expanded`: the card is the chosen one, so its author line sits between title and tags.
+    static QRect tagLineRect(const QRect &rowRect, bool expanded);
     /// Where the (+) sits in a card showing `tags`: after the last tag that fits, or at the right
     /// end of the title line when there are none.
-    static QRect addButtonRect(const QRect &rowRect, const QList<core::TagDefinition> &tags);
+    static QRect addButtonRect(const QRect &rowRect, const QList<core::TagDefinition> &tags, bool expanded);
     /// The tags and the (+) together: clicking anywhere on them opens the picker.
-    static QRect tagsAreaRect(const QRect &rowRect, const QList<core::TagDefinition> &tags);
+    static QRect tagsAreaRect(const QRect &rowRect, const QList<core::TagDefinition> &tags, bool expanded);
     /// The height of the card for `entry`: one line for kept work and untagged snapshots, two with tags.
-    static int cardRowHeight(const RailModel &model, const core::TimelineRow &entry);
+    /// Chosen (`expanded`), a snapshot card also shows who saved it and when, and its tag line.
+    static int cardRowHeight(const RailModel &model, const core::TimelineRow &entry, bool expanded);
 
 private:
     void paintChangedFiles(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model) const;
-    void paintAuthor(QPainter *painter, const QStyleOptionViewItem &option, const core::RailRow &row) const;
     void paintSnapshot(QPainter *painter, const QStyleOptionViewItem &option, const RailModel &model, int row) const;
     /// A note under its snapshot: a full-width message card with a coloured edge, the writer's
     /// avatar, name and time, what it is about, and the whole message wrapped (docs/06).
