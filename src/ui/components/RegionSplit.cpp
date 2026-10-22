@@ -62,6 +62,14 @@ void RegionLayouts::setRailHidden(bool hidden)
     emit railHiddenChanged(hidden);
 }
 
+void RegionLayouts::setRailSectionsFolded(bool folded)
+{
+    if (folded == m_railSectionsFolded)
+        return;
+    m_railSectionsFolded = folded;
+    emit railSectionsFoldedChanged(folded);
+}
+
 void RegionLayouts::setRailOnRight(bool onRight)
 {
     if (onRight == m_railOnRight)

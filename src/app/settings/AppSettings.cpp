@@ -181,6 +181,16 @@ void AppSettings::setRailHidden(bool hidden)
     m_settings.setValue(QStringLiteral("studio/railHidden"), hidden);
 }
 
+bool AppSettings::railSectionsFolded() const
+{
+    return m_settings.value(QStringLiteral("studio/railSectionsFolded"), false).toBool();
+}
+
+void AppSettings::setRailSectionsFolded(bool folded)
+{
+    m_settings.setValue(QStringLiteral("studio/railSectionsFolded"), folded);
+}
+
 bool AppSettings::railOnRight() const
 {
     return m_settings.value(QStringLiteral("studio/railRight"), false).toBool();

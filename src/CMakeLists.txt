@@ -288,6 +288,7 @@ add_library(gitease_ui STATIC
     ui/components/RegionSplit.h      ui/components/RegionSplit.cpp
     ui/shell/MarksLegend.h       ui/shell/MarksLegend.cpp
     ui/shell/RailNav.h               ui/shell/RailNav.cpp
+    ui/shell/RailFold.h              ui/shell/RailFold.cpp
     ui/shell/RailTimeline.h          ui/shell/RailTimeline.cpp
     ui/shell/VersionPicker.h         ui/shell/VersionPicker.cpp
     ui/widgets/TimelineDelegate.h    ui/widgets/TimelineDelegate.cpp

@@ -3000,6 +3000,12 @@
       "putAside": "You have work put aside",
       "reserved": "Files in this project are reserved"
     },
+    "fold": {
+      "more": "More sections",
+      "moreHint": "Show Put aside, Help, Notes, Reserved and the rest",
+      "hide": "Hide sections",
+      "hideHint": "Fold these sections away to give the timeline more room"
+    },
     "notUploaded": "Not uploaded yet",
     "youAreHere": "Here",
     "fromVersion": "from \"{version}\"",

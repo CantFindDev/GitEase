@@ -62,6 +62,7 @@
 #include "ui/widgets/SnapshotComposer.h"
 #include "ui/widgets/NoteCard.h"
 #include "ui/shell/MarksLegend.h"
+#include "ui/shell/RailFold.h"
 #include "ui/shell/RailNav.h"
 #include "ui/widgets/PresenceButton.h"
 #include "ui/dialogs/ProfileDialog.h"
@@ -545,14 +546,22 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     railLayout->addWidget(m_viewToggle);
     railLayout->addWidget(railSearch);
     railLayout->addWidget(m_timeline, 1);
-    auto *foot = new QVBoxLayout;
+    // The foot's sections fold away under one header; the profile row below them never does.
+    auto *footBody = new QWidget(rail);
+    auto *foot = new QVBoxLayout(footBody);
+    foot->setContentsMargins(0, 0, 0, 0);
     foot->setSpacing(Theme::instance().size(QStringLiteral("rowGap"), 2));
     foot->addWidget(m_tabBar);
     QWidget *console = m_tabBar->takeCard(ConsoleTab);
     foot->addWidget(console);
     QWidget *actionsCard = m_tabBar->takeCard(ActionsTab);
     foot->addWidget(actionsCard);
-    railLayout->addLayout(foot);
+    m_railFold = new RailFold(footBody, rail);
+    m_railFold->setFolded(RegionLayouts::instance().railSectionsFolded(), false);
+    connect(m_railFold, &RailFold::foldRequested, this, [](bool folded) { RegionLayouts::instance().setRailSectionsFolded(folded); });
+    connect(&RegionLayouts::instance(), &RegionLayouts::railSectionsFoldedChanged, m_railFold,
+            [this](bool folded) { m_railFold->setFolded(folded, isVisible()); });
+    railLayout->addWidget(m_railFold);
     auto *presence = new PresenceButton(rail);
     presence->setTeam(m_state.presence());
     connect(&m_state, &core::RepositoryState::presenceChanged, presence, [this, presence] { presence->setTeam(m_state.presence()); });
@@ -567,7 +576,8 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     QWidget::setTabOrder(m_sync, m_syncStop);
     QWidget::setTabOrder(m_syncStop, checkNow);
     QWidget::setTabOrder(checkNow, m_timeline);
-    QWidget::setTabOrder(m_timeline, m_tabBar);
+    QWidget::setTabOrder(m_timeline, m_railFold->header());
+    QWidget::setTabOrder(m_railFold->header(), m_tabBar);
     QWidget::setTabOrder(m_tabBar, console);
     QWidget::setTabOrder(console, actionsCard);
     QWidget::setTabOrder(actionsCard, presence);
@@ -930,6 +940,7 @@ void RepositoryPage::showTab(int index)
     else if (index != HistoryTab && index != NotesTab)
         m_timeline->clearChoice();
     m_timeline->setShowPutAside(index == PutAsideTab);
+    updateRailFold();
     if (index == NotesTab && !m_notesScoped)
         m_notes->showAllNotes(); // Notes in the rail's foot (or Ctrl+7) is every note
     m_screens->setCurrentIndex(index);
@@ -961,6 +972,7 @@ void RepositoryPage::updateTabs()
 
     m_tabBar->setBadge(AllVersionsTab, m_versions.size() > 1 ? QString::number(m_versions.size()) : QString());
     m_tabBar->setDot(PutAsideTab, m_state.putAside().isEmpty() ? QString() : core::L(QStringLiteral("rail.dot.putAside")));
+    updateRailFold();
 }
 
 void RepositoryPage::updateNotices()
@@ -1898,6 +1910,7 @@ void RepositoryPage::setConsoleAvailable(bool available)
     m_tabBar->setCardVisible(ActionsTab, available); // actions run raw git commands: Advanced mode only
     if (!available && (m_tabBar->currentIndex() == ConsoleTab || m_tabBar->currentIndex() == ActionsTab))
         m_tabBar->setCurrentIndex(ChangesTab);
+    updateRailFold();
 }
 
 void RepositoryPage::addShortcuts()
@@ -1990,6 +2003,37 @@ void RepositoryPage::focusRegion(int step)
 void RepositoryPage::updateReservedBadge()
 {
     m_tabBar->setDot(ReservedTab, m_state.locks().isEmpty() ? QString() : core::L(QStringLiteral("rail.dot.reserved")));
+    updateRailFold();
+}
+
+void RepositoryPage::updateRailFold()
+{
+    if (!m_railFold)
+        return;
+    // The same icons, in the same order, as the cards inside (addTab above).
+    QList<std::pair<int, QString>> sections{{PutAsideTab, QStringLiteral("put-aside")}, {HelpTab, QStringLiteral("help")},
+                                            {NotesTab, QStringLiteral("edit-file")}, {ReservedTab, QStringLiteral("lock")}};
+    if (m_consoleAvailable) {
+        sections.emplaceBack(ConsoleTab, QStringLiteral("console"));
+        sections.emplaceBack(ActionsTab, QStringLiteral("action"));
+    }
+    QStringList icons;
+    QString current;
+    for (const auto &[tab, icon] : std::as_const(sections)) {
+        icons.append(icon);
+        if (tab == m_tabBar->currentIndex())
+            current = icon;
+    }
+    RailFoldHeader *header = m_railFold->header();
+    header->setIcons(icons);
+    header->setCurrentIcon(current);
+    // Folded, the header carries the cards' dots, so kept work is never out of sight.
+    QStringList dots;
+    if (!m_state.putAside().isEmpty())
+        dots.append(core::L(QStringLiteral("rail.dot.putAside")));
+    if (!m_state.locks().isEmpty())
+        dots.append(core::L(QStringLiteral("rail.dot.reserved")));
+    header->setDot(dots.join(QLatin1Char('\n')));
 }
 
 } // namespace gitease::ui

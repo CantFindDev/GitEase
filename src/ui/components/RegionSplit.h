@@ -27,17 +27,21 @@ public:
     bool railHidden() const { return m_railHidden; }
     bool railOnRight() const { return m_railOnRight; }
     bool viewerPinned() const { return m_viewerPinned; }
+    bool railSectionsFolded() const { return m_railSectionsFolded; }
     /// Hides or shows the rail in every project; signals only on a change.
     void setRailHidden(bool hidden);
     /// Puts the rail on the right of every window, or back on the left; signals only on a change.
     void setRailOnRight(bool onRight);
     /// Pins every screen's Content Viewer beside its region, or lets it float; signals only on a change.
     void setViewerPinned(bool pinned);
+    /// Folds the sections at the foot of every rail away, or opens them; signals only on a change.
+    void setRailSectionsFolded(bool folded);
 
 signals:
     void railHiddenChanged(bool hidden);
     void railSideChanged(bool onRight);
     void viewerPinnedChanged(bool pinned);
+    void railSectionsFoldedChanged(bool folded);
     /// `screen` was rearranged by `source`; the others read it again.
     void changed(const QString &screen, const QObject *source);
     /// Every screen goes back to its default arrangement ("Reset the layout").
@@ -49,6 +53,7 @@ private:
     bool m_railHidden = false;
     bool m_railOnRight = false;
     bool m_viewerPinned = true;
+    bool m_railSectionsFolded = false;
 };
 
 /// A screen's two regions: a fixed one, and a movable one (the Content Viewer) that sits on any side

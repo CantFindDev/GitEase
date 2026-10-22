@@ -42,6 +42,7 @@ class IconButton;
 class InlineSpinner;
 class PillButton;
 class ProgressLine;
+class RailFold;
 class RailNav;
 class RailTimeline;
 class SearchField;
@@ -122,6 +123,8 @@ protected:
     void focusRegion(int step);
     /// Shows how many files are reserved on the Reserved files card.
     void updateReservedBadge();
+    // The fold over the rail's foot: which sections it holds, which is on screen, and its dot.
+    void updateRailFold();
 
     void onOpened();
     void onStatusChanged();
@@ -243,6 +246,7 @@ protected:
     void fillUndoMenu(QMenu &menu, bool skipNewest);
     bool m_undoRunning = false;
     RailNav *m_tabBar; // the rail's sections; the page drives it the way it drove the big tabs
+    RailFold *m_railFold = nullptr; // folds the rail's foot sections away; the profile row stays
     RailTimeline *m_timeline;       // the rail's list: Changed files, then this version's history
     SegmentedToggle *m_viewToggle;  // Timeline | Activity | All versions | File tree, always on screen (docs/ui/04 §2)
     /// One screen at a time, chosen from the rail. A screen's regions move inside it; nothing can

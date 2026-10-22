@@ -92,6 +92,8 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     layouts.setViewerPinned(settings.viewerPinned());
     connect(&layouts, &RegionLayouts::railHiddenChanged, this, [this](bool hidden) { m_settings.setRailHidden(hidden); });
     connect(&layouts, &RegionLayouts::viewerPinnedChanged, this, [this](bool pinned) { m_settings.setViewerPinned(pinned); });
+    layouts.setRailSectionsFolded(settings.railSectionsFolded());
+    connect(&layouts, &RegionLayouts::railSectionsFoldedChanged, this, [this](bool folded) { m_settings.setRailSectionsFolded(folded); });
     ImageBackdrop &backdrop = ImageBackdrop::instance();
     backdrop.setKind(ImageBackdrop::fromName(settings.imageBackdrop()));
     connect(&backdrop, &ImageBackdrop::changed, this,

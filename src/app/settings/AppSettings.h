@@ -109,6 +109,9 @@ public:
     /// Whether the rail (the timeline on the left) is hidden, in every window and project.
     bool railHidden() const;
     void setRailHidden(bool hidden);
+    /// Whether the sections at the foot of the rail (Put aside, Help, Notes...) are folded away; open at first.
+    bool railSectionsFolded() const;
+    void setRailSectionsFolded(bool folded);
     /// Whether the rail sits on the right of the window instead of the left, in every project.
     bool railOnRight() const;
     void setRailOnRight(bool onRight);

@@ -19,6 +19,7 @@
 #include "ui/WindowManager.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Inputs.h"
+#include "ui/components/RegionSplit.h"
 #include "ui/dialogs/CapybaraDialog.h"
 #include "ui/dialogs/ComponentGalleryDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
@@ -230,6 +231,13 @@ private slots:
         settings.setAdvancedMode(true);
         if (window->projects())
             window->projects()->setAdvancedMode(true);
+        QTest::qWait(800);
+        // The rail's foot sections start open; folded once for its picture, then open again.
+        save(window, QStringLiteral("05-rail-sections-open"));
+        ui::RegionLayouts::instance().setRailSectionsFolded(true);
+        QTest::qWait(800);
+        save(window, QStringLiteral("05-rail-sections-folded"));
+        ui::RegionLayouts::instance().setRailSectionsFolded(false);
         QTest::qWait(800);
         ui::RailNav *nav = visibleChild<ui::RailNav>(window);
         QVERIFY(nav);
