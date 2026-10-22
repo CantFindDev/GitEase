@@ -436,6 +436,7 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     auto *cornerLayout = new QHBoxLayout(corner);
     cornerLayout->setContentsMargins(0, 0, themeSpace(QStringLiteral("sm")), 0);
     cornerLayout->setSpacing(themeSpace(QStringLiteral("xs")));
+    cornerLayout->setAlignment(Qt::AlignVCenter);
     // "Open in Unity" for the project in front: GitEase as the launcher of its program.
     auto *launcher = new EditorLauncherButton(corner);
     launcher->setOpenSettings([this] {
@@ -456,7 +457,19 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     cornerLayout->addWidget(launcher); // rightmost; signing in lives in the rail foot, Settings and the profile
     m_newTab = new IconButton(QStringLiteral("new-version"), core::L(QStringLiteral("shell.newTab")), m_tabs);
     connect(m_newTab, &QToolButton::clicked, this, &RepositoryTabs::newTabRequested);
-    static_cast<ProjectTabBar *>(m_tabs->tabBar())->m_onLayout = [this] { placeNewTabButton(); };
+    // The tab widget pins the corner's bottom to the top of the page, a little below the strip's line: the
+    // corner reaches up to the strip's top and keeps that gap empty, so its controls centre on the strip.
+    static_cast<ProjectTabBar *>(m_tabs->tabBar())->m_onLayout = [this, corner, cornerLayout] {
+        placeNewTabButton();
+        const QRect bar = m_tabs->tabBar()->geometry();
+        const int below = std::max(0, corner->geometry().bottom() - bar.bottom());
+        if (bar.height() <= 0 || (corner->height() == bar.height() + below && cornerLayout->contentsMargins().bottom() == below))
+            return;
+        QMargins margins = cornerLayout->contentsMargins();
+        margins.setBottom(below);
+        cornerLayout->setContentsMargins(margins);
+        corner->setFixedHeight(bar.height() + below);
+    };
     m_tabs->setCornerWidget(corner, Qt::TopRightCorner);
 
     auto *layout = new QVBoxLayout(this);

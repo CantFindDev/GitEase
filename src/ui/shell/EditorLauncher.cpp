@@ -7,6 +7,7 @@
 #include "core/service/RepositoryState.h"
 #include "ui/components/Buttons.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Theme.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -172,6 +173,9 @@ EditorLauncherButton::EditorLauncherButton(QWidget *parent)
     , m_later(new QTimer(this))
 {
     m_button->setVariant(PillButton::Variant::Secondary);
+    // Small enough to sit inside the tab strip with room above and below, like the rail toggle beside it.
+    m_button->setFont(themeFont(QStringLiteral("sm")));
+    m_button->setFixedHeight(Theme::instance().size(QStringLiteral("controlSmall"), 24));
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_button);
