@@ -34,6 +34,8 @@
 #include "ui/pages/RepositoryTabs.h"
 #include "core/resources/ResourcePaths.h"
 #include "ui/pages/OnboardingPage.h"
+#include "ui/tutorial/TourController.h"
+#include "core/tutorial/PracticeProject.h"
 #include "ui/shell/PresenceTracker.h"
 #include "ui/shell/Profile.h"
 #include "ui/pages/WelcomePage.h"
@@ -46,6 +48,7 @@
 #include <QCloseEvent>
 #include <QQuickWidget>
 #include <QFileDialog>
+#include <QDir>
 #include <QFileInfo>
 #include <QActionGroup>
 #include <QMenuBar>
@@ -114,6 +117,7 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     });
     connect(m_onboarding, &OnboardingPage::openFolderRequested, this, &MainWindow::chooseFolder);
     connect(m_onboarding, &OnboardingPage::downloadRequested, this, &MainWindow::downloadProject);
+    connect(m_onboarding, &OnboardingPage::practiceRequested, this, &MainWindow::startTutorial);
     setCentralWidget(m_pages);
     setStatusBar(m_statusBar);
     m_statusBar->hide();
@@ -278,6 +282,8 @@ void MainWindow::createMenus()
     logsAction->setToolTip(core::L(QStringLiteral("menu.showLogsHint")));
     QAction *introAction = helpMenu->addAction(core::L(QStringLiteral("menu.introductionMenu")), this, &MainWindow::showOnboarding);
     introAction->setToolTip(core::L(QStringLiteral("menu.introductionHint")));
+    QAction *tutorialAction = helpMenu->addAction(core::L(QStringLiteral("menu.tutorialMenu")), this, &MainWindow::startTutorial);
+    tutorialAction->setToolTip(core::L(QStringLiteral("menu.tutorialHint")));
     QAction *keysAction = helpMenu->addAction(core::L(QStringLiteral("menu.shortcutsMenu")), this, [this] { ShortcutsDialog(this).exec(); });
     keysAction->setToolTip(Shortcuts::tip(core::L(QStringLiteral("menu.shortcutsHint")), QStringLiteral("shortcuts")));
 #ifndef NDEBUG
@@ -422,6 +428,8 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
         m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
         m_pages->setCurrentWidget(m_projects);
         updateActions();
+        if (!m_tutorialRoot.isEmpty() && QDir::cleanPath(root) == m_tutorialRoot && !(m_tour && m_tour->isRunning()))
+            beginTour(m_tutorialRoot);
     });
     connect(m_projects, &RepositoryTabs::emptied, this, [this] { emit emptied(this); });
     connect(m_projects, &RepositoryTabs::showFolderRequested, this, [this](const QString &root) { m_platform.revealInFileManager(root); });
@@ -479,6 +487,82 @@ void MainWindow::showOnboarding()
     m_onboarding->restart();
     m_pages->setCurrentWidget(m_onboarding);
     updateActions();
+}
+
+void MainWindow::startTutorial()
+{
+    if (!m_backend || !m_projects)
+        return;
+    const std::optional<core::PracticeProject> project = core::PracticeProject::shipped(core::Localization::instance().language());
+    if (!project) {
+        QMessageBox::warning(this, core::L(QStringLiteral("tutorial.name")), core::L(QStringLiteral("tutorial.makeFailed")));
+        return;
+    }
+    QString folder = QDir::cleanPath(core::PracticeProject::defaultFolder());
+    if (core::PracticeProject::isPractice(folder)) {
+        QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("tutorial.start.exists")),
+                        core::L(QStringLiteral("tutorial.start.existsBody"), {{QStringLiteral("folder"), core::PathUtils::displayPath(folder)}}),
+                        QMessageBox::Cancel, this);
+        QPushButton *keep = box.addButton(core::L(QStringLiteral("tutorial.start.continue")), QMessageBox::AcceptRole);
+        QPushButton *fresh = box.addButton(core::L(QStringLiteral("tutorial.start.fresh")), QMessageBox::DestructiveRole);
+        box.setDefaultButton(keep);
+        box.exec();
+        if (box.clickedButton() == keep) {
+            openTutorialProject(folder);
+            return;
+        }
+        if (box.clickedButton() != fresh)
+            return;
+        if (m_tour)
+            m_tour->stop();
+        if (m_projects->openRoots().contains(folder)) {
+            m_projects->openProject(folder);
+            m_projects->closeCurrent();
+            if (m_projects->openRoots().contains(folder))
+                return; // the person kept it open
+        }
+        // Only ever a folder GitEase marked as its practice project.
+        if (!core::PracticeProject::isPractice(folder) || !QDir(folder).removeRecursively()) {
+            QMessageBox::warning(this, core::L(QStringLiteral("tutorial.name")), core::L(QStringLiteral("tutorial.makeFailed")));
+            return;
+        }
+    } else {
+        const QString first = folder;
+        for (int number = 2; QFileInfo::exists(folder); ++number)
+            folder = first + QLatin1Char(' ') + QString::number(number);
+    }
+    whenSucceeded(this, m_backend->makePracticeProject(*project, folder, core::PracticeProject::onlineFolder()),
+                  [this, folder] { openTutorialProject(folder); });
+}
+
+void MainWindow::openTutorialProject(const QString &folder)
+{
+    m_tutorialRoot = QDir::cleanPath(folder);
+    if (m_projects->openRoots().contains(m_tutorialRoot)) {
+        m_projects->openProject(m_tutorialRoot);
+        m_pages->setCurrentWidget(m_projects);
+        beginTour(m_tutorialRoot);
+        return;
+    }
+    openRepository(m_tutorialRoot);
+}
+
+void MainWindow::beginTour(const QString &root)
+{
+    RepositoryPage *page = m_projects->currentPage();
+    if (!page || QDir::cleanPath(m_projects->currentRoot()) != root)
+        return;
+    const std::optional<core::PracticeProject> project = core::PracticeProject::shipped(core::Localization::instance().language());
+    if (!project)
+        return;
+    delete m_tour;
+    m_tour = new TourController(m_pages, *project, this);
+    connect(m_tour, &TourController::practiceRequested, this, [this] {
+        if (m_projects->openRoots().contains(m_tutorialRoot))
+            m_projects->openProject(m_tutorialRoot);
+    });
+    m_tour->setAdvancedMode(m_settings.advancedMode());
+    m_tour->start(page, &page->backend());
 }
 
 void MainWindow::finishOnboarding()
@@ -744,6 +828,8 @@ void MainWindow::showSettings()
     connect(&dialog, &SettingsDialog::advancedModeChanged, this, [this](bool advanced) {
         if (m_projects)
             m_projects->setAdvancedMode(advanced);
+        if (m_tour)
+            m_tour->setAdvancedMode(advanced);
         updateActions(); // the Actions menu comes and goes with Advanced mode
     });
     dialog.exec();

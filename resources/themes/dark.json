@@ -352,6 +352,9 @@
       "shadowBlur": 16,
       "shadowOffsetY": 4,
       "shadowAlpha": 0.35
+    },
+    "tour": {
+      "scrimAlpha": 0.62
     }
   }
 }

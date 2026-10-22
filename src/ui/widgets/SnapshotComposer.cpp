@@ -1,3 +1,4 @@
+#include "ui/tutorial/TourAnchor.h"
 #include "ui/widgets/TagPicker.h"
 #include "ui/components/Inputs.h"
 #include "ui/shell/Shortcuts.h"
@@ -230,6 +231,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
                         choose);
     });
     m_putAside = new PillButton(core::L(QStringLiteral("composer.putAside")), PillButton::Variant::Secondary, this);
+    markTourAnchor(m_putAside, QStringLiteral("changes.putAside"));
     m_putAside->setIconName(QStringLiteral("put-aside"));
     m_putAside->setInkToken(QStringLiteral("color.action.putAside"));
     m_putAside->setToolTip(Shortcuts::tip(core::L(QStringLiteral("composer.moveAllChangesOutWayNow")), QStringLiteral("putAside")));

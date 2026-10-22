@@ -5,6 +5,7 @@
 #include "core/service/IGitBackend.h"
 #include "ui/OperationFeedback.h"
 #include "ui/shell/Profile.h"
+#include "ui/components/FlowLayout.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Labels.h"
 #include "ui/components/PageScale.h"
@@ -258,8 +259,12 @@ QWidget *OnboardingPage::makeStart()
     open->setIconName(QStringLiteral("open-folder"));
     auto *download = new PillButton(core::L(QStringLiteral("onboarding.download")), PillButton::Variant::Secondary, box);
     download->setIconName(QStringLiteral("get"));
+    auto *practice = new PillButton(core::L(QStringLiteral("onboarding.practice")), PillButton::Variant::Secondary, box);
+    practice->setIconName(QStringLiteral("help"));
+    practice->setToolTip(core::L(QStringLiteral("onboarding.practiceHint")));
     scaleFont(open, QStringLiteral("md"), true);
     scaleFont(download, QStringLiteral("md"));
+    scaleFont(practice, QStringLiteral("md"));
     connect(open, &QPushButton::clicked, this, [this] {
         emit finished();
         emit openFolderRequested();
@@ -268,12 +273,15 @@ QWidget *OnboardingPage::makeStart()
         emit finished();
         emit downloadRequested();
     });
-    auto *layout = new QHBoxLayout(box);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(themeSpace(QStringLiteral("md")));
+    connect(practice, &QPushButton::clicked, this, [this] {
+        emit finished();
+        emit practiceRequested();
+    });
+    // Three buttons wrap onto a second line in a narrow window rather than lose their words.
+    auto *layout = new FlowLayout(box, themeSpace(QStringLiteral("md")));
     layout->addWidget(open);
     layout->addWidget(download);
-    layout->addStretch();
+    layout->addWidget(practice);
     return makeStep(core::L(QStringLiteral("onboarding.startTitle")), core::L(QStringLiteral("onboarding.startBody")), box, kTextWidth);
 }
 

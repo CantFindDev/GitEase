@@ -1,3 +1,4 @@
+#include "ui/tutorial/TourAnchor.h"
 #include "ui/widgets/NoticeBar.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/views/ChangesView.h"
@@ -343,6 +344,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->setSpacing(themeSpace(QStringLiteral("sm")));
     m_composer->addAction(m_discardSelected);
+    markTourAnchor(this, QStringLiteral("changes.view"));
+    markTourAnchor(m_composer, QStringLiteral("changes.composer"));
+    markTourAnchor(m_discardSelected, QStringLiteral("changes.discard"));
     m_composer->setTagSource([this] { return m_state.tagDefinitions(); },
                              [this](const QList<core::TagDefinition> &tags) { whenSucceeded(this, m_backend.saveTagLists(std::nullopt, tags), [] {}); });
     auto *searchRow = new QHBoxLayout;

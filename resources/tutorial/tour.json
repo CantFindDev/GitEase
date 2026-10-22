@@ -1,0 +1,60 @@
+{
+  "_note": "The tutorial's steps (docs/07, Tutorial). Each step's words are tutorial.step.<id>.title / .body in resources/i18n. anchor: the controls it points at, separated by commas (markTourAnchor in the code). done: what the person must do to go on (core/tutorial/Tour.h TourCondition); such a step has no Next. manual waits for Next. onlyIf: shown only when that holds. action: what the tutorial does as the step starts. changeFile: offers Change it for me on that practice file. screen: the section brought on screen first.",
+  "chapters": [
+    {
+      "id": "basics",
+      "steps": [
+        { "id": "welcome" },
+        { "id": "rail", "anchor": "rail.timeline", "screen": "changes" },
+        { "id": "change", "anchor": "changes.view", "screen": "changes", "done": "filesChanged", "changeFile": "ideas.txt" },
+        { "id": "save", "anchor": "changes.composer", "screen": "changes", "done": "saved" },
+        { "id": "history", "anchor": "rail.timeline", "done": "screenHistory" },
+        { "id": "goBack", "anchor": "history.panel", "screen": "history", "done": "visiting" },
+        { "id": "visiting", "anchor": "notice.visit", "done": "returned" },
+        { "id": "undo" }
+      ]
+    },
+    {
+      "id": "versions",
+      "steps": [
+        { "id": "versions", "anchor": "rail.versionPicker" },
+        { "id": "newVersion", "anchor": "rail.versionPicker", "done": "versionChanged" },
+        { "id": "saveOnVersion", "anchor": "changes.composer", "screen": "changes", "done": "saved", "changeFile": "story.txt" },
+        { "id": "allVersions", "anchor": "rail.viewToggle" },
+        { "id": "backToMain", "anchor": "rail.versionPicker", "done": "onMain" },
+        { "id": "bringIn", "anchor": "rail.versionPicker", "done": "saved" },
+        { "id": "putAside", "anchor": "changes.putAside", "screen": "changes", "done": "putAsideGrew", "changeFile": "ideas.txt" },
+        { "id": "bringBack", "anchor": "rail.putAside,putAside.view", "screen": "putAside", "done": "putAsideShrank" },
+        { "id": "discard", "anchor": "changes.discard", "screen": "changes", "done": "filesCleared", "changeFile": "ideas.txt" }
+      ]
+    },
+    {
+      "id": "together",
+      "steps": [
+        { "id": "online", "anchor": "rail.sync", "done": "saved", "action": "teammateStory" },
+        { "id": "sameFile", "anchor": "changes.composer", "screen": "changes", "done": "saved", "changeFile": "title.txt", "action": "teammateTitle" },
+        { "id": "syncClash", "anchor": "rail.sync", "done": "decidedOrSynced" },
+        { "id": "decide", "anchor": "notice.decision,changes.view", "screen": "changes", "done": "decided", "onlyIf": "deciding" },
+        { "id": "together" }
+      ]
+    },
+    {
+      "id": "more",
+      "steps": [
+        { "id": "notes", "anchor": "history.panel", "screen": "history", "done": "sharedChanged" },
+        { "id": "tags", "anchor": "history.panel", "screen": "history" },
+        { "id": "files", "anchor": "rail.viewToggle" },
+        { "id": "bigFiles" },
+        { "id": "reserve", "anchor": "rail.reserved" },
+        { "id": "help", "anchor": "rail.help" }
+      ]
+    },
+    {
+      "id": "advanced",
+      "steps": [
+        { "id": "advanced" },
+        { "id": "finish" }
+      ]
+    }
+  ]
+}

@@ -61,7 +61,9 @@
     "shortcutsHint": "Every key GitEase knows, and what it does",
     "projectSettingsMoreMenu": "Project settings…",
     "railRightMenu": "Timeline on the right",
-    "viewerLeftRailRightMenu": "Content Viewer on the left, timeline on the right"
+    "viewerLeftRailRightMenu": "Content Viewer on the left, timeline on the right",
+    "tutorialMenu": "Start the tutorial…",
+    "tutorialHint": "Learn GitEase step by step in a practice project"
   },
   "welcome": {
     "title": "Welcome to GitEase",
@@ -1080,7 +1082,9 @@
     "startTitle": "Let's open a project",
     "startBody": "Choose a folder on your computer to keep safe, or download a project someone shared with you.",
     "openFolder": "Open a folder…",
-    "download": "Download a project…"
+    "download": "Download a project…",
+    "practice": "Try the practice project",
+    "practiceHint": "A guided tour in a made-up project, about 10 minutes."
   },
   "ignoreTemplates": {
     "unity": "Unity",
@@ -2008,7 +2012,10 @@
     "switchingServer": "Switching server…",
     "removingServer": "Removing the server…",
     "changingServer": "Changing the server…",
-    "savingMainFile": "Saving which file opens the project"
+    "savingMainFile": "Saving which file opens the project",
+    "makingPracticeProject": "Making the practice project",
+    "practiceTeammate": "A teammate is saving online",
+    "practiceChange": "Changing a practice file"
   },
   "snapshotMessage": {
     "bigFileSetup": "Set up how big files are stored",
@@ -2911,6 +2918,11 @@
       "title": "Step {step} of the action failed",
       "message": "git {command}\n{said}",
       "suggestion": "Nothing after it was run. Check the command, or let the step keep going if a failure there is fine."
+    },
+    "guard_practiceOnlineInUse": {
+      "title": "The practice project's online copy is in use",
+      "message": "Something else is already in the folder GitEase keeps the practice project's online copy in.",
+      "suggestion": "Move that folder away, then start the tutorial again."
     }
   },
   "iconGallery": {
@@ -4048,5 +4060,160 @@
     "failedTitle": "{file} didn't open",
     "noProgramBody": "No program on this computer opens {file} yet. Choose the program that does, and GitEase remembers it for this project.",
     "failedBody": "GitEase couldn't start {program}. It may have moved or been uninstalled. Choose the program again."
+  },
+  "tutorial": {
+    "folderName": "GitEase practice",
+    "name": "Tutorial",
+    "skip": "Skip tutorial",
+    "skipChapter": "Skip this part",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish",
+    "changeForMe": "Change it for me",
+    "waiting": "Do this in the window to go on. Stuck? Skip this part.",
+    "place": "{chapter} · {step} of {count}",
+    "goToPractice": "Back to the practice project",
+    "notHere": "The tutorial goes on in the practice project's tab.",
+    "making": "Making the practice project…",
+    "makeFailed": "The practice project couldn't be made.",
+    "chapters": {
+      "basics": "The basics",
+      "versions": "Versions and putting aside",
+      "together": "Working together",
+      "more": "Notes, files and help",
+      "advanced": "For people who know Git"
+    },
+    "start": {
+      "title": "Learn GitEase in a practice project",
+      "body": "GitEase makes a small picture-book project with a made-up team and walks you through everything, one step at a time. Nothing you do there touches your own work. You can stop any time and come back from Help.",
+      "begin": "Start the tutorial",
+      "chapter": "Start from a part:",
+      "exists": "You have a practice project already",
+      "existsBody": "Go on in the one you have, or start again with a fresh copy. Starting again deletes the practice project at {folder}; nothing else is touched.",
+      "continue": "Go on in it",
+      "fresh": "Start again"
+    },
+    "step": {
+      "welcome": {
+        "title": "Welcome to the practice project",
+        "body": "This is a picture book Lin, Ada and Mert are making together. Try anything here: nothing in this project matters, and you can always make a fresh copy."
+      },
+      "rail": {
+        "title": "Everything in one line",
+        "body": "On the left is the project's story: what you changed, then every snapshot anyone saved, newest first. A snapshot is a saved moment of every file in the project."
+      },
+      "change": {
+        "title": "Change a file",
+        "body": "Open ideas.txt in the project folder and add a line, or let the tutorial do it. GitEase notices every change by itself."
+      },
+      "save": {
+        "title": "Save a snapshot",
+        "body": "Here is what you changed. Write a few words about it in the title, then press Save. That keeps this moment forever."
+      },
+      "history": {
+        "title": "Look back",
+        "body": "Your snapshot is now at the top of the list. Click an older snapshot to see what changed in it."
+      },
+      "goBack": {
+        "title": "Go back in time",
+        "body": "Each snapshot's page shows its files. Choose Go back to this snapshot: your folder then looks exactly like it did back then."
+      },
+      "visiting": {
+        "title": "You're visiting an old snapshot",
+        "body": "The bar at the top says so. Look around as much as you like, then choose Return to latest to come back. Nothing was lost."
+      },
+      "undo": {
+        "title": "Changed your mind?",
+        "body": "Most things you do can be undone from the bar that appears after them, or with Ctrl+Z. Before anything risky GitEase keeps a copy, so you can bring it back."
+      },
+      "versions": {
+        "title": "Versions",
+        "body": "A version is a separate line of work, like a draft you can try things in. This project has main and ending-ideas. You're working on main."
+      },
+      "newVersion": {
+        "title": "Make a version of your own",
+        "body": "Open this list and choose New version. Give it any name."
+      },
+      "saveOnVersion": {
+        "title": "Save on your version",
+        "body": "Change a file and save it. Only your new version gets this snapshot; main stays as it was."
+      },
+      "allVersions": {
+        "title": "Every version at once",
+        "body": "All versions shows each version as a coloured line, side by side. Try it whenever you want the big picture, then come back to Timeline."
+      },
+      "backToMain": {
+        "title": "Switch back to main",
+        "body": "Open the list and choose main. Your folder changes to main's files; your version keeps its own."
+      },
+      "bringIn": {
+        "title": "Bring your work in",
+        "body": "Open the list again and choose Bring in, then your version. Its snapshots join main."
+      },
+      "putAside": {
+        "title": "Put work aside",
+        "body": "Change a file, then choose Put aside. Your change is kept safe and the folder goes back to the last snapshot, ready for something else."
+      },
+      "bringBack": {
+        "title": "Bring it back",
+        "body": "This is Put aside. Choose your change and bring it back: it returns to the folder as it was."
+      },
+      "discard": {
+        "title": "Throw a change away",
+        "body": "Choose Discard… to throw away changes you don't want. GitEase asks first and keeps a safety copy."
+      },
+      "online": {
+        "title": "Your team is online",
+        "body": "This project has an online copy that Mert just saved a change to. Press Sync: it gets everyone's new snapshots and shares yours, without ever overwriting anyone."
+      },
+      "sameFile": {
+        "title": "Change what someone else changed",
+        "body": "Mert has just changed the title online too. Change title.txt yourself and save it, to see what happens."
+      },
+      "syncClash": {
+        "title": "Sync again",
+        "body": "Press Sync. You and Mert changed the same file, so GitEase will ask you what to keep."
+      },
+      "decide": {
+        "title": "Choose what to keep",
+        "body": "For each file choose Keep yours, Keep theirs, or Combine them line by line. Then press Finish. Nothing is thrown away until you decide."
+      },
+      "together": {
+        "title": "That's working together",
+        "body": "Sync whenever you start and finish working. When two people change the same file, GitEase always asks, and keeps a copy of both."
+      },
+      "notes": {
+        "title": "Leave a note",
+        "body": "On a snapshot's page you can add a note for the team, and mention someone with @name. Notes don't change any files."
+      },
+      "tags": {
+        "title": "Tag snapshots",
+        "body": "Tags mark a snapshot as a draft, ready, approved or anything your team likes. You can change them later."
+      },
+      "files": {
+        "title": "Every file, every kind",
+        "body": "File tree shows the whole project. Click a file to see it: pictures, sound, video, 3D models and text all show right here. Try art/cover.svg."
+      },
+      "bigFiles": {
+        "title": "Big files",
+        "body": "Photos, video and 3D files can be huge. GitEase offers to keep them in a way that stays fast before you save a file over 50 MB. You don't have to set anything up."
+      },
+      "reserve": {
+        "title": "Reserve a file",
+        "body": "Working on a file nobody else should touch? Reserve it, and saving it is refused for everyone else until you give it back."
+      },
+      "help": {
+        "title": "When something goes wrong",
+        "body": "Every problem says what happened in plain words and has a code like GE-408 you can look up. Help has the whole manual."
+      },
+      "advanced": {
+        "title": "Do you know Git?",
+        "body": "Turn on Advanced mode in Settings. It shows the Git console, snapshot ids, Actions and the original Git words, and the few risky things such as rewinding an online version. Everyone else can leave it off."
+      },
+      "finish": {
+        "title": "You're ready",
+        "body": "That's everything. Keep the practice project to try things in, and start this tutorial again from Help whenever you like. Now open a project of your own."
+      }
+    }
   }
 }

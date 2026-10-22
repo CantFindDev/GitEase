@@ -130,6 +130,9 @@ add_library(gitease_core STATIC
     core/service/GitServiceNotes.cpp
     core/service/GitServiceShared.cpp
     core/service/GitServiceFiles.cpp
+    core/service/GitServiceTutorial.cpp
+    core/tutorial/Tour.h               core/tutorial/Tour.cpp
+    core/tutorial/PracticeProject.h    core/tutorial/PracticeProject.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
     core/actions/Action.h              core/actions/Action.cpp
     core/manual/Manual.h               core/manual/Manual.cpp
@@ -175,6 +178,9 @@ add_library(gitease_ui STATIC
     ui/WindowManager.h               ui/WindowManager.cpp
     ui/KeptWorkText.h                ui/KeptWorkText.cpp
     ui/OperationFeedback.h           ui/OperationFeedback.cpp
+    ui/tutorial/TourAnchor.h         ui/tutorial/TourAnchor.cpp
+    ui/tutorial/TourOverlay.h        ui/tutorial/TourOverlay.cpp
+    ui/tutorial/TourController.h     ui/tutorial/TourController.cpp
     ui/ThemeController.h             ui/ThemeController.cpp
     ui/theme/Theme.h                 ui/theme/Theme.cpp
     ui/theme/StudioStyle.h         ui/theme/StudioStyle.cpp

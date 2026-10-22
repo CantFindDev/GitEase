@@ -34,6 +34,8 @@ signals:
     void finished();
     void openFolderRequested();
     void downloadRequested();
+    /// "Try the practice project": the tutorial (docs/07, Tutorial).
+    void practiceRequested();
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

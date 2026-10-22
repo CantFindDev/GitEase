@@ -86,6 +86,16 @@ public:
     void loadServers();
     /// Fills the switcher's menu: each server, the one in use ticked, then "Servers…".
     void rebuildServerSwitch();
+    /// Brings the section `name` on screen for the tutorial: "changes", "history" (the latest
+    /// snapshot), "putAside"; any other name leaves it.
+    void showSection(const QString &name);
+    /// The section on screen, by the same names ("allVersions", "files", "notes", ... for the others).
+    QString currentSection() const;
+    core::IGitBackend &backend() const { return m_backend; }
+
+signals:
+    /// Another section came on screen.
+    void sectionChanged();
 
 private:
     /// Whether the project's online copy needs a sign-in that isn't there: a connection signed out

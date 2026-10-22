@@ -21,6 +21,7 @@
 #include "core/model/Timeline.h"
 #include "core/notes/Notes.h"
 #include "core/process/GitCommand.h"
+#include "core/tutorial/PracticeProject.h"
 
 #include <QObject>
 
@@ -279,6 +280,19 @@ public:
 
     // Downloads the project at `url` into `folder` (which must not exist yet or be empty). Doesn't open it.
     virtual GitOperation *cloneProject(const QString &url, const QString &folder) = 0;
+
+    // ---- The tutorial's practice project (docs/07, Tutorial) ----
+
+    /// Builds `project`'s made-up history into a new online copy at `onlineFolder` (replacing one GitEase
+    /// made before, never anything else) and downloads it into `folder`, which must be empty or not exist.
+    /// Doesn't open it.
+    virtual GitOperation *makePracticeProject(const PracticeProject &project, const QString &folder,
+                                              const QString &onlineFolder) = 0;
+    /// The pretend teammate saves `change` on main in the online copy at `onlineFolder`. Changes nothing here.
+    virtual GitOperation *saveAsPracticeTeammate(const PracticeProject &project, const PracticeChange &change,
+                                                 const QString &onlineFolder) = 0;
+    /// "Change it for me": writes `change` into the open project's folder, only when it is a practice project.
+    virtual GitOperation *changePracticeFile(const PracticeChange &change) = 0;
     // Connects the open project to a new, empty online copy at `url` and uploads the current version.
     virtual GitOperation *publishProject(const QString &url) = 0;
     // Quietly looks for new snapshots online (updates the "N new changes" counts). Changes no files.

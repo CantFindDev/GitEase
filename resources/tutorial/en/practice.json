@@ -1,0 +1,138 @@
+{
+  "_note": "The tutorial's practice project (docs/07, Tutorial): a picture book three made-up people work on. A file's contents are one string or a list of lines. teammateStory and teammateTitle are saved online by the pretend teammate; teammateTitle changes the line forMe's title.txt changes too, so the second Sync asks what to keep. A language of its own copies this file into resources/tutorial/<code>/.",
+  "teammate": { "name": "Mert Kaya", "email": "mert@practice.gitease.invalid" },
+  "history": [
+    {
+      "author": { "name": "Lin Park", "email": "lin@practice.gitease.invalid" },
+      "daysAgo": 12,
+      "title": "Start the story",
+      "files": {
+        "title.txt": "The Lighthouse Keeper's Cat",
+        "story.txt": [
+          "Chapter one",
+          "",
+          "On a rock at the edge of the sea stood a lighthouse, and in the lighthouse lived a cat called Pepper.",
+          "Every evening Pepper climbed the hundred steps to watch the keeper light the great lamp."
+        ],
+        "ideas.txt": [
+          "Ideas for the book",
+          "",
+          "- A storm on the night the lamp goes out.",
+          "- Pepper is afraid of the water but brave anyway."
+        ]
+      }
+    },
+    {
+      "author": { "name": "Ada Rivers", "email": "ada@practice.gitease.invalid" },
+      "daysAgo": 10,
+      "title": "Add a first cover sketch",
+      "files": {
+        "art/cover.svg": [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"300\" viewBox=\"0 0 400 300\">",
+          "  <rect width=\"400\" height=\"300\" fill=\"#ffffff\"/>",
+          "  <path d=\"M0 240 Q100 220 200 240 T400 240 V300 H0 Z\" fill=\"none\" stroke=\"#333333\" stroke-width=\"3\"/>",
+          "  <path d=\"M180 240 L190 110 H210 L220 240 Z\" fill=\"none\" stroke=\"#333333\" stroke-width=\"3\"/>",
+          "  <rect x=\"186\" y=\"90\" width=\"28\" height=\"20\" fill=\"none\" stroke=\"#333333\" stroke-width=\"3\"/>",
+          "</svg>"
+        ]
+      }
+    },
+    {
+      "author": { "name": "Mert Kaya", "email": "mert@practice.gitease.invalid" },
+      "daysAgo": 8,
+      "title": "Write the storm scene",
+      "files": {
+        "story.txt": [
+          "Chapter one",
+          "",
+          "On a rock at the edge of the sea stood a lighthouse, and in the lighthouse lived a cat called Pepper.",
+          "Every evening Pepper climbed the hundred steps to watch the keeper light the great lamp.",
+          "",
+          "Chapter two",
+          "",
+          "One night the wind howled so loudly that the windows shook, and the great lamp flickered and went out."
+        ]
+      }
+    },
+    {
+      "author": { "name": "Lin Park", "email": "lin@practice.gitease.invalid" },
+      "daysAgo": 6,
+      "title": "List the characters",
+      "files": {
+        "characters.txt": [
+          "Characters",
+          "",
+          "Pepper - a small grey cat with one white paw.",
+          "The keeper - an old woman who hums while she works."
+        ]
+      }
+    },
+    {
+      "author": { "name": "Mert Kaya", "email": "mert@practice.gitease.invalid" },
+      "daysAgo": 5,
+      "version": "ending-ideas",
+      "title": "Try a happy ending",
+      "files": {
+        "ending.txt": [
+          "A possible ending",
+          "",
+          "Pepper finds the spare matches, the lamp shines again, and the fishing boats come safely home."
+        ]
+      }
+    },
+    {
+      "author": { "name": "Ada Rivers", "email": "ada@practice.gitease.invalid" },
+      "daysAgo": 3,
+      "title": "Colour the cover",
+      "files": {
+        "art/cover.svg": [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"300\" viewBox=\"0 0 400 300\">",
+          "  <rect width=\"400\" height=\"300\" fill=\"#1d2b53\"/>",
+          "  <circle cx=\"320\" cy=\"60\" r=\"24\" fill=\"#fff1a8\"/>",
+          "  <path d=\"M0 240 Q100 220 200 240 T400 240 V300 H0 Z\" fill=\"#2f6db5\"/>",
+          "  <path d=\"M180 240 L190 110 H210 L220 240 Z\" fill=\"#f4f4f4\" stroke=\"#c0392b\" stroke-width=\"6\"/>",
+          "  <rect x=\"186\" y=\"90\" width=\"28\" height=\"20\" fill=\"#ffd84d\"/>",
+          "  <path d=\"M214 100 L400 60 V140 Z\" fill=\"#ffd84d\" opacity=\"0.35\"/>",
+          "</svg>"
+        ]
+      }
+    },
+    {
+      "author": { "name": "Lin Park", "email": "lin@practice.gitease.invalid" },
+      "daysAgo": 1,
+      "title": "Fix typos in chapter one",
+      "files": {
+        "story.txt": [
+          "Chapter one",
+          "",
+          "On a rock at the edge of the sea stood a lighthouse, and in the lighthouse lived a cat called Pepper.",
+          "Every evening Pepper climbed all hundred steps to watch the keeper light the great lamp.",
+          "",
+          "Chapter two",
+          "",
+          "One night the wind howled so loudly that the windows shook, and the great lamp flickered and went out."
+        ]
+      }
+    }
+  ],
+  "teammateStory": {
+    "title": "Give the keeper a name",
+    "path": "characters.txt",
+    "content": [
+      "Characters",
+      "",
+      "Pepper - a small grey cat with one white paw.",
+      "Grandma Ines - the keeper, who hums while she works."
+    ]
+  },
+  "teammateTitle": {
+    "title": "A shorter title",
+    "path": "title.txt",
+    "content": "Pepper and the Lamp"
+  },
+  "forMe": [
+    { "path": "ideas.txt", "add": "- A seagull who collects buttons." },
+    { "path": "story.txt", "add": "Pepper knew exactly what to do." },
+    { "path": "title.txt", "content": "The Cat Who Saved the Light" }
+  ]
+}

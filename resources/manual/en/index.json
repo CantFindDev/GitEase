@@ -11,6 +11,10 @@
           "title": "Welcome to GitEase"
         },
         {
+          "id": "tutorial",
+          "title": "The tutorial and practice project"
+        },
+        {
           "id": "open-project",
           "title": "Opening or downloading a project"
         },

@@ -66,6 +66,10 @@ public:
     /// Leaves the picker for the projects, the Projects screen or the introduction.
     void leaveProfilePicker();
 
+    /// Help → Start the tutorial…: makes the practice project (or offers the one there is) and opens
+    /// it; the tutorial starts once it is open (docs/07, Tutorial).
+    void startTutorial();
+
 signals:
     void checkForGitRequested();
     /// A tab was dragged away from every window: it wants a window of its own at `globalPosition`.
@@ -117,6 +121,10 @@ private:
     void showOnboarding();
     /// Leaves the introduction for the projects, or the Projects screen when none is open.
     void finishOnboarding();
+    /// Opens the practice project at `folder`, or brings its tab to the front, and starts the tutorial in it.
+    void openTutorialProject(const QString &folder);
+    /// Starts the tutorial on the project in front, which must be the practice project at `root`.
+    void beginTour(const QString &root);
 
     const platform::IPlatform &m_platform;
     app::AppSettings &m_settings;
@@ -149,6 +157,8 @@ private:
     QAction *m_nextProjectAction = nullptr;
     QAction *m_previousProjectAction = nullptr;
     bool m_leaveConfirmed = false; ///< the old-snapshot question was answered for the close under way
+    class TourController *m_tour = nullptr; ///< the tutorial, while it runs
+    QString m_tutorialRoot;                 ///< the practice project the tutorial runs in, or is opening
 };
 
 } // namespace gitease::ui

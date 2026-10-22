@@ -68,6 +68,7 @@
 #include "ui/dialogs/ProfileDialog.h"
 #include "ui/shell/RailTimeline.h"
 #include "ui/shell/VersionPicker.h"
+#include "ui/tutorial/TourAnchor.h"
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/NoticeBar.h"
 #include "ui/widgets/TimelineDelegate.h"
@@ -584,6 +585,18 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     footer->addWidget(legend);
     footer->addWidget(showFolder);
     railLayout->addLayout(footer);
+    // What the tutorial points at (resources/tutorial/tour.json).
+    markTourAnchor(m_timeline, QStringLiteral("rail.timeline"));
+    markTourAnchor(m_versionPicker, QStringLiteral("rail.versionPicker"));
+    markTourAnchor(m_sync, QStringLiteral("rail.sync"));
+    markTourAnchor(m_viewToggle, QStringLiteral("rail.viewToggle"));
+    markTourAnchor(m_tabBar->card(PutAsideTab), QStringLiteral("rail.putAside"));
+    markTourAnchor(m_tabBar->card(ReservedTab), QStringLiteral("rail.reserved"));
+    markTourAnchor(m_tabBar->card(HelpTab), QStringLiteral("rail.help"));
+    markTourAnchor(m_visitNotice, QStringLiteral("notice.visit"));
+    markTourAnchor(m_history, QStringLiteral("history.panel"));
+    markTourAnchor(m_putAside, QStringLiteral("putAside.view"));
+    markTourAnchor(m_decisionNotice, QStringLiteral("notice.decision"));
     rail->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.railMin"), 260));
     rail->setMaximumWidth(Theme::instance().size(QStringLiteral("pane.railMax"), 420));
     rail->setVisible(!RegionLayouts::instance().railHidden());
@@ -920,6 +933,32 @@ void RepositoryPage::onStatusChanged()
     updateSyncButton();
 }
 
+void RepositoryPage::showSection(const QString &name)
+{
+    if (name == QLatin1String("changes")) {
+        m_tabBar->setCurrentIndex(ChangesTab);
+        m_timeline->selectChangedFiles();
+    } else if (name == QLatin1String("history")) {
+        const core::Snapshot latest = m_timeline->latestSnapshot();
+        if (latest.id.isEmpty())
+            return;
+        m_timeline->selectSnapshot(latest.id);
+        m_history->showSnapshotById(latest.id);
+        m_tabBar->setCurrentIndex(HistoryTab);
+    } else if (name == QLatin1String("putAside")) {
+        m_tabBar->setCurrentIndex(PutAsideTab);
+    }
+}
+
+QString RepositoryPage::currentSection() const
+{
+    static const QStringList names{QStringLiteral("changes"), QStringLiteral("history"), QStringLiteral("allVersions"),
+                                   QStringLiteral("putAside"), QStringLiteral("help"), QStringLiteral("files"),
+                                   QStringLiteral("notes"), QStringLiteral("reserved"), QStringLiteral("console"),
+                                   QStringLiteral("actions"), QStringLiteral("activity")};
+    return names.value(m_tabBar->currentIndex());
+}
+
 void RepositoryPage::showTab(int index)
 {
     // The rail follows whichever way the section was chosen: the switch says which kind of view is
@@ -949,6 +988,7 @@ void RepositoryPage::showTab(int index)
     m_allVersions->setActive(index == AllVersionsTab);
     m_files->setActive(index == FilesTab);
     m_activity->setActive(index == ActivityTab);
+    emit sectionChanged();
 }
 
 void RepositoryPage::updateTabs()

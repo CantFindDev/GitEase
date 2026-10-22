@@ -15,6 +15,8 @@
 #include "support/ShaderGraphDemo.h"
 #include "support/TempRepo.h"
 #include "ui/MainWindow.h"
+#include "ui/tutorial/TourOverlay.h"
+#include "core/tutorial/PracticeProject.h"
 #include "ui/ThemeController.h"
 #include "ui/WindowManager.h"
 #include "ui/components/Buttons.h"
@@ -236,7 +238,8 @@ private slots:
                 note->setText(QStringLiteral("Check the harbour colours before printing"));
             QTest::qWait(200);
             save(composer, QStringLiteral("04-composer-note-written"));
-            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
+            if (QWidget *focus = QApplication::focusWidget()) // none when the run started behind another program
+                QTest::keyClick(focus, Qt::Key_Return);
             QTest::qWait(200);
             save(composer, QStringLiteral("04-composer-note-added"));
             composer->clearMessage();
@@ -412,6 +415,36 @@ private slots:
             shootDialog(dialog, QStringLiteral("19-make-a-capybara"));
         }
 
+        // The tutorial in its practice project: the first steps, one done by "Change it for me".
+        {
+            QTemporaryDir practicePlace;
+            core::PracticeProject::setFolders(QDir(practicePlace.path()).filePath(QStringLiteral("GitEase practice")),
+                                              QDir(practicePlace.path()).filePath(QStringLiteral("online.git")));
+            window->startTutorial();
+            QTest::qWait(6000);
+            const auto press = [window](const QString &key) {
+                for (ui::PillButton *button : window->findChildren<ui::PillButton *>()) {
+                    if (button->isVisible() && button->text() == core::L(key)) {
+                        button->click();
+                        return true;
+                    }
+                }
+                return false;
+            };
+            saveWithTour(window, QStringLiteral("20-tutorial-1-welcome"));
+            for (int step = 2; step <= 5; ++step) {
+                if (!press(QStringLiteral("tutorial.changeForMe")))
+                    press(QStringLiteral("tutorial.next"));
+                QTest::qWait(2500);
+                saveWithTour(window, QStringLiteral("20-tutorial-%1").arg(step));
+            }
+            press(QStringLiteral("tutorial.skip"));
+            QTest::qWait(300);
+            window->projects()->closeCurrent();
+            QTest::qWait(500);
+            core::PracticeProject::setFolders({}, {});
+        }
+
         window->showProfilePicker(true);
         QTest::qWait(600);
         save(window, QStringLiteral("16-whos-working"));
@@ -440,6 +473,24 @@ private:
     static Person ada() { return {QStringLiteral("Ada Moreno"), QStringLiteral("ada@moonlit.example")}; }
     static Person mert() { return {QStringLiteral("Mert Kaya"), QStringLiteral("mert@moonlit.example")}; }
     static Person lin() { return {QStringLiteral("Lin Chen"), QStringLiteral("lin@moonlit.example")}; }
+
+    /// Saves `window` with the tutorial drawn over it. A grab of the whole window leaves the overlay's
+    /// see-through dimming out, so it is painted on afterwards, inside the overlay's mask.
+    void saveWithTour(QWidget *window, const QString &name)
+    {
+        QPixmap picture = window->grab();
+        if (auto *overlay = window->findChild<ui::TourOverlay *>(); overlay && overlay->isVisible()) {
+            QPixmap layer(overlay->size() * picture.devicePixelRatio());
+            layer.setDevicePixelRatio(picture.devicePixelRatio());
+            layer.fill(Qt::transparent);
+            overlay->render(&layer, QPoint(), QRegion(), QWidget::DrawChildren);
+            QPainter painter(&picture);
+            const QPoint at = overlay->mapTo(window, QPoint());
+            painter.setClipRegion(overlay->mask().translated(at));
+            painter.drawPixmap(at, layer);
+        }
+        QVERIFY2(picture.save(QDir(m_out).filePath(name + QStringLiteral(".png"))), qPrintable(name));
+    }
 
     /// The first child of type `T` under `root` that is showing.
     template <typename T>

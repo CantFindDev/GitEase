@@ -68,6 +68,8 @@ public:
     void setDot(int index, const QString &words);
     /// Hands section `index`'s card to the caller to place elsewhere; it stays one of these sections.
     QWidget *takeCard(int index);
+    /// Section `index`'s card, wherever it is placed; null for no such section.
+    QWidget *card(int index) const { return m_cards.value(index); }
     // Makes every card one line high (see RailNavCard::setCompact).
     void setCompact(bool compact);
 
