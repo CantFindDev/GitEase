@@ -30,6 +30,7 @@ gitease_add_test(tst_audiopreview    SOURCES tst_audiopreview.cpp    LIBRARIES g
 gitease_add_test(tst_notes           SOURCES tst_notes.cpp           LIBRARIES gitease_core)
 gitease_add_test(tst_backupretention SOURCES tst_backupretention.cpp LIBRARIES gitease_core)
 gitease_add_test(tst_openrepairs     SOURCES tst_openrepairs.cpp     LIBRARIES gitease_core)
+gitease_add_test(tst_projecteditors  SOURCES tst_projecteditors.cpp  LIBRARIES gitease_core)
 gitease_add_test(tst_drafts          SOURCES tst_drafts.cpp          LIBRARIES gitease_core)
 gitease_add_test(tst_actionlog       SOURCES tst_actionlog.cpp       LIBRARIES gitease_core)
 gitease_add_test(tst_snapshottags    SOURCES tst_snapshottags.cpp    LIBRARIES gitease_core)

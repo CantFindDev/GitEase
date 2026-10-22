@@ -40,6 +40,13 @@ QHash<QString, int> versionColors(const QByteArray &json);
 /// `json` with version `name`'s chosen colour set to `index`, or removed when `index` is negative.
 QByteArray withVersionColor(const QByteArray &json, const QString &name, int index);
 
+/// The file or folder the team chose to open the project in its program ("Open in…",
+/// core/launch/ProjectEditors), relative to the project root; "" is the project folder itself.
+/// Nullopt while nobody chose one, and the main one found is used.
+std::optional<QString> mainFile(const QByteArray &json);
+/// `json` with the chosen main file set to `path`, or removed for nullopt; every other field is kept.
+QByteArray withMainFile(const QByteArray &json, const std::optional<QString> &path);
+
 /// Where a project's own picture is kept, relative to the project root.
 inline constexpr QLatin1StringView kPicturePath{".gitease/project-picture.png"};
 /// The icon name that means "the project's own picture" rather than a registry icon.

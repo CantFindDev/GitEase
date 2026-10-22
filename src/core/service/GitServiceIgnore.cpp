@@ -548,6 +548,13 @@ GitOperation *GitService::saveProjectLook(const ProjectConfig::ProjectLook &look
                              L(QStringLiteral("snapshotMessage.projectLook")), files);
 }
 
+GitOperation *GitService::saveMainFile(const std::optional<QString> &path)
+{
+    return saveProjectConfig(L(QStringLiteral("operation.savingMainFile")),
+                             [path](const QByteArray &before) { return ProjectConfig::withMainFile(before, path); },
+                             L(QStringLiteral("snapshotMessage.mainFile")));
+}
+
 GitOperation *GitService::saveProjectConfig(const QString &description, std::function<QByteArray(const QByteArray &)> change,
                                             const QString &message,
                                             const QList<std::pair<QString, std::optional<QByteArray>>> &files)

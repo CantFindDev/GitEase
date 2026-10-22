@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/launch/ProjectEditors.h"
 #include "core/lfs/IgnoreList.h"
 
 #include "core/model/Servers.h"
@@ -39,10 +40,19 @@ public:
         std::function<void(bool conventions)> tagLists; ///< edit the project's conventions, or its tags
     };
 
+    /// The pages another part of GitEase opens the window on.
+    enum class Page {
+        First,   ///< the first page, Name and icon
+        Servers, ///< the switcher's "Servers…"
+        Editor,  ///< the Open in button's "Which file opens…"
+    };
+
     ProjectSettingsDialog(core::IGitBackend &backend, bool advanced, Actions actions, QWidget *parent = nullptr);
 
     /// Opens on the Servers page (the switcher's "Servers…").
     void showServersPage();
+    /// Opens on `page`.
+    void showPage(Page page);
 
 private:
     /// The Name and icon page: the project's name, colour and icon, shared with the team.
@@ -69,6 +79,12 @@ private:
     QWidget *makeAsTextCard(const QString &fileName, const QString &hint, const std::function<void()> &edit);
     /// Shows `contents` of `fileName` to edit under `intro`; what to save, or nothing when the person gave up.
     std::optional<QByteArray> askFileText(const QString &fileName, const QString &intro, const QByteArray &contents);
+    /// The Open in page: which file the tab strip's button opens (shared) and with which program (this computer).
+    void buildEditorPage();
+    /// Looks through the project for what a program opens, then lays out the Open in page.
+    void reloadEditor();
+    /// One row per file found, the chosen one marked; then the program for it.
+    void showEditor(const QList<core::ProjectEditors::Entry> &entries, const std::optional<QString> &chosen);
     /// Reads the project's servers and lays out their rows.
     void reloadServers();
     /// One row per server: Use this one, Rename…, Remove.
@@ -93,6 +109,12 @@ private:
     SettingsCard *m_servers = nullptr;
     QVBoxLayout *m_serversLayout = nullptr;
     int m_serversPage = 0;
+    int m_editorPage = 0;
+    SettingsCard *m_editorFiles = nullptr;
+    QVBoxLayout *m_editorFilesLayout = nullptr;
+    SettingsCard *m_editorProgram = nullptr;
+    QVBoxLayout *m_editorProgramLayout = nullptr;
+    int m_editorReload = 0; ///< the newest search; older answers are dropped
     int m_reload = 0; ///< the newest reloadRules question; older answers are dropped
 };
 

@@ -5,6 +5,7 @@
 
 #include "ui/dialogs/CapybaraDialog.h"
 
+#include "core/local/ProjectConfig.h"
 #include "core/local/SharedRecords.h"
 #include "core/fs/PathUtils.h"
 #include "core/i18n/Localization.h"
@@ -19,6 +20,7 @@
 #include "ui/components/SettingsParts.h"
 #include "ui/dialogs/AddServerDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
+#include "ui/shell/EditorLauncher.h"
 #include "ui/shell/Profile.h"
 #include "ui/shell/RailNav.h"
 #include "ui/theme/Theme.h"
@@ -36,6 +38,8 @@
 #include <QFile>
 #include <QHBoxLayout>
 #include <QFileInfo>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -281,6 +285,8 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     servers->addWidget(addServer, 0, Qt::AlignLeft);
     m_serversPage = m_pages->count() - 1;
 
+    buildEditorPage();
+
     // ---- The frame: pages on the left, the chosen one on the right, Close at the bottom ----
     const int gutter = themeSpace(QStringLiteral("lg"));
     m_nav->setCompact(true);
@@ -320,6 +326,157 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
 void ProjectSettingsDialog::showServersPage()
 {
     m_nav->setCurrentIndex(m_serversPage);
+}
+
+void ProjectSettingsDialog::showPage(Page page)
+{
+    if (page == Page::Servers)
+        m_nav->setCurrentIndex(m_serversPage);
+    else if (page == Page::Editor)
+        m_nav->setCurrentIndex(m_editorPage);
+}
+
+void ProjectSettingsDialog::buildEditorPage()
+{
+    QVBoxLayout *page = addPage(core::L(QStringLiteral("projectSettings.editorTitle")), core::L(QStringLiteral("projectSettings.editorIntro")),
+                                QStringLiteral("external-link"));
+    m_editorPage = m_pages->count() - 1;
+    const QFont headingFont = themeFont(QStringLiteral("lg"));
+    const auto addCard = [this, page, &headingFont](const QString &heading, SettingsCard *&card, QVBoxLayout *&rows) {
+        auto *title = new QLabel(heading, this);
+        title->setFont(headingFont);
+        page->addWidget(title);
+        card = new SettingsCard(this);
+        rows = new QVBoxLayout(card);
+        rows->setContentsMargins(0, 0, 0, 0);
+        rows->setSpacing(0);
+        page->addWidget(card);
+        page->addSpacing(themeSpace(QStringLiteral("sm")));
+    };
+    addCard(core::L(QStringLiteral("projectSettings.editorFileHeading")), m_editorFiles, m_editorFilesLayout);
+    addCard(core::L(QStringLiteral("projectSettings.editorProgramHeading")), m_editorProgram, m_editorProgramLayout);
+    reloadEditor();
+}
+
+void ProjectSettingsDialog::reloadEditor()
+{
+    for (QVBoxLayout *rows : {m_editorFilesLayout, m_editorProgramLayout}) {
+        while (QLayoutItem *item = rows->takeAt(0)) {
+            delete item->widget();
+            delete item;
+        }
+    }
+    m_editorFilesLayout->addWidget(
+        makeSettingsRow(m_editorFiles, core::L(QStringLiteral("projectSettings.editorSearching")), QString(), new QWidget(m_editorFiles)));
+    m_editorProgram->hide();
+    const QString root = m_backend.state()->root();
+    const int reload = ++m_editorReload;
+    QPointer<ProjectSettingsDialog> self(this);
+    auto *watcher = new QFutureWatcher<QList<core::ProjectEditors::Entry>>(this);
+    connect(watcher, &QFutureWatcher<QList<core::ProjectEditors::Entry>>::finished, this, [self, watcher, reload, root] {
+        watcher->deleteLater();
+        if (!self || reload != self->m_editorReload)
+            return;
+        QFile config(core::SharedRecords::settingsFile(root, QStringLiteral("config.json")));
+        const std::optional<QString> chosen = config.open(QIODevice::ReadOnly) ? core::ProjectConfig::mainFile(config.readAll()) : std::nullopt;
+        self->showEditor(watcher->result(), chosen);
+    });
+    watcher->setFuture(QtConcurrent::run([root] { return core::ProjectEditors::find(root); }));
+}
+
+void ProjectSettingsDialog::showEditor(const QList<core::ProjectEditors::Entry> &entries, const std::optional<QString> &chosen)
+{
+    while (QLayoutItem *item = m_editorFilesLayout->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    const QString root = m_backend.state()->root();
+    const QString localFolder = m_backend.state()->localFolder();
+    const std::optional<core::ProjectEditors::Entry> main = core::ProjectEditors::mainEntry(entries, chosen, root);
+    QList<core::ProjectEditors::Entry> rows = entries;
+    if (main && !rows.contains(*main))
+        rows.prepend(*main); // a file chosen by hand that no kind knows
+    const auto saveMain = [this](const std::optional<QString> &path) {
+        whenSucceeded(this, m_backend.saveMainFile(path), [this] { reloadEditor(); });
+    };
+    for (const core::ProjectEditors::Entry &entry : std::as_const(rows)) {
+        const bool isMain = main && entry == *main;
+        const QString file = entry.path.isEmpty() ? QFileInfo(root).fileName() : entry.path;
+        QWidget *control = nullptr;
+        if (isMain) {
+            control = mutedLabel(core::L(QStringLiteral("projectSettings.editorMain")), QStringLiteral("md"), m_editorFiles);
+        } else {
+            auto *use = new PillButton(core::L(QStringLiteral("projectSettings.editorUse")), PillButton::Variant::Secondary, m_editorFiles);
+            use->setIconName(EditorLaunch::iconName(entry));
+            const QString path = entry.path;
+            connect(use, &QPushButton::clicked, this, [saveMain, path] { saveMain(path); });
+            control = use;
+        }
+        m_editorFilesLayout->addWidget(makeSettingsRow(m_editorFiles, file, EditorLaunch::programName(entry), control));
+        if (!isMain)
+            control->setToolTip(core::L(QStringLiteral("projectSettings.editorUseHint")));
+    }
+    if (chosen) {
+        auto *back = new PillButton(core::L(QStringLiteral("projectSettings.editorBackToFound")), PillButton::Variant::Ghost, m_editorFiles);
+        connect(back, &QPushButton::clicked, this, [saveMain] { saveMain(std::nullopt); });
+        m_editorFilesLayout->addWidget(makeSettingsRow(m_editorFiles, core::L(QStringLiteral("projectSettings.editorFound")),
+                                                       core::L(QStringLiteral("projectSettings.editorBackToFoundHint")), back));
+    }
+    auto *pick = new PillButton(core::L(QStringLiteral("projectSettings.editorPickFile")), PillButton::Variant::Secondary, m_editorFiles);
+    pick->setIconName(QStringLiteral("open-folder"));
+    connect(pick, &QPushButton::clicked, this, [this, root, saveMain] {
+        const QString picked = QFileDialog::getOpenFileName(this, core::L(QStringLiteral("projectSettings.editorPickTitle")), root);
+        if (picked.isEmpty())
+            return;
+        const QString relative = QDir(root).relativeFilePath(picked);
+        if (relative.startsWith(QLatin1String("..")) || QDir::isAbsolutePath(relative)) {
+            QMessageBox::information(this, core::L(QStringLiteral("projectSettings.editorPickTitle")),
+                                     core::L(QStringLiteral("projectSettings.editorOutside")));
+            return;
+        }
+        saveMain(relative);
+    });
+    const bool nothing = rows.isEmpty();
+    m_editorFilesLayout->addWidget(makeSettingsRow(
+        m_editorFiles, core::L(nothing ? QStringLiteral("projectSettings.editorNothingTitle") : QStringLiteral("projectSettings.editorPickFileLabel")),
+        core::L(nothing ? QStringLiteral("projectSettings.editorNothingBody") : QStringLiteral("projectSettings.editorPickFileHint")), pick));
+
+    // The program for the main one, on this computer only.
+    while (QLayoutItem *item = m_editorProgramLayout->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    m_editorProgram->setVisible(main.has_value());
+    if (!main)
+        return;
+    const core::ProjectEditors::Entry entry = *main;
+    const bool byHand = EditorLaunch::isChosenByHand(entry, localFolder);
+    const QString program = EditorLaunch::programFor(entry, root, localFolder);
+    const QString hint = byHand ? core::L(QStringLiteral("projectSettings.editorProgramChosen"), {{QStringLiteral("path"), QDir::toNativeSeparators(program)}})
+                         : !program.isEmpty()
+                             ? core::L(QStringLiteral("projectSettings.editorProgramFound"), {{QStringLiteral("path"), QDir::toNativeSeparators(program)}})
+                         : core::ProjectEditors::needsProgram(entry) ? core::L(QStringLiteral("projectSettings.editorProgramMissing"))
+                                                                     : core::L(QStringLiteral("projectSettings.editorProgramSystem"));
+    auto *buttons = new QWidget(m_editorProgram);
+    auto *line = new QHBoxLayout(buttons);
+    line->setContentsMargins(0, 0, 0, 0);
+    line->setSpacing(themeSpace(QStringLiteral("xs")));
+    if (byHand) {
+        auto *forget = new PillButton(core::L(QStringLiteral("projectSettings.editorForget")), PillButton::Variant::Ghost, buttons);
+        connect(forget, &QPushButton::clicked, this, [this, entry, localFolder] {
+            EditorLaunch::forgetProgram(entry, localFolder);
+            reloadEditor();
+        });
+        line->addWidget(forget);
+    }
+    auto *change = new PillButton(core::L(QStringLiteral("projectSettings.editorChange")), PillButton::Variant::Secondary, buttons);
+    change->setIconName(QStringLiteral("open-folder"));
+    connect(change, &QPushButton::clicked, this, [this, entry, localFolder] {
+        if (EditorLaunch::chooseProgram(this, entry, localFolder))
+            reloadEditor();
+    });
+    line->addWidget(change);
+    m_editorProgramLayout->addWidget(makeSettingsRow(m_editorProgram, EditorLaunch::programName(entry), hint, buttons));
 }
 
 void ProjectSettingsDialog::reloadServers()

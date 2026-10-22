@@ -158,6 +158,24 @@ QByteArray withVersionColor(const QByteArray &json, const QString &name, int ind
     return written(object);
 }
 
+std::optional<QString> mainFile(const QByteArray &json)
+{
+    const QJsonValue value = objectOf(json).value(QStringLiteral("mainFile"));
+    if (!value.isString())
+        return std::nullopt;
+    return value.toString();
+}
+
+QByteArray withMainFile(const QByteArray &json, const std::optional<QString> &path)
+{
+    QJsonObject object = objectOf(json);
+    if (path)
+        object.insert(QStringLiteral("mainFile"), *path);
+    else
+        object.remove(QStringLiteral("mainFile"));
+    return written(object);
+}
+
 ProjectLook look(const QByteArray &json)
 {
     const QJsonObject project = objectOf(json).value(QStringLiteral("project")).toObject();

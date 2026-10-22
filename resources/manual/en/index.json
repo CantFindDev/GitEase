@@ -23,6 +23,10 @@
           "title": "The window at a glance"
         },
         {
+          "id": "open-in-program",
+          "title": "Opening the project in its program"
+        },
+        {
           "id": "shortcuts",
           "title": "Keyboard shortcuts"
         }

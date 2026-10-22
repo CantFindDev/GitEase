@@ -696,7 +696,7 @@ void RepositoryPage::sharePresence()
                                   Profile::instance().soundTag());
 }
 
-void RepositoryPage::openProjectSettings(bool servers)
+void RepositoryPage::openProjectSettings(ProjectSettingsDialog::Page page)
 {
     ProjectSettingsDialog::Actions actions;
     actions.bigFiles = [this] {
@@ -712,8 +712,7 @@ void RepositoryPage::openProjectSettings(bool servers)
         whenSucceeded(this, m_backend.saveTagLists(dialog.conventions(), dialog.tags()), [this] { loadTagLists(); });
     };
     ProjectSettingsDialog dialog(m_backend, m_settings.advancedMode(), std::move(actions), this);
-    if (servers)
-        dialog.showServersPage();
+    dialog.showPage(page);
     dialog.exec();
     m_serversLoadedFor.clear(); // servers may have been added, renamed or removed
     loadServers();
@@ -763,7 +762,7 @@ void RepositoryPage::rebuildServerSwitch()
     }
     m_serverMenu->addSeparator();
     connect(m_serverMenu->addAction(themeIcon(QStringLiteral("settings")), core::L(QStringLiteral("servers.manageMore"))), &QAction::triggered, this,
-            [this] { openProjectSettings(true); });
+            [this] { openProjectSettings(ProjectSettingsDialog::Page::Servers); });
 }
 
 RepositoryPage::~RepositoryPage()

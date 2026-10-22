@@ -132,6 +132,7 @@ public:
                                const std::optional<QList<TagDefinition>> &tags) override;
     GitOperation *saveVersionColor(const QString &name, int index) override;
     GitOperation *saveProjectLook(const ProjectConfig::ProjectLook &look, const QByteArray &picturePng = {}) override;
+    GitOperation *saveMainFile(const std::optional<QString> &path) override;
     GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture, const QString &soundFile = {}) override;
     void setBackupLimits(const BackupLimits &limits) override;
     GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,

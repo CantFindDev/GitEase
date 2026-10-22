@@ -9,17 +9,18 @@
 #include "core/service/RepositoryState.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/LeaveVisitDialog.h"
+#include "ui/dialogs/ProjectSettingsDialog.h"
 #include "ui/pages/RepositoryPage.h"
 #include "core/history/TimelineLayout.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/RegionSplit.h"
+#include "ui/shell/EditorLauncher.h"
 #include "ui/shell/Shortcuts.h"
 #include "core/service/GitOperation.h"
 #include "core/service/OperationQueue.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
-#include "ui/widgets/AccountButton.h"
 #include "ui/widgets/TimelineDelegate.h"
 
 #include <QApplication>
@@ -429,12 +430,19 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
         emit openProjectsChanged();
     });
 
-    // The right end of the tab strip: the account (docs/ui/03 §2). New projects come from the [+]
+    // The right end of the tab strip: the rail toggle, then "Open in…" (docs/07). New projects come from the [+]
     // right after the last tab.
     auto *corner = new QWidget(this);
     auto *cornerLayout = new QHBoxLayout(corner);
     cornerLayout->setContentsMargins(0, 0, themeSpace(QStringLiteral("sm")), 0);
     cornerLayout->setSpacing(themeSpace(QStringLiteral("xs")));
+    // "Open in Unity" for the project in front: GitEase as the launcher of its program.
+    auto *launcher = new EditorLauncherButton(corner);
+    launcher->setOpenSettings([this] {
+        if (RepositoryPage *page = currentPage())
+            page->openProjectSettings(ProjectSettingsDialog::Page::Editor);
+    });
+    connect(this, &RepositoryTabs::currentProjectChanged, launcher, &EditorLauncherButton::setBackend);
     RegionLayouts &layouts = RegionLayouts::instance();
     auto *railToggle = new IconButton(QStringLiteral("panel-left"), QString(), corner);
     const auto showRailState = [railToggle](bool hidden) {
@@ -445,7 +453,7 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     connect(&layouts, &RegionLayouts::railHiddenChanged, railToggle, showRailState);
     connect(railToggle, &QToolButton::clicked, this, [] { RegionLayouts::instance().setRailHidden(!RegionLayouts::instance().railHidden()); });
     cornerLayout->addWidget(railToggle);
-    cornerLayout->addWidget(new AccountButton(session, corner));
+    cornerLayout->addWidget(launcher); // rightmost; signing in lives in the rail foot, Settings and the profile
     m_newTab = new IconButton(QStringLiteral("new-version"), core::L(QStringLiteral("shell.newTab")), m_tabs);
     connect(m_newTab, &QToolButton::clicked, this, &RepositoryTabs::newTabRequested);
     static_cast<ProjectTabBar *>(m_tabs->tabBar())->m_onLayout = [this] { placeNewTabButton(); };

@@ -83,6 +83,7 @@ add_library(gitease_core STATIC
     core/local/ActionLog.h             core/local/ActionLog.cpp
     core/local/ConsoleHistory.h        core/local/ConsoleHistory.cpp
     core/local/ProjectConfig.h         core/local/ProjectConfig.cpp
+    core/launch/ProjectEditors.h       core/launch/ProjectEditors.cpp
     core/local/GiteaseFolder.h         core/local/GiteaseFolder.cpp
     core/local/SharedRecords.h         core/local/SharedRecords.cpp
     core/parsing/DiffParser.h          core/parsing/DiffParser.cpp
@@ -183,6 +184,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/IconGalleryDialog.h   ui/dialogs/IconGalleryDialog.cpp
     ui/dialogs/ShortcutsDialog.h     ui/dialogs/ShortcutsDialog.cpp
     ui/shell/Shortcuts.h             ui/shell/Shortcuts.cpp
+    ui/shell/EditorLauncher.h        ui/shell/EditorLauncher.cpp
     ui/shell/PresenceTracker.h       ui/shell/PresenceTracker.cpp
     ui/shell/Profile.h               ui/shell/Profile.cpp
     ui/shell/WindowFrame.h           ui/shell/WindowFrame.cpp

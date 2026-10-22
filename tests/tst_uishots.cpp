@@ -125,6 +125,7 @@ private slots:
               "        count += 1\n"
               "    return count\n");
         write(root, QStringLiteral("shaders/Ocean Surface.shadergraph"), test::demoShaderGraph(false));
+        write(root, QStringLiteral("scenes/Harbour.blend"), "BLENDER-v300"); // gives the tab strip its "Open in Blender"
         commit(root, ada(), 120, QStringLiteral("First draft of chapter one"));
         writePicture(root, QStringLiteral("art/cover.png"), QColor(28, 58, 110), QColor(240, 200, 120));
         commit(root, mert(), 100, QStringLiteral("feat: Cover sketch"));

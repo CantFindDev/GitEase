@@ -360,6 +360,9 @@ public:
     /// .gitease/config.json as a snapshot of its own. With the picture icon, `picturePng` (when not
     /// empty) becomes the project's picture; any other icon removes the picture.
     virtual GitOperation *saveProjectLook(const ProjectConfig::ProjectLook &look, const QByteArray &picturePng = {}) = 0;
+    /// Makes `path` (relative to the root; "" for the project folder) the file "Open in…" opens for
+    /// everyone, or goes back to the one found for nullopt; kept in the shared settings, no snapshot.
+    virtual GitOperation *saveMainFile(const std::optional<QString> &path) = 0;
 
     // ---- Presence (docs/08) ----
 

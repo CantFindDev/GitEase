@@ -7,6 +7,7 @@
 
 #include "core/errors/UserFacingError.h"
 #include "core/model/PutAsideEntry.h"
+#include "ui/dialogs/ProjectSettingsDialog.h"
 
 #include <QPointer>
 #include <QDateTime>
@@ -76,7 +77,7 @@ public:
     // Passes Advanced mode on to the screens that show more in it (docs/01).
     void setAdvancedMode(bool advanced);
     /// The project's own settings: what it leaves out, big files, tags and conventions, sound tag.
-    void openProjectSettings(bool servers = false);
+    void openProjectSettings(ProjectSettingsDialog::Page page = ProjectSettingsDialog::Page::First);
     /// The main menu's Actions menu (docs/15): one entry per action of this project, then "New action…".
     void fillActionsMenu(QMenu &menu);
     /// Reads the project's servers again when its address or the server in use changed, and shows the
