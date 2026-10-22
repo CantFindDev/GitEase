@@ -81,6 +81,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     , m_addNote(new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Secondary, this))
     , m_noteBox(new QWidget(this))
     , m_note(new QLineEdit(m_noteBox))
+    , m_confirmNote(new PillButton(core::L(QStringLiteral("composer.confirmNote")), PillButton::Variant::Secondary, m_noteBox))
     , m_mentions(new MentionCompleter(m_note))
     , m_fileRefs(new FileRefCompleter(m_note))
     , m_save(new SplitButton(core::L(QStringLiteral("composer.saveSnapshot")), core::L(QStringLiteral("composer.menuName")), this))
@@ -158,15 +159,40 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_note->setAccessibleName(core::L(QStringLiteral("composer.noteName")));
     m_note->setClearButtonEnabled(true);
     m_note->installEventFilter(this);
-    auto *closeNote = new IconButton(QStringLiteral("close"), core::L(QStringLiteral("composer.closeNote")), m_noteBox);
+    m_confirmNote->setInkToken(QStringLiteral("color.state.note"));
+    m_confirmNote->setToolTip(core::L(QStringLiteral("composer.confirmNoteHint")));
+    m_confirmNote->setEnabled(false);
+    connect(m_note, &QLineEdit::textChanged, this,
+            [this](const QString &text) { m_confirmNote->setEnabled(!text.trimmed().isEmpty()); });
+    connect(m_note, &QLineEdit::returnPressed, m_confirmNote, &QPushButton::click);
     auto *noteLayout = new QHBoxLayout(m_noteBox);
-    noteLayout->setContentsMargins(0, 0, 0, 0);
+    // The card's layout has no spacing, so the box keeps the same step below the buttons as they keep below the description.
+    noteLayout->setContentsMargins(0, themeSpace(QStringLiteral("sm")), 0, 0);
     noteLayout->setSpacing(themeSpace(QStringLiteral("xs")));
     noteLayout->addWidget(m_note, 1);
-    noteLayout->addWidget(closeNote, 0, Qt::AlignVCenter);
+    noteLayout->addWidget(m_confirmNote, 0, Qt::AlignVCenter);
     m_noteBox->hide();
-    connect(m_addNote, &QPushButton::clicked, this, &SnapshotComposer::openNote);
-    connect(closeNote, &QToolButton::clicked, this, &SnapshotComposer::closeNote);
+    // The box glides open and shut rather than snapping the card's height.
+    m_noteGlide = new QVariantAnimation(this);
+    connect(m_noteGlide, &QVariantAnimation::valueChanged, this,
+            [this](const QVariant &value) {
+                m_noteBox->setMaximumHeight(value.toInt());
+                settleLayouts();
+            });
+    connect(m_noteGlide, &QVariantAnimation::finished, this, [this] {
+        if (m_noteOpen)
+            m_noteBox->setMaximumHeight(QWIDGETSIZE_MAX);
+        else
+            m_noteBox->hide();
+    });
+    // While the box is open the same button stays, greyed, and throws the note away.
+    connect(m_addNote, &QPushButton::clicked, this, [this] {
+        if (m_noteOpen)
+            discardNote();
+        else
+            openNote();
+    });
+    connect(m_confirmNote, &QPushButton::clicked, this, &SnapshotComposer::closeNote);
 
     m_hint->setFont(themeFont(QStringLiteral("sm")));
     m_hint->setForegroundRole(QPalette::PlaceholderText);
@@ -238,6 +264,8 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
             m_focused = inside;
             update();
         }
+        if (now)
+            foldEmptyNote(now);
     });
     connect(&Theme::instance(), &Theme::changed, this, QOverload<>::of(&QWidget::update));
 
@@ -501,28 +529,73 @@ void SnapshotComposer::clearMessage()
 
 QString SnapshotComposer::note() const
 {
-    return m_noteBox->isVisibleTo(this) ? m_fileRefs->storedText() : QString();
+    return m_noteOpen || m_noteAdded ? m_fileRefs->storedText() : QString();
 }
 
 void SnapshotComposer::openNote()
 {
-    m_addNote->hide();
-    m_noteBox->show();
+    m_noteOpen = true;
+    glideNote();
+    fitActions();
     m_note->setFocus();
+    qApp->installEventFilter(this); // a click anywhere else folds the box while it is empty
 }
 
 void SnapshotComposer::closeNote()
 {
-    const bool draft = !m_note->text().trimmed().isEmpty();
-    if (!draft)
+    const bool added = !m_note->text().trimmed().isEmpty();
+    if (!added)
         m_note->clear();
-    m_noteDraft = draft;
-    fitActions();
+    m_noteAdded = added;
+    qApp->removeEventFilter(this);
     const bool hadFocus = m_noteBox->isAncestorOf(QApplication::focusWidget());
-    m_noteBox->hide();
-    m_addNote->show();
+    m_noteOpen = false;
+    glideNote();
+    fitActions();
     if (hadFocus)
         m_addNote->setFocus();
+}
+
+void SnapshotComposer::settleLayouts()
+{
+    // A new height normally reaches each enclosing layout one event-loop pass after the last, so
+    // the card's edge trails its contents by a frame or two; laying them all out now keeps them together.
+    for (QWidget *widget = this; widget; widget = widget->parentWidget()) {
+        if (QLayout *layout = widget->layout())
+            layout->activate();
+        if (widget->isWindow())
+            break;
+    }
+}
+
+void SnapshotComposer::glideNote()
+{
+    m_noteGlide->stop();
+    const int duration = Motion::duration(QStringLiteral("slow"));
+    if (duration <= 0 || !isVisible()) {
+        m_noteBox->setMaximumHeight(QWIDGETSIZE_MAX);
+        m_noteBox->setVisible(m_noteOpen);
+        return;
+    }
+    // The field and its button keep their height while the box is cut short, so they slide, not squash.
+    for (QWidget *part : {static_cast<QWidget *>(m_note), static_cast<QWidget *>(m_confirmNote)})
+        part->setFixedHeight(part->sizeHint().height());
+    const int full = m_noteBox->sizeHint().height();
+    const int from = m_noteBox->isVisible() ? std::min(m_noteBox->height(), full) : 0;
+    m_noteBox->setMaximumHeight(from);
+    m_noteBox->show();
+    m_noteGlide->setDuration(duration);
+    // Eased at both ends: an ease-out puts most of the move in the first frame or two, which reads as a snap.
+    m_noteGlide->setEasingCurve(QEasingCurve::InOutCubic);
+    m_noteGlide->setStartValue(from);
+    m_noteGlide->setEndValue(m_noteOpen ? full : 0);
+    m_noteGlide->start();
+}
+
+void SnapshotComposer::discardNote()
+{
+    m_note->clear();
+    closeNote();
 }
 
 QStringList SnapshotComposer::noteMentions() const
@@ -557,8 +630,18 @@ QString SnapshotComposer::message() const
     return core::SnapshotTags::compose(tagged, description());
 }
 
+void SnapshotComposer::foldEmptyNote(QWidget *target)
+{
+    // The greyed Add note button is left out: its own click closes the box.
+    if (m_noteOpen && m_note->text().trimmed().isEmpty() && target != m_addNote
+        && target != m_noteBox && !m_noteBox->isAncestorOf(target))
+        closeNote();
+}
+
 bool SnapshotComposer::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event->type() == QEvent::MouseButtonPress && watched->isWidgetType())
+        foldEmptyNote(static_cast<QWidget *>(watched));
     if (watched == window() && event->type() == QEvent::Resize)
         fitDescription();
     // A new width rewraps the text only after the box handled its resize, so measure after that.
@@ -629,10 +712,15 @@ void SnapshotComposer::addAction(QWidget *action)
 
 void SnapshotComposer::fitActions()
 {
-    const QString noteText = core::L(m_noteDraft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.leaveNote"));
+    // Open: greyed, and a click throws the note away. Closed: "Edit note" once one was added.
+    const bool open = m_noteOpen;
+    const QString noteText = core::L(m_noteAdded && !open ? QStringLiteral("composer.editNote") : QStringLiteral("composer.leaveNote"));
     if (m_addNote->text() != noteText)
         m_addNote->setText(noteText);
-    m_addNote->setToolTip(core::L(m_noteDraft ? QStringLiteral("composer.editNoteDraft") : QStringLiteral("composer.addNoteHint")));
+    m_addNote->setInkToken(open ? QStringLiteral("color.text.muted") : QStringLiteral("color.state.note"));
+    m_addNote->setToolTip(core::L(open         ? QStringLiteral("composer.discardNoteHint")
+                                  : m_noteAdded ? QStringLiteral("composer.editNoteHint")
+                                                : QStringLiteral("composer.addNoteHint")));
     const int whole = std::max(1, width() - 2 * themeSpace(QStringLiteral("lg")));
     const int beside = std::max(1, whole - m_save->sizeHint().width() - m_actionRow->spacing());
     const int oneLine = m_save->sizeHint().height();

@@ -15,6 +15,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QVariantAnimation;
 class QPlainTextEdit;
 
 namespace gitease::ui {
@@ -115,10 +116,18 @@ private:
     void updateButton();
     /// Gives the action buttons as many lines as they need beside Save, so each keeps its words.
     void fitActions();
-    /// Shows the note field in place of its button and puts the caret in it.
+    /// Shows the note field under the actions, greys its button and puts the caret in it.
     void openNote();
-    /// Hides the note field; text in it stays as a draft that reopening shows again.
+    /// Hides the note field; text in it goes with the save, and reopening shows it again.
     void closeNote();
+    /// Empties the note field and hides it: the snapshot is saved without a note.
+    void discardNote();
+    /// Lays out the card and every layout around it at once, so a gliding height moves them together.
+    void settleLayouts();
+    /// Glides the note field open or shut to match `m_noteOpen`; at once with animations off.
+    void glideNote();
+    /// Hides the note field when it is empty and a click or the focus went to `target` outside it.
+    void foldEmptyNote(QWidget *target);
     // Lets the description grow with what is written, from two lines to six, then scroll.
     void fitDescription();
     /// Whether a point is on the grip at the composer's bottom edge, where dragging resizes the description.
@@ -146,9 +155,12 @@ private:
     QLineEdit *m_title;
     QPlainTextEdit *m_description;
     QLabel *m_hint;
-    PillButton *m_addNote;   ///< opens the note field; hidden while it is open
-    QWidget *m_noteBox;      ///< the note field and its close button; shown while a note is being written
+    PillButton *m_addNote;   ///< opens the note field; greyed while it is open, when a click throws the note away
+    QWidget *m_noteBox;      ///< the note field and its Add note button; shown while a note is being written
     QLineEdit *m_note;       ///< a note for the team, saved in the same snapshot
+    PillButton *m_confirmNote; ///< closes the box, keeping the note for the save
+    QVariantAnimation *m_noteGlide = nullptr; ///< the box's height while it opens or shuts
+    bool m_noteOpen = false;   ///< the note box is open, or gliding open
     MentionCompleter *m_mentions;
     FileRefCompleter *m_fileRefs;
     SplitButton *m_save;
@@ -162,7 +174,7 @@ private:
     int m_total = 0;
     bool m_saving = false;
     bool m_restoringDraft = false; ///< setDraft is filling the fields: no draftChanged
-    bool m_noteDraft = false;     ///< the closed note box holds words: the button reads "Edit note (draft)"
+    bool m_noteAdded = false;     ///< the closed note box holds a note for the save: the button reads "Edit note"
     int m_descriptionHeight = 0; // the height the description is growing or shrinking to
     int m_chosenHeight = 0;      // dragged by the person; 0 follows the text
     bool m_overEdge = false;     // the pointer is on the bottom edge that resizes the description

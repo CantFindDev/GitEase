@@ -42,12 +42,14 @@
 #include "ui/theme/Theme.h"
 #include "ui/views/ActivityView.h"
 #include "ui/widgets/ShaderGraphView.h"
+#include "ui/widgets/SnapshotComposer.h"
 
 #include <QApplication>
 #include <QDateTime>
 #include <QDialog>
 #include <QDir>
 #include <QImage>
+#include <QLineEdit>
 #include <QListView>
 #include <QPainter>
 #include <QProcess>
@@ -222,6 +224,23 @@ private slots:
         windows.openFolder(root);
         QTest::qWait(3000);
         save(window, QStringLiteral("04-project-changed-files"));
+        // The composer's note box: empty, written in, then added.
+        if (auto *composer = visibleChild<ui::SnapshotComposer>(window)) {
+            for (ui::PillButton *button : composer->findChildren<ui::PillButton *>()) {
+                if (button->isVisible() && button->text() == core::L(QStringLiteral("composer.leaveNote")))
+                    button->click();
+            }
+            QTest::qWait(300);
+            save(composer, QStringLiteral("04-composer-note-empty"));
+            if (auto *note = qobject_cast<QLineEdit *>(QApplication::focusWidget()))
+                note->setText(QStringLiteral("Check the harbour colours before printing"));
+            QTest::qWait(200);
+            save(composer, QStringLiteral("04-composer-note-written"));
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
+            QTest::qWait(200);
+            save(composer, QStringLiteral("04-composer-note-added"));
+            composer->clearMessage();
+        }
         windows.openFolder(second.root());
         QTest::qWait(2500);
         save(window, QStringLiteral("05-second-project-nothing-changed"));

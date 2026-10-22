@@ -417,82 +417,86 @@
       "src/app/main.cpp:50"
     ],
     "audio.before": [
-      "src/ui/widgets/AudioCompareView.cpp:226",
-      "src/ui/widgets/AudioCompareView.cpp:280",
-      "src/ui/widgets/MidiRollView.cpp:660",
-      "src/ui/widgets/MidiRollView.cpp:705"
+      "src/ui/widgets/AudioCompareView.cpp:283",
+      "src/ui/widgets/AudioCompareView.cpp:338",
+      "src/ui/widgets/MidiRollView.cpp:710",
+      "src/ui/widgets/MidiRollView.cpp:756"
     ],
     "audio.cantRead": [
-      "src/ui/widgets/AudioCompareView.cpp:95",
-      "src/ui/widgets/MidiRollView.cpp:100"
+      "src/ui/widgets/AudioCompareView.cpp:108",
+      "src/ui/widgets/MidiRollView.cpp:110"
     ],
     "audio.channels": [
-      "src/ui/widgets/AudioCompareView.cpp:454"
+      "src/ui/widgets/AudioCompareView.cpp:578"
     ],
     "audio.facts": [
-      "src/ui/widgets/AudioCompareView.cpp:460"
+      "src/ui/widgets/AudioCompareView.cpp:584"
     ],
     "audio.keysHint": [
-      "src/ui/widgets/MidiRollView.cpp:212"
+      "src/ui/widgets/MidiRollView.cpp:240"
     ],
     "audio.mono": [
-      "src/ui/widgets/AudioCompareView.cpp:452"
+      "src/ui/widgets/AudioCompareView.cpp:576"
     ],
     "audio.noteCount": [
-      "src/ui/widgets/MidiRollView.cpp:95"
+      "src/ui/widgets/MidiRollView.cpp:105"
     ],
     "audio.noteName": [
-      "src/ui/widgets/MidiRollView.cpp:254"
+      "src/ui/widgets/MidiRollView.cpp:282"
     ],
     "audio.noteNames": [
-      "src/ui/widgets/MidiRollView.cpp:56"
+      "src/ui/widgets/MidiRollView.cpp:66"
     ],
     "audio.now": [
-      "src/ui/widgets/AudioCompareView.cpp:227",
-      "src/ui/widgets/AudioCompareView.cpp:282",
-      "src/ui/widgets/MidiRollView.cpp:661",
-      "src/ui/widgets/MidiRollView.cpp:707"
+      "src/ui/widgets/AudioCompareView.cpp:284",
+      "src/ui/widgets/AudioCompareView.cpp:340",
+      "src/ui/widgets/MidiRollView.cpp:711",
+      "src/ui/widgets/MidiRollView.cpp:758"
+    ],
+    "audio.panName": [
+      "src/ui/widgets/AudioCompareView.cpp:260",
+      "src/ui/widgets/MidiRollView.cpp:688"
     ],
     "audio.pause": [
-      "src/ui/widgets/AudioCompareView.cpp:420"
+      "src/ui/widgets/AudioCompareView.cpp:479"
     ],
     "audio.pianoMissing": [
-      "src/ui/widgets/MidiRollView.cpp:823"
+      "src/ui/widgets/MidiRollView.cpp:876"
     ],
     "audio.play": [
-      "src/ui/widgets/AudioCompareView.cpp:201"
+      "src/ui/widgets/AudioCompareView.cpp:252"
     ],
     "audio.playPiano": [
-      "src/ui/widgets/MidiRollView.cpp:636"
+      "src/ui/widgets/MidiRollView.cpp:680"
     ],
     "audio.rollName": [
-      "src/ui/widgets/MidiRollView.cpp:61"
+      "src/ui/widgets/MidiRollView.cpp:71"
     ],
     "audio.seek": [
-      "src/ui/widgets/AudioCompareView.cpp:217",
-      "src/ui/widgets/MidiRollView.cpp:651"
+      "src/ui/widgets/AudioCompareView.cpp:274",
+      "src/ui/widgets/MidiRollView.cpp:701"
     ],
     "audio.stereo": [
-      "src/ui/widgets/AudioCompareView.cpp:453"
+      "src/ui/widgets/AudioCompareView.cpp:577"
     ],
     "audio.stop": [
-      "src/ui/widgets/AudioCompareView.cpp:202",
-      "src/ui/widgets/MidiRollView.cpp:637"
+      "src/ui/widgets/AudioCompareView.cpp:253",
+      "src/ui/widgets/MidiRollView.cpp:681"
     ],
     "audio.volume": [
-      "src/ui/widgets/AudioCompareView.cpp:213",
-      "src/ui/widgets/AudioCompareView.cpp:214",
-      "src/ui/widgets/MidiRollView.cpp:647",
-      "src/ui/widgets/MidiRollView.cpp:648"
+      "src/ui/widgets/AudioCompareView.cpp:270",
+      "src/ui/widgets/AudioCompareView.cpp:271",
+      "src/ui/widgets/MidiRollView.cpp:697",
+      "src/ui/widgets/MidiRollView.cpp:698"
     ],
     "audio.wavesName": [
-      "src/ui/widgets/AudioCompareView.cpp:45"
+      "src/ui/widgets/AudioCompareView.cpp:58"
     ],
     "audio.whichHint": [
-      "src/ui/widgets/AudioCompareView.cpp:228",
-      "src/ui/widgets/AudioCompareView.cpp:229",
-      "src/ui/widgets/MidiRollView.cpp:662",
-      "src/ui/widgets/MidiRollView.cpp:663"
+      "src/ui/widgets/AudioCompareView.cpp:285",
+      "src/ui/widgets/AudioCompareView.cpp:286",
+      "src/ui/widgets/MidiRollView.cpp:712",
+      "src/ui/widgets/MidiRollView.cpp:713"
     ],
     "bigFileOffer.bigFilesMakeProjectSlowHeavy": [
       "src/ui/dialogs/BigFileOfferDialog.cpp:75"
@@ -772,7 +776,7 @@
       "src/ui/views/ChangesView.cpp:975"
     ],
     "changes.countMore": [
-      "src/ui/pages/RepositoryPage.cpp:878",
+      "src/ui/pages/RepositoryPage.cpp:887",
       "src/ui/views/ChangesView.cpp:547"
     ],
     "changes.decideButton": [
@@ -962,7 +966,7 @@
     ],
     "changes.showFolder": [
       "src/ui/components/FileMenu.cpp:40",
-      "src/ui/pages/RepositoryTabs.cpp:395",
+      "src/ui/pages/RepositoryTabs.cpp:396",
       "src/ui/pages/WelcomePage.cpp:143",
       "src/ui/views/ChangesView.cpp:1156",
       "src/ui/views/ChangesView.cpp:1304",
@@ -1027,60 +1031,69 @@
       "src/ui/views/ChangesView.cpp:1075"
     ],
     "clash.lineUnsaved": [
-      "src/ui/pages/RepositoryPage.cpp:1684"
+      "src/ui/pages/RepositoryPage.cpp:1695"
     ],
     "clash.many": [
-      "src/ui/pages/RepositoryPage.cpp:1698"
+      "src/ui/pages/RepositoryPage.cpp:1709"
     ],
     "clash.notNow": [
-      "src/ui/pages/RepositoryPage.cpp:289"
+      "src/ui/pages/RepositoryPage.cpp:290"
     ],
     "clash.one": [
-      "src/ui/pages/RepositoryPage.cpp:1691"
+      "src/ui/pages/RepositoryPage.cpp:1702"
     ],
     "clash.syncNow": [
-      "src/ui/pages/RepositoryPage.cpp:285"
+      "src/ui/pages/RepositoryPage.cpp:286"
     ],
     "common.listSeparator": [
       "src/core/lfs/LargeFileTypes.cpp:155",
-      "src/ui/pages/RepositoryPage.cpp:1699",
-      "src/ui/pages/RepositoryPage.cpp:685",
-      "src/ui/pages/RepositoryPage.cpp:880",
-      "src/ui/pages/RepositoryPage.cpp:886",
+      "src/ui/pages/RepositoryPage.cpp:1710",
+      "src/ui/pages/RepositoryPage.cpp:695",
+      "src/ui/pages/RepositoryPage.cpp:889",
+      "src/ui/pages/RepositoryPage.cpp:895",
       "src/ui/views/GitConsoleView.cpp:171"
     ],
     "common.someoneElse": [
       "src/core/service/GitService.cpp:631",
-      "src/ui/pages/RepositoryPage.cpp:1683",
-      "src/ui/pages/RepositoryPage.cpp:1690"
+      "src/ui/pages/RepositoryPage.cpp:1694",
+      "src/ui/pages/RepositoryPage.cpp:1701"
     ],
     "composer.addNoteHint": [
-      "src/ui/widgets/SnapshotComposer.cpp:155"
+      "src/ui/widgets/SnapshotComposer.cpp:156"
     ],
     "composer.breaking": [
       "src/ui/widgets/SnapshotComposer.cpp:77"
     ],
     "composer.breakingHint": [
-      "src/ui/widgets/SnapshotComposer.cpp:106"
+      "src/ui/widgets/SnapshotComposer.cpp:107"
     ],
     "composer.closeNote": [
       "src/ui/views/TimelineView.cpp:343",
-      "src/ui/widgets/DiffView.cpp:522",
-      "src/ui/widgets/SnapshotComposer.cpp:161"
+      "src/ui/widgets/DiffView.cpp:522"
+    ],
+    "composer.confirmNote": [
+      "src/ui/widgets/SnapshotComposer.cpp:84"
+    ],
+    "composer.confirmNoteHint": [
+      "src/ui/widgets/SnapshotComposer.cpp:163"
     ],
     "composer.descriptionPlaceholder": [
       "src/ui/dialogs/FixWordingDialog.cpp:49",
-      "src/ui/widgets/SnapshotComposer.cpp:143",
-      "src/ui/widgets/SnapshotComposer.cpp:144"
+      "src/ui/widgets/SnapshotComposer.cpp:144",
+      "src/ui/widgets/SnapshotComposer.cpp:145"
+    ],
+    "composer.discardNoteHint": [
+      "src/ui/widgets/SnapshotComposer.cpp:656"
+    ],
+    "composer.editNote": [
+      "src/ui/widgets/SnapshotComposer.cpp:652"
     ],
     "composer.editNoteDraft": [
       "src/ui/views/TimelineView.cpp:1248",
-      "src/ui/widgets/DiffView.cpp:717",
-      "src/ui/widgets/SnapshotComposer.cpp:632",
-      "src/ui/widgets/SnapshotComposer.cpp:635"
+      "src/ui/widgets/DiffView.cpp:717"
     ],
     "composer.hint": [
-      "src/ui/widgets/SnapshotComposer.cpp:613"
+      "src/ui/widgets/SnapshotComposer.cpp:631"
     ],
     "composer.leaveNote": [
       "src/ui/views/TimelineView.cpp:349",
@@ -1091,72 +1104,72 @@
       "src/ui/views/TimelineView.cpp:352"
     ],
     "composer.menuName": [
-      "src/ui/widgets/SnapshotComposer.cpp:86"
+      "src/ui/widgets/SnapshotComposer.cpp:87"
     ],
     "composer.moveAllChangesOutWayNow": [
-      "src/ui/widgets/SnapshotComposer.cpp:209"
+      "src/ui/widgets/SnapshotComposer.cpp:222"
     ],
     "composer.needFiles": [
-      "src/ui/widgets/SnapshotComposer.cpp:611"
+      "src/ui/widgets/SnapshotComposer.cpp:629"
     ],
     "composer.noTag": [
       "src/ui/dialogs/FixWordingDialog.cpp:41",
-      "src/ui/widgets/SnapshotComposer.cpp:374"
+      "src/ui/widgets/SnapshotComposer.cpp:387"
     ],
     "composer.noteName": [
-      "src/ui/widgets/SnapshotComposer.cpp:158"
+      "src/ui/widgets/SnapshotComposer.cpp:159"
     ],
     "composer.notePlaceholder": [
-      "src/ui/widgets/SnapshotComposer.cpp:157"
+      "src/ui/widgets/SnapshotComposer.cpp:158"
     ],
     "composer.previewHint": [
-      "src/ui/widgets/SnapshotComposer.cpp:126"
+      "src/ui/widgets/SnapshotComposer.cpp:127"
     ],
     "composer.putAside": [
       "src/ui/views/ChangesView.cpp:1190",
-      "src/ui/widgets/SnapshotComposer.cpp:206"
+      "src/ui/widgets/SnapshotComposer.cpp:219"
     ],
     "composer.resizeHint": [
-      "src/ui/widgets/SnapshotComposer.cpp:700"
+      "src/ui/widgets/SnapshotComposer.cpp:723"
     ],
     "composer.saveAndSync": [
-      "src/ui/widgets/SnapshotComposer.cpp:182"
+      "src/ui/widgets/SnapshotComposer.cpp:195"
     ],
     "composer.saveCount": [
-      "src/ui/widgets/SnapshotComposer.cpp:600"
+      "src/ui/widgets/SnapshotComposer.cpp:618"
     ],
     "composer.saveOnly": [
-      "src/ui/widgets/SnapshotComposer.cpp:181"
+      "src/ui/widgets/SnapshotComposer.cpp:194"
     ],
     "composer.saveSnapshot": [
-      "src/ui/widgets/SnapshotComposer.cpp:86"
+      "src/ui/widgets/SnapshotComposer.cpp:87"
     ],
     "composer.saveSyncCount": [
-      "src/ui/widgets/SnapshotComposer.cpp:601"
+      "src/ui/widgets/SnapshotComposer.cpp:619"
     ],
     "composer.saveTickedFilesSnapshotShortcut": [
-      "src/ui/widgets/SnapshotComposer.cpp:177"
+      "src/ui/widgets/SnapshotComposer.cpp:190"
     ],
     "composer.savingCount": [
-      "src/ui/widgets/SnapshotComposer.cpp:598"
+      "src/ui/widgets/SnapshotComposer.cpp:616"
     ],
     "composer.scopeHint": [
-      "src/ui/widgets/SnapshotComposer.cpp:105"
+      "src/ui/widgets/SnapshotComposer.cpp:106"
     ],
     "composer.scopePlaceholder": [
-      "src/ui/widgets/SnapshotComposer.cpp:103",
-      "src/ui/widgets/SnapshotComposer.cpp:104"
+      "src/ui/widgets/SnapshotComposer.cpp:104",
+      "src/ui/widgets/SnapshotComposer.cpp:105"
     ],
     "composer.tagHint": [
-      "src/ui/widgets/SnapshotComposer.cpp:100"
+      "src/ui/widgets/SnapshotComposer.cpp:101"
     ],
     "composer.tagName": [
       "src/ui/dialogs/FixWordingDialog.cpp:53",
-      "src/ui/widgets/SnapshotComposer.cpp:98"
+      "src/ui/widgets/SnapshotComposer.cpp:99"
     ],
     "composer.titlePlaceholder": [
-      "src/ui/widgets/SnapshotComposer.cpp:94",
-      "src/ui/widgets/SnapshotComposer.cpp:95"
+      "src/ui/widgets/SnapshotComposer.cpp:95",
+      "src/ui/widgets/SnapshotComposer.cpp:96"
     ],
     "conflict.side.fromVersion": [
       "src/core/service/GitServiceVersions.cpp:628"
@@ -1616,6 +1629,60 @@
     ],
     "editor.unsavedTitle": [
       "src/ui/dialogs/TextEditorDialog.cpp:236"
+    ],
+    "editors.buttonHint": [
+      "src/ui/shell/EditorLauncher.cpp:241"
+    ],
+    "editors.cancel": [
+      "src/ui/shell/EditorLauncher.cpp:153"
+    ],
+    "editors.choose": [
+      "src/ui/shell/EditorLauncher.cpp:151"
+    ],
+    "editors.chooseFor": [
+      "src/ui/shell/EditorLauncher.cpp:266"
+    ],
+    "editors.chooseTitle": [
+      "src/ui/shell/EditorLauncher.cpp:114"
+    ],
+    "editors.failedBody": [
+      "src/ui/shell/EditorLauncher.cpp:145"
+    ],
+    "editors.failedTitle": [
+      "src/ui/shell/EditorLauncher.cpp:143"
+    ],
+    "editors.missingBody": [
+      "src/ui/shell/EditorLauncher.cpp:140"
+    ],
+    "editors.missingTitle": [
+      "src/ui/shell/EditorLauncher.cpp:134"
+    ],
+    "editors.missingUnityNoVersion": [
+      "src/ui/shell/EditorLauncher.cpp:137"
+    ],
+    "editors.moreName": [
+      "src/ui/shell/EditorLauncher.cpp:171"
+    ],
+    "editors.noProgramBody": [
+      "src/ui/shell/EditorLauncher.cpp:144"
+    ],
+    "editors.openFile": [
+      "src/ui/shell/EditorLauncher.cpp:86"
+    ],
+    "editors.openIn": [
+      "src/ui/shell/EditorLauncher.cpp:87"
+    ],
+    "editors.openOther": [
+      "src/ui/shell/EditorLauncher.cpp:258"
+    ],
+    "editors.openUnityHub": [
+      "src/ui/shell/EditorLauncher.cpp:152"
+    ],
+    "editors.whichFile": [
+      "src/ui/shell/EditorLauncher.cpp:268"
+    ],
+    "editors.withVersion": [
+      "src/ui/shell/EditorLauncher.cpp:80"
     ],
     "err_backupFolderFailed": [
       "src/core/safety/SafetyPoints.cpp:162",
@@ -2344,7 +2411,7 @@
       "src/core/service/GitServiceIgnore.cpp:153",
       "src/core/service/GitServiceIgnore.cpp:357",
       "src/core/service/GitServiceIgnore.cpp:424",
-      "src/core/service/GitServiceIgnore.cpp:556",
+      "src/core/service/GitServiceIgnore.cpp:563",
       "src/core/service/GitServiceIgnore.cpp:77"
     ],
     "guard_openProjectToReserve": [
@@ -2379,7 +2446,7 @@
     "guard_returnBeforeLeavingOut": [
       "src/core/service/GitServiceIgnore.cpp:157",
       "src/core/service/GitServiceIgnore.cpp:428",
-      "src/core/service/GitServiceIgnore.cpp:560"
+      "src/core/service/GitServiceIgnore.cpp:567"
     ],
     "guard_returnBeforeLiningUp": [
       "src/core/service/GitServiceLineUp.cpp:29"
@@ -2730,7 +2797,7 @@
       "src/ui/dialogs/RewindVersion.cpp:25"
     ],
     "history.rewindHint": [
-      "src/ui/pages/RepositoryPage.cpp:216",
+      "src/ui/pages/RepositoryPage.cpp:217",
       "src/ui/views/TimelineView.cpp:1449"
     ],
     "history.rewindKept": [
@@ -2778,7 +2845,7 @@
       "src/ui/dialogs/RewindVersion.cpp:72"
     ],
     "history.savedByPersonSnapshot": [
-      "src/ui/shell/RailTimeline.cpp:331",
+      "src/ui/shell/RailTimeline.cpp:359",
       "src/ui/widgets/GraphView.cpp:639"
     ],
     "history.searchHint": [
@@ -2874,6 +2941,7 @@
       "src/ui/widgets/TimelineDelegate.cpp:245"
     ],
     "historyRow.yesterday": [
+      "src/ui/shell/RailTimeline.cpp:98",
       "src/ui/widgets/TimelineDelegate.cpp:59"
     ],
     "historyRow.yesterdayWhen": [
@@ -2911,16 +2979,16 @@
       "src/ui/dialogs/IdentityDialog.cpp:19"
     ],
     "ignoreSuggest.hint": [
-      "src/ui/pages/RepositoryPage.cpp:814"
+      "src/ui/pages/RepositoryPage.cpp:823"
     ],
     "ignoreSuggest.no": [
-      "src/ui/pages/RepositoryPage.cpp:257"
+      "src/ui/pages/RepositoryPage.cpp:258"
     ],
     "ignoreSuggest.text": [
-      "src/ui/pages/RepositoryPage.cpp:813"
+      "src/ui/pages/RepositoryPage.cpp:822"
     ],
     "ignoreSuggest.yes": [
-      "src/ui/pages/RepositoryPage.cpp:253"
+      "src/ui/pages/RepositoryPage.cpp:254"
     ],
     "imageCompare.backdropHint": [
       "src/ui/widgets/ImageCompareView.cpp:140"
@@ -3118,7 +3186,7 @@
       "src/ui/widgets/DiffView.cpp:1131"
     ],
     "inspector.windowTitle": [
-      "src/ui/widgets/DiffView.cpp:1518"
+      "src/ui/widgets/DiffView.cpp:1534"
     ],
     "keptWork.changesPutAside": [
       "src/ui/KeptWorkText.cpp:19"
@@ -3217,22 +3285,22 @@
       "src/core/preview/FileKinds.cpp:138"
     ],
     "layout.dropHere": [
-      "src/ui/components/RegionSplit.cpp:125"
+      "src/ui/components/RegionSplit.cpp:133"
     ],
     "layout.gripHint": [
-      "src/ui/components/RegionSplit.cpp:253"
+      "src/ui/components/RegionSplit.cpp:261"
     ],
     "layout.gripName": [
-      "src/ui/components/RegionSplit.cpp:254"
+      "src/ui/components/RegionSplit.cpp:262"
     ],
     "layout.pin": [
-      "src/ui/components/RegionSplit.cpp:257"
+      "src/ui/components/RegionSplit.cpp:265"
     ],
     "layout.putOn": [
-      "src/ui/components/RegionSplit.cpp:607"
+      "src/ui/components/RegionSplit.cpp:615"
     ],
     "layout.unpin": [
-      "src/ui/components/RegionSplit.cpp:351"
+      "src/ui/components/RegionSplit.cpp:359"
     ],
     "layout.viewerName": [
       "src/ui/views/ChangesView.cpp:428",
@@ -3307,7 +3375,7 @@
       "src/ui/dialogs/LineUpDialog.cpp:56"
     ],
     "lineUp.keepHere": [
-      "src/ui/pages/RepositoryPage.cpp:1238"
+      "src/ui/pages/RepositoryPage.cpp:1249"
     ],
     "lineUp.notInCurrentHint": [
       "src/ui/dialogs/LineUpDialog.cpp:92"
@@ -3322,16 +3390,16 @@
       "src/ui/dialogs/LineUpDialog.cpp:147"
     ],
     "lineUp.uploadAlways": [
-      "src/ui/pages/RepositoryPage.cpp:1237"
+      "src/ui/pages/RepositoryPage.cpp:1248"
     ],
     "lineUp.uploadNow": [
-      "src/ui/pages/RepositoryPage.cpp:1236"
+      "src/ui/pages/RepositoryPage.cpp:1247"
     ],
     "lineUp.uploadQuestion": [
-      "src/ui/pages/RepositoryPage.cpp:1234"
+      "src/ui/pages/RepositoryPage.cpp:1245"
     ],
     "lineUp.uploadTitle": [
-      "src/ui/pages/RepositoryPage.cpp:1233"
+      "src/ui/pages/RepositoryPage.cpp:1244"
     ],
     "lineUp.window": [
       "src/ui/dialogs/LineUpDialog.cpp:55"
@@ -3352,170 +3420,170 @@
       "src/ui/views/ManualView.cpp:179"
     ],
     "menu.aboutGitease": [
-      "src/ui/MainWindow.cpp:754"
+      "src/ui/MainWindow.cpp:756"
     ],
     "menu.aboutGiteaseMenu": [
-      "src/ui/MainWindow.cpp:293"
-    ],
-    "menu.aboutQtMenu": [
       "src/ui/MainWindow.cpp:295"
     ],
+    "menu.aboutQtMenu": [
+      "src/ui/MainWindow.cpp:297"
+    ],
     "menu.actionsMenu": [
-      "src/ui/MainWindow.cpp:258"
+      "src/ui/MainWindow.cpp:260"
     ],
     "menu.chooseFolderOneSpecificProjectInside": [
-      "src/ui/MainWindow.cpp:673"
+      "src/ui/MainWindow.cpp:675"
     ],
     "menu.chooseProjectFolder": [
-      "src/ui/MainWindow.cpp:601"
+      "src/ui/MainWindow.cpp:603"
     ],
     "menu.closeProjectMenu": [
-      "src/ui/MainWindow.cpp:200"
+      "src/ui/MainWindow.cpp:202"
     ],
     "menu.downloadProjectMoreMenu": [
-      "src/ui/MainWindow.cpp:197"
+      "src/ui/MainWindow.cpp:199"
     ],
     "menu.fileGitease": [
-      "src/ui/MainWindow.cpp:569"
+      "src/ui/MainWindow.cpp:571"
     ],
     "menu.folderDoesntExistAnymoreMayHave": [
-      "src/ui/MainWindow.cpp:662"
+      "src/ui/MainWindow.cpp:664"
     ],
     "menu.folderHoldsGitsInternalDataRather": [
-      "src/ui/MainWindow.cpp:655"
+      "src/ui/MainWindow.cpp:657"
     ],
     "menu.folderInsideProjectFileGiteaseWorks": [
-      "src/ui/MainWindow.cpp:639"
-    ],
-    "menu.folderNotFound": [
-      "src/ui/MainWindow.cpp:661"
-    ],
-    "menu.folderPartBiggerProject": [
-      "src/ui/MainWindow.cpp:638"
-    ],
-    "menu.folderTooBigTrack": [
-      "src/ui/MainWindow.cpp:672"
-    ],
-    "menu.giteaseCantOpenFolder": [
-      "src/ui/MainWindow.cpp:654"
-    ],
-    "menu.giteaseIsntKeepingSnapshotsFileYet": [
-      "src/ui/MainWindow.cpp:678"
-    ],
-    "menu.hGiteaseVersionHPKeep": [
-      "src/ui/MainWindow.cpp:755"
-    ],
-    "menu.helpMenu": [
-      "src/ui/MainWindow.cpp:264"
-    ],
-    "menu.introductionHint": [
-      "src/ui/MainWindow.cpp:278"
-    ],
-    "menu.introductionMenu": [
-      "src/ui/MainWindow.cpp:277"
-    ],
-    "menu.layoutMenu": [
-      "src/ui/MainWindow.cpp:216"
-    ],
-    "menu.licencesMissing": [
-      "src/ui/MainWindow.cpp:767"
-    ],
-    "menu.licencesMore": [
-      "src/ui/MainWindow.cpp:758"
-    ],
-    "menu.licencesTitle": [
-      "src/ui/MainWindow.cpp:763"
-    ],
-    "menu.mainMenu": [
-      "src/ui/MainWindow.cpp:181",
-      "src/ui/MainWindow.cpp:185"
-    ],
-    "menu.newActionMore": [
-      "src/ui/pages/RepositoryPage.cpp:1889"
-    ],
-    "menu.nextProjectMenu": [
-      "src/ui/MainWindow.cpp:250"
-    ],
-    "menu.noLogBody": [
-      "src/ui/MainWindow.cpp:271"
-    ],
-    "menu.noLogTitle": [
-      "src/ui/MainWindow.cpp:270"
-    ],
-    "menu.noRecentProjects": [
-      "src/ui/MainWindow.cpp:359"
-    ],
-    "menu.openProjectFolderMoreMenu": [
-      "src/ui/MainWindow.cpp:195"
-    ],
-    "menu.openRecentMenu": [
-      "src/ui/MainWindow.cpp:198"
-    ],
-    "menu.openWholeProject": [
       "src/ui/MainWindow.cpp:641"
     ],
-    "menu.previousProjectMenu": [
-      "src/ui/MainWindow.cpp:253"
+    "menu.folderNotFound": [
+      "src/ui/MainWindow.cpp:663"
     ],
-    "menu.projectMenu": [
-      "src/ui/MainWindow.cpp:193"
+    "menu.folderPartBiggerProject": [
+      "src/ui/MainWindow.cpp:640"
     ],
-    "menu.projectSettingsMoreMenu": [
-      "src/ui/MainWindow.cpp:204"
+    "menu.folderTooBigTrack": [
+      "src/ui/MainWindow.cpp:674"
     ],
-    "menu.quitMenu": [
-      "src/ui/MainWindow.cpp:311"
+    "menu.giteaseCantOpenFolder": [
+      "src/ui/MainWindow.cpp:656"
     ],
-    "menu.railRightMenu": [
-      "src/ui/MainWindow.cpp:228"
-    ],
-    "menu.refreshMenu": [
-      "src/ui/MainWindow.cpp:211"
-    ],
-    "menu.resetLayoutMenu": [
-      "src/ui/MainWindow.cpp:242"
-    ],
-    "menu.settingsMoreMenu": [
-      "src/ui/MainWindow.cpp:304"
-    ],
-    "menu.shortcutsHint": [
-      "src/ui/MainWindow.cpp:280"
-    ],
-    "menu.shortcutsMenu": [
-      "src/ui/MainWindow.cpp:279"
-    ],
-    "menu.showComponentsMenu": [
-      "src/ui/MainWindow.cpp:288"
-    ],
-    "menu.showIconsMenu": [
-      "src/ui/MainWindow.cpp:284"
-    ],
-    "menu.showLogsHint": [
-      "src/ui/MainWindow.cpp:276"
-    ],
-    "menu.showLogsMenu": [
-      "src/ui/MainWindow.cpp:267"
-    ],
-    "menu.startTracking": [
+    "menu.giteaseIsntKeepingSnapshotsFileYet": [
       "src/ui/MainWindow.cpp:680"
     ],
+    "menu.hGiteaseVersionHPKeep": [
+      "src/ui/MainWindow.cpp:757"
+    ],
+    "menu.helpMenu": [
+      "src/ui/MainWindow.cpp:266"
+    ],
+    "menu.introductionHint": [
+      "src/ui/MainWindow.cpp:280"
+    ],
+    "menu.introductionMenu": [
+      "src/ui/MainWindow.cpp:279"
+    ],
+    "menu.layoutMenu": [
+      "src/ui/MainWindow.cpp:218"
+    ],
+    "menu.licencesMissing": [
+      "src/ui/MainWindow.cpp:769"
+    ],
+    "menu.licencesMore": [
+      "src/ui/MainWindow.cpp:760"
+    ],
+    "menu.licencesTitle": [
+      "src/ui/MainWindow.cpp:765"
+    ],
+    "menu.mainMenu": [
+      "src/ui/MainWindow.cpp:183",
+      "src/ui/MainWindow.cpp:187"
+    ],
+    "menu.newActionMore": [
+      "src/ui/pages/RepositoryPage.cpp:1900"
+    ],
+    "menu.nextProjectMenu": [
+      "src/ui/MainWindow.cpp:252"
+    ],
+    "menu.noLogBody": [
+      "src/ui/MainWindow.cpp:273"
+    ],
+    "menu.noLogTitle": [
+      "src/ui/MainWindow.cpp:272"
+    ],
+    "menu.noRecentProjects": [
+      "src/ui/MainWindow.cpp:361"
+    ],
+    "menu.openProjectFolderMoreMenu": [
+      "src/ui/MainWindow.cpp:197"
+    ],
+    "menu.openRecentMenu": [
+      "src/ui/MainWindow.cpp:200"
+    ],
+    "menu.openWholeProject": [
+      "src/ui/MainWindow.cpp:643"
+    ],
+    "menu.previousProjectMenu": [
+      "src/ui/MainWindow.cpp:255"
+    ],
+    "menu.projectMenu": [
+      "src/ui/MainWindow.cpp:195"
+    ],
+    "menu.projectSettingsMoreMenu": [
+      "src/ui/MainWindow.cpp:206"
+    ],
+    "menu.quitMenu": [
+      "src/ui/MainWindow.cpp:313"
+    ],
+    "menu.railRightMenu": [
+      "src/ui/MainWindow.cpp:230"
+    ],
+    "menu.refreshMenu": [
+      "src/ui/MainWindow.cpp:213"
+    ],
+    "menu.resetLayoutMenu": [
+      "src/ui/MainWindow.cpp:244"
+    ],
+    "menu.settingsMoreMenu": [
+      "src/ui/MainWindow.cpp:306"
+    ],
+    "menu.shortcutsHint": [
+      "src/ui/MainWindow.cpp:282"
+    ],
+    "menu.shortcutsMenu": [
+      "src/ui/MainWindow.cpp:281"
+    ],
+    "menu.showComponentsMenu": [
+      "src/ui/MainWindow.cpp:290"
+    ],
+    "menu.showIconsMenu": [
+      "src/ui/MainWindow.cpp:286"
+    ],
+    "menu.showLogsHint": [
+      "src/ui/MainWindow.cpp:278"
+    ],
+    "menu.showLogsMenu": [
+      "src/ui/MainWindow.cpp:269"
+    ],
+    "menu.startTracking": [
+      "src/ui/MainWindow.cpp:682"
+    ],
     "menu.startTrackingFolderQuestion": [
-      "src/ui/MainWindow.cpp:677"
+      "src/ui/MainWindow.cpp:679"
     ],
     "menu.viewMenu": [
-      "src/ui/MainWindow.cpp:210"
+      "src/ui/MainWindow.cpp:212"
     ],
     "menu.viewerBottomMenu": [
-      "src/ui/MainWindow.cpp:224"
+      "src/ui/MainWindow.cpp:226"
     ],
     "menu.viewerLeftMenu": [
-      "src/ui/MainWindow.cpp:225"
+      "src/ui/MainWindow.cpp:227"
     ],
     "menu.viewerLeftRailRightMenu": [
-      "src/ui/MainWindow.cpp:236"
+      "src/ui/MainWindow.cpp:238"
     ],
     "menu.viewerRightMenu": [
-      "src/ui/MainWindow.cpp:223"
+      "src/ui/MainWindow.cpp:225"
     ],
     "mergeEditor.bResultBFileSaved": [
       "src/ui/dialogs/MergeEditorDialog.cpp:257"
@@ -4154,6 +4222,9 @@
       "src/core/service/GitService.cpp:1186",
       "src/core/service/GitService.cpp:1188"
     ],
+    "operation.savingMainFile": [
+      "src/core/service/GitServiceIgnore.cpp:553"
+    ],
     "operation.savingNote": [
       "src/core/service/GitServiceNotes.cpp:169",
       "src/core/service/GitServiceNotes.cpp:245",
@@ -4229,16 +4300,16 @@
       "src/core/service/GitServiceVersions.cpp:329"
     ],
     "presence.arrivedBody": [
-      "src/ui/pages/RepositoryPage.cpp:316"
+      "src/ui/pages/RepositoryPage.cpp:317"
     ],
     "presence.arrivedTitle": [
-      "src/ui/pages/RepositoryPage.cpp:315"
+      "src/ui/pages/RepositoryPage.cpp:316"
     ],
     "presence.buttonHint": [
       "src/ui/widgets/PresenceButton.cpp:202"
     ],
     "presence.mentionTitle": [
-      "src/ui/pages/RepositoryPage.cpp:307"
+      "src/ui/pages/RepositoryPage.cpp:308"
     ],
     "presence.muteHint": [
       "src/ui/widgets/PresenceButton.cpp:120"
@@ -4623,7 +4694,7 @@
       "src/ui/dialogs/SettingsDialog.cpp:207"
     ],
     "profiles.switchHint": [
-      "src/ui/MainWindow.cpp:308",
+      "src/ui/MainWindow.cpp:310",
       "src/ui/dialogs/SettingsDialog.cpp:219",
       "src/ui/widgets/PresenceButton.cpp:86"
     ],
@@ -4631,7 +4702,7 @@
       "src/ui/dialogs/SettingsDialog.cpp:219"
     ],
     "profiles.switchMore": [
-      "src/ui/MainWindow.cpp:307",
+      "src/ui/MainWindow.cpp:309",
       "src/ui/dialogs/SettingsDialog.cpp:213",
       "src/ui/widgets/PresenceButton.cpp:84"
     ],
@@ -4642,370 +4713,370 @@
       "src/ui/pages/ProfilePickerPage.cpp:181"
     ],
     "project.actions": [
-      "src/ui/pages/RepositoryPage.cpp:358"
+      "src/ui/pages/RepositoryPage.cpp:359"
     ],
     "project.actionsHint": [
-      "src/ui/pages/RepositoryPage.cpp:358"
+      "src/ui/pages/RepositoryPage.cpp:359"
     ],
     "project.activity": [
-      "src/ui/pages/RepositoryPage.cpp:359"
+      "src/ui/pages/RepositoryPage.cpp:360"
     ],
     "project.activityHint": [
-      "src/ui/pages/RepositoryPage.cpp:359"
+      "src/ui/pages/RepositoryPage.cpp:360"
     ],
     "project.adoptedCopies": [
-      "src/ui/pages/RepositoryPage.cpp:879"
+      "src/ui/pages/RepositoryPage.cpp:888"
     ],
     "project.adoptedCopiesHint": [
-      "src/ui/pages/RepositoryPage.cpp:240"
+      "src/ui/pages/RepositoryPage.cpp:241"
     ],
     "project.allVersions": [
-      "src/ui/pages/RepositoryPage.cpp:351"
+      "src/ui/pages/RepositoryPage.cpp:352"
     ],
     "project.bringInVersionMenu": [
-      "src/ui/pages/RepositoryPage.cpp:1415"
+      "src/ui/pages/RepositoryPage.cpp:1426"
     ],
     "project.bringingVersionSomeFilesChangedBoth": [
-      "src/ui/pages/RepositoryPage.cpp:991"
+      "src/ui/pages/RepositoryPage.cpp:1002"
     ],
     "project.bringingWorkBackSomeFilesChanged": [
-      "src/ui/pages/RepositoryPage.cpp:989"
+      "src/ui/pages/RepositoryPage.cpp:1000"
     ],
     "project.cancelGoBack": [
-      "src/ui/pages/RepositoryPage.cpp:1003"
+      "src/ui/pages/RepositoryPage.cpp:1014"
     ],
     "project.cancelGoBackQuestion": [
-      "src/ui/pages/RepositoryPage.cpp:1005"
+      "src/ui/pages/RepositoryPage.cpp:1016"
     ],
     "project.changedFiles": [
-      "src/ui/pages/RepositoryPage.cpp:349"
+      "src/ui/pages/RepositoryPage.cpp:350"
     ],
     "project.chooseWhatKeepCountFilesMarked": [
-      "src/ui/pages/RepositoryPage.cpp:997"
+      "src/ui/pages/RepositoryPage.cpp:1008"
     ],
     "project.chooseWhatKeepFileMarkedBoth": [
-      "src/ui/pages/RepositoryPage.cpp:996"
+      "src/ui/pages/RepositoryPage.cpp:1007"
     ],
     "project.connectServerButton": [
-      "src/ui/pages/RepositoryPage.cpp:1757"
+      "src/ui/pages/RepositoryPage.cpp:1768"
     ],
     "project.connectServerNotice": [
-      "src/ui/pages/RepositoryPage.cpp:1755"
+      "src/ui/pages/RepositoryPage.cpp:1766"
     ],
     "project.console": [
-      "src/ui/pages/RepositoryPage.cpp:357",
+      "src/ui/pages/RepositoryPage.cpp:358",
       "src/ui/views/GitConsoleView.cpp:143"
     ],
     "project.consoleHint": [
-      "src/ui/pages/RepositoryPage.cpp:357"
+      "src/ui/pages/RepositoryPage.cpp:358"
     ],
     "project.couldntCheckOnline": [
-      "src/ui/pages/RepositoryPage.cpp:1496"
+      "src/ui/pages/RepositoryPage.cpp:1507"
     ],
     "project.couldntCheckOnlineHint": [
-      "src/ui/pages/RepositoryPage.cpp:1497"
+      "src/ui/pages/RepositoryPage.cpp:1508"
     ],
     "project.decideAboutFilesChangedTwoPlaces": [
-      "src/ui/pages/RepositoryPage.cpp:1522"
+      "src/ui/pages/RepositoryPage.cpp:1533"
     ],
     "project.declineServerButton": [
-      "src/ui/pages/RepositoryPage.cpp:270"
-    ],
-    "project.declineServerHint": [
       "src/ui/pages/RepositoryPage.cpp:271"
     ],
+    "project.declineServerHint": [
+      "src/ui/pages/RepositoryPage.cpp:272"
+    ],
     "project.deleteNameEverythingAlreadyPartVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1388"
+      "src/ui/pages/RepositoryPage.cpp:1399"
     ],
     "project.deleteVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1190"
+      "src/ui/pages/RepositoryPage.cpp:1201"
     ],
     "project.deleteVersionMenu": [
-      "src/ui/pages/RepositoryPage.cpp:1431"
+      "src/ui/pages/RepositoryPage.cpp:1442"
     ],
     "project.deleteVersionQuestion": [
-      "src/ui/pages/RepositoryPage.cpp:1387"
+      "src/ui/pages/RepositoryPage.cpp:1398"
     ],
     "project.editFilesSaveSnapshot": [
-      "src/ui/pages/RepositoryPage.cpp:349"
+      "src/ui/pages/RepositoryPage.cpp:350"
     ],
     "project.everySnapshotSaved": [
-      "src/ui/pages/RepositoryPage.cpp:960"
+      "src/ui/pages/RepositoryPage.cpp:970"
     ],
     "project.everySnapshotVersionYoure": [
-      "src/ui/pages/RepositoryPage.cpp:350",
-      "src/ui/pages/RepositoryPage.cpp:957"
+      "src/ui/pages/RepositoryPage.cpp:351",
+      "src/ui/pages/RepositoryPage.cpp:967"
     ],
     "project.everyVersionSideBySide": [
-      "src/ui/pages/RepositoryPage.cpp:351"
+      "src/ui/pages/RepositoryPage.cpp:352"
     ],
     "project.everythingAlreadyPartVersionNothingLost": [
-      "src/ui/pages/RepositoryPage.cpp:1198",
-      "src/ui/pages/RepositoryPage.cpp:1434"
+      "src/ui/pages/RepositoryPage.cpp:1209",
+      "src/ui/pages/RepositoryPage.cpp:1445"
     ],
     "project.everythingDecidedChooseFinishComplete": [
-      "src/ui/pages/RepositoryPage.cpp:995"
-    ],
-    "project.everythingGoesBackHowBeforeStarted": [
       "src/ui/pages/RepositoryPage.cpp:1006"
     ],
+    "project.everythingGoesBackHowBeforeStarted": [
+      "src/ui/pages/RepositoryPage.cpp:1017"
+    ],
     "project.everythingSavedOnlineHaveEveryonesChanges": [
-      "src/ui/pages/RepositoryPage.cpp:1502"
+      "src/ui/pages/RepositoryPage.cpp:1513"
     ],
     "project.fileTree": [
-      "src/ui/pages/RepositoryPage.cpp:354"
+      "src/ui/pages/RepositoryPage.cpp:355"
     ],
     "project.fileTreeHint": [
-      "src/ui/pages/RepositoryPage.cpp:354"
+      "src/ui/pages/RepositoryPage.cpp:355"
     ],
     "project.finish": [
-      "src/ui/pages/RepositoryPage.cpp:1000"
+      "src/ui/pages/RepositoryPage.cpp:1011"
     ],
     "project.finishDecidingAboutFilesBelowFirst": [
-      "src/ui/pages/RepositoryPage.cpp:1102"
+      "src/ui/pages/RepositoryPage.cpp:1113"
     ],
     "project.firstTeamsNewSnapshotsComeYours": [
-      "src/ui/pages/RepositoryPage.cpp:1491"
+      "src/ui/pages/RepositoryPage.cpp:1502"
     ],
     "project.getIncomingNewChanges": [
-      "src/ui/pages/RepositoryPage.cpp:1485"
+      "src/ui/pages/RepositoryPage.cpp:1496"
     ],
     "project.getNewChange": [
-      "src/ui/pages/RepositoryPage.cpp:1485"
+      "src/ui/pages/RepositoryPage.cpp:1496"
     ],
     "project.guideErrorCodesGitCommands": [
-      "src/ui/pages/RepositoryPage.cpp:353"
+      "src/ui/pages/RepositoryPage.cpp:354"
     ],
     "project.hasSnapshotsArentVersionYetBring": [
-      "src/ui/pages/RepositoryPage.cpp:1199",
-      "src/ui/pages/RepositoryPage.cpp:1435"
+      "src/ui/pages/RepositoryPage.cpp:1210",
+      "src/ui/pages/RepositoryPage.cpp:1446"
     ],
     "project.help": [
-      "src/ui/pages/RepositoryPage.cpp:353",
+      "src/ui/pages/RepositoryPage.cpp:354",
       "src/ui/views/HelpView.cpp:23"
     ],
     "project.history": [
-      "src/ui/pages/RepositoryPage.cpp:350",
-      "src/ui/pages/RepositoryPage.cpp:953",
-      "src/ui/pages/RepositoryPage.cpp:959"
+      "src/ui/pages/RepositoryPage.cpp:351",
+      "src/ui/pages/RepositoryPage.cpp:963",
+      "src/ui/pages/RepositoryPage.cpp:969"
     ],
     "project.historyLocked": [
-      "src/ui/pages/RepositoryPage.cpp:232"
+      "src/ui/pages/RepositoryPage.cpp:233"
     ],
     "project.historyVersion": [
-      "src/ui/pages/RepositoryPage.cpp:956"
+      "src/ui/pages/RepositoryPage.cpp:966"
     ],
     "project.ignoreListChanged": [
-      "src/ui/pages/RepositoryPage.cpp:332"
-    ],
-    "project.ignoreListChangedHint": [
       "src/ui/pages/RepositoryPage.cpp:333"
     ],
-    "project.ignoreListSave": [
+    "project.ignoreListChangedHint": [
       "src/ui/pages/RepositoryPage.cpp:334"
     ],
+    "project.ignoreListSave": [
+      "src/ui/pages/RepositoryPage.cpp:335"
+    ],
     "project.ignoreListSnapshot": [
-      "src/ui/pages/RepositoryPage.cpp:337"
+      "src/ui/pages/RepositoryPage.cpp:338"
     ],
     "project.ignoreListUndo": [
-      "src/ui/pages/RepositoryPage.cpp:339"
+      "src/ui/pages/RepositoryPage.cpp:340"
     ],
     "project.keepWorkingHereMore": [
-      "src/ui/pages/RepositoryPage.cpp:214"
+      "src/ui/pages/RepositoryPage.cpp:215"
     ],
     "project.keepWorkingOldSnapshotNewVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1291"
+      "src/ui/pages/RepositoryPage.cpp:1302"
     ],
     "project.lastCheckNewChangesDidntWork": [
-      "src/ui/pages/RepositoryPage.cpp:1528"
+      "src/ui/pages/RepositoryPage.cpp:1539"
     ],
     "project.lineUpWithMenu": [
-      "src/ui/pages/RepositoryPage.cpp:1419"
+      "src/ui/pages/RepositoryPage.cpp:1430"
     ],
     "project.loadingVersion": [
-      "src/ui/shell/RailTimeline.cpp:1101",
+      "src/ui/shell/RailTimeline.cpp:1159",
       "src/ui/views/TimelineView.cpp:723"
     ],
     "project.newNameVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1305"
+      "src/ui/pages/RepositoryPage.cpp:1316"
     ],
     "project.newVersionStartsWhereNowKeeps": [
-      "src/ui/pages/RepositoryPage.cpp:1292"
+      "src/ui/pages/RepositoryPage.cpp:1303"
     ],
     "project.noOtherVersions": [
-      "src/ui/pages/RepositoryPage.cpp:1203"
+      "src/ui/pages/RepositoryPage.cpp:1214"
     ],
     "project.noOtherVersionsYet": [
-      "src/ui/pages/RepositoryPage.cpp:1131"
+      "src/ui/pages/RepositoryPage.cpp:1142"
     ],
     "project.notes": [
-      "src/ui/pages/RepositoryPage.cpp:355"
+      "src/ui/pages/RepositoryPage.cpp:356"
     ],
     "project.notesHint": [
-      "src/ui/pages/RepositoryPage.cpp:355"
+      "src/ui/pages/RepositoryPage.cpp:356"
     ],
     "project.nothingSavedYet": [
-      "src/ui/pages/RepositoryPage.cpp:1048"
+      "src/ui/pages/RepositoryPage.cpp:1059"
     ],
     "project.ok": [
-      "src/ui/pages/RepositoryPage.cpp:1594",
-      "src/ui/pages/RepositoryPage.cpp:1614",
-      "src/ui/pages/RepositoryPage.cpp:1830",
-      "src/ui/pages/RepositoryPage.cpp:241",
-      "src/ui/pages/RepositoryPage.cpp:245",
-      "src/ui/pages/RepositoryPage.cpp:249",
+      "src/ui/pages/RepositoryPage.cpp:1605",
+      "src/ui/pages/RepositoryPage.cpp:1625",
+      "src/ui/pages/RepositoryPage.cpp:1841",
+      "src/ui/pages/RepositoryPage.cpp:242",
+      "src/ui/pages/RepositoryPage.cpp:246",
+      "src/ui/pages/RepositoryPage.cpp:250",
       "src/ui/views/ChangesView.cpp:826"
     ],
     "project.oldSnapshotLookingBack": [
-      "src/ui/pages/RepositoryPage.cpp:1077"
+      "src/ui/pages/RepositoryPage.cpp:1088"
     ],
     "project.openProjectFolder": [
       "src/ui/views/ChangesView.cpp:1193",
       "src/ui/views/ChangesView.cpp:283"
     ],
     "project.otherProfileButton": [
-      "src/ui/pages/RepositoryPage.cpp:1744"
+      "src/ui/pages/RepositoryPage.cpp:1755"
     ],
     "project.otherProfileGitHub": [
-      "src/ui/pages/RepositoryPage.cpp:1741"
+      "src/ui/pages/RepositoryPage.cpp:1752"
     ],
     "project.otherProfileHint": [
-      "src/ui/pages/RepositoryPage.cpp:1532"
+      "src/ui/pages/RepositoryPage.cpp:1543"
     ],
     "project.othersSavedNewSnapshotsOnlineGet": [
-      "src/ui/pages/RepositoryPage.cpp:1486"
+      "src/ui/pages/RepositoryPage.cpp:1497"
     ],
     "project.overwriteOnlineConfirm": [
       "src/ui/dialogs/RewindVersion.cpp:95"
     ],
     "project.publish": [
-      "src/ui/pages/RepositoryPage.cpp:1466"
+      "src/ui/pages/RepositoryPage.cpp:1477"
     ],
     "project.publishGithubMore": [
-      "src/ui/pages/RepositoryPage.cpp:1470"
+      "src/ui/pages/RepositoryPage.cpp:1481"
     ],
     "project.publishOutgoingSnapshots": [
-      "src/ui/pages/RepositoryPage.cpp:1480"
+      "src/ui/pages/RepositoryPage.cpp:1491"
     ],
     "project.publishSnapshot": [
-      "src/ui/pages/RepositoryPage.cpp:1480"
+      "src/ui/pages/RepositoryPage.cpp:1491"
     ],
     "project.publishVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1475"
+      "src/ui/pages/RepositoryPage.cpp:1486"
     ],
     "project.putAside": [
-      "src/ui/pages/RepositoryPage.cpp:352"
+      "src/ui/pages/RepositoryPage.cpp:353"
     ],
     "project.putProjectOnlineItsBackedUp": [
-      "src/ui/pages/RepositoryPage.cpp:1471"
+      "src/ui/pages/RepositoryPage.cpp:1482"
     ],
     "project.rename": [
-      "src/ui/pages/RepositoryPage.cpp:1306"
+      "src/ui/pages/RepositoryPage.cpp:1317"
     ],
     "project.renameMainFailed": [
-      "src/ui/pages/RepositoryPage.cpp:1345"
+      "src/ui/pages/RepositoryPage.cpp:1356"
     ],
     "project.renameMainOnHost": [
-      "src/ui/pages/RepositoryPage.cpp:1334"
+      "src/ui/pages/RepositoryPage.cpp:1345"
     ],
     "project.renameMainQuestion": [
-      "src/ui/pages/RepositoryPage.cpp:1331"
+      "src/ui/pages/RepositoryPage.cpp:1342"
     ],
     "project.renameMainTitle": [
-      "src/ui/pages/RepositoryPage.cpp:1330",
-      "src/ui/pages/RepositoryPage.cpp:1344"
+      "src/ui/pages/RepositoryPage.cpp:1341",
+      "src/ui/pages/RepositoryPage.cpp:1355"
     ],
     "project.renameVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1305"
+      "src/ui/pages/RepositoryPage.cpp:1316"
     ],
     "project.renameVersionMore": [
-      "src/ui/pages/RepositoryPage.cpp:1156",
-      "src/ui/pages/RepositoryPage.cpp:1425"
+      "src/ui/pages/RepositoryPage.cpp:1167",
+      "src/ui/pages/RepositoryPage.cpp:1436"
     ],
     "project.renameVersionMore2": [
-      "src/ui/pages/RepositoryPage.cpp:1155"
+      "src/ui/pages/RepositoryPage.cpp:1166"
     ],
     "project.renamedByTeammate": [
-      "src/ui/pages/RepositoryPage.cpp:893"
+      "src/ui/pages/RepositoryPage.cpp:902"
     ],
     "project.replaceOnlineHint": [
-      "src/ui/pages/RepositoryPage.cpp:1185"
+      "src/ui/pages/RepositoryPage.cpp:1196"
     ],
     "project.replaceOnlineMore": [
-      "src/ui/pages/RepositoryPage.cpp:1184"
+      "src/ui/pages/RepositoryPage.cpp:1195"
     ],
     "project.reserved": [
-      "src/ui/pages/RepositoryPage.cpp:356"
+      "src/ui/pages/RepositoryPage.cpp:357"
     ],
     "project.reservedHint": [
-      "src/ui/pages/RepositoryPage.cpp:356"
+      "src/ui/pages/RepositoryPage.cpp:357"
     ],
     "project.returnLatest": [
-      "src/ui/pages/RepositoryPage.cpp:212"
+      "src/ui/pages/RepositoryPage.cpp:213"
     ],
     "project.rewindHereMore": [
-      "src/ui/pages/RepositoryPage.cpp:215"
+      "src/ui/pages/RepositoryPage.cpp:216"
     ],
     "project.saveFirstSnapshotChangedFilesAfter": [
-      "src/ui/pages/RepositoryPage.cpp:1100"
+      "src/ui/pages/RepositoryPage.cpp:1111"
     ],
     "project.saveFirstSnapshotPublish": [
-      "src/ui/pages/RepositoryPage.cpp:1516"
+      "src/ui/pages/RepositoryPage.cpp:1527"
     ],
     "project.settingsHint": [
-      "src/ui/pages/RepositoryPage.cpp:1164"
+      "src/ui/pages/RepositoryPage.cpp:1175"
     ],
     "project.settingsMore": [
-      "src/ui/pages/RepositoryPage.cpp:1163"
+      "src/ui/pages/RepositoryPage.cpp:1174"
     ],
     "project.showProjectsFilesFileManager": [
-      "src/ui/pages/RepositoryPage.cpp:159"
+      "src/ui/pages/RepositoryPage.cpp:160"
     ],
     "project.signInButton": [
-      "src/ui/pages/RepositoryPage.cpp:1753",
-      "src/ui/pages/RepositoryPage.cpp:267"
+      "src/ui/pages/RepositoryPage.cpp:1764",
+      "src/ui/pages/RepositoryPage.cpp:268"
     ],
     "project.signInFirstHint": [
-      "src/ui/pages/RepositoryPage.cpp:1534"
+      "src/ui/pages/RepositoryPage.cpp:1545"
     ],
     "project.signInNotice": [
-      "src/ui/pages/RepositoryPage.cpp:1751"
+      "src/ui/pages/RepositoryPage.cpp:1762"
     ],
     "project.signInReason": [
-      "src/ui/pages/RepositoryPage.cpp:1768"
+      "src/ui/pages/RepositoryPage.cpp:1779"
     ],
     "project.signInToSync": [
-      "src/ui/pages/RepositoryPage.cpp:1551"
+      "src/ui/pages/RepositoryPage.cpp:1562"
     ],
     "project.snapshotsUpOldOneWentBack": [
-      "src/ui/pages/RepositoryPage.cpp:954"
+      "src/ui/pages/RepositoryPage.cpp:964"
     ],
     "project.someFilesChangedTwoPlaces": [
-      "src/ui/pages/RepositoryPage.cpp:993"
+      "src/ui/pages/RepositoryPage.cpp:1004"
     ],
     "project.startNewVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1290"
+      "src/ui/pages/RepositoryPage.cpp:1301"
     ],
     "project.startVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1293"
+      "src/ui/pages/RepositoryPage.cpp:1304"
     ],
     "project.switchPickAnotherVersionListUnsaved": [
-      "src/ui/pages/RepositoryPage.cpp:1107"
+      "src/ui/pages/RepositoryPage.cpp:1118"
     ],
     "project.switchToVersionMenu": [
-      "src/ui/pages/RepositoryPage.cpp:1412"
+      "src/ui/pages/RepositoryPage.cpp:1423"
     ],
     "project.syncGetIncomingPublishOutgoing": [
-      "src/ui/pages/RepositoryPage.cpp:1490"
+      "src/ui/pages/RepositoryPage.cpp:1501"
     ],
     "project.syncMineFirstConsequences": [
       "src/ui/dialogs/RewindVersion.cpp:86"
     ],
     "project.syncMineFirstHint": [
-      "src/ui/pages/RepositoryPage.cpp:1182"
+      "src/ui/pages/RepositoryPage.cpp:1193"
     ],
     "project.syncMineFirstMore": [
-      "src/ui/pages/RepositoryPage.cpp:1181"
+      "src/ui/pages/RepositoryPage.cpp:1192"
     ],
     "project.syncMineFirstReason": [
       "src/ui/dialogs/RewindVersion.cpp:100"
@@ -5017,298 +5088,365 @@
       "src/ui/dialogs/RewindVersion.cpp:81"
     ],
     "project.syncingVersionSomeoneElseChangedSame": [
-      "src/ui/pages/RepositoryPage.cpp:987"
+      "src/ui/pages/RepositoryPage.cpp:998"
     ],
     "project.tidyCopiesHint": [
-      "src/ui/pages/RepositoryPage.cpp:1175"
+      "src/ui/pages/RepositoryPage.cpp:1186"
     ],
     "project.tidyCopiesMore": [
-      "src/ui/pages/RepositoryPage.cpp:1174"
+      "src/ui/pages/RepositoryPage.cpp:1185"
     ],
     "project.tidyCopiesNone": [
-      "src/ui/pages/RepositoryPage.cpp:680"
+      "src/ui/pages/RepositoryPage.cpp:690"
     ],
     "project.tidyCopiesQuestion": [
-      "src/ui/pages/RepositoryPage.cpp:684"
+      "src/ui/pages/RepositoryPage.cpp:694"
     ],
     "project.tidyCopiesTitle": [
-      "src/ui/pages/RepositoryPage.cpp:680",
-      "src/ui/pages/RepositoryPage.cpp:683"
+      "src/ui/pages/RepositoryPage.cpp:690",
+      "src/ui/pages/RepositoryPage.cpp:693"
     ],
     "project.undo": [
-      "src/ui/pages/RepositoryPage.cpp:1816",
-      "src/ui/pages/RepositoryPage.cpp:1818"
+      "src/ui/pages/RepositoryPage.cpp:1827",
+      "src/ui/pages/RepositoryPage.cpp:1829"
     ],
     "project.undoEarlier": [
-      "src/ui/pages/RepositoryPage.cpp:1822"
+      "src/ui/pages/RepositoryPage.cpp:1833"
     ],
     "project.undoEarlierHint": [
-      "src/ui/pages/RepositoryPage.cpp:1823"
+      "src/ui/pages/RepositoryPage.cpp:1834"
     ],
     "project.undoMenu": [
-      "src/ui/pages/RepositoryPage.cpp:1167"
+      "src/ui/pages/RepositoryPage.cpp:1178"
     ],
     "project.undoNothing": [
-      "src/ui/pages/RepositoryPage.cpp:1861"
+      "src/ui/pages/RepositoryPage.cpp:1872"
     ],
     "project.undoStep": [
-      "src/ui/pages/RepositoryPage.cpp:1855"
+      "src/ui/pages/RepositoryPage.cpp:1866"
     ],
     "project.unsavedChangesStayComputerUntilSave": [
-      "src/ui/pages/RepositoryPage.cpp:1526"
+      "src/ui/pages/RepositoryPage.cpp:1537"
     ],
     "project.upDate": [
-      "src/ui/pages/RepositoryPage.cpp:1501",
-      "src/ui/pages/RepositoryPage.cpp:1582"
+      "src/ui/pages/RepositoryPage.cpp:1512",
+      "src/ui/pages/RepositoryPage.cpp:1593"
     ],
     "project.uploadSnapshotsSavedTeamGets": [
-      "src/ui/pages/RepositoryPage.cpp:1481"
+      "src/ui/pages/RepositoryPage.cpp:1492"
     ],
     "project.versionColorAuto": [
-      "src/ui/pages/RepositoryPage.cpp:1367"
+      "src/ui/pages/RepositoryPage.cpp:1378"
     ],
     "project.versionColorHint": [
-      "src/ui/pages/RepositoryPage.cpp:1362"
+      "src/ui/pages/RepositoryPage.cpp:1373"
     ],
     "project.versionColorMenu": [
-      "src/ui/pages/RepositoryPage.cpp:1360"
+      "src/ui/pages/RepositoryPage.cpp:1371"
     ],
     "project.versionIntoVersionMore": [
-      "src/ui/pages/RepositoryPage.cpp:1127",
-      "src/ui/pages/RepositoryPage.cpp:1143"
+      "src/ui/pages/RepositoryPage.cpp:1138",
+      "src/ui/pages/RepositoryPage.cpp:1154"
     ],
     "project.versionOnlyComputerFarUploadOthers": [
-      "src/ui/pages/RepositoryPage.cpp:1476"
+      "src/ui/pages/RepositoryPage.cpp:1487"
     ],
     "project.wantTryIdeaWithoutChangingVersion": [
-      "src/ui/pages/RepositoryPage.cpp:1106"
+      "src/ui/pages/RepositoryPage.cpp:1117"
     ],
     "project.wentBackOldSnapshotFilesLook": [
-      "src/ui/pages/RepositoryPage.cpp:211"
+      "src/ui/pages/RepositoryPage.cpp:212"
     ],
     "project.wentBackTimePickVersionList": [
-      "src/ui/pages/RepositoryPage.cpp:1104"
+      "src/ui/pages/RepositoryPage.cpp:1115"
     ],
     "project.workKeptSafeLater": [
-      "src/ui/pages/RepositoryPage.cpp:352"
+      "src/ui/pages/RepositoryPage.cpp:353"
     ],
     "project.youreLookingOldSnapshotReturnLatest": [
-      "src/ui/pages/RepositoryPage.cpp:1519"
+      "src/ui/pages/RepositoryPage.cpp:1530"
     ],
     "project.youreNowWorkingNameUnsavedWork": [
-      "src/ui/pages/RepositoryPage.cpp:1257"
+      "src/ui/pages/RepositoryPage.cpp:1268"
     ],
     "projectSettings.addButton": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:145"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:149"
     ],
     "projectSettings.addHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:156"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:160"
     ],
     "projectSettings.addLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:155"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:159"
     ],
     "projectSettings.addPlaceholder": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:143"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:147"
     ],
     "projectSettings.bigFilesButton": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:191"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:195"
     ],
     "projectSettings.bigFilesHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:198"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:202"
     ],
     "projectSettings.bigFilesIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:187"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:191"
     ],
     "projectSettings.bigFilesLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:197"
-    ],
-    "projectSettings.bigFilesTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:186"
-    ],
-    "projectSettings.close": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:297"
-    ],
-    "projectSettings.conventionsHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:266"
-    ],
-    "projectSettings.conventionsLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:265"
-    ],
-    "projectSettings.editAsText": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:800"
-    ],
-    "projectSettings.editAsTextHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:181"
-    ],
-    "projectSettings.editAsTextLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:803"
-    ],
-    "projectSettings.editKindsAsTextHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:243"
-    ],
-    "projectSettings.kindAbout": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:765"
-    ],
-    "projectSettings.kindAddButton": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:203"
-    ],
-    "projectSettings.kindAddHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:214"
-    ],
-    "projectSettings.kindAddLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:213"
-    ],
-    "projectSettings.kindPlaceholder": [
       "src/ui/dialogs/ProjectSettingsDialog.cpp:201"
     ],
+    "projectSettings.bigFilesTitle": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:190"
+    ],
+    "projectSettings.close": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:303"
+    ],
+    "projectSettings.conventionsHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:270"
+    ],
+    "projectSettings.conventionsLabel": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:269"
+    ],
+    "projectSettings.editAsText": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:957"
+    ],
+    "projectSettings.editAsTextHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:185"
+    ],
+    "projectSettings.editAsTextLabel": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:960"
+    ],
+    "projectSettings.editKindsAsTextHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:247"
+    ],
+    "projectSettings.editorBackToFound": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:420"
+    ],
+    "projectSettings.editorBackToFoundHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:423"
+    ],
+    "projectSettings.editorChange": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:472"
+    ],
+    "projectSettings.editorFileHeading": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:356"
+    ],
+    "projectSettings.editorForget": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:465"
+    ],
+    "projectSettings.editorFound": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:422"
+    ],
+    "projectSettings.editorIntro": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:341"
+    ],
+    "projectSettings.editorMain": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:407"
+    ],
+    "projectSettings.editorNothingBody": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:442"
+    ],
+    "projectSettings.editorNothingTitle": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:441"
+    ],
+    "projectSettings.editorOutside": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:434"
+    ],
+    "projectSettings.editorPickFile": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:425"
+    ],
+    "projectSettings.editorPickTitle": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:428",
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:433"
+    ],
+    "projectSettings.editorProgramChosen": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:455"
+    ],
+    "projectSettings.editorProgramFound": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:457"
+    ],
+    "projectSettings.editorProgramHeading": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:357"
+    ],
+    "projectSettings.editorProgramMissing": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:458"
+    ],
+    "projectSettings.editorProgramSystem": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:459"
+    ],
+    "projectSettings.editorSearching": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:370"
+    ],
+    "projectSettings.editorTitle": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:341"
+    ],
+    "projectSettings.editorUse": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:409"
+    ],
+    "projectSettings.editorUseHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:417"
+    ],
+    "projectSettings.kindAbout": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:922"
+    ],
+    "projectSettings.kindAddButton": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:207"
+    ],
+    "projectSettings.kindAddHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:218"
+    ],
+    "projectSettings.kindAddLabel": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:217"
+    ],
+    "projectSettings.kindPlaceholder": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:205"
+    ],
     "projectSettings.kindsHeading": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:233"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:237"
     ],
     "projectSettings.kindsTextIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:850"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:1007"
     ],
     "projectSettings.kindsUsual": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:755"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:912"
     ],
     "projectSettings.leftOutIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:138"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:142"
     ],
     "projectSettings.leftOutTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:137"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:141"
     ],
     "projectSettings.lookCapybara": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:572"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:729"
     ],
     "projectSettings.lookCapybaraHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:574"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:731"
     ],
     "projectSettings.lookColour": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:499"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:656"
     ],
     "projectSettings.lookColourHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:508"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:665"
     ],
     "projectSettings.lookColourLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:507"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:664"
     ],
     "projectSettings.lookIcon": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:528"
-    ],
-    "projectSettings.lookIconLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:514"
-    ],
-    "projectSettings.lookIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:426"
-    ],
-    "projectSettings.lookName": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:465",
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:468"
-    ],
-    "projectSettings.lookOwnCapybara": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:536"
-    ],
-    "projectSettings.lookPicture": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:553",
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:557"
-    ],
-    "projectSettings.lookPictureFilter": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:558"
-    ],
-    "projectSettings.lookPictureHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:555"
-    ],
-    "projectSettings.lookSave": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:603"
-    ],
-    "projectSettings.lookSaveHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:602"
-    ],
-    "projectSettings.lookTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:426"
-    ],
-    "projectSettings.noKinds": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:775"
-    ],
-    "projectSettings.noRules": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:717"
-    ],
-    "projectSettings.pages": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:287"
-    ],
-    "projectSettings.removeKind": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:759"
-    ],
-    "projectSettings.removeKindHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:763"
-    ],
-    "projectSettings.removeKindNamed": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:762"
-    ],
-    "projectSettings.removeRule": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:672"
-    ],
-    "projectSettings.removeRuleHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:700"
-    ],
-    "projectSettings.removeRuleNamed": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:699"
-    ],
-    "projectSettings.ruleBoth": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:693"
-    ],
-    "projectSettings.ruleByGitEase": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:695"
-    ],
-    "projectSettings.ruleCount": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:691"
-    ],
-    "projectSettings.ruleException": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:687"
-    ],
-    "projectSettings.ruleFiles": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:683"
-    ],
-    "projectSettings.ruleFolders": [
       "src/ui/dialogs/ProjectSettingsDialog.cpp:685"
     ],
+    "projectSettings.lookIconLabel": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:671"
+    ],
+    "projectSettings.lookIntro": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:583"
+    ],
+    "projectSettings.lookName": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:622",
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:625"
+    ],
+    "projectSettings.lookOwnCapybara": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:693"
+    ],
+    "projectSettings.lookPicture": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:710",
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:714"
+    ],
+    "projectSettings.lookPictureFilter": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:715"
+    ],
+    "projectSettings.lookPictureHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:712"
+    ],
+    "projectSettings.lookSave": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:760"
+    ],
+    "projectSettings.lookSaveHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:759"
+    ],
+    "projectSettings.lookTitle": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:583"
+    ],
+    "projectSettings.noKinds": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:932"
+    ],
+    "projectSettings.noRules": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:874"
+    ],
+    "projectSettings.pages": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:293"
+    ],
+    "projectSettings.removeKind": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:916"
+    ],
+    "projectSettings.removeKindHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:920"
+    ],
+    "projectSettings.removeKindNamed": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:919"
+    ],
+    "projectSettings.removeRule": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:829"
+    ],
+    "projectSettings.removeRuleHint": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:857"
+    ],
+    "projectSettings.removeRuleNamed": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:856"
+    ],
+    "projectSettings.ruleBoth": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:850"
+    ],
+    "projectSettings.ruleByGitEase": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:852"
+    ],
+    "projectSettings.ruleCount": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:848"
+    ],
+    "projectSettings.ruleException": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:844"
+    ],
+    "projectSettings.ruleFiles": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:840"
+    ],
+    "projectSettings.ruleFolders": [
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:842"
+    ],
     "projectSettings.ruleInList": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:697"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:854"
     ],
     "projectSettings.ruleNone": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:689"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:846"
     ],
     "projectSettings.rulesHeading": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:169"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:173"
     ],
     "projectSettings.tagsButton": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:257"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:261"
     ],
     "projectSettings.tagsHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:267"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:271"
     ],
     "projectSettings.tagsIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:250"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:254"
     ],
     "projectSettings.tagsLabel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:267"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:271"
     ],
     "projectSettings.tagsTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:249"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:253"
     ],
     "projectSettings.textCancel": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:819"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:976"
     ],
     "projectSettings.textIntro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:839"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:996"
     ],
     "projectSettings.textSave": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:818"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:975"
     ],
     "projectSettings.textTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:811"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:968"
     ],
     "projectSettings.windowTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:133"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:137"
     ],
     "publish.cancel": [
       "src/ui/dialogs/PublishDialog.cpp:47"
@@ -5420,116 +5558,121 @@
       "src/ui/views/PutAsideView.cpp:342"
     ],
     "rail.changed.count": [
-      "src/ui/shell/RailTimeline.cpp:256",
-      "src/ui/shell/RailTimeline.cpp:466"
+      "src/ui/shell/RailTimeline.cpp:289",
+      "src/ui/shell/RailTimeline.cpp:487"
     ],
     "rail.changed.looking": [
-      "src/ui/shell/RailTimeline.cpp:468"
+      "src/ui/shell/RailTimeline.cpp:489"
     ],
     "rail.changed.none": [
-      "src/ui/shell/RailTimeline.cpp:258",
-      "src/ui/shell/RailTimeline.cpp:469"
+      "src/ui/shell/RailTimeline.cpp:291",
+      "src/ui/shell/RailTimeline.cpp:490"
     ],
     "rail.changed.reservedByYou": [
-      "src/ui/shell/RailTimeline.cpp:259",
-      "src/ui/shell/RailTimeline.cpp:471"
+      "src/ui/shell/RailTimeline.cpp:292",
+      "src/ui/shell/RailTimeline.cpp:492"
     ],
     "rail.changed.title": [
-      "src/ui/shell/RailTimeline.cpp:255",
-      "src/ui/shell/RailTimeline.cpp:459"
+      "src/ui/shell/RailTimeline.cpp:288",
+      "src/ui/shell/RailTimeline.cpp:480"
     ],
     "rail.changed.toDecide": [
-      "src/ui/shell/RailTimeline.cpp:478",
+      "src/ui/shell/RailTimeline.cpp:499",
       "src/ui/views/ChangesView.cpp:572"
     ],
     "rail.checkNow": [
-      "src/ui/pages/RepositoryPage.cpp:181"
+      "src/ui/pages/RepositoryPage.cpp:182"
     ],
     "rail.dot.putAside": [
-      "src/ui/pages/RepositoryPage.cpp:964"
+      "src/ui/pages/RepositoryPage.cpp:2033",
+      "src/ui/pages/RepositoryPage.cpp:974"
     ],
     "rail.dot.reserved": [
-      "src/ui/pages/RepositoryPage.cpp:1993"
+      "src/ui/pages/RepositoryPage.cpp:2005",
+      "src/ui/pages/RepositoryPage.cpp:2035"
+    ],
+    "rail.fold.more": [
+      "src/ui/shell/RailFold.cpp:60"
+    ],
+    "rail.fold.moreHint": [
+      "src/ui/shell/RailFold.cpp:61"
     ],
     "rail.fromVersion": [
-      "src/ui/shell/RailTimeline.cpp:595"
+      "src/ui/shell/RailTimeline.cpp:603"
     ],
     "rail.incoming.hint": [
-      "src/ui/shell/RailTimeline.cpp:335",
+      "src/ui/shell/RailTimeline.cpp:363",
       "src/ui/views/TimelineView.cpp:611"
     ],
     "rail.incoming.notGotYet": [
-      "src/ui/shell/RailTimeline.cpp:285"
+      "src/ui/shell/RailTimeline.cpp:313"
     ],
     "rail.legend.title": [
-      "src/ui/pages/RepositoryPage.cpp:435",
+      "src/ui/pages/RepositoryPage.cpp:436",
       "src/ui/shell/MarksLegend.cpp:106",
       "src/ui/shell/MarksLegend.cpp:141"
     ],
     "rail.name": [
-      "src/ui/pages/RepositoryPage.cpp:527",
-      "src/ui/shell/RailTimeline.cpp:842"
+      "src/ui/pages/RepositoryPage.cpp:528",
+      "src/ui/shell/RailTimeline.cpp:898"
     ],
     "rail.notGotYetChip": [
       "src/ui/views/TimelineView.cpp:121"
     ],
     "rail.notUploaded": [
-      "src/ui/shell/RailTimeline.cpp:303",
+      "src/ui/shell/RailTimeline.cpp:331",
       "src/ui/views/TimelineView.cpp:120"
     ],
     "rail.note.accessible": [
-      "src/ui/shell/RailTimeline.cpp:269",
+      "src/ui/shell/RailTimeline.cpp:297",
       "src/ui/views/NotesView.cpp:79",
       "src/ui/widgets/NoteCardView.cpp:35"
     ],
     "rail.note.countHidden": [
-      "src/ui/shell/RailTimeline.cpp:305"
+      "src/ui/shell/RailTimeline.cpp:333"
     ],
     "rail.note.countTip": [
-      "src/ui/shell/RailTimeline.cpp:337"
+      "src/ui/shell/RailTimeline.cpp:365"
     ],
     "rail.note.edited": [
       "src/ui/widgets/NoteCard.cpp:287"
     ],
     "rail.note.onFile": [
-      "src/ui/shell/RailTimeline.cpp:274",
+      "src/ui/shell/RailTimeline.cpp:302",
       "src/ui/widgets/NoteCard.cpp:289"
     ],
     "rail.resize": [
-      "src/ui/pages/RepositoryPage.cpp:617"
-    ],
-    "rail.row.author": [
-      "src/ui/shell/RailTimeline.cpp:263"
+      "src/ui/pages/RepositoryPage.cpp:627"
     ],
     "rail.row.snapshotDescription": [
-      "src/ui/shell/RailTimeline.cpp:282",
-      "src/ui/shell/RailTimeline.cpp:299"
+      "src/ui/shell/RailTimeline.cpp:310",
+      "src/ui/shell/RailTimeline.cpp:327"
     ],
     "rail.row.snapshotName": [
-      "src/ui/shell/RailTimeline.cpp:280",
-      "src/ui/shell/RailTimeline.cpp:297"
+      "src/ui/shell/RailTimeline.cpp:308",
+      "src/ui/shell/RailTimeline.cpp:325"
     ],
     "rail.search.placeholder": [
-      "src/ui/pages/RepositoryPage.cpp:409"
+      "src/ui/pages/RepositoryPage.cpp:410"
     ],
     "rail.sections.activity": [
-      "src/ui/pages/RepositoryPage.cpp:388",
-      "src/ui/pages/RepositoryPage.cpp:394"
-    ],
-    "rail.sections.allVersions": [
       "src/ui/pages/RepositoryPage.cpp:389",
       "src/ui/pages/RepositoryPage.cpp:395"
     ],
-    "rail.sections.fileTree": [
+    "rail.sections.allVersions": [
       "src/ui/pages/RepositoryPage.cpp:390",
       "src/ui/pages/RepositoryPage.cpp:396"
     ],
+    "rail.sections.fileTree": [
+      "src/ui/pages/RepositoryPage.cpp:391",
+      "src/ui/pages/RepositoryPage.cpp:397"
+    ],
     "rail.sections.switcherName": [
-      "src/ui/pages/RepositoryPage.cpp:392"
+      "src/ui/pages/RepositoryPage.cpp:393"
     ],
     "rail.sections.timeline": [
-      "src/ui/pages/RepositoryPage.cpp:387",
-      "src/ui/pages/RepositoryPage.cpp:393"
+      "src/ui/pages/RepositoryPage.cpp:388",
+      "src/ui/pages/RepositoryPage.cpp:394"
     ],
     "rail.version.find": [
       "src/ui/shell/VersionPicker.cpp:95"
@@ -5560,7 +5703,7 @@
       "src/ui/shell/VersionPicker.cpp:70"
     ],
     "rail.youAreHere": [
-      "src/ui/shell/RailTimeline.cpp:597"
+      "src/ui/shell/RailTimeline.cpp:605"
     ],
     "reserved.byOthers": [
       "src/ui/views/ReservedFilesView.cpp:219"
@@ -5613,13 +5756,13 @@
       "src/ui/dialogs/AddServerDialog.cpp:28"
     ],
     "servers.addHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:279"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:283"
     ],
     "servers.addIntro": [
       "src/ui/dialogs/AddServerDialog.cpp:37"
     ],
     "servers.addMore": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:277"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:281"
     ],
     "servers.addNew": [
       "src/ui/dialogs/AddServerDialog.cpp:27"
@@ -5634,95 +5777,95 @@
       "src/ui/dialogs/AddServerDialog.cpp:48"
     ],
     "servers.bringInFrom": [
-      "src/ui/pages/RepositoryPage.cpp:1138"
+      "src/ui/pages/RepositoryPage.cpp:1149"
     ],
     "servers.bringInFromHint": [
-      "src/ui/pages/RepositoryPage.cpp:1140"
+      "src/ui/pages/RepositoryPage.cpp:1151"
     ],
     "servers.connectFirst": [
       "src/ui/dialogs/AddServerDialog.cpp:99"
     ],
     "servers.copiesSkipped": [
-      "src/ui/pages/RepositoryPage.cpp:885"
+      "src/ui/pages/RepositoryPage.cpp:894"
     ],
     "servers.copyOnlyNote": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:393"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:550"
     ],
     "servers.inUse": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:392"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:549"
     ],
     "servers.intro": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:271"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:275"
     ],
     "servers.makeTeam": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:360"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:517"
     ],
     "servers.makeTeamHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:362"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:519"
     ],
     "servers.manageMore": [
-      "src/ui/pages/RepositoryPage.cpp:765"
+      "src/ui/pages/RepositoryPage.cpp:774"
     ],
     "servers.name": [
       "src/ui/dialogs/AddServerDialog.cpp:56"
     ],
     "servers.none": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:341"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:498"
     ],
     "servers.noneHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:341"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:498"
     ],
     "servers.private": [
       "src/ui/dialogs/AddServerDialog.cpp:31"
     ],
     "servers.remove": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:379"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:536"
     ],
     "servers.removeBody": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:385"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:542"
     ],
     "servers.removeHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:382"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:539"
     ],
     "servers.removeQuestion": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:384"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:541"
     ],
     "servers.rename": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:368"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:525"
     ],
     "servers.renameHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:369"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:526"
     ],
     "servers.renamePrompt": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:372"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:529"
     ],
     "servers.renameTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:372"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:529"
     ],
     "servers.switchHint": [
-      "src/ui/pages/RepositoryPage.cpp:533"
+      "src/ui/pages/RepositoryPage.cpp:534"
     ],
     "servers.switcher": [
-      "src/ui/pages/RepositoryPage.cpp:753"
+      "src/ui/pages/RepositoryPage.cpp:762"
     ],
     "servers.title": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:271"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:275"
     ],
     "servers.use": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:352"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:509"
     ],
     "servers.useHint": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:353"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:510"
     ],
     "servers.useNowBody": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:413"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:570"
     ],
     "servers.useNowTitle": [
-      "src/ui/dialogs/ProjectSettingsDialog.cpp:413"
+      "src/ui/dialogs/ProjectSettingsDialog.cpp:570"
     ],
     "servers.versionOnServer": [
       "src/core/service/GitServiceVersions.cpp:456",
-      "src/ui/pages/RepositoryPage.cpp:1142"
+      "src/ui/pages/RepositoryPage.cpp:1153"
     ],
     "session.couldntReachHost": [
       "src/ui/dialogs/CloneDialog.cpp:254",
@@ -6143,31 +6286,31 @@
       "src/ui/widgets/ShaderGraphView.cpp:586"
     ],
     "shell.newTab": [
-      "src/ui/pages/RepositoryTabs.cpp:449"
+      "src/ui/pages/RepositoryTabs.cpp:457"
     ],
     "shell.onVersion": [
-      "src/ui/pages/RepositoryTabs.cpp:500"
+      "src/ui/pages/RepositoryTabs.cpp:508"
     ],
     "shell.projectsTab": [
-      "src/ui/pages/RepositoryTabs.cpp:640"
+      "src/ui/pages/RepositoryTabs.cpp:648"
     ],
     "shell.showRail": [
-      "src/ui/pages/RepositoryTabs.cpp:441"
+      "src/ui/pages/RepositoryTabs.cpp:449"
     ],
     "shell.tabBusy": [
-      "src/ui/pages/RepositoryTabs.cpp:504"
+      "src/ui/pages/RepositoryTabs.cpp:512"
     ],
     "shell.tabClose": [
-      "src/ui/pages/RepositoryTabs.cpp:400"
+      "src/ui/pages/RepositoryTabs.cpp:401"
     ],
     "shell.tabDecisions": [
-      "src/ui/pages/RepositoryTabs.cpp:502"
+      "src/ui/pages/RepositoryTabs.cpp:510"
     ],
     "shell.tabNewWindow": [
-      "src/ui/pages/RepositoryTabs.cpp:396"
+      "src/ui/pages/RepositoryTabs.cpp:397"
     ],
     "shell.tabNewWindowHint": [
-      "src/ui/pages/RepositoryTabs.cpp:397"
+      "src/ui/pages/RepositoryTabs.cpp:398"
     ],
     "shortcuts.does.%1": [
       "src/ui/shell/Shortcuts.cpp:94"
@@ -6317,6 +6460,9 @@
     "snapshotMessage.leftOutListEdited": [
       "src/core/service/GitServiceIgnore.cpp:416"
     ],
+    "snapshotMessage.mainFile": [
+      "src/core/service/GitServiceIgnore.cpp:555"
+    ],
     "snapshotMessage.noLongerLeftOut": [
       "src/core/service/GitServiceIgnore.cpp:143",
       "src/core/service/GitServiceIgnore.cpp:409"
@@ -6403,10 +6549,10 @@
       "src/ui/widgets/AppStatusBar.cpp:52"
     ],
     "sync.keepHere": [
-      "src/ui/pages/RepositoryPage.cpp:1607"
+      "src/ui/pages/RepositoryPage.cpp:1618"
     ],
     "sync.offline": [
-      "src/ui/pages/RepositoryPage.cpp:1612"
+      "src/ui/pages/RepositoryPage.cpp:1623"
     ],
     "sync.stage.%1": [
       "src/ui/OperationFeedback.cpp:48"
@@ -6418,13 +6564,13 @@
       "src/ui/OperationFeedback.cpp:50"
     ],
     "sync.stop": [
-      "src/ui/pages/RepositoryPage.cpp:184"
+      "src/ui/pages/RepositoryPage.cpp:185"
     ],
     "sync.stopped": [
-      "src/ui/pages/RepositoryPage.cpp:1592"
+      "src/ui/pages/RepositoryPage.cpp:1603"
     ],
     "sync.uploadAgain": [
-      "src/ui/pages/RepositoryPage.cpp:1603"
+      "src/ui/pages/RepositoryPage.cpp:1614"
     ],
     "tagEditor.add": [
       "src/ui/dialogs/TagListsDialog.cpp:83"
@@ -6477,11 +6623,11 @@
       "src/ui/widgets/TagStrip.cpp:23"
     ],
     "tagPicker.button": [
-      "src/ui/widgets/SnapshotComposer.cpp:188",
-      "src/ui/widgets/SnapshotComposer.cpp:437"
+      "src/ui/widgets/SnapshotComposer.cpp:201",
+      "src/ui/widgets/SnapshotComposer.cpp:450"
     ],
     "tagPicker.buttonHint": [
-      "src/ui/widgets/SnapshotComposer.cpp:191",
+      "src/ui/widgets/SnapshotComposer.cpp:204",
       "src/ui/widgets/TagStrip.cpp:22"
     ],
     "tagPicker.clear": [
@@ -6495,7 +6641,7 @@
       "src/ui/widgets/TagPicker.cpp:471"
     ],
     "tagPicker.filterConventions": [
-      "src/ui/widgets/SnapshotComposer.cpp:99"
+      "src/ui/widgets/SnapshotComposer.cpp:100"
     ],
     "tagPicker.more": [
       "src/ui/widgets/TagPicker.cpp:131"
