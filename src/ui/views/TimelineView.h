@@ -95,6 +95,8 @@ public:
     // Shows a snapshot, or kept work by its ref, as if it had been picked in the list. Works before
     // the timeline has loaded: the choice is kept until it has.
     void showSnapshotById(const QString &snapshotId);
+    /// The id of the snapshot whose page is shown; empty for none, kept work or one not got yet.
+    QString shownSnapshotId() const;
     void showKeptByRef(const QString &ref);
 
     /// Where a finished bring-back offers its Undo.
@@ -140,6 +142,7 @@ private:
         enum class Weight { Normal, Primary, Danger } weight = Weight::Normal;
         /// Which line of buttons it sits on: what to do with the snapshot, then changing its wording.
         enum class Line { Snapshot, Wording } line = Line::Snapshot;
+        QString tourAnchor; ///< names its button for the tutorial (ui::markTourAnchor)
     };
 
     /// What the header over the files says about the chosen snapshot, kept work or online snapshot

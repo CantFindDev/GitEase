@@ -190,7 +190,8 @@
     "action": {
       "putAside": "#F2B544",
       "discard": "#F69B99",
-      "danger": "#C93A36"
+      "danger": "#C93A36",
+      "advanced": "#F5A64A"
     },
     "window": {
       "close": "#F25F5C",
@@ -326,7 +327,7 @@
     "pane": {
       "railMin": 260,
       "railDefault": 300,
-      "railMax": 420,
+      "railMax": 460,
       "workspaceMin": 380,
       "inspectorMin": 300,
       "inspectorDefault": 360,

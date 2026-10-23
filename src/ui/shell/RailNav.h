@@ -70,6 +70,8 @@ public:
     QWidget *takeCard(int index);
     /// Section `index`'s card, wherever it is placed; null for no such section.
     QWidget *card(int index) const { return m_cards.value(index); }
+    /// How many tabs there are.
+    int count() const { return int(m_cards.size()); }
     // Makes every card one line high (see RailNavCard::setCompact).
     void setCompact(bool compact);
 

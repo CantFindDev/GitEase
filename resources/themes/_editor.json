@@ -7,7 +7,7 @@
     { "id": "lines", "tokens": ["color.line.subtle", "color.line.selected", "color.line.tabActive", "color.focus"] },
     { "id": "changes", "tokens": ["color.state.added", "color.state.modified", "color.state.deleted", "color.state.renamed", "color.state.conflict", "color.state.other", "color.state.note", "color.state.reserved", "color.state.reservedMine", "color.state.markInk", "color.keptWork"] },
     { "id": "messages", "tokens": ["color.problem", "color.attention", "color.onAttention", "color.notice.info", "color.notice.warning", "color.notice.neutral"] },
-    { "id": "actions", "tokens": ["color.action.putAside", "color.action.discard", "color.action.danger"] },
+    { "id": "actions", "tokens": ["color.action.putAside", "color.action.discard", "color.action.danger", "color.action.advanced"] },
     { "id": "versions", "tokens": ["color.version"] },
     { "id": "conventions", "tokens": ["color.tag.feat", "color.tag.fix", "color.tag.art", "color.tag.docs", "color.tag.style", "color.tag.refactor", "color.tag.perf", "color.tag.test", "color.tag.build", "color.tag.ci", "color.tag.chore", "color.tag.revert"] },
     { "id": "tags", "tokens": ["color.palette.grey", "color.palette.red", "color.palette.orange", "color.palette.yellow", "color.palette.green", "color.palette.teal", "color.palette.blue", "color.palette.purple"] },

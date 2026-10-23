@@ -12,6 +12,7 @@
 #include "ui/dialogs/SignInDialog.h"
 #include "ui/online/HostSession.h"
 #include "ui/theme/Icons.h"
+#include "ui/theme/Mascot.h"
 #include "ui/theme/Theme.h"
 
 #include <QFormLayout>
@@ -91,9 +92,9 @@ OnboardingPage::OnboardingPage(HostSession &session, QWidget *parent)
     , m_content(new QWidget(this))
 {
     m_steps->addWidget(makeWelcome());
+    m_steps->addWidget(makeTour());
     m_steps->addWidget(makeName());
     m_steps->addWidget(makeSignIn());
-    m_steps->addWidget(makeTour());
     m_steps->addWidget(makeStart());
 
     auto *dots = new QHBoxLayout;
@@ -113,11 +114,11 @@ OnboardingPage::OnboardingPage(HostSession &session, QWidget *parent)
         if (m_steps->currentIndex() == Name)
             saveName();
         if (m_steps->currentIndex() == Start)
-            emit finished();
+            leave();
         else
             goTo(m_steps->currentIndex() + 1);
     });
-    connect(m_skip, &QPushButton::clicked, this, &OnboardingPage::finished);
+    connect(m_skip, &QPushButton::clicked, this, &OnboardingPage::leave);
 
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(m_skip);
@@ -187,6 +188,10 @@ QWidget *OnboardingPage::makeWelcome()
         row->addWidget(textLabel(core::L(QString::fromLatin1(key)), QStringLiteral("md"), false, promises), 1);
         list->addLayout(row);
     }
+    // The tutorial's first capybara (docs/capybara_expressions.md, "welcome") above the promises.
+    auto *mascot = new QLabel(promises);
+    mascot->setPixmap(tutorialMascot(QStringLiteral("welcome"), QStringLiteral("happy"), QStringLiteral("lg")));
+    list->insertWidget(0, mascot, 0, Qt::AlignLeft);
     return makeStep(core::L(QStringLiteral("onboarding.welcomeTitle")), core::L(QStringLiteral("onboarding.welcomeBody")), promises, kTextWidth);
 }
 
@@ -260,6 +265,8 @@ QWidget *OnboardingPage::makeStart()
     auto *download = new PillButton(core::L(QStringLiteral("onboarding.download")), PillButton::Variant::Secondary, box);
     download->setIconName(QStringLiteral("get"));
     auto *practice = new PillButton(core::L(QStringLiteral("onboarding.practice")), PillButton::Variant::Secondary, box);
+    m_practice = practice;
+    m_open = open;
     practice->setIconName(QStringLiteral("help"));
     practice->setToolTip(core::L(QStringLiteral("onboarding.practiceHint")));
     scaleFont(open, QStringLiteral("md"), true);
@@ -282,12 +289,36 @@ QWidget *OnboardingPage::makeStart()
     layout->addWidget(open);
     layout->addWidget(download);
     layout->addWidget(practice);
-    return makeStep(core::L(QStringLiteral("onboarding.startTitle")), core::L(QStringLiteral("onboarding.startBody")), box, kTextWidth);
+    QWidget *page = makeStep(core::L(QStringLiteral("onboarding.startTitle")), core::L(QStringLiteral("onboarding.startBody")), box, kTextWidth);
+    for (QLabel *label : page->findChildren<QLabel *>()) {
+        if (label->text() == core::L(QStringLiteral("onboarding.startBody")))
+            m_startBody = label;
+    }
+    return page;
 }
 
 void OnboardingPage::restart()
 {
     goTo(Welcome);
+}
+
+void OnboardingPage::setTutorialOffered(bool offered)
+{
+    m_tutorialOffered = offered;
+    // Finish is the way into the tutorial then: the same button twice would only puzzle, and opening
+    // a project of your own is the other way, not the main one.
+    m_practice->setVisible(!offered);
+    m_open->setVariant(offered ? PillButton::Variant::Secondary : PillButton::Variant::Primary);
+    if (m_startBody)
+        m_startBody->setText(core::L(offered ? QStringLiteral("onboarding.startBodyTutorial") : QStringLiteral("onboarding.startBody")));
+    updateButtons();
+}
+
+void OnboardingPage::leave()
+{
+    emit finished();
+    if (m_tutorialOffered)
+        emit practiceRequested();
 }
 
 void OnboardingPage::goTo(int step)
@@ -335,9 +366,13 @@ void OnboardingPage::updateButtons()
     const int step = m_steps->currentIndex();
     m_back->setVisible(step > Welcome);
     m_skip->setVisible(step < Start);
-    m_next->setText(core::L(step == Welcome ? QStringLiteral("onboarding.begin")
-                            : step == Start ? QStringLiteral("onboarding.finish")
-                                            : QStringLiteral("onboarding.next")));
+    m_skip->setToolTip(core::L(m_tutorialOffered ? QStringLiteral("onboarding.skipToTutorialHint") : QStringLiteral("onboarding.skipHint")));
+    // Signing in is a choice: the way on says plainly that it goes on without it.
+    const bool signedIn = m_session.isSignedIn();
+    m_next->setText(core::L(step == Welcome  ? QStringLiteral("onboarding.begin")
+                            : step == Start  ? (m_tutorialOffered ? QStringLiteral("onboarding.startTutorial") : QStringLiteral("onboarding.finish"))
+                            : step == SignIn ? (signedIn ? QStringLiteral("onboarding.continue") : QStringLiteral("onboarding.continueWithout"))
+                                             : QStringLiteral("onboarding.next")));
     bool ready = true;
     if (step == Name) {
         const QString email = m_email->text().trimmed();
@@ -358,6 +393,7 @@ void OnboardingPage::updateSignIn()
     m_signIn->setVisible(!signedIn);
     m_signInState->setText(signedIn ? core::L(QStringLiteral("onboarding.signedInAs"), {{QStringLiteral("login"), m_session.user().login}})
                                     : core::L(QStringLiteral("onboarding.signInLater")));
+    updateButtons();
 }
 
 void OnboardingPage::resizeEvent(QResizeEvent *event)

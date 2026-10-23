@@ -4,6 +4,7 @@
 #include "core/model/Snapshot.h"
 #include "core/service/IGitBackend.h"
 #include "ui/OperationFeedback.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QInputDialog>
 #include <QLineEdit>
@@ -23,6 +24,7 @@ void confirmAndRewind(QWidget *parent, core::IGitBackend &backend, const core::S
                     core::L(QStringLiteral("history.rewindQuestion"), {{QStringLiteral("version"), version}}), QMessageBox::Cancel, parent);
     box.setInformativeText(core::L(QStringLiteral("history.rewindKept")));
     QPushButton *rewind = box.addButton(core::L(QStringLiteral("history.rewindConfirm")), QMessageBox::AcceptRole);
+    markTourAnchor(rewind, QStringLiteral("dialog.ok"));
     box.setDefaultButton(QMessageBox::Cancel);
     box.exec();
     if (box.clickedButton() != rewind)

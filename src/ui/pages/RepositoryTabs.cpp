@@ -22,6 +22,7 @@
 #include "ui/theme/Motion.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/TimelineDelegate.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QApplication>
 #include <QCursor>
@@ -148,6 +149,40 @@ TabDrag &currentDrag()
 
 /// The project strip's own tab bar: reordering works as always; a tab dragged well above or below
 /// the strip comes out and follows the pointer, and lands in whichever strip it is let go over.
+/// The right end of the tab strip. The tab widget puts the page under the taller of the strip and this
+/// corner's size hint, so the hint is the strip's height whatever margins centre the controls inside it:
+/// a taller hint would push the page down, the offset with it, and the window, layout after layout.
+class StripCorner final : public QWidget {
+public:
+    using QWidget::QWidget;
+
+    /// Keeps the corner as tall as the strip, `height`.
+    void setStripHeight(int height)
+    {
+        if (height == m_stripHeight)
+            return;
+        m_stripHeight = height;
+        setFixedHeight(height);
+        updateGeometry();
+    }
+
+    /// The controls' width at the strip's height.
+    QSize sizeHint() const override { return pinned(QWidget::sizeHint()); }
+    /// As sizeHint(): never taller than the strip.
+    QSize minimumSizeHint() const override { return pinned(QWidget::minimumSizeHint()); }
+
+private:
+    /// `size` with the strip's height, once it is known.
+    QSize pinned(QSize size) const
+    {
+        if (m_stripHeight > 0)
+            size.setHeight(m_stripHeight);
+        return size;
+    }
+
+    int m_stripHeight = 0;
+};
+
 class ProjectTabBar final : public QTabBar {
 public:
     ProjectTabBar(RepositoryTabs *owner, QWidget *parent)
@@ -432,13 +467,14 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
 
     // The right end of the tab strip: the rail toggle, then "Open in…" (docs/07). New projects come from the [+]
     // right after the last tab.
-    auto *corner = new QWidget(this);
+    auto *corner = new StripCorner(this);
     auto *cornerLayout = new QHBoxLayout(corner);
     cornerLayout->setContentsMargins(0, 0, themeSpace(QStringLiteral("sm")), 0);
     cornerLayout->setSpacing(themeSpace(QStringLiteral("xs")));
     cornerLayout->setAlignment(Qt::AlignVCenter);
     // "Open in Unity" for the project in front: GitEase as the launcher of its program.
     auto *launcher = new EditorLauncherButton(corner);
+    markTourAnchor(launcher, QStringLiteral("tabs.openIn"));
     launcher->setOpenSettings([this] {
         if (RepositoryPage *page = currentPage())
             page->openProjectSettings(ProjectSettingsDialog::Page::Editor);
@@ -457,18 +493,22 @@ RepositoryTabs::RepositoryTabs(BackendFactory makeBackend, const platform::IPlat
     cornerLayout->addWidget(launcher); // rightmost; signing in lives in the rail foot, Settings and the profile
     m_newTab = new IconButton(QStringLiteral("new-version"), core::L(QStringLiteral("shell.newTab")), m_tabs);
     connect(m_newTab, &QToolButton::clicked, this, &RepositoryTabs::newTabRequested);
-    // The tab widget pins the corner's bottom to the top of the page, a little below the strip's line: the
-    // corner reaches up to the strip's top and keeps that gap empty, so its controls centre on the strip.
+    // The tab widget pins the corner's bottom to the top of the page, a little below the strip's line; the
+    // corner's margins take up that offset, so its controls centre on the strip.
     static_cast<ProjectTabBar *>(m_tabs->tabBar())->m_onLayout = [this, corner, cornerLayout] {
         placeNewTabButton();
         const QRect bar = m_tabs->tabBar()->geometry();
-        const int below = std::max(0, corner->geometry().bottom() - bar.bottom());
-        if (bar.height() <= 0 || (corner->height() == bar.height() + below && cornerLayout->contentsMargins().bottom() == below))
+        if (bar.height() <= 0)
             return;
+        corner->setStripHeight(bar.height());
+        if (corner->height() != bar.height())
+            return; // the margins follow at the next layout, once it stands there
+        const int shift = corner->geometry().center().y() - bar.center().y();
         QMargins margins = cornerLayout->contentsMargins();
-        margins.setBottom(below);
-        cornerLayout->setContentsMargins(margins);
-        corner->setFixedHeight(bar.height() + below);
+        margins.setTop(std::max(0, -2 * shift));
+        margins.setBottom(std::max(0, 2 * shift));
+        if (margins != cornerLayout->contentsMargins())
+            cornerLayout->setContentsMargins(margins);
     };
     m_tabs->setCornerWidget(corner, Qt::TopRightCorner);
 

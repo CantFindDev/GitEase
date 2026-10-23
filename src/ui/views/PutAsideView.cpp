@@ -22,6 +22,7 @@
 #include "ui/widgets/FileTableHeader.h"
 #include "ui/widgets/FileTreeDelegate.h"
 #include "ui/widgets/TimelineDelegate.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QHBoxLayout>
 #include <QPainter>
@@ -163,6 +164,7 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, const platform::IPlatform
     m_list->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_list, &QWidget::customContextMenuRequested, this, &PutAsideView::showEntryMenu);
     static_cast<PillButton *>(m_bringBack)->setIconName(QStringLiteral("bring-back"));
+    markTourAnchor(m_bringBack, QStringLiteral("putAside.bringBack"));
     static_cast<PillButton *>(m_bringBackSelected)->setIconName(QStringLiteral("bring-back"));
     static_cast<PillButton *>(m_forget)->setIconName(QStringLiteral("discard"));
 

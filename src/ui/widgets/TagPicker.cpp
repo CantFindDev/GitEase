@@ -13,6 +13,7 @@
 #include "ui/components/PopupPanel.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -131,6 +132,7 @@ public:
         , m_more(new IconButton(QStringLiteral("dots"), core::L(QStringLiteral("tagPicker.more")), this))
         , m_rename(new QLineEdit(tag.name, this))
     {
+        markTourAnchor(this, QStringLiteral("tagPicker.row"));
         setAttribute(Qt::WA_Hover);
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::StrongFocus);
@@ -348,6 +350,7 @@ public:
         , m_chosen(chosen)
         , m_picked(std::move(picked))
     {
+        markTourAnchor(this, QStringLiteral("choice.row"));
         setAttribute(Qt::WA_Hover);
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::StrongFocus);

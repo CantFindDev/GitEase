@@ -305,7 +305,8 @@ void TestTheme::shippedThemesMeetContrast()
                                            {QStringLiteral("base"), QStringLiteral("panel"), QStringLiteral("canvas")});
     QStringList inks{QStringLiteral("color.text.primary"), QStringLiteral("color.text.muted"),
                      QStringLiteral("color.accent.text"), QStringLiteral("color.keptWork"), QStringLiteral("color.problem"),
-                     QStringLiteral("color.action.putAside"), QStringLiteral("color.action.discard")};
+                     QStringLiteral("color.action.putAside"), QStringLiteral("color.action.discard"),
+                     QStringLiteral("color.action.advanced")};
     inks += under(QStringLiteral("color.state."),
                   {QStringLiteral("added"), QStringLiteral("modified"), QStringLiteral("deleted"), QStringLiteral("renamed"),
                    QStringLiteral("conflict"), QStringLiteral("other"), QStringLiteral("reserved"), QStringLiteral("note"),

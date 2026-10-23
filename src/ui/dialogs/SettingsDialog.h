@@ -26,6 +26,8 @@ class SettingsDialog final : public QDialog {
     Q_OBJECT
 public:
     explicit SettingsDialog(app::AppSettings &settings, QWidget *parent = nullptr);
+    /// Whether Reset GitEase… was confirmed: the dialog closed so GitEase can forget everything and start again.
+    bool resetProgramChosen() const { return m_resetProgram; }
 
 signals:
     void themeModeChanged(gitease::app::ThemeMode mode);
@@ -43,6 +45,9 @@ private:
         QWidget *widget;
         QWidget *card;
         QVBoxLayout *rows;
+        int nav;             ///< the entry on the left it belongs to
+        QString inkToken;    ///< its card's outline colour (a zone), or empty
+        QString title;       ///< the headings search matches its rows by
     };
     /// One setting as search sees it: its row, its section and the words it matches.
     struct Row {
@@ -54,6 +59,10 @@ private:
 
     /// Adds a section with `title` and `intro` (may be empty) to the page and to the list on the left.
     int addSection(const QString &title, const QString &intro, const QString &iconName);
+    /// Adds a zone under section `section`: its own heading and a card outlined in `inkToken` (the
+    /// red danger zone, the yellow advanced options); returns it
+    /// as a section rows can be added to.
+    int addZone(int section, const QString &title, const QString &inkToken);
     /// Adds a row to section `section`: `label` and `hint` on the left, `control` on the right; findable
     /// by both and by the section's title.
     void addRow(int section, const QString &label, const QString &hint, QWidget *control, bool advancedOnly = false);
@@ -61,6 +70,8 @@ private:
     void applyFilter();
     /// Asks first, then puts every setting in this dialog back to how GitEase starts.
     void confirmReset();
+    /// Says what a fresh start forgets, asks, and closes the dialog with resetProgramChosen() when it is confirmed.
+    void confirmResetProgram();
 
     app::AppSettings &m_settings;
     SearchField *m_search;
@@ -71,6 +82,7 @@ private:
     QList<Section> m_sections;
     QList<Row> m_rows;
     std::function<void()> m_reload; ///< sets every control from the settings again, after a reset
+    bool m_resetProgram = false;
 };
 
 } // namespace gitease::ui

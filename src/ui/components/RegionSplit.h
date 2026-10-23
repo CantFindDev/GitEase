@@ -52,7 +52,7 @@ signals:
 private:
     bool m_railHidden = false;
     bool m_railOnRight = false;
-    bool m_viewerPinned = true;
+    bool m_viewerPinned = false;
     bool m_railSectionsFolded = false;
 };
 

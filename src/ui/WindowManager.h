@@ -48,6 +48,8 @@ public:
 
 signals:
     void checkForGitRequested();
+    /// A window's Settings confirmed Reset GitEase…
+    void resetProgramRequested();
 
 private:
     MainWindow *createWindow();

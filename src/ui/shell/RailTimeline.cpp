@@ -1209,6 +1209,19 @@ core::Snapshot RailTimeline::latestSnapshot() const
     return {};
 }
 
+int RailTimeline::snapshotPlace(const QString &snapshotId) const
+{
+    int place = 0;
+    for (const core::TimelineRow &row : m_history.rows) {
+        if (row.isKept || core::isNoteSnapshot(row.snapshot) || row.notGotYet)
+            continue;
+        if (row.snapshot.id == snapshotId)
+            return place;
+        ++place;
+    }
+    return -1;
+}
+
 QList<core::NotePerson> RailTimeline::people() const
 {
     QList<core::NotePerson> people;

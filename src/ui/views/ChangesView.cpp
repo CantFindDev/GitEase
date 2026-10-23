@@ -347,6 +347,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     markTourAnchor(this, QStringLiteral("changes.view"));
     markTourAnchor(m_composer, QStringLiteral("changes.composer"));
     markTourAnchor(m_discardSelected, QStringLiteral("changes.discard"));
+    markTourAnchor(m_files, QStringLiteral("changes.files"));
+    markTourAnchor(m_keepMine, QStringLiteral("decision.keepMine"));
     m_composer->setTagSource([this] { return m_state.tagDefinitions(); },
                              [this](const QList<core::TagDefinition> &tags) { whenSucceeded(this, m_backend.saveTagLists(std::nullopt, tags), [] {}); });
     auto *searchRow = new QHBoxLayout;
@@ -981,6 +983,7 @@ void ChangesView::confirmAndDiscard(const QList<core::FileChange> &files)
                     core::L(QStringLiteral("changes.putFilesBackWayLastSnapshotQuestion"), {{QStringLiteral("files"), what}}), QMessageBox::Cancel, this);
     box.setInformativeText(core::L(QStringLiteral("changes.giteaseKeepsSafetyBackupCurrentVersion")));
     QPushButton *discard = box.addButton(core::L(QStringLiteral("changes.discardChanges")), QMessageBox::DestructiveRole);
+    markTourAnchor(discard, QStringLiteral("dialog.ok"));
     box.setDefaultButton(QMessageBox::Cancel);
     box.exec();
     if (box.clickedButton() != discard)

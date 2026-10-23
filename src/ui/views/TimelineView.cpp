@@ -45,6 +45,7 @@
 #include "ui/widgets/TimelineDelegate.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -345,7 +346,11 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     connect(closeNote, &QToolButton::clicked, this, &TimelineView::closeNoteBox);
     m_noteText->installEventFilter(this);
     m_noteBox->setVisible(false);
+    markTourAnchor(m_noteBox, QStringLiteral("history.noteBox"));
+    markTourAnchor(m_noteText, QStringLiteral("history.noteText"));
+    markTourAnchor(m_notePost, QStringLiteral("history.notePost"));
     m_leaveNoteRow = new QWidget(this);
+    markTourAnchor(m_leaveNoteRow, QStringLiteral("history.leaveNote"));
     m_leaveNote = new PillButton(core::L(QStringLiteral("composer.leaveNote")), PillButton::Variant::Secondary, m_leaveNoteRow);
     m_leaveNote->setIconName(QStringLiteral("edit-file"));
     m_leaveNote->setInkToken(QStringLiteral("color.state.note"));
@@ -1402,6 +1407,7 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
                         core::L(QStringLiteral("history.filesLookExactlyLikeDidHere")),
                         [this, snapshot] { whenSucceeded(this, m_backend.visitSnapshot(snapshot), [] {}); },
                         QStringLiteral("restore")});
+        actions.last().tourAnchor = QStringLiteral("history.goBack");
     }
     if (m_mode == Mode::CurrentVersion && (row->notUploaded || !status.hasOnlineCopy()) && !currentVersion.isEmpty()) {
         actions.append({core::L(QStringLiteral("history.fixWordingMore")), core::L(QStringLiteral("history.fixWordingHint")),
@@ -1449,6 +1455,7 @@ QList<TimelineView::RowAction> TimelineView::actionsForRow(int rowIndex)
         actions.append({core::L(QStringLiteral("history.rewindMore")), core::L(QStringLiteral("history.rewindHint")),
                         [this, snapshot, currentVersion] { confirmAndRewind(this, m_backend, snapshot, currentVersion, m_undo); },
                         QStringLiteral("history")});
+        actions.last().tourAnchor = QStringLiteral("history.rewind");
     }
     // What others already have changes only in Advanced mode, behind a warning (docs/05).
     if (m_mode == Mode::CurrentVersion && !currentVersion.isEmpty() && later && !later->notUploaded && status.hasOnlineCopy()
@@ -1606,10 +1613,16 @@ void TimelineView::rebuildActionButtons(int row)
         if (!action.icon.isEmpty())
             button->setIconName(action.icon);
         button->setToolTip(action.toolTip);
+        markTourAnchor(button, action.tourAnchor);
         connect(button, &QPushButton::clicked, this, action.run);
         m_actionsLayout->addWidget(button);
     }
     m_actions->show();
+}
+
+QString TimelineView::shownSnapshotId() const
+{
+    return m_snapshot.id;
 }
 
 void TimelineView::showTimelineMenu(const QPoint &position)

@@ -18,6 +18,15 @@ QPixmap mascotPixmap(MascotFace face, int size);
 /// The capybara at the theme's size `sizeToken` ("md" beside a message, "lg" on an empty screen).
 QPixmap themeMascot(MascotFace face, const QString &sizeToken = QStringLiteral("lg"));
 
+/// The tutorial's capybara for step `stepId` at the theme's size `sizeToken`: the one place a step finds its
+/// picture, resources/mascot/tutorial/capybara_<stepId>.svg (docs/capybara_expressions.md). While that
+/// file is missing it is the face named `fallbackFace` ("happy", "wink", ...; Wink when unknown), so new
+/// pictures can be dropped in without a code change.
+QPixmap tutorialMascot(const QString &stepId, const QString &fallbackFace, const QString &sizeToken = QStringLiteral("sm"));
+
+/// The file tutorialMascot() draws for step `stepId`, whether or not it exists.
+QString tutorialMascotFile(const QString &stepId);
+
 /// The parts a capybara is put together from.
 enum class CapybaraPart { Palette, Eyes, Mouth, Item };
 

@@ -21,6 +21,7 @@ std::optional<TourCondition> conditionNamed(const QString &name)
         {QStringLiteral("filesChanged"), TourCondition::FilesChanged},
         {QStringLiteral("filesCleared"), TourCondition::FilesCleared},
         {QStringLiteral("saved"), TourCondition::Saved},
+        {QStringLiteral("headMoved"), TourCondition::HeadMoved},
         {QStringLiteral("screenHistory"), TourCondition::ScreenHistory},
         {QStringLiteral("visiting"), TourCondition::Visiting},
         {QStringLiteral("returned"), TourCondition::Returned},
@@ -33,6 +34,18 @@ std::optional<TourCondition> conditionNamed(const QString &name)
         {QStringLiteral("decided"), TourCondition::Decided},
         {QStringLiteral("sharedChanged"), TourCondition::SharedChanged},
         {QStringLiteral("advanced"), TourCondition::Advanced},
+        {QStringLiteral("sectionShown"), TourCondition::SectionShown},
+        {QStringLiteral("fileShown"), TourCondition::FileShown},
+        {QStringLiteral("anchorShown"), TourCondition::AnchorShown},
+        {QStringLiteral("filled"), TourCondition::Filled},
+        {QStringLiteral("clicked"), TourCondition::Clicked},
+        {QStringLiteral("pinChanged"), TourCondition::PinChanged},
+        {QStringLiteral("chosenOlder"), TourCondition::ChosenOlder},
+        {QStringLiteral("latestChosen"), TourCondition::LatestChosen},
+        {QStringLiteral("chosenRewindable"), TourCondition::ChosenRewindable},
+        {QStringLiteral("notRewindable"), TourCondition::NotRewindable},
+        {QStringLiteral("rewound"), TourCondition::Rewound},
+        {QStringLiteral("noteAdded"), TourCondition::NoteAdded},
     };
     const auto found = names.constFind(name);
     if (found == names.constEnd())
@@ -88,8 +101,13 @@ std::optional<Tour> Tour::fromJson(const QByteArray &json)
             step.id = object.value(QStringLiteral("id")).toString();
             step.chapter = chapterId;
             step.anchor = object.value(QStringLiteral("anchor")).toString();
-            step.changeFile = object.value(QStringLiteral("changeFile")).toString();
+            step.value = object.value(QStringLiteral("value")).toString();
+            for (const QJsonValue &file : object.value(QStringLiteral("changeFiles")).toArray())
+                step.changeFiles.append(file.toString());
             step.screen = object.value(QStringLiteral("screen")).toString();
+            step.face = object.value(QStringLiteral("face")).toString();
+            step.returnTo = object.value(QStringLiteral("returnTo")).toString();
+            step.typed = object.value(QStringLiteral("type")).toBool();
             const std::optional<TourCondition> done = conditionNamed(object.value(QStringLiteral("done")).toString(QStringLiteral("manual")));
             const std::optional<TourAction> action = actionNamed(object.value(QStringLiteral("action")).toString());
             if (step.id.isEmpty() || !done || !action)
@@ -101,8 +119,18 @@ std::optional<Tour> Tour::fromJson(const QByteArray &json)
                 if (!step.onlyIf)
                     return std::nullopt;
             }
+            if (object.contains(QStringLiteral("hintIf"))) {
+                step.hintIf = conditionNamed(object.value(QStringLiteral("hintIf")).toString());
+                if (!step.hintIf)
+                    return std::nullopt;
+            }
             tour.m_steps.append(step);
         }
+    }
+    for (int index = 0; index < tour.m_steps.size(); ++index) {
+        const QString &back = tour.m_steps[index].returnTo;
+        if (!back.isEmpty() && !(tour.indexOf(back) >= 0 && tour.indexOf(back) < index))
+            return std::nullopt;
     }
     return tour;
 }
@@ -145,6 +173,15 @@ int Tour::nextChapter(int index) const
     return next;
 }
 
+int Tour::indexOf(const QString &id) const
+{
+    for (int index = 0; index < m_steps.size(); ++index) {
+        if (m_steps[index].id == id)
+            return index;
+    }
+    return -1;
+}
+
 int Tour::nextShown(int index, const TourFacts &now) const
 {
     for (int next = index + 1; next < m_steps.size(); ++next) {
@@ -153,16 +190,6 @@ int Tour::nextShown(int index, const TourFacts &now) const
             return next;
     }
     return int(m_steps.size());
-}
-
-int Tour::previousShown(int index, const TourFacts &now) const
-{
-    for (int previous = index - 1; previous >= 0; --previous) {
-        const std::optional<TourCondition> &onlyIf = m_steps[previous].onlyIf;
-        if (!onlyIf || holds(*onlyIf, now, now, now.changedFiles))
-            return previous;
-    }
-    return index;
 }
 
 std::pair<int, int> Tour::placeInChapter(int index) const
@@ -174,7 +201,13 @@ std::pair<int, int> Tour::placeInChapter(int index) const
     return {index - first + 1, nextChapter(index) - first};
 }
 
-bool Tour::holds(TourCondition condition, const TourFacts &start, const TourFacts &now, int peakChanged)
+bool Tour::typedRight(const QString &typed, const QString &wanted)
+{
+    return !wanted.trimmed().isEmpty()
+           && typed.simplified().compare(wanted.simplified(), Qt::CaseInsensitive) == 0;
+}
+
+bool Tour::holds(TourCondition condition, const TourFacts &start, const TourFacts &now, int peakChanged, const QString &value)
 {
     switch (condition) {
     case TourCondition::Manual:
@@ -184,6 +217,9 @@ bool Tour::holds(TourCondition condition, const TourFacts &start, const TourFact
     case TourCondition::FilesCleared:
         return now.changedFiles == 0 && std::max(peakChanged, start.changedFiles) > 0;
     case TourCondition::Saved:
+        // One more snapshot of the person's own: a head moved by Sync, late as it may be seen, doesn't count.
+        return holds(TourCondition::HeadMoved, start, now, peakChanged) && now.aheadCount > start.aheadCount;
+    case TourCondition::HeadMoved:
         return now.headCommit != start.headCommit && !now.headCommit.isEmpty() && !now.visiting && !now.deciding;
     case TourCondition::ScreenHistory:
         return now.screen == QLatin1String("history");
@@ -209,6 +245,36 @@ bool Tour::holds(TourCondition condition, const TourFacts &start, const TourFact
         return now.sharedCommit != start.sharedCommit;
     case TourCondition::Advanced:
         return now.advanced;
+    case TourCondition::SectionShown:
+        return !value.isEmpty() && now.screen == value;
+    case TourCondition::FileShown:
+        return !value.isEmpty() && std::any_of(now.viewerFiles.cbegin(), now.viewerFiles.cend(), [&value](const QString &file) {
+            return file == value || file.endsWith(QLatin1Char('/') + value);
+        });
+    case TourCondition::AnchorShown:
+        return now.anchorShown;
+    case TourCondition::Filled:
+        return now.filled;
+    case TourCondition::Clicked:
+        return now.clicks > start.clicks;
+    case TourCondition::PinChanged:
+        return now.viewerPinned != start.viewerPinned;
+    case TourCondition::ChosenOlder:
+        return now.screen == QLatin1String("history") && now.chosenPlace > 0;
+    case TourCondition::LatestChosen:
+        return now.screen == QLatin1String("history") && now.chosenPlace == 0;
+    case TourCondition::ChosenRewindable:
+        return now.screen == QLatin1String("history") && now.chosenPlace > 0 && now.chosenPlace <= now.aheadCount && !now.visiting;
+    case TourCondition::NotRewindable:
+        return now.screen == QLatin1String("history") && now.chosenPlace >= 0 && !holds(TourCondition::ChosenRewindable, start, now, peakChanged);
+    case TourCondition::NoteAdded:
+        return now.notes > start.notes;
+    case TourCondition::Rewound:
+        // From a visit, the version now ends at the snapshot visited; Return would have gone to its newest.
+        if (now.visiting || now.versionName.isEmpty() || now.headCommit.isEmpty())
+            return false;
+        return start.visiting ? now.headCommit == start.headCommit
+                              : now.headCommit != start.headCommit && now.aheadCount < start.aheadCount;
     }
     return false;
 }

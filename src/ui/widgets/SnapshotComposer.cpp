@@ -96,6 +96,9 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_title->setPlaceholderText(core::L(QStringLiteral("composer.titlePlaceholder")));
     m_title->setAccessibleName(core::L(QStringLiteral("composer.titlePlaceholder")));
     m_title->installEventFilter(this);
+    markTourAnchor(m_title, QStringLiteral("composer.title"));
+    markTourAnchor(m_tag, QStringLiteral("composer.convention"));
+    markTourAnchor(m_save, QStringLiteral("composer.save"));
 
     m_tag->setAccessibleName(core::L(QStringLiteral("composer.tagName")));
     m_tag->setFilterPlaceholder(core::L(QStringLiteral("tagPicker.filterConventions")));
@@ -216,6 +219,7 @@ SnapshotComposer::SnapshotComposer(QWidget *parent)
     m_tags->setIconName(QStringLiteral("tag"));
     m_tags->setInkToken(QStringLiteral("color.accent.base"));
     m_tags->setToolTip(core::L(QStringLiteral("tagPicker.buttonHint")));
+    markTourAnchor(m_tags, QStringLiteral("composer.tags"));
     connect(m_tags, &QPushButton::clicked, this, [this] {
         const QList<core::TagDefinition> definitions = m_tagDefinitions ? m_tagDefinitions() : QList<core::TagDefinition>();
         // Nothing is saved here, so every tick shows on the button at once.
@@ -456,6 +460,7 @@ void SnapshotComposer::clearChosenTags()
 
 void SnapshotComposer::showChosenTags()
 {
+    setTourValue(m_tags, m_chosenTags.join(QLatin1Char(',')));
     QStringList names;
     const QList<core::TagDefinition> definitions = m_tagDefinitions ? m_tagDefinitions() : QList<core::TagDefinition>();
     for (const QString &id : std::as_const(m_chosenTags)) {

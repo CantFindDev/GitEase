@@ -7,6 +7,7 @@
 #include "ui/components/PopupPanel.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QKeyEvent>
 #include <QListWidget>
@@ -112,6 +113,8 @@ VersionPicker::VersionPicker(QWidget *parent)
     m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_popup->contentLayout()->addWidget(m_list);
     m_newVersion->setIconName(QStringLiteral("new-version"));
+    markTourAnchor(m_newVersion, QStringLiteral("versionPicker.new"));
+    markTourAnchor(m_list, QStringLiteral("versionPicker.list"));
     m_bringIn->setIconName(QStringLiteral("bring-in"));
     m_lineUp->setIconName(QStringLiteral("line-up"));
     m_lineUp->setToolTip(core::L(QStringLiteral("rail.version.footerLineUpTip")));

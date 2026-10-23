@@ -211,8 +211,9 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     m_decisionNotice->setIconName(QStringLiteral("conflict"));
     m_undoNotice->setIconName(QStringLiteral("undo"));
     m_visitNotice->setText(core::L(QStringLiteral("project.wentBackOldSnapshotFilesLook")));
-    connect(m_visitNotice->addButton(core::L(QStringLiteral("project.returnLatest"))), &QPushButton::clicked, this,
-            [this] { whenSucceeded(this, m_backend.returnToLatest(), [] {}); });
+    QPushButton *returnLatest = m_visitNotice->addButton(core::L(QStringLiteral("project.returnLatest")));
+    markTourAnchor(returnLatest, QStringLiteral("notice.visitReturn"));
+    connect(returnLatest, &QPushButton::clicked, this, [this] { whenSucceeded(this, m_backend.returnToLatest(), [] {}); });
     connect(m_visitNotice->addButton(core::L(QStringLiteral("project.keepWorkingHereMore"))), &QPushButton::clicked, this, &RepositoryPage::startNewVersion);
     QPushButton *rewindHere = m_visitNotice->addButton(core::L(QStringLiteral("project.rewindHereMore")));
     rewindHere->setToolTip(core::L(QStringLiteral("history.rewindHint")));
@@ -409,6 +410,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
         }
     });
     auto *railSearch = new SearchField(core::L(QStringLiteral("rail.search.placeholder")), this);
+    markTourAnchor(railSearch, QStringLiteral("rail.search"));
     m_railSearch = railSearch;
     connect(railSearch, &SearchField::searchChanged, m_timeline, &RailTimeline::setFilter);
     connect(m_timeline, &RailTimeline::matchCountChanged, railSearch, [railSearch](int count) {
@@ -593,8 +595,9 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     markTourAnchor(m_tabBar->card(PutAsideTab), QStringLiteral("rail.putAside"));
     markTourAnchor(m_tabBar->card(ReservedTab), QStringLiteral("rail.reserved"));
     markTourAnchor(m_tabBar->card(HelpTab), QStringLiteral("rail.help"));
-    markTourAnchor(m_visitNotice, QStringLiteral("notice.visit"));
     markTourAnchor(m_history, QStringLiteral("history.panel"));
+    markTourAnchor(m_allVersions, QStringLiteral("allVersions.view"));
+    markTourAnchor(m_help, QStringLiteral("help.view"));
     markTourAnchor(m_putAside, QStringLiteral("putAside.view"));
     markTourAnchor(m_decisionNotice, QStringLiteral("notice.decision"));
     rail->setMinimumWidth(Theme::instance().size(QStringLiteral("pane.railMin"), 260));
@@ -639,8 +642,14 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     studio->setStretchFactor(1, 1);
     studio->handle(1)->setAccessibleName(core::L(QStringLiteral("rail.resize")));
     const QByteArray split = settings.studioSplitter();
-    if (split.isEmpty() || !studio->restoreState(split))
-        studio->setSizes({Theme::instance().size(QStringLiteral("pane.railDefault"), 300), 10000});
+    if (split.isEmpty() || !studio->restoreState(split)) {
+        // Wide enough for the section switch on one line, words and all, within the rail's limits.
+        const QMargins margins = railLayout->contentsMargins();
+        const int switchWidth = m_viewToggle->sizeHint().width() + margins.left() + margins.right();
+        const int railWidth = std::clamp(std::max(Theme::instance().size(QStringLiteral("pane.railDefault"), 300), switchWidth),
+                                         rail->minimumWidth(), rail->maximumWidth());
+        studio->setSizes({railWidth, 10000});
+    }
     connect(studio, &QSplitter::splitterMoved, this, [this, studio] { m_settings.setStudioSplitter(studio->saveState()); });
     // The rail on the right is the same splitter laid out right to left, so its saved sizes keep
     // their order; the two panes inside keep reading left to right.
@@ -950,6 +959,22 @@ void RepositoryPage::showSection(const QString &name)
     }
 }
 
+int RepositoryPage::chosenSnapshotPlace() const
+{
+    if (m_tabBar->currentIndex() != HistoryTab)
+        return -1;
+    const QString shown = m_history->shownSnapshotId();
+    return shown.isEmpty() ? -1 : m_timeline->snapshotPlace(shown);
+}
+
+int RepositoryPage::noteCount() const
+{
+    int count = 0;
+    for (const NoteGroup &group : m_timeline->noteGroups())
+        count += int(group.notes.size());
+    return count;
+}
+
 QString RepositoryPage::currentSection() const
 {
     static const QStringList names{QStringLiteral("changes"), QStringLiteral("history"), QStringLiteral("allVersions"),
@@ -1049,6 +1074,7 @@ void RepositoryPage::updateNotices()
     m_decisionNotice->setText(text);
     m_decisionNotice->clearButtons();
     QPushButton *finish = m_decisionNotice->addButton(core::L(QStringLiteral("project.finish")));
+    markTourAnchor(finish, QStringLiteral("decision.finish"));
     finish->setEnabled(open == 0);
     connect(finish, &QPushButton::clicked, this, [this] { whenSucceeded(this, m_backend.finishDecisions(), [] {}); });
     QPushButton *cancel = m_decisionNotice->addButton(core::L(QStringLiteral("project.cancelGoBack")));

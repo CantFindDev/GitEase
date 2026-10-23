@@ -18,7 +18,10 @@
 - **Safety backups** — how many to keep and how much space they may use.
 - **Tags and conventions** — the conventions and the tags every project starts with, each with an **Edit…** of its own.
 - **Sounds** — notifications for mentions and arrivals, sound tags and their volume, your own sound tag.
-- **Advanced** — Advanced mode, Git's own words.
+- **Advanced** — Advanced mode, Git's own words. With Advanced mode on, **Reset GitEase…** starts GitEase
+  again as if it were new on this computer, with the introduction and the tutorial. It first asks, and says what
+  goes for good: settings and profiles, sign-ins (GitHub and the others), your themes, pictures and sounds, the
+  recent projects list and the practice project. Your own projects and everything in them are not touched.
 - **Reset everything…** — puts every setting back, keeping your projects and sign-in.
 
 **Project settings…** (Project menu, or the project's ⋯ menu) holds what belongs to one project: its name,

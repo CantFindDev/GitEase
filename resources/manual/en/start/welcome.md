@@ -24,6 +24,8 @@ GitEase quietly keeps a copy. Everything it kept is in **Put aside**. See
 
 ## Where to go next
 
+- [The tutorial and practice project](topic:start/tutorial): a hands-on tour of everything, which starts by
+  itself the first time and again from **Help → Start the tutorial…**
 - [Opening or downloading a project](topic:start/open-project)
 - [The window at a glance](topic:start/the-window)
 - [Saving a snapshot](topic:saving/saving-a-snapshot)

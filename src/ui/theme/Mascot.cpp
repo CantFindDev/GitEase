@@ -4,6 +4,7 @@
 #include "ui/theme/Theme.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
 #include <QJsonArray>
@@ -259,6 +260,42 @@ QPixmap capybaraPixmap(const core::CapybaraLook &look, int side)
 QPixmap themeMascot(MascotFace face, const QString &sizeToken)
 {
     return mascotPixmap(face, Theme::instance().size(QStringLiteral("mascot.") + sizeToken, 96));
+}
+
+QString tutorialMascotFile(const QString &stepId)
+{
+    return core::ResourcePaths::file(QStringLiteral("mascot/tutorial/capybara_") + stepId + QStringLiteral(".svg"));
+}
+
+QPixmap tutorialMascot(const QString &stepId, const QString &fallbackFace, const QString &sizeToken)
+{
+    const int size = Theme::instance().size(QStringLiteral("mascot.") + sizeToken, 96);
+    const QString file = tutorialMascotFile(stepId);
+    if (!stepId.isEmpty() && QFileInfo::exists(file)) {
+        static QHash<QString, QPixmap> drawn;
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        const qreal ratio = screen ? screen->devicePixelRatio() : qreal(1);
+        const QString key = file + QLatin1Char('@') + QString::number(int(size * ratio));
+        if (const auto cached = drawn.constFind(key); cached != drawn.constEnd())
+            return *cached;
+        QSvgRenderer renderer(file);
+        if (renderer.isValid()) {
+            QPixmap canvas(int(size * ratio), int(size * ratio));
+            canvas.setDevicePixelRatio(ratio);
+            canvas.fill(Qt::transparent);
+            QPainter painter(&canvas);
+            painter.setRenderHint(QPainter::Antialiasing);
+            renderer.render(&painter, QRectF(0, 0, size, size));
+            painter.end();
+            drawn.insert(key, canvas);
+            return canvas;
+        }
+    }
+    for (int face = int(MascotFace::Calm); face <= int(MascotFace::Sad); ++face) {
+        if (faceName(MascotFace(face)) == fallbackFace)
+            return mascotPixmap(MascotFace(face), size);
+    }
+    return mascotPixmap(MascotFace::Wink, size);
 }
 
 } // namespace gitease::ui

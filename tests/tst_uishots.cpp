@@ -202,6 +202,7 @@ private slots:
 
         // The introduction, step by step. The name fields are left as found, so nothing is saved.
         if (auto *onboarding = window->findChild<ui::OnboardingPage *>(); onboarding && onboarding->isVisible()) {
+            onboarding->setTutorialOffered(false); // the tutorial over it is pictured by tst_tutorialwalk
             auto *steps = onboarding->findChild<QStackedWidget *>();
             QVERIFY(steps);
             for (int step = 0; step < steps->count(); ++step) {
@@ -365,6 +366,13 @@ private slots:
             shootPages(dialog, QStringLiteral("10-settings"));
         }
         {
+            // Advanced mode on: the yellow advanced options and the red danger zone show.
+            settings.setAdvancedMode(true);
+            ui::SettingsDialog dialog(settings, window);
+            shootPages(dialog, QStringLiteral("10-settings-advanced"));
+            settings.setAdvancedMode(false);
+        }
+        {
             ui::ThemeEditorDialog dialog({}, window);
             shootDialog(dialog, QStringLiteral("10-theme-editor"));
             // A colour changed: the whole program is drawn with it at once, and Undo puts it back.
@@ -432,9 +440,8 @@ private slots:
                 return false;
             };
             saveWithTour(window, QStringLiteral("20-tutorial-1-welcome"));
-            for (int step = 2; step <= 5; ++step) {
-                if (!press(QStringLiteral("tutorial.changeForMe")))
-                    press(QStringLiteral("tutorial.next"));
+            for (int step = 2; step <= 3; ++step) {
+                press(QStringLiteral("tutorial.next"));
                 QTest::qWait(2500);
                 saveWithTour(window, QStringLiteral("20-tutorial-%1").arg(step));
             }

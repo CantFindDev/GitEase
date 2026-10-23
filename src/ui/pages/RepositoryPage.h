@@ -91,6 +91,11 @@ public:
     void showSection(const QString &name);
     /// The section on screen, by the same names ("allVersions", "files", "notes", ... for the others).
     QString currentSection() const;
+    /// Where the snapshot whose page is on screen stands in the version's history, 0 the newest; -1 when
+    /// no snapshot's page is on screen. The tutorial uses it to tell an older snapshot from the newest.
+    int chosenSnapshotPlace() const;
+    /// How many notes the version's snapshots have.
+    int noteCount() const;
     core::IGitBackend &backend() const { return m_backend; }
 
 signals:

@@ -25,17 +25,38 @@ struct TourFacts {
     QString sharedCommit;    ///< the shared history of notes and tags: moves when one is added
     QString screen;          ///< the section on screen: "changes", "history", "putAside", ...
     bool advanced = false;
+    QStringList viewerFiles; ///< the files the Content Viewer shows, as paths in the project
+    bool viewerPinned = true;
+    int chosenPlace = -1;    ///< the snapshot whose page is on screen, 0 the newest of the version; -1 none
+    bool anchorShown = false; ///< the control the step's `value` names is on screen
+    bool filled = false;     ///< the control the step's `value` names holds something: words, a choice
+    int clicks = 0;          ///< clicks on the controls the step points at since it started
+    int notes = 0;           ///< notes on the version's snapshots
 
     /// The facts of a project with status `status` and kept work `kept`; screen and mode stay empty.
     static TourFacts from(const RepoStatus &status, const QList<PutAsideEntry> &kept);
 };
 
-/// When a step counts as done. Manual steps wait for Next; every other one also moves on by itself.
+/// When a step counts as done. Manual steps wait for Next; every other one moves on by itself once
+/// it holds. The ones that name something (a section, a file, a control) take it from the step's `value`.
 enum class TourCondition {
     Manual,
+    SectionShown,    ///< the section `value` is on screen ("files", "activity", "allVersions", "help", ...)
+    FileShown,       ///< the Content Viewer shows the file `value` (a path ending)
+    AnchorShown,     ///< the control `value` came on screen, a dialog's field for one
+    Filled,          ///< the control `value` holds something: a title written, a name, a choice made
+    Clicked,         ///< one of the controls the step points at was clicked
+    PinChanged,      ///< the Content Viewer was pinned or unpinned
+    ChosenOlder,     ///< a snapshot older than the newest one is on screen
+    LatestChosen,    ///< the newest snapshot is on screen: for hints, "pick an older one"
+    ChosenRewindable,///< an older snapshot is on screen whose later ones are all on this computer alone
+    NotRewindable,   ///< a snapshot is on screen that the version can't be rewound to: for hints
+    Rewound,         ///< the version went back to an older snapshot
+    NoteAdded,       ///< a note was added to a snapshot (tags and settings, also in the shared history, don't count)
     FilesChanged,    ///< a file in the folder changed
     FilesCleared,    ///< the changed files were all dealt with (saved, put aside or thrown away)
-    Saved,           ///< a new snapshot was saved on the version, not while visiting or deciding
+    Saved,           ///< the person saved a snapshot: one more not uploaded yet, not while visiting or deciding
+    HeadMoved,       ///< the version's newest snapshot changed (Sync brought someone's in), not while visiting or deciding
     ScreenHistory,   ///< a snapshot's page is on screen
     Visiting,        ///< went back to an old snapshot
     Returned,        ///< came back to the latest snapshot
@@ -59,14 +80,19 @@ enum class TourAction {
 
 /// One step: where it points, what it says and when it is done.
 struct TourStep {
-    QString id;                 ///< also names its wording, tutorial.step.<id>.title / .body
+    QString id;                 ///< also names its wording, tutorial.step.<id>.title / .body / .hint
     QString chapter;
-    QString anchor;             ///< the control it points at (ui::markTourAnchor); empty points at nothing
+    QString anchor;             ///< the controls it points at (ui::markTourAnchor), "a,b"; empty points at nothing
     TourCondition done = TourCondition::Manual;
+    QString value;              ///< what `done` looks for: a section, a file, a control
     std::optional<TourCondition> onlyIf; ///< shown only when this holds as the step comes; otherwise passed by
+    std::optional<TourCondition> hintIf; ///< while this holds the bubble says tutorial.step.<id>.hint instead
     TourAction action = TourAction::None;
-    QString changeFile;         ///< offers "Change it for me" on this practice file
+    QStringList changeFiles;    ///< practice files the tutorial changes by itself as the step starts
     QString screen;             ///< the section brought on screen as the step starts ("changes", "history"); empty leaves it
+    QString face;               ///< the mascot face shown until capybara_<id>.svg exists (docs/capybara_expressions.md)
+    QString returnTo;           ///< for a step in a dialog or popup: the step that opens it, gone back to when it was closed
+    bool typed = false;         ///< the control `value` names must hold exactly tutorial.step.<id>.type, not just anything
 };
 
 /// The tutorial's chapters and steps, read from resources/tutorial/tour.json, and the pure rules
@@ -83,18 +109,21 @@ public:
     QStringList chapters() const;
     /// The first step of `chapter`, or -1.
     int chapterStart(const QString &chapter) const;
-    /// Where "Skip chapter" goes from step `index`: the next chapter's first step, or steps().size().
+    /// The first step after `chapter`'s at `index`: the next chapter's first step, or steps().size().
     int nextChapter(int index) const;
+    /// The step with id `id`, or -1.
+    int indexOf(const QString &id) const;
     /// The step a step at `index` leads to: the next one whose onlyIf holds for `now`, or steps().size().
     int nextShown(int index, const TourFacts &now) const;
-    /// Back from `index`: the nearest earlier step whose onlyIf holds for `now`, or `index` at the first.
-    int previousShown(int index, const TourFacts &now) const;
     /// The position of step `index` in its chapter and the chapter's length, for "2 of 7".
     std::pair<int, int> placeInChapter(int index) const;
 
     /// Whether `condition` holds, the step having started at `start` and being at `now`; `peakChanged` is
-    /// the most changed files seen since it started.
-    static bool holds(TourCondition condition, const TourFacts &start, const TourFacts &now, int peakChanged);
+    /// the most changed files seen since it started, and `value` what the step names (TourStep::value).
+    static bool holds(TourCondition condition, const TourFacts &start, const TourFacts &now, int peakChanged,
+                      const QString &value = {});
+    /// Whether `typed` is the words a step asks for, `wanted`: the same apart from case and spaces.
+    static bool typedRight(const QString &typed, const QString &wanted);
 
 private:
     QList<TourStep> m_steps;

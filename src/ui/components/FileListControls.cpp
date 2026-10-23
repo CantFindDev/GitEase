@@ -6,6 +6,7 @@
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
 #include "ui/widgets/FileTileDelegate.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QActionGroup>
 #include <QBoxLayout>
@@ -55,6 +56,7 @@ FileListControls::FileListControls(QTreeView *rows, QWidget *rowsFrame, core::Fi
     m_view->addOption(QStringLiteral("list-view"), core::L(QStringLiteral("files.view.list")));
     m_view->addOption(QStringLiteral("grid-view"), core::L(QStringLiteral("files.view.grid")));
     m_view->setToolTip(core::L(QStringLiteral("files.view.gridHint")));
+    markTourAnchor(m_view, QStringLiteral("files.layout"));
     connect(m_view, &SegmentedToggle::currentIndexChanged, this, [this](int index) { setGrid(index == 1); });
 
     m_tileSize->setRange(kSmallestTile, kBiggestTile);

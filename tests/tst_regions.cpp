@@ -31,6 +31,7 @@ private:
 
 void TestRegions::theViewerMovesToEverySideAndIsRemembered()
 {
+    RegionLayouts::instance().setViewerPinned(true); // the viewer floats by default; this moves the pinned one
     QTemporaryDir dir;
     QSettings raw(dir.filePath(QStringLiteral("s.ini")), QSettings::IniFormat);
     app::AppSettings settings(raw);

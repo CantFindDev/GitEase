@@ -38,6 +38,9 @@ public:
 
 private:
     void onGitLocated(const core::GitInstallation &installation);
+    /// Forgets everything GitEase keeps on this computer (settings, profiles, sign-ins, its own data and
+    /// caches, the practice project) and starts GitEase again as the first time. Projects are not touched.
+    void resetProgram();
 
     QString m_folderToOpen;
     std::unique_ptr<platform::IPlatform> m_platform;

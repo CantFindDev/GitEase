@@ -23,6 +23,7 @@
 #include "ui/widgets/DiffView.h"
 #include "ui/widgets/FileTableHeader.h"
 #include "ui/widgets/FileTreeDelegate.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QDir>
 #include <QCheckBox>
@@ -110,6 +111,7 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     , m_preview(new DiffView(&settings, this))
     , m_sizeWatcher(new QFutureWatcher<DiskFacts>(this))
 {
+    markTourAnchor(this, QStringLiteral("files.tree"));
     m_preview->setNotesSource(&m_state);
     connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_model->setNoteCounts(m_state.noteCounts()); });
     m_side->addOption(QStringLiteral("folder"), core::L(QStringLiteral("files.sideLocal")));

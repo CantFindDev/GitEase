@@ -409,6 +409,12 @@ void Switch::checkStateSet()
     m_knob->jumpTo(isChecked() ? 1.0 : 0.0);
 }
 
+void Switch::setOnToken(const QString &token)
+{
+    m_onToken = token;
+    update();
+}
+
 void Switch::paintEvent(QPaintEvent *)
 {
     const Theme &theme = Theme::instance();
@@ -419,7 +425,7 @@ void Switch::paintEvent(QPaintEvent *)
     const QRectF track(0.5, (height() - size.height()) / 2.0 + 0.5, size.width() - 1.0, size.height() - 1.0);
     const qreal on = m_knob->value();
     const QColor off = theme.color(QStringLiteral("color.bg.hover"));
-    const QColor accent = theme.color(QStringLiteral("color.accent.base"));
+    const QColor accent = theme.color(m_onToken);
     QColor fill = Motion::mix(off, accent, on);
     if (!isEnabled())
         fill.setAlphaF(0.4f);

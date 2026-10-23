@@ -29,6 +29,10 @@ stage="$repo/dist/macos"
 rm -rf "$stage"
 mkdir -p "$stage"
 cp -R "$app" "$stage/"
+# The build copies resources/ into the app only when the program is linked again, and never removes a
+# file: a change to resources alone, or a removed file, would otherwise ship stale. Copy them fresh.
+rm -rf "$stage/GitEase.app/Contents/Resources/resources"
+cp -R "$repo/resources" "$stage/GitEase.app/Contents/Resources/resources"
 cp "$repo/resources/licenses/LICENSES.md" "$stage/GitEase.app/Contents/Resources/"
 "$deploy" "$stage/GitEase.app" -qmldir="$repo/src/ui/qml" -always-overwrite 2> >(grep -v 'no file at .*\(libpq\|libmimerapi\|libiodbc\)' >&2)
 # GitEase uses no database: Qt's database plugins (and the libraries they look for) stay out.

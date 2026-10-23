@@ -61,6 +61,7 @@ MainWindow *WindowManager::createWindow()
     auto *window = new MainWindow(m_platform, m_settings, m_recentRepos, m_theme, m_connections);
     m_windows.append(window);
     connect(window, &MainWindow::checkForGitRequested, this, &WindowManager::checkForGitRequested);
+    connect(window, &MainWindow::resetProgramRequested, this, &WindowManager::resetProgramRequested);
     connect(window, &MainWindow::openProjectsChanged, this, &WindowManager::save);
     connect(window, &MainWindow::tearOffRequested, this, &WindowManager::tearOff);
     connect(window, &MainWindow::emptied, this, &WindowManager::release);
@@ -194,6 +195,7 @@ void WindowManager::tearOff(MainWindow *source, int index, const QPoint &where)
         return;
     MainWindow *window = createWindow();
     window->setBackend(m_scratch, m_makeBackend);
+    window->keepSize(); // a torn-off tab stays the size it was dragged out at
     window->resize(source->size());
     window->move(where);
     window->show();

@@ -17,8 +17,9 @@ class HostSession;
 class PillButton;
 
 /// The introduction (docs/07, Onboarding): a page filling the whole window that walks through
-/// welcome, your name, signing in, a short tour and opening a project. Shown on the first start
-/// and again from Help → Show the introduction again.
+/// welcome, a short tour, your name, signing in and opening a project. Shown on the first start
+/// and again from Help → Show the introduction again. On the first start the tutorial comes after it
+/// (setTutorialOffered): Finish and Skip lead into it, opening a project of your own doesn't.
 class OnboardingPage final : public QWidget {
     Q_OBJECT
 public:
@@ -28,6 +29,9 @@ public:
     void setBackend(core::IGitBackend *backend) { m_backend = backend; }
     /// Goes back to the first step, for showing the introduction again.
     void restart();
+    /// Whether this introduction leads into the tutorial: Finish and Skip then ask for it (practiceRequested).
+    void setTutorialOffered(bool offered);
+    bool tutorialOffered() const { return m_tutorialOffered; }
 
 signals:
     /// The person finished or skipped the introduction.
@@ -41,7 +45,7 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
-    enum Step { Welcome, Name, SignIn, Tour, Start, StepCount };
+    enum Step { Welcome, Tour, Name, SignIn, Start, StepCount };
 
     /// A step page: a big title, a sentence or two, and `content` under them, in a column centred
     /// in the page that grows up to `columnWidth` (at scale 1).
@@ -52,6 +56,8 @@ private:
     QWidget *makeTour();
     QWidget *makeStart();
     void goTo(int step);
+    /// Ends the introduction (Finish, Skip), going on into the tutorial when it leads there.
+    void leave();
     /// Leaves the name step: saves the name and email when both are there and changed.
     void saveName();
     void updateButtons();
@@ -74,6 +80,10 @@ private:
     QString m_savedEmail;
     QLabel *m_signInState = nullptr;
     PillButton *m_signIn = nullptr;
+    PillButton *m_practice = nullptr;
+    PillButton *m_open = nullptr;
+    QLabel *m_startBody = nullptr;
+    bool m_tutorialOffered = false;
     double m_scale = 1.0;
     bool m_scaledOnce = false;
 };

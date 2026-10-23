@@ -203,7 +203,7 @@ void AppSettings::setRailOnRight(bool onRight)
 
 bool AppSettings::viewerPinned() const
 {
-    return m_settings.value(QStringLiteral("studio/viewerPinned"), true).toBool();
+    return m_settings.value(QStringLiteral("studio/viewerPinned"), false).toBool();
 }
 
 void AppSettings::setViewerPinned(bool pinned)

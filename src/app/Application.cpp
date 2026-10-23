@@ -18,7 +18,14 @@
 #include "ui/online/HostSession.h"
 #include "ui/shell/Profile.h"
 
+#include "core/tutorial/PracticeProject.h"
+
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTimer>
 
 #include <utility>
 
@@ -90,6 +97,9 @@ void Application::start(const QString &folderToOpen)
         m_windows->showSearchingForGit();
         m_locator->locate();
     });
+    // Once the window that asked has finished with its Settings dialog.
+    connect(m_windows.get(), &ui::WindowManager::resetProgramRequested, this,
+            [this] { QTimer::singleShot(0, this, &Application::resetProgram); });
     m_windows->start();
 
     m_locator->locate();
@@ -113,6 +123,44 @@ void Application::onGitLocated(const core::GitInstallation &installation)
     });
     if (!m_folderToOpen.isEmpty())
         m_windows->openFolder(std::exchange(m_folderToOpen, QString()));
+}
+
+void Application::resetProgram()
+{
+    // The sign-ins' tokens leave the keychain first: their logins are in the settings about to go.
+    QStringList logins;
+    for (const QString &key : m_qsettings.allKeys()) {
+        if (key.endsWith(QLatin1String("/login")) || key.endsWith(QLatin1String("/lastLogin")))
+            logins.append(m_qsettings.value(key).toString());
+    }
+    logins.removeDuplicates();
+    for (ui::HostSession *session : m_connections->sessions()) {
+        for (const QString &login : std::as_const(logins))
+            session->forgetToken(login);
+    }
+    // The windows go without saving what they had open: that is forgotten too.
+    m_windows.reset();
+    m_qsettings.clear();
+    m_qsettings.sync();
+    for (const QStandardPaths::StandardLocation location :
+         {QStandardPaths::AppDataLocation, QStandardPaths::AppLocalDataLocation, QStandardPaths::CacheLocation}) {
+        const QString folder = QStandardPaths::writableLocation(location);
+        // Only GitEase's own folder, never one a broken location might name instead.
+        if (folder.isEmpty() || QFileInfo(folder).fileName() != QCoreApplication::applicationName())
+            continue;
+        QDir(folder).removeRecursively();
+        QDir().rmdir(QFileInfo(folder).absolutePath()); // the organisation's folder, once nothing else is in it
+    }
+    // The practice projects GitEase made ("GitEase practice", "GitEase practice 2", ...); only ones it marked.
+    const QString first = QDir::cleanPath(core::PracticeProject::defaultFolder());
+    QString folder = first;
+    for (int number = 2; QFileInfo::exists(folder); ++number) {
+        if (core::PracticeProject::isPractice(folder))
+            QDir(folder).removeRecursively();
+        folder = first + QLatin1Char(' ') + QString::number(number);
+    }
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
+    QCoreApplication::quit();
 }
 
 } // namespace gitease::app

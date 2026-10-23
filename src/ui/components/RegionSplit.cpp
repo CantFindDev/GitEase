@@ -9,6 +9,7 @@
 #include "ui/shell/Shortcuts.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Theme.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -263,6 +264,7 @@ RegionSplit::RegionSplit(const QString &screen, QWidget *fixedRegion, QWidget *m
     m_grip->installEventFilter(this);
 
     m_pin = new IconButton(QStringLiteral("pin"), core::L(QStringLiteral("layout.pin")), m_movable);
+    markTourAnchor(m_pin, QStringLiteral("viewer.pin"));
     m_pin->setCheckable(true);
     m_pin->setChecked(true);
     connect(m_pin, &QToolButton::clicked, this, [](bool pinned) { RegionLayouts::instance().setViewerPinned(pinned); });

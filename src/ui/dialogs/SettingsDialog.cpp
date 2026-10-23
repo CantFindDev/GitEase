@@ -324,15 +324,23 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
              core::L(QStringLiteral("settings.editTagsHint")));
 
     const int advancedSection = addSection(core::L(QStringLiteral("settings.advanced")), QString(), QStringLiteral("console"));
+    const int advancedZone = addZone(advancedSection, core::L(QStringLiteral("settings.advancedZone")), QStringLiteral("color.action.advanced"));
     auto *advanced = new Switch(this);
-    addRow(advancedSection, core::L(QStringLiteral("settings.advancedMode")), core::L(QStringLiteral("settings.advancedModeHint")), advanced);
+    addRow(advancedZone, core::L(QStringLiteral("settings.advancedMode")), core::L(QStringLiteral("settings.advancedModeHint")), advanced);
     auto *wording = choice(this);
     wording->addItem(core::L(QStringLiteral("settings.giteaseWords")), false);
     wording->addItem(core::L(QStringLiteral("settings.gitWords")), true);
-    addRow(advancedSection, core::L(QStringLiteral("settings.wording")), core::L(QStringLiteral("settings.wordingHint")), wording, true);
+    addRow(advancedZone, core::L(QStringLiteral("settings.wording")), core::L(QStringLiteral("settings.wordingHint")), wording, true);
     auto *echo = new Switch(this);
-    addRow(advancedSection, core::L(QStringLiteral("consoleView.echoCommands")), core::L(QStringLiteral("consoleView.echoCommandsHint")), echo,
+    addRow(advancedZone, core::L(QStringLiteral("consoleView.echoCommands")), core::L(QStringLiteral("consoleView.echoCommandsHint")), echo,
            true);
+
+    const int dangerZone = addZone(advancedSection, core::L(QStringLiteral("settings.dangerZone")), QStringLiteral("color.action.discard"));
+    auto *resetProgram = new PillButton(core::L(QStringLiteral("settings.resetProgramMore")), PillButton::Variant::Secondary, this);
+    resetProgram->setIconName(QStringLiteral("undo"));
+    connect(resetProgram, &QPushButton::clicked, this, &SettingsDialog::confirmResetProgram);
+    addRow(dangerZone, core::L(QStringLiteral("settings.resetProgram")), core::L(QStringLiteral("settings.resetProgramHint")),
+           resetProgram, true);
 
     connect(advanced, &Switch::toggled, this, [this](bool on) {
         m_settings.setAdvancedMode(on);
@@ -459,18 +467,52 @@ int SettingsDialog::addSection(const QString &title, const QString &intro, const
     rows->setSpacing(0);
     layout->addWidget(card);
     static_cast<QVBoxLayout *>(m_page->layout())->addWidget(section);
-    m_sections.append({section, card, rows});
-    m_nav->addTab(title, intro, iconName);
+    m_sections.append({section, card, rows, m_nav->addTab(title, intro, iconName), QString(), title});
+    return int(m_sections.size() - 1);
+}
+
+int SettingsDialog::addZone(int section, const QString &title, const QString &inkToken)
+{
+    const Section &parent = m_sections.at(section);
+    auto *zone = new QWidget(parent.widget);
+    auto *layout = new QVBoxLayout(zone);
+    layout->setContentsMargins(0, themeSpace(QStringLiteral("md")), 0, 0);
+    layout->setSpacing(themeSpace(QStringLiteral("sm")));
+    auto *heading = new QLabel(title, zone);
+    QFont headingFont = themeFont(QStringLiteral("title"));
+    headingFont.setBold(true);
+    heading->setFont(headingFont);
+    layout->addWidget(heading);
+    auto *card = new SettingsCard(zone);
+    card->setOutlineToken(inkToken);
+    auto *rows = new QVBoxLayout(card);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+    layout->addWidget(card);
+    parent.widget->layout()->addWidget(zone);
+    m_sections.append({zone, card, rows, parent.nav, inkToken, parent.title + QLatin1Char(' ') + title});
     return int(m_sections.size() - 1);
 }
 
 void SettingsDialog::addRow(int section, const QString &label, const QString &hint, QWidget *control, bool advancedOnly)
 {
     const Section &into = m_sections.at(section);
+    if (!into.inkToken.isEmpty()) {
+        // A zone's controls carry its colour; the words beside them stay as they are.
+        if (auto *button = qobject_cast<PillButton *>(control)) {
+            button->setInkToken(into.inkToken);
+        } else if (auto *toggle = qobject_cast<Switch *>(control)) {
+            toggle->setOnToken(into.inkToken);
+        } else {
+            QPalette palette = control->palette();
+            palette.setColor(QPalette::ButtonText, themeColor(into.inkToken));
+            palette.setColor(QPalette::Text, themeColor(into.inkToken));
+            control->setPalette(palette);
+        }
+    }
     QWidget *row = makeSettingsRow(into.card, label, hint, control);
     into.rows->addWidget(row);
-    auto *heading = into.widget->findChild<QLabel *>();
-    m_rows.append({section, row, (heading ? heading->text() : QString()) + QLatin1Char(' ') + label + QLatin1Char(' ') + hint, advancedOnly});
+    m_rows.append({section, row, into.title + QLatin1Char(' ') + label + QLatin1Char(' ') + hint, advancedOnly});
 }
 
 void SettingsDialog::applyFilter()
@@ -487,7 +529,7 @@ void SettingsDialog::applyFilter()
         const bool matches = std::all_of(terms.cbegin(), terms.cend(), [&row](const QString &term) {
             return row.words.contains(term, Qt::CaseInsensitive);
         });
-        const bool shown = allowed && (searching ? matches : row.section == current);
+        const bool shown = allowed && (searching ? matches : m_sections.at(row.section).nav == current);
         row.widget->setVisible(shown);
         availableIn[row.section] += allowed ? 1 : 0;
         if (shown) {
@@ -495,13 +537,24 @@ void SettingsDialog::applyFilter()
             ++shownRows;
         }
     }
+    // A section shows while any of its rows or its zones' rows do; its own card only with rows of its own.
+    QList<int> shownUnder(m_nav->count(), 0);
+    QList<int> availableUnder(m_nav->count(), 0);
+    for (int i = 0; i < m_sections.size(); ++i) {
+        shownUnder[m_sections.at(i).nav] += shownIn.at(i);
+        availableUnder[m_sections.at(i).nav] += availableIn.at(i);
+    }
     int visibleSections = 0;
     for (int i = 0; i < m_sections.size(); ++i) {
-        const bool visible = shownIn.at(i) > 0;
-        m_sections.at(i).widget->setVisible(visible);
-        m_sections.at(i).card->update();
-        m_nav->setCardVisible(i, availableIn.at(i) > 0);
-        visibleSections += visible ? 1 : 0;
+        const Section &section = m_sections.at(i);
+        const bool zone = !section.inkToken.isEmpty();
+        section.widget->setVisible(zone ? shownIn.at(i) > 0 : shownUnder.at(section.nav) > 0);
+        section.card->setVisible(shownIn.at(i) > 0);
+        section.card->update();
+        if (!zone) {
+            m_nav->setCardVisible(section.nav, availableUnder.at(section.nav) > 0);
+            visibleSections += shownUnder.at(section.nav) > 0 ? 1 : 0;
+        }
     }
     m_nothingFound->setVisible(visibleSections == 0);
     m_search->setMatchCount(searching ? shownRows : -1);
@@ -527,6 +580,22 @@ void SettingsDialog::confirmReset()
     emit animationModeChanged(m_settings.animationMode());
     emit advancedModeChanged(m_settings.advancedMode());
     emit wordingChanged();
+}
+
+void SettingsDialog::confirmResetProgram()
+{
+    QMessageBox box(QMessageBox::Warning, core::L(QStringLiteral("settings.resetProgramTitle")),
+                    core::L(QStringLiteral("settings.resetProgramQuestion")), QMessageBox::NoButton, this);
+    box.setInformativeText(core::L(QStringLiteral("settings.resetProgramLoses")));
+    QPushButton *confirm = box.addButton(core::L(QStringLiteral("settings.resetProgramConfirm")), QMessageBox::DestructiveRole);
+    QPushButton *cancel = box.addButton(core::L(QStringLiteral("settings.resetCancel")), QMessageBox::RejectRole);
+    box.setDefaultButton(cancel);
+    box.setEscapeButton(cancel);
+    box.exec();
+    if (box.clickedButton() != confirm)
+        return;
+    m_resetProgram = true;
+    accept();
 }
 
 } // namespace gitease::ui

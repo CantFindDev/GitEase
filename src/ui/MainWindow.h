@@ -4,6 +4,7 @@
 #include "app/settings/AppSettings.h"
 #include "core/model/FolderInspection.h"
 
+#include <QElapsedTimer>
 #include <QMainWindow>
 
 #include <functional>
@@ -22,11 +23,13 @@ namespace gitease::core {
 class GitOperation;
 class IGitBackend;
 struct GitInstallation;
+struct PracticeProject;
 }
 
 namespace gitease::ui {
 
 class AppStatusBar;
+class TourController;
 class Connections;
 class HostSession;
 class GitMissingPage;
@@ -61,11 +64,15 @@ public:
     RepositoryTabs *projects() const { return m_projects; }
     /// The next close goes ahead without asking about old snapshots: the question was already answered.
     void allowLeaving() { m_leaveConfirmed = true; }
+    /// The window keeps the size it has: opening a project no longer fills the screen with it (a torn-off tab).
+    void keepSize() { m_sizeChosen = true; }
     /// Shows "Who's working?"; `canGoBack` offers Back to what was there (not at start).
     void showProfilePicker(bool canGoBack);
     /// Leaves the picker for the projects, the Projects screen or the introduction.
     void leaveProfilePicker();
 
+    /// The tutorial over this window, while there is one; tests follow it step by step.
+    TourController *tour() const { return m_tour; }
     /// Help → Start the tutorial…: makes the practice project (or offers the one there is) and opens
     /// it; the tutorial starts once it is open (docs/07, Tutorial).
     void startTutorial();
@@ -82,6 +89,8 @@ signals:
     void closing(gitease::ui::MainWindow *window);
     /// Quit was chosen: every window is asked about at once before GitEase quits.
     void quitRequested();
+    /// Reset GitEase… was confirmed in Settings: everything GitEase keeps on this computer goes and it starts again.
+    void resetProgramRequested();
     /// A profile was chosen in the picker.
     void profileChosen(const QString &id);
 
@@ -90,6 +99,7 @@ protected:
     /// Draws a one-pixel edge around a window with GitEase's own title bar, which has no system frame.
     void paintEvent(QPaintEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     /// The login `backend`'s project is reserved under: the account on the host it is online at.
@@ -125,6 +135,11 @@ private:
     void openTutorialProject(const QString &folder);
     /// Starts the tutorial on the project in front, which must be the practice project at `root`.
     void beginTour(const QString &root);
+    /// A tutorial over this window in `project`, connected to the window.
+    TourController *makeTour(const core::PracticeProject &project);
+    /// Makes the practice project and opens it; one already there is opened as it is, or with
+    /// `askIfThere` the person chooses between going on in it and a fresh one.
+    void makePracticeProject(bool askIfThere);
 
     const platform::IPlatform &m_platform;
     app::AppSettings &m_settings;
@@ -157,8 +172,20 @@ private:
     QAction *m_nextProjectAction = nullptr;
     QAction *m_previousProjectAction = nullptr;
     bool m_leaveConfirmed = false; ///< the old-snapshot question was answered for the close under way
-    class TourController *m_tour = nullptr; ///< the tutorial, while it runs
+    TourController *m_tour = nullptr; ///< the tutorial, while it runs
     QString m_tutorialRoot;                 ///< the practice project the tutorial runs in, or is opening
+    bool m_offerTutorial = false; ///< a project opened from the first introduction asks whether to start the tutorial
+    /// Fills the screen when a project comes in front and goes back to the entrance size when the
+    /// Projects screen does, unless the person sized the window themselves.
+    void fitToPage();
+    /// Asks whether to start the tutorial, for a project of your own opened from the first introduction.
+    void offerTutorial();
+    /// Whether a size change GitEase asked for may still be arriving, so a resize now is not the person's.
+    bool sizingItself() const;
+    QSize m_entranceSize;          ///< the size the window has outside a project
+    bool m_sizeChosen = false;     ///< the person resized, zoomed or unzoomed the window themselves
+    bool m_autoMaximized = false;  ///< GitEase filled the screen with it for a project
+    QElapsedTimer m_sizingItself;  ///< runs while a size change GitEase asked for is still arriving
 };
 
 } // namespace gitease::ui

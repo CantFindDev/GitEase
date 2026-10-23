@@ -9,8 +9,9 @@ own colour in the timeline. In Advanced mode you can also say **which part** it 
 
 ## Tags
 
-**Tags** are labels like "In review", "Approved" or "Final" that you put on a snapshot **after** saving it.
-Click the small **+** on a snapshot's card to add or remove them; a snapshot can have several. Changing tags
+**Tags** are labels like "In review", "Final Mix" or "Playtest Build" that mark a snapshot as a milestone.
+Pick them with **Tags** beside Save before you save, or click the small **+** on a snapshot's card any time
+after; a snapshot can have several, and you can make new ones right in the list. Changing tags
 makes no snapshot and is shared with your team by Sync.
 
 ## Your team's lists

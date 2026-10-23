@@ -1072,7 +1072,8 @@ void GraphView::drawCards(QPainter *painter, int firstRow, int lastRow, qreal op
     const QColor outline = theme.color(QStringLiteral("color.line.subtle"));
     const QColor keptColor = theme.color(QStringLiteral("color.keptWork"));
     const qreal notGotYet = theme.alpha(QStringLiteral("alpha.notGotYet"), 0.55);
-    QFont titleFont = themeFont(QStringLiteral("md"));
+    // One step below the rail's titles: a card is narrow, and a bigger title is cut off after a few words.
+    QFont titleFont = themeFont(QStringLiteral("sm"));
     titleFont.setBold(true);
     const QFontMetrics titleMetrics(titleFont);
     const QFont smallFont = themeFont(QStringLiteral("sm"));

@@ -211,8 +211,9 @@ ProfileDialog::ProfileDialog(HostSession &session, const QString &profileId, QWi
     if (!isNew()) {
         auto [dangerTitle, dangerCard, dangerRows] = addSection(core::L(QStringLiteral("profiles.dangerSection")));
         Q_UNUSED(dangerTitle)
-        dangerCard->setOutlineToken(QStringLiteral("color.action.danger"));
-        auto *deleteButton = new PillButton(core::L(QStringLiteral("profiles.deleteButton")), PillButton::Variant::Destructive, dangerCard);
+        dangerCard->setOutlineToken(QStringLiteral("color.action.discard"));
+        auto *deleteButton = new PillButton(core::L(QStringLiteral("profiles.deleteButton")), PillButton::Variant::Secondary, dangerCard);
+        deleteButton->setInkToken(QStringLiteral("color.action.discard"));
         const QString hint = core::L(isActive() ? QStringLiteral("profiles.cantDeleteActive") : QStringLiteral("profiles.deleteHint"));
         dangerRows->addWidget(makeSettingsRow(dangerCard, core::L(QStringLiteral("profiles.deleteLabel")), hint, deleteButton));
         deleteButton->setEnabled(!isActive());

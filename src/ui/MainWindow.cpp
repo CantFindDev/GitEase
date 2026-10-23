@@ -53,6 +53,8 @@
 #include <QActionGroup>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QResizeEvent>
+#include <QTimer>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QFile>
@@ -88,6 +90,7 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
 {
     setWindowTitle(QStringLiteral("GitEase"));
     resize(960, 640);
+    m_entranceSize = size();
     RegionLayouts &layouts = RegionLayouts::instance();
     layouts.setRailHidden(settings.railHidden());
     layouts.setRailOnRight(settings.railOnRight());
@@ -114,10 +117,20 @@ MainWindow::MainWindow(const platform::IPlatform &platform, app::AppSettings &se
     connect(m_pages, &QStackedWidget::currentChanged, this, [this] {
         const QWidget *page = m_pages->currentWidget();
         m_statusBar->setVisible(page != m_onboarding && page != m_picker && page != m_gitMissingPage);
+        fitToPage();
     });
-    connect(m_onboarding, &OnboardingPage::openFolderRequested, this, &MainWindow::chooseFolder);
-    connect(m_onboarding, &OnboardingPage::downloadRequested, this, &MainWindow::downloadProject);
+    // A project of your own opened from the first introduction asks about the tutorial once it is open.
+    connect(m_onboarding, &OnboardingPage::openFolderRequested, this, [this] {
+        m_offerTutorial = m_onboarding->tutorialOffered();
+        chooseFolder();
+    });
+    connect(m_onboarding, &OnboardingPage::downloadRequested, this, [this] {
+        m_offerTutorial = m_onboarding->tutorialOffered();
+        downloadProject();
+    });
     connect(m_onboarding, &OnboardingPage::practiceRequested, this, &MainWindow::startTutorial);
+    // On the first start the introduction leads into the tutorial, which comes once it is over.
+    m_onboarding->setTutorialOffered(!m_settings.onboardingDone());
     setCentralWidget(m_pages);
     setStatusBar(m_statusBar);
     m_statusBar->hide();
@@ -171,11 +184,64 @@ void MainWindow::paintEvent(QPaintEvent *event)
 void MainWindow::changeEvent(QEvent *event)
 {
     QMainWindow::changeEvent(event);
+    // Zooming or unzooming it by hand is a choice of size the window keeps from then on.
+    if (event->type() == QEvent::WindowStateChange && isVisible() && !sizingItself()) {
+        m_sizeChosen = true;
+        m_autoMaximized = false;
+    }
     // Zoomed, the window has no edge to draw or grab.
     if (event->type() == QEvent::WindowStateChange && windowFlags().testFlag(Qt::FramelessWindowHint)) {
         const int edge = isMaximized() || isFullScreen() ? 0 : 1;
         setContentsMargins(edge, edge, edge, edge);
     }
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    if (QWidget::windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized))
+        return;
+    if (!isVisible() || sizingItself())
+        m_entranceSize = size(); // GitEase's own size: the first one, a remembered one, or back from filling the screen
+    else if (size() != m_entranceSize)
+        m_sizeChosen = true;
+}
+
+bool MainWindow::sizingItself() const
+{
+    // Long enough for the zoom animation and the window system's last resize to arrive.
+    constexpr int kSizingMs = 1000;
+    return m_sizingItself.isValid() && m_sizingItself.elapsed() < kSizingMs;
+}
+
+void MainWindow::fitToPage()
+{
+    if (m_sizeChosen)
+        return;
+    const bool project = m_projects && m_pages->currentWidget() == m_projects;
+    if (project && !(QWidget::windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen))) {
+        m_sizingItself.start();
+        m_autoMaximized = true;
+        setWindowState((QWidget::windowState() & ~Qt::WindowMinimized) | Qt::WindowMaximized);
+    } else if (!project && m_autoMaximized) {
+        m_sizingItself.start();
+        m_autoMaximized = false;
+        setWindowState(QWidget::windowState() & ~Qt::WindowMaximized);
+    }
+}
+
+void MainWindow::offerTutorial()
+{
+    m_onboarding->setTutorialOffered(false);
+    QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("tutorial.offer.title")),
+                    core::L(QStringLiteral("tutorial.offer.body")), QMessageBox::NoButton, this);
+    QPushButton *later = box.addButton(core::L(QStringLiteral("tutorial.offer.later")), QMessageBox::RejectRole);
+    QPushButton *start = box.addButton(core::L(QStringLiteral("tutorial.offer.start")), QMessageBox::AcceptRole);
+    box.setDefaultButton(start);
+    box.setEscapeButton(later);
+    box.exec();
+    if (box.clickedButton() == start)
+        startTutorial();
 }
 
 void MainWindow::createMenus()
@@ -428,8 +494,11 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
         m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
         m_pages->setCurrentWidget(m_projects);
         updateActions();
-        if (!m_tutorialRoot.isEmpty() && QDir::cleanPath(root) == m_tutorialRoot && !(m_tour && m_tour->isRunning()))
+        if (!m_tutorialRoot.isEmpty() && QDir::cleanPath(root) == m_tutorialRoot
+            && (!m_tour || !m_tour->isRunning()))
             beginTour(m_tutorialRoot);
+        else if (std::exchange(m_offerTutorial, false))
+            QTimer::singleShot(0, this, &MainWindow::offerTutorial); // once the project is on screen
     });
     connect(m_projects, &RepositoryTabs::emptied, this, [this] { emit emptied(this); });
     connect(m_projects, &RepositoryTabs::showFolderRequested, this, [this](const QString &root) { m_platform.revealInFileManager(root); });
@@ -484,12 +553,31 @@ void MainWindow::leaveProfilePicker()
 
 void MainWindow::showOnboarding()
 {
+    // Shown again from Help it is only the introduction; the tutorial has its own menu item.
+    m_onboarding->setTutorialOffered(!m_settings.onboardingDone());
     m_onboarding->restart();
     m_pages->setCurrentWidget(m_onboarding);
     updateActions();
 }
 
+TourController *MainWindow::makeTour(const core::PracticeProject &project)
+{
+    auto *tour = new TourController(m_pages, project, this);
+    connect(tour, &TourController::practiceRequested, this, [this] {
+        if (m_projects->openRoots().contains(m_tutorialRoot))
+            m_projects->openProject(m_tutorialRoot);
+    });
+    connect(tour, &TourController::stopped, this, [this] { m_onboarding->setTutorialOffered(false); });
+    tour->setAdvancedMode(m_settings.advancedMode());
+    return tour;
+}
+
 void MainWindow::startTutorial()
+{
+    makePracticeProject(true);
+}
+
+void MainWindow::makePracticeProject(bool askIfThere)
 {
     if (!m_backend || !m_projects)
         return;
@@ -499,6 +587,10 @@ void MainWindow::startTutorial()
         return;
     }
     QString folder = QDir::cleanPath(core::PracticeProject::defaultFolder());
+    if (core::PracticeProject::isPractice(folder) && !askIfThere) {
+        openTutorialProject(folder);
+        return;
+    }
     if (core::PracticeProject::isPractice(folder)) {
         QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("tutorial.start.exists")),
                         core::L(QStringLiteral("tutorial.start.existsBody"), {{QStringLiteral("folder"), core::PathUtils::displayPath(folder)}}),
@@ -556,12 +648,7 @@ void MainWindow::beginTour(const QString &root)
     if (!project)
         return;
     delete m_tour;
-    m_tour = new TourController(m_pages, *project, this);
-    connect(m_tour, &TourController::practiceRequested, this, [this] {
-        if (m_projects->openRoots().contains(m_tutorialRoot))
-            m_projects->openProject(m_tutorialRoot);
-    });
-    m_tour->setAdvancedMode(m_settings.advancedMode());
+    m_tour = makeTour(*project);
     m_tour->start(page, &page->backend());
 }
 
@@ -833,6 +920,10 @@ void MainWindow::showSettings()
         updateActions(); // the Actions menu comes and goes with Advanced mode
     });
     dialog.exec();
+    if (dialog.resetProgramChosen()) {
+        emit resetProgramRequested();
+        return;
+    }
     if (m_projects)
         m_projects->applyBackupLimits();
 }

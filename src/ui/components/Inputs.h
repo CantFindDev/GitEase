@@ -124,6 +124,8 @@ public:
     explicit Switch(const QString &text, QWidget *parent = nullptr);
 
     QSize sizeHint() const override;
+    /// Fills the switch with `token` when on instead of the accent (a settings zone's colour).
+    void setOnToken(const QString &token);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -132,6 +134,7 @@ protected:
 
 private:
     Motion::Tween *m_knob; ///< 0 = off, 1 = on
+    QString m_onToken = QStringLiteral("color.accent.base");
 };
 
 } // namespace gitease::ui

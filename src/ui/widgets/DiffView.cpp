@@ -33,6 +33,7 @@
 #include "ui/widgets/TextDiffView.h"
 #include "ui/widgets/TimelineDelegate.h"
 #include "ui/widgets/VideoCompareView.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QPointer>
 #include <QtConcurrent>
@@ -236,6 +237,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     , m_extraSlot(new QVBoxLayout)
     , m_spinnerDelay(new QTimer(this))
 {
+    markTourAnchor(this, QStringLiteral("viewer"));
     QFont nameFont = themeFont(QStringLiteral("lg"));
     nameFont.setBold(true);
     m_name->setFont(nameFont);
@@ -760,6 +762,7 @@ void DiffView::setPath(const QString &repoRelativePath)
         closeNoteBox();
     }
     m_path = repoRelativePath;
+    setTourValue(this, repoRelativePath); // the file the tutorial asks to open
     if (repoRelativePath.isEmpty()) {
         m_header->hide();
         return;

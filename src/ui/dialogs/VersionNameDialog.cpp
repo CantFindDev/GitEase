@@ -2,6 +2,7 @@
 #include "core/i18n/Localization.h"
 
 #include "core/model/VersionNames.h"
+#include "ui/tutorial/TourAnchor.h"
 
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -32,6 +33,13 @@ VersionNameDialog::VersionNameDialog(const QString &title, const QString &messag
     layout->addWidget(m_buttons);
     setMinimumWidth(420);
 
+    // For the tutorial a name counts once it is the person's own, not the suggestion it starts with.
+    markTourAnchor(m_name, QStringLiteral("dialog.name"));
+    markTourAnchor(m_buttons->button(QDialogButtonBox::Ok), QStringLiteral("dialog.ok"));
+    setTourValue(m_name, {});
+    connect(m_name, &QLineEdit::textChanged, this, [this, suggestion](const QString &typed) {
+        setTourValue(m_name, typed.trimmed() == suggestion ? QString() : typed.trimmed());
+    });
     connect(m_name, &QLineEdit::textChanged, this, &VersionNameDialog::updatePreview);
     connect(m_buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

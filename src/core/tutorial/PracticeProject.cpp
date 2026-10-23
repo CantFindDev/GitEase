@@ -20,9 +20,15 @@ PracticePerson personFrom(const QJsonObject &object)
     return {object.value(QStringLiteral("name")).toString(), object.value(QStringLiteral("email")).toString()};
 }
 
-/// A file's contents written as one string or as a list of lines (easier to read in the file).
+/// A file's contents written as one string, as a list of lines (easier to read in the file), or as
+/// {"file": "<name>"}, one of the generated files in resources/tutorial/files/ (tools/make-practice-files.py).
+/// A file that can't be read gives nothing, which fromJson() refuses.
 QByteArray contentFrom(const QJsonValue &value)
 {
+    if (value.isObject()) {
+        QFile file(ResourcePaths::file(QStringLiteral("tutorial/files/") + value.toObject().value(QStringLiteral("file")).toString()));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
     if (!value.isArray())
         return value.toString().toUtf8();
     QStringList lines;
@@ -75,8 +81,12 @@ std::optional<PracticeProject> PracticeProject::fromJson(const QByteArray &json)
         snapshot.version = object.value(QStringLiteral("version")).toString(QStringLiteral("main"));
         snapshot.title = object.value(QStringLiteral("title")).toString();
         const QJsonObject files = object.value(QStringLiteral("files")).toObject();
-        for (auto file = files.constBegin(); file != files.constEnd(); ++file)
-            snapshot.files.insert(file.key(), contentFrom(file.value()));
+        for (auto file = files.constBegin(); file != files.constEnd(); ++file) {
+            const QByteArray content = contentFrom(file.value());
+            if (content.isEmpty() && file.value().isObject())
+                return std::nullopt; // a generated file that is missing
+            snapshot.files.insert(file.key(), content);
+        }
         if (snapshot.title.isEmpty() || snapshot.author.email.isEmpty() || snapshot.files.isEmpty())
             return std::nullopt;
         project.history.append(snapshot);

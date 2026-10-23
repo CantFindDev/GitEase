@@ -1,12 +1,29 @@
 {
-  "_note": "The tutorial's practice project (docs/07, Tutorial): a picture book three made-up people work on. A file's contents are one string or a list of lines. teammateStory and teammateTitle are saved online by the pretend teammate; teammateTitle changes the line forMe's title.txt changes too, so the second Sync asks what to keep. A language of its own copies this file into resources/tutorial/<code>/.",
-  "teammate": { "name": "Mert Kaya", "email": "mert@practice.gitease.invalid" },
+  "_note": "The tutorial's practice project (docs/07, Tutorial): a small game about a lighthouse that three made-up people make together, with a picture book, a sea sound, a theme tune, a Unity Shader Graph, a 3D model and Unity materials. A file's contents are one string, a list of lines, or {\"file\": \"<name>\"}: a file made by tools/make-practice-files.py in resources/tutorial/files/. teammateStory and teammateTitle are saved online by the pretend teammate; teammateTitle changes the line forMe's title.txt changes too, so the second Sync asks what to keep. forMe holds the changes the tutorial makes in the person's folder. A language of its own copies this file into resources/tutorial/<code>/.",
+  "teammate": {
+    "name": "Mert Kaya",
+    "email": "mert@practice.gitease.invalid"
+  },
   "history": [
     {
-      "author": { "name": "Lin Park", "email": "lin@practice.gitease.invalid" },
+      "author": {
+        "name": "Lin Park",
+        "email": "lin@practice.gitease.invalid"
+      },
       "daysAgo": 12,
-      "title": "Start the story",
+      "title": "Start the lighthouse project",
       "files": {
+        "README.txt": [
+          "The Lighthouse",
+          "",
+          "A small game and picture book about a cat who keeps a lighthouse shining.",
+          "",
+          "story.txt      the words of the book",
+          "art/           pictures for the book",
+          "audio/         sounds",
+          "music/         the theme tune",
+          "Assets/        the game, made in Unity"
+        ],
         "title.txt": "The Lighthouse Keeper's Cat",
         "story.txt": [
           "Chapter one",
@@ -15,50 +32,83 @@
           "Every evening Pepper climbed the hundred steps to watch the keeper light the great lamp."
         ],
         "ideas.txt": [
-          "Ideas for the book",
+          "Ideas",
           "",
           "- A storm on the night the lamp goes out.",
           "- Pepper is afraid of the water but brave anyway."
-        ]
+        ],
+        "art/Cover.png": {
+          "file": "Cover-1.png"
+        }
       }
     },
     {
-      "author": { "name": "Ada Rivers", "email": "ada@practice.gitease.invalid" },
+      "author": {
+        "name": "Ada Rivers",
+        "email": "ada@practice.gitease.invalid"
+      },
       "daysAgo": 10,
-      "title": "Add a first cover sketch",
+      "title": "Model the lighthouse and its bricks",
       "files": {
-        "art/cover.svg": [
-          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"300\" viewBox=\"0 0 400 300\">",
-          "  <rect width=\"400\" height=\"300\" fill=\"#ffffff\"/>",
-          "  <path d=\"M0 240 Q100 220 200 240 T400 240 V300 H0 Z\" fill=\"none\" stroke=\"#333333\" stroke-width=\"3\"/>",
-          "  <path d=\"M180 240 L190 110 H210 L220 240 Z\" fill=\"none\" stroke=\"#333333\" stroke-width=\"3\"/>",
-          "  <rect x=\"186\" y=\"90\" width=\"28\" height=\"20\" fill=\"none\" stroke=\"#333333\" stroke-width=\"3\"/>",
-          "</svg>"
-        ]
+        "Assets/Models/Lighthouse.obj": {
+          "file": "Lighthouse-1.obj"
+        },
+        "Assets/Models/Lighthouse.mtl": {
+          "file": "Lighthouse.mtl"
+        },
+        "Assets/Models/Lighthouse.obj.meta": {
+          "file": "Lighthouse.obj.meta"
+        },
+        "Assets/Materials/Lighthouse.mat": {
+          "file": "Lighthouse-1.mat"
+        },
+        "Assets/Materials/Lighthouse.mat.meta": {
+          "file": "Lighthouse.mat.meta"
+        },
+        "Assets/Textures/Bricks.png": {
+          "file": "Bricks-1.png"
+        },
+        "Assets/Textures/Bricks.png.meta": {
+          "file": "Bricks.png.meta"
+        }
       }
     },
     {
-      "author": { "name": "Mert Kaya", "email": "mert@practice.gitease.invalid" },
+      "author": {
+        "name": "Mert Kaya",
+        "email": "mert@practice.gitease.invalid"
+      },
       "daysAgo": 8,
-      "title": "Write the storm scene",
+      "title": "Record the sea and write the theme tune",
       "files": {
-        "story.txt": [
-          "Chapter one",
-          "",
-          "On a rock at the edge of the sea stood a lighthouse, and in the lighthouse lived a cat called Pepper.",
-          "Every evening Pepper climbed the hundred steps to watch the keeper light the great lamp.",
-          "",
-          "Chapter two",
-          "",
-          "One night the wind howled so loudly that the windows shook, and the great lamp flickered and went out."
-        ]
+        "audio/Waves.wav": {
+          "file": "Waves.wav"
+        },
+        "music/Theme.mid": {
+          "file": "Theme-1.mid"
+        }
       }
     },
     {
-      "author": { "name": "Lin Park", "email": "lin@practice.gitease.invalid" },
-      "daysAgo": 6,
-      "title": "List the characters",
+      "author": {
+        "name": "Lin Park",
+        "email": "lin@practice.gitease.invalid"
+      },
+      "daysAgo": 7,
+      "title": "Make the water shader",
       "files": {
+        "Assets/Shaders/Water.shadergraph": {
+          "file": "Water-1.shadergraph"
+        },
+        "Assets/Shaders/Water.shadergraph.meta": {
+          "file": "Water.shadergraph.meta"
+        },
+        "Assets/Materials/Water.mat": {
+          "file": "Water.mat"
+        },
+        "Assets/Materials/Water.mat.meta": {
+          "file": "Water.mat.meta"
+        },
         "characters.txt": [
           "Characters",
           "",
@@ -68,45 +118,60 @@
       }
     },
     {
-      "author": { "name": "Mert Kaya", "email": "mert@practice.gitease.invalid" },
+      "author": {
+        "name": "Mert Kaya",
+        "email": "mert@practice.gitease.invalid"
+      },
       "daysAgo": 5,
-      "version": "ending-ideas",
-      "title": "Try a happy ending",
+      "version": "stormy-theme",
+      "title": "Try a stormy theme tune",
       "files": {
-        "ending.txt": [
-          "A possible ending",
-          "",
-          "Pepper finds the spare matches, the lamp shines again, and the fishing boats come safely home."
-        ]
+        "music/Theme.mid": {
+          "file": "Theme-stormy.mid"
+        }
       }
     },
     {
-      "author": { "name": "Ada Rivers", "email": "ada@practice.gitease.invalid" },
+      "author": {
+        "name": "Ada Rivers",
+        "email": "ada@practice.gitease.invalid"
+      },
       "daysAgo": 3,
-      "title": "Colour the cover",
+      "title": "Paint the lighthouse red and colour the cover",
       "files": {
-        "art/cover.svg": [
-          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"300\" viewBox=\"0 0 400 300\">",
-          "  <rect width=\"400\" height=\"300\" fill=\"#1d2b53\"/>",
-          "  <circle cx=\"320\" cy=\"60\" r=\"24\" fill=\"#fff1a8\"/>",
-          "  <path d=\"M0 240 Q100 220 200 240 T400 240 V300 H0 Z\" fill=\"#2f6db5\"/>",
-          "  <path d=\"M180 240 L190 110 H210 L220 240 Z\" fill=\"#f4f4f4\" stroke=\"#c0392b\" stroke-width=\"6\"/>",
-          "  <rect x=\"186\" y=\"90\" width=\"28\" height=\"20\" fill=\"#ffd84d\"/>",
-          "  <path d=\"M214 100 L400 60 V140 Z\" fill=\"#ffd84d\" opacity=\"0.35\"/>",
-          "</svg>"
-        ]
+        "Assets/Materials/Lighthouse.mat": {
+          "file": "Lighthouse-2.mat"
+        },
+        "Assets/Models/Lighthouse.obj": {
+          "file": "Lighthouse-2.obj"
+        },
+        "Assets/Textures/Bricks.png": {
+          "file": "Bricks-2.png"
+        },
+        "art/Cover.png": {
+          "file": "Cover-2.png"
+        }
       }
     },
     {
-      "author": { "name": "Lin Park", "email": "lin@practice.gitease.invalid" },
+      "author": {
+        "name": "Lin Park",
+        "email": "lin@practice.gitease.invalid"
+      },
       "daysAgo": 1,
-      "title": "Fix typos in chapter one",
+      "title": "Calmer sea and a longer theme",
       "files": {
+        "Assets/Shaders/Water.shadergraph": {
+          "file": "Water-2.shadergraph"
+        },
+        "music/Theme.mid": {
+          "file": "Theme-2.mid"
+        },
         "story.txt": [
           "Chapter one",
           "",
           "On a rock at the edge of the sea stood a lighthouse, and in the lighthouse lived a cat called Pepper.",
-          "Every evening Pepper climbed all hundred steps to watch the keeper light the great lamp.",
+          "Every evening Pepper climbed the hundred steps to watch the keeper light the great lamp.",
           "",
           "Chapter two",
           "",
@@ -131,8 +196,23 @@
     "content": "Pepper and the Lamp"
   },
   "forMe": [
-    { "path": "ideas.txt", "add": "- A seagull who collects buttons." },
-    { "path": "story.txt", "add": "Pepper knew exactly what to do." },
-    { "path": "title.txt", "content": "The Cat Who Saved the Light" }
+    {
+      "path": "ideas.txt",
+      "add": "- A seagull who collects buttons."
+    },
+    {
+      "path": "story.txt",
+      "add": "Pepper knew exactly what to do."
+    },
+    {
+      "path": "title.txt",
+      "content": "The Cat Who Saved the Light"
+    },
+    {
+      "path": "Assets/Materials/Lighthouse.mat",
+      "content": {
+        "file": "Lighthouse-3.mat"
+      }
+    }
   ]
 }
