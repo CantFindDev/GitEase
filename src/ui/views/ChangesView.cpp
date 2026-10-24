@@ -10,6 +10,7 @@
 
 #include "core/fs/PathUtils.h"
 #include "core/lfs/BigFiles.h"
+#include "core/safety/SecretScan.h"
 #include "core/local/Drafts.h"
 #include "core/lfs/IgnoreList.h"
 #include "core/lfs/LargeFileTypes.h"
@@ -20,6 +21,7 @@
 #include "platform/IPlatform.h"
 #include "ui/OperationFeedback.h"
 #include "ui/dialogs/BigFileOfferDialog.h"
+#include "ui/dialogs/SecretWarningDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
 #include "ui/dialogs/IdentityDialog.h"
 #include "ui/dialogs/MergeEditorDialog.h"
@@ -891,7 +893,9 @@ void ChangesView::loadPreview(bool pathChanged)
 void ChangesView::save(const QString &message, bool andSync)
 {
     m_syncAfterSave = andSync;
-    const QList<core::FileChange> files = m_model.checkedFiles();
+    QList<core::FileChange> files = m_model.checkedFiles();
+    if (!checkForSecrets(files))
+        return;
     // A file too big to store the normal way is refused by the online service later, when the
     // person has long forgotten about it. Say so now, while a tick is all it takes to fix. Setting
     // it up saves its own snapshot and rebuilds the list, which is why the ticks are kept here.
@@ -934,6 +938,39 @@ void ChangesView::saveFiles(const QString &message, const QList<core::FileChange
                 ErrorDialog::showError(error, this);
             }
         });
+}
+
+// Warns when any of `files` seems to hold a password or a key, before a snapshot shares it with
+// everyone who can see the project. Leaving those out takes them off `files`. False means save nothing.
+bool ChangesView::checkForSecrets(QList<core::FileChange> &files)
+{
+    if (!m_state.isOpen())
+        return true;
+    QStringList paths;
+    for (const core::FileChange &file : files) {
+        if (file.kind != core::ChangeKind::Deleted)
+            paths.append(file.path);
+    }
+    const QList<core::SecretFinding> findings = core::SecretScan::scanFiles(m_state.root(), paths);
+    if (findings.isEmpty())
+        return true;
+
+    const QStringList risky = core::SecretScan::pathsOf(findings);
+    QList<core::FileChange> rest;
+    for (const core::FileChange &file : files) {
+        if (!risky.contains(file.path))
+            rest.append(file);
+    }
+    switch (SecretWarningDialog::ask(findings, !rest.isEmpty(), this)) {
+    case SecretWarningDialog::Choice::GoBack:
+        return false;
+    case SecretWarningDialog::Choice::LeaveOut:
+        files = rest;
+        return true;
+    case SecretWarningDialog::Choice::SaveAnyway:
+        return true;
+    }
+    return false;
 }
 
 // Offers to store the big ones among `files` alongside the project, before they go into a snapshot

@@ -98,6 +98,7 @@ private:
 
     void save(const QString &message, bool andSync);
     void saveFiles(const QString &message, const QList<core::FileChange> &files);
+    bool checkForSecrets(QList<core::FileChange> &files);
     void offerBigFileStorage(const QList<core::FileChange> &files);
     void putAside();
     void updateDecisionButtons();

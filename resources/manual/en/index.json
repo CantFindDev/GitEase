@@ -197,6 +197,10 @@
           "title": "Nothing is ever lost"
         },
         {
+          "id": "passwords-and-keys",
+          "title": "Passwords and keys"
+        },
+        {
           "id": "backups",
           "title": "Safety backups"
         },

@@ -34,3 +34,8 @@ can be added and changed after saving. See [Conventions and tags](topic:saving/t
 
 Before saving a file of 50 MB or more, GitEase offers to store that kind of file alongside the project. See
 [Big files](topic:big-files/big-files).
+
+## Passwords and keys
+
+If a ticked file seems to hold a password or a key to an online service, GitEase stops and warns you first,
+because anyone who can see the project could use it. See [Passwords and keys](topic:safety/passwords-and-keys).

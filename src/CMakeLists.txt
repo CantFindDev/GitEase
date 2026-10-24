@@ -96,6 +96,7 @@ add_library(gitease_core STATIC
     core/safety/SafetyPoints.h         core/safety/SafetyPoints.cpp
     core/safety/BackupRetention.h      core/safety/BackupRetention.cpp
     core/safety/OpenRepairs.h          core/safety/OpenRepairs.cpp
+    core/safety/SecretScan.h           core/safety/SecretScan.cpp
     core/process/GitCommand.h
     core/process/GitCredentials.h      core/process/GitCredentials.cpp
     core/process/CredentialChannel.h   core/process/CredentialChannel.cpp
@@ -204,6 +205,7 @@ add_library(gitease_ui STATIC
     ui/pages/RepositoryTabs.h        ui/pages/RepositoryTabs.cpp
     ui/pages/GitMissingPage.h        ui/pages/GitMissingPage.cpp
     ui/dialogs/BigFileOfferDialog.h  ui/dialogs/BigFileOfferDialog.cpp
+    ui/dialogs/SecretWarningDialog.h ui/dialogs/SecretWarningDialog.cpp
     ui/dialogs/BringBackDialog.h     ui/dialogs/BringBackDialog.cpp
     ui/dialogs/BringInDialog.h       ui/dialogs/BringInDialog.cpp
     ui/dialogs/LineUpDialog.h        ui/dialogs/LineUpDialog.cpp

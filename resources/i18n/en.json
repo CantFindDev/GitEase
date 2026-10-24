@@ -1897,6 +1897,47 @@
       }
     }
   },
+  "secrets": {
+    "countMore": {
+      "one": "…and {count} more",
+      "other": "…and {count} more"
+    },
+    "findingByName": "• {file}: {what}",
+    "findingOnLine": "• {file}, line {line}: {what}",
+    "findingOnLineHint": "• {file}, line {line}: {what} ({hint})",
+    "goBack": "Go back",
+    "heading": {
+      "one": "This file seems to hold a password or a secret key",
+      "other": "These {count} files seem to hold passwords or secret keys"
+    },
+    "ifAlreadyShared": "If a real key was already saved or uploaded, ask the service it belongs to for a new one and turn the old one off. Deleting it from the file is not enough.",
+    "kind": {
+      "aiKey": "a key to an AI service",
+      "apiKey": "a key to an online service",
+      "awsKey": "an Amazon Web Services access key",
+      "discordToken": "a Discord bot key",
+      "envFile": "a settings file that usually holds passwords and keys",
+      "githubToken": "a GitHub access key",
+      "gitlabToken": "a GitLab access key",
+      "googleKey": "a Google key",
+      "keyFile": "a file of secret keys (for signing or logging in)",
+      "password": "a password",
+      "passwordFile": "a file of saved passwords",
+      "privateKey": "a private key, which works like a master password",
+      "sendgridKey": "a key to an email service",
+      "slackToken": "a Slack key",
+      "stripeKey": "a key to take payments"
+    },
+    "saveAnyway": "Save anyway",
+    "saveWithout": {
+      "one": "Save without this file",
+      "other": "Save without these files"
+    },
+    "staysInHistory": "Once it is in a snapshot it stays in the project's history, even if you delete it from the file later, and every copy of the project keeps it.",
+    "whatToDo": "Safest is to keep keys out of the project: save without these files, then right-click each one in Changed files and choose Leave out, so it never goes into a snapshot. Save anyway only if you are sure it isn't a real key.",
+    "whyDangerous": "A key like this works like the password to an account. Anyone who can see this project (your team, and everyone if it is ever made public) could copy it and use it as you: get into your accounts, read your data or run up bills in your name.",
+    "windowTitle": "Passwords or keys found"
+  },
   "errorDialog": {
     "copyDetails": "Copy details",
     "errorCodeCode": "Error code: {code}",

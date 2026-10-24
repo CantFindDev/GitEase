@@ -736,48 +736,48 @@
       "src/ui/dialogs/CapybaraDialog.cpp:111"
     ],
     "changes.bringBackRule": [
-      "src/ui/views/ChangesView.cpp:1285",
-      "src/ui/views/ChangesView.cpp:1305"
+      "src/ui/views/ChangesView.cpp:1322",
+      "src/ui/views/ChangesView.cpp:1342"
     ],
     "changes.bringBackRuleHint": [
-      "src/ui/views/ChangesView.cpp:1286",
-      "src/ui/views/ChangesView.cpp:1306"
+      "src/ui/views/ChangesView.cpp:1323",
+      "src/ui/views/ChangesView.cpp:1343"
     ],
     "changes.bringBackThis": [
-      "src/ui/views/ChangesView.cpp:1282",
-      "src/ui/views/ChangesView.cpp:1301"
+      "src/ui/views/ChangesView.cpp:1319",
+      "src/ui/views/ChangesView.cpp:1338"
     ],
     "changes.bringBackThisHint": [
-      "src/ui/views/ChangesView.cpp:1283",
-      "src/ui/views/ChangesView.cpp:1302"
+      "src/ui/views/ChangesView.cpp:1320",
+      "src/ui/views/ChangesView.cpp:1339"
     ],
     "changes.bulkDiscard": [
-      "src/ui/views/ChangesView.cpp:211"
+      "src/ui/views/ChangesView.cpp:213"
     ],
     "changes.bulkSelected": [
-      "src/ui/views/ChangesView.cpp:621"
+      "src/ui/views/ChangesView.cpp:623"
     ],
     "changes.bulkTick": [
-      "src/ui/views/ChangesView.cpp:207"
-    ],
-    "changes.bulkUntick": [
       "src/ui/views/ChangesView.cpp:209"
     ],
+    "changes.bulkUntick": [
+      "src/ui/views/ChangesView.cpp:211"
+    ],
     "changes.changedFiles": [
-      "src/ui/views/ChangesView.cpp:123"
+      "src/ui/views/ChangesView.cpp:125"
     ],
     "changes.changedOnlyCapitalLettersSomeFile": [
-      "src/ui/views/ChangesView.cpp:554"
+      "src/ui/views/ChangesView.cpp:556"
     ],
     "changes.combineLineByLineMore": [
-      "src/ui/views/ChangesView.cpp:141"
+      "src/ui/views/ChangesView.cpp:143"
     ],
     "changes.countFiles": [
-      "src/ui/views/ChangesView.cpp:981"
+      "src/ui/views/ChangesView.cpp:1018"
     ],
     "changes.countMore": [
       "src/ui/pages/RepositoryPage.cpp:909",
-      "src/ui/views/ChangesView.cpp:553"
+      "src/ui/views/ChangesView.cpp:555"
     ],
     "changes.decideButton": [
       "src/ui/widgets/FileTreeDelegate.cpp:231",
@@ -787,248 +787,248 @@
       "src/ui/widgets/FileTreeDelegate.cpp:496"
     ],
     "changes.discardChanges": [
-      "src/ui/views/ChangesView.cpp:985"
+      "src/ui/views/ChangesView.cpp:1022"
     ],
     "changes.discardChangesCountFilesMore": [
-      "src/ui/views/ChangesView.cpp:1150"
+      "src/ui/views/ChangesView.cpp:1187"
     ],
     "changes.discardChangesMore": [
-      "src/ui/views/ChangesView.cpp:1149"
+      "src/ui/views/ChangesView.cpp:1186"
     ],
     "changes.discardChangesQuestion": [
-      "src/ui/views/ChangesView.cpp:982"
+      "src/ui/views/ChangesView.cpp:1019"
     ],
     "changes.discardDots": [
-      "src/ui/views/ChangesView.cpp:129",
-      "src/ui/views/ChangesView.cpp:130"
+      "src/ui/views/ChangesView.cpp:131",
+      "src/ui/views/ChangesView.cpp:132"
     ],
     "changes.discardSelectedHint": [
-      "src/ui/views/ChangesView.cpp:183"
+      "src/ui/views/ChangesView.cpp:185"
     ],
     "changes.discardedChangesCountFiles": [
-      "src/ui/views/ChangesView.cpp:995"
+      "src/ui/views/ChangesView.cpp:1032"
     ],
     "changes.discardedChangesFile": [
-      "src/ui/views/ChangesView.cpp:994"
+      "src/ui/views/ChangesView.cpp:1031"
     ],
     "changes.editHereHint": [
       "src/ui/components/FileMenu.cpp:32",
-      "src/ui/views/ChangesView.cpp:1160"
+      "src/ui/views/ChangesView.cpp:1197"
     ],
     "changes.editHereMore": [
       "src/ui/components/FileMenu.cpp:31",
-      "src/ui/views/ChangesView.cpp:1159",
+      "src/ui/views/ChangesView.cpp:1196",
       "src/ui/widgets/DiffView.cpp:282"
     ],
     "changes.emptyBody": [
-      "src/ui/views/ChangesView.cpp:133",
-      "src/ui/views/ChangesView.cpp:594"
+      "src/ui/views/ChangesView.cpp:135",
+      "src/ui/views/ChangesView.cpp:596"
     ],
     "changes.emptyTitle": [
-      "src/ui/views/ChangesView.cpp:132",
-      "src/ui/views/ChangesView.cpp:594"
+      "src/ui/views/ChangesView.cpp:134",
+      "src/ui/views/ChangesView.cpp:596"
     ],
     "changes.fileCantCombinedLineByLine": [
-      "src/ui/views/ChangesView.cpp:1101"
+      "src/ui/views/ChangesView.cpp:1138"
     ],
     "changes.giteaseKeepsSafetyBackupCurrentVersion": [
-      "src/ui/views/ChangesView.cpp:984"
+      "src/ui/views/ChangesView.cpp:1021"
     ],
     "changes.giveBack": [
       "src/ui/components/FileMenu.cpp:50",
-      "src/ui/views/ChangesView.cpp:781"
+      "src/ui/views/ChangesView.cpp:783"
     ],
     "changes.giveBackCount": [
       "src/ui/views/ProjectFilesView.cpp:458"
     ],
     "changes.givingBack": [
-      "src/ui/views/ChangesView.cpp:802"
+      "src/ui/views/ChangesView.cpp:804"
     ],
     "changes.hideLeftOutHint": [
-      "src/ui/views/ChangesView.cpp:1218"
+      "src/ui/views/ChangesView.cpp:1255"
     ],
     "changes.iFixedByHand": [
-      "src/ui/views/ChangesView.cpp:314"
+      "src/ui/views/ChangesView.cpp:316"
     ],
     "changes.includeNewNames": [
-      "src/ui/views/ChangesView.cpp:163"
+      "src/ui/views/ChangesView.cpp:165"
     ],
     "changes.keepAllLinesBoth": [
-      "src/ui/views/ChangesView.cpp:140"
-    ],
-    "changes.keepBothSeparateFiles": [
       "src/ui/views/ChangesView.cpp:142"
     ],
+    "changes.keepBothSeparateFiles": [
+      "src/ui/views/ChangesView.cpp:144"
+    ],
     "changes.keepOnlineOne": [
-      "src/ui/views/ChangesView.cpp:1057"
+      "src/ui/views/ChangesView.cpp:1094"
     ],
     "changes.keepPutAsideWork": [
-      "src/ui/views/ChangesView.cpp:1053"
+      "src/ui/views/ChangesView.cpp:1090"
     ],
     "changes.keepSavedVersion": [
-      "src/ui/views/ChangesView.cpp:1052"
+      "src/ui/views/ChangesView.cpp:1089"
     ],
     "changes.keepSide": [
-      "src/ui/views/ChangesView.cpp:1063"
+      "src/ui/views/ChangesView.cpp:1100"
     ],
     "changes.keepTheirs": [
-      "src/ui/views/ChangesView.cpp:1063"
+      "src/ui/views/ChangesView.cpp:1100"
     ],
     "changes.keepYours": [
-      "src/ui/views/ChangesView.cpp:1056",
-      "src/ui/views/ChangesView.cpp:1062"
+      "src/ui/views/ChangesView.cpp:1093",
+      "src/ui/views/ChangesView.cpp:1099"
     ],
     "changes.leaveOut": [
-      "src/ui/views/ChangesView.cpp:1341"
+      "src/ui/views/ChangesView.cpp:1378"
     ],
     "changes.leaveOutLine": [
-      "src/ui/views/ChangesView.cpp:1355"
+      "src/ui/views/ChangesView.cpp:1392"
     ],
     "changes.leftOutBy": [
-      "src/ui/views/ChangesView.cpp:1278"
+      "src/ui/views/ChangesView.cpp:1315"
     ],
     "changes.lookingChangesMore": [
-      "src/ui/views/ChangesView.cpp:506"
+      "src/ui/views/ChangesView.cpp:508"
     ],
     "changes.moreWays": [
-      "src/ui/views/ChangesView.cpp:331"
+      "src/ui/views/ChangesView.cpp:333"
     ],
     "changes.nobodyHasReservedNameReserveWhile": [
-      "src/ui/views/ChangesView.cpp:775"
+      "src/ui/views/ChangesView.cpp:777"
     ],
     "changes.nothingLostVersionKeepsNameOther": [
-      "src/ui/views/ChangesView.cpp:307"
+      "src/ui/views/ChangesView.cpp:309"
     ],
     "changes.nothingMatchesSearch": [
-      "src/ui/views/ChangesView.cpp:590"
+      "src/ui/views/ChangesView.cpp:592"
     ],
     "changes.onlineVersion": [
-      "src/ui/views/ChangesView.cpp:1091"
+      "src/ui/views/ChangesView.cpp:1128"
     ],
     "changes.onlyTextFilesCombinedLineBy": [
-      "src/ui/views/ChangesView.cpp:1102"
+      "src/ui/views/ChangesView.cpp:1139"
     ],
     "changes.openEditor": [
-      "src/ui/views/ChangesView.cpp:313"
+      "src/ui/views/ChangesView.cpp:315"
     ],
     "changes.openSelectedFile": [
       "src/ui/components/FileMenu.cpp:27",
-      "src/ui/views/ChangesView.cpp:1157",
-      "src/ui/views/ChangesView.cpp:1309"
+      "src/ui/views/ChangesView.cpp:1194",
+      "src/ui/views/ChangesView.cpp:1346"
     ],
     "changes.otherFilesCanBeSaved": [
-      "src/ui/views/ChangesView.cpp:826"
+      "src/ui/views/ChangesView.cpp:828"
     ],
     "changes.otherVersion": [
-      "src/ui/views/ChangesView.cpp:1059"
+      "src/ui/views/ChangesView.cpp:1096"
     ],
     "changes.personWorkingNameRightNowStill": [
-      "src/ui/views/ChangesView.cpp:785"
+      "src/ui/views/ChangesView.cpp:787"
     ],
     "changes.putAsideWork": [
-      "src/ui/views/ChangesView.cpp:1089"
+      "src/ui/views/ChangesView.cpp:1126"
     ],
     "changes.putAsideWorkSavedFilesBothQuestion": [
-      "src/ui/views/ChangesView.cpp:1051"
+      "src/ui/views/ChangesView.cpp:1088"
     ],
     "changes.putChangedFileAside": [
-      "src/ui/views/ChangesView.cpp:1013"
+      "src/ui/views/ChangesView.cpp:1050"
     ],
     "changes.putCountChangedFilesAside": [
-      "src/ui/views/ChangesView.cpp:1013"
+      "src/ui/views/ChangesView.cpp:1050"
     ],
     "changes.putFilesBackWayLastSnapshotQuestion": [
-      "src/ui/views/ChangesView.cpp:983"
+      "src/ui/views/ChangesView.cpp:1020"
     ],
     "changes.renamedFrom": [
       "src/core/model/FileTreeModel.cpp:838"
     ],
     "changes.reserveFailed": [
-      "src/ui/views/ChangesView.cpp:812"
+      "src/ui/views/ChangesView.cpp:814"
     ],
     "changes.reserveFile": [
-      "src/ui/views/ChangesView.cpp:776"
+      "src/ui/views/ChangesView.cpp:778"
     ],
     "changes.reservedNameGiveBackWhenYoure": [
-      "src/ui/views/ChangesView.cpp:780"
+      "src/ui/views/ChangesView.cpp:782"
     ],
     "changes.saveTheOthers": [
-      "src/ui/views/ChangesView.cpp:829"
+      "src/ui/views/ChangesView.cpp:831"
     ],
     "changes.savedVersion": [
-      "src/ui/views/ChangesView.cpp:1082"
+      "src/ui/views/ChangesView.cpp:1119"
     ],
     "changes.searchHint": [
-      "src/ui/views/ChangesView.cpp:182"
+      "src/ui/views/ChangesView.cpp:184"
     ],
     "changes.searchPlaceholder": [
-      "src/ui/views/ChangesView.cpp:124"
+      "src/ui/views/ChangesView.cpp:126"
     ],
     "changes.showFolder": [
       "src/ui/components/FileMenu.cpp:40",
       "src/ui/pages/RepositoryTabs.cpp:431",
       "src/ui/pages/WelcomePage.cpp:143",
-      "src/ui/views/ChangesView.cpp:1163",
-      "src/ui/views/ChangesView.cpp:1311",
+      "src/ui/views/ChangesView.cpp:1200",
+      "src/ui/views/ChangesView.cpp:1348",
       "src/ui/views/ProjectFilesView.cpp:436"
     ],
     "changes.showLeftOut": [
-      "src/ui/views/ChangesView.cpp:195"
+      "src/ui/views/ChangesView.cpp:197"
     ],
     "changes.showLeftOutHint": [
-      "src/ui/views/ChangesView.cpp:193"
+      "src/ui/views/ChangesView.cpp:195"
     ],
     "changes.sideBothChangedFileDoWantQuestion": [
-      "src/ui/views/ChangesView.cpp:1061"
+      "src/ui/views/ChangesView.cpp:1098"
     ],
     "changes.someFileNamesDifferOnlyCapital": [
-      "src/ui/views/ChangesView.cpp:540"
+      "src/ui/views/ChangesView.cpp:542"
     ],
     "changes.someoneElseBothChangedFileSince": [
-      "src/ui/views/ChangesView.cpp:1055"
-    ],
-    "changes.startNewVersion": [
-      "src/ui/views/ChangesView.cpp:927"
-    ],
-    "changes.startVersionSave": [
-      "src/ui/views/ChangesView.cpp:929"
-    ],
-    "changes.stopKeepingFileHint": [
-      "src/ui/views/ChangesView.cpp:1361"
-    ],
-    "changes.stopKeepingFileMore": [
-      "src/ui/views/ChangesView.cpp:1360"
-    ],
-    "changes.summary": [
-      "src/ui/views/ChangesView.cpp:572"
-    ],
-    "changes.textFilesOnlyEveryChangedLine": [
-      "src/ui/views/ChangesView.cpp:305"
-    ],
-    "changes.textFilesPickExactlyLinesKeep": [
-      "src/ui/views/ChangesView.cpp:306"
-    ],
-    "changes.theirs": [
       "src/ui/views/ChangesView.cpp:1092"
     ],
+    "changes.startNewVersion": [
+      "src/ui/views/ChangesView.cpp:931"
+    ],
+    "changes.startVersionSave": [
+      "src/ui/views/ChangesView.cpp:933"
+    ],
+    "changes.stopKeepingFileHint": [
+      "src/ui/views/ChangesView.cpp:1398"
+    ],
+    "changes.stopKeepingFileMore": [
+      "src/ui/views/ChangesView.cpp:1397"
+    ],
+    "changes.summary": [
+      "src/ui/views/ChangesView.cpp:574"
+    ],
+    "changes.textFilesOnlyEveryChangedLine": [
+      "src/ui/views/ChangesView.cpp:307"
+    ],
+    "changes.textFilesPickExactlyLinesKeep": [
+      "src/ui/views/ChangesView.cpp:308"
+    ],
+    "changes.theirs": [
+      "src/ui/views/ChangesView.cpp:1129"
+    ],
     "changes.tickSelected": [
-      "src/ui/views/ChangesView.cpp:1141"
+      "src/ui/views/ChangesView.cpp:1178"
     ],
     "changes.tickUntickAllFiles": [
-      "src/ui/views/ChangesView.cpp:173",
-      "src/ui/views/ChangesView.cpp:570"
+      "src/ui/views/ChangesView.cpp:175",
+      "src/ui/views/ChangesView.cpp:572"
     ],
     "changes.untickSelected": [
-      "src/ui/views/ChangesView.cpp:1143"
+      "src/ui/views/ChangesView.cpp:1180"
     ],
     "changes.useAfterEditingFileYourselfContains": [
-      "src/ui/views/ChangesView.cpp:316"
+      "src/ui/views/ChangesView.cpp:318"
     ],
     "changes.youreLookingOldSnapshotSavingHere": [
-      "src/ui/views/ChangesView.cpp:928"
+      "src/ui/views/ChangesView.cpp:932"
     ],
     "changes.yours": [
-      "src/ui/views/ChangesView.cpp:1082"
+      "src/ui/views/ChangesView.cpp:1119"
     ],
     "clash.lineUnsaved": [
       "src/ui/pages/RepositoryPage.cpp:1761"
@@ -1126,7 +1126,7 @@
       "src/ui/widgets/SnapshotComposer.cpp:131"
     ],
     "composer.putAside": [
-      "src/ui/views/ChangesView.cpp:1197",
+      "src/ui/views/ChangesView.cpp:1234",
       "src/ui/widgets/SnapshotComposer.cpp:237"
     ],
     "composer.resizeHint": [
@@ -3313,34 +3313,34 @@
       "src/ui/components/RegionSplit.cpp:361"
     ],
     "layout.viewerName": [
-      "src/ui/views/ChangesView.cpp:434",
+      "src/ui/views/ChangesView.cpp:436",
       "src/ui/views/ProjectFilesView.cpp:215",
       "src/ui/views/PutAsideView.cpp:239",
       "src/ui/views/TimelineView.cpp:470"
     ],
     "leaveOut.cancel": [
-      "src/ui/views/ChangesView.cpp:1398"
+      "src/ui/views/ChangesView.cpp:1435"
     ],
     "leaveOut.confirm": [
-      "src/ui/views/ChangesView.cpp:1397"
+      "src/ui/views/ChangesView.cpp:1434"
     ],
     "leaveOut.newFiles": [
-      "src/ui/views/ChangesView.cpp:1382"
+      "src/ui/views/ChangesView.cpp:1419"
     ],
     "leaveOut.savedFiles": [
-      "src/ui/views/ChangesView.cpp:1385"
+      "src/ui/views/ChangesView.cpp:1422"
     ],
     "leaveOut.stopKeeping": [
-      "src/ui/views/ChangesView.cpp:1391"
+      "src/ui/views/ChangesView.cpp:1428"
     ],
     "leaveOut.stopKeepingHint": [
-      "src/ui/views/ChangesView.cpp:1392"
+      "src/ui/views/ChangesView.cpp:1429"
     ],
     "leaveOut.whatHappens": [
-      "src/ui/views/ChangesView.cpp:1380"
+      "src/ui/views/ChangesView.cpp:1417"
     ],
     "leaveOut.windowTitle": [
-      "src/ui/views/ChangesView.cpp:1387"
+      "src/ui/views/ChangesView.cpp:1424"
     ],
     "leaveVisit.manyProjects": [
       "src/ui/dialogs/LeaveVisitDialog.cpp:44"
@@ -4963,14 +4963,14 @@
       "src/ui/pages/RepositoryPage.cpp:244",
       "src/ui/pages/RepositoryPage.cpp:248",
       "src/ui/pages/RepositoryPage.cpp:252",
-      "src/ui/views/ChangesView.cpp:832"
+      "src/ui/views/ChangesView.cpp:834"
     ],
     "project.oldSnapshotLookingBack": [
       "src/ui/pages/RepositoryPage.cpp:1154"
     ],
     "project.openProjectFolder": [
-      "src/ui/views/ChangesView.cpp:1200",
-      "src/ui/views/ChangesView.cpp:284"
+      "src/ui/views/ChangesView.cpp:1237",
+      "src/ui/views/ChangesView.cpp:286"
     ],
     "project.otherProfileButton": [
       "src/ui/pages/RepositoryPage.cpp:1821"
@@ -5616,7 +5616,7 @@
     ],
     "rail.changed.toDecide": [
       "src/ui/shell/RailTimeline.cpp:499",
-      "src/ui/views/ChangesView.cpp:578"
+      "src/ui/views/ChangesView.cpp:580"
     ],
     "rail.checkNow": [
       "src/ui/pages/RepositoryPage.cpp:183"
@@ -5783,6 +5783,36 @@
     ],
     "reserved.whoWhen": [
       "src/ui/views/ReservedFilesView.cpp:78"
+    ],
+    "secrets.countMore": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:25"
+    ],
+    "secrets.goBack": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:97"
+    ],
+    "secrets.heading": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:60"
+    ],
+    "secrets.ifAlreadyShared": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:79"
+    ],
+    "secrets.saveAnyway": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:96"
+    ],
+    "secrets.saveWithout": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:107"
+    ],
+    "secrets.staysInHistory": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:77"
+    ],
+    "secrets.whatToDo": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:78"
+    ],
+    "secrets.whyDangerous": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:76"
+    ],
+    "secrets.windowTitle": [
+      "src/ui/dialogs/SecretWarningDialog.cpp:54"
     ],
     "servers.account": [
       "src/ui/dialogs/AddServerDialog.cpp:55"

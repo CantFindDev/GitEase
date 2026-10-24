@@ -25,6 +25,7 @@
 #include "ui/dialogs/CapybaraDialog.h"
 #include "ui/dialogs/ComponentGalleryDialog.h"
 #include "ui/dialogs/ErrorDialog.h"
+#include "ui/dialogs/SecretWarningDialog.h"
 #include "ui/dialogs/ProfileDialog.h"
 #include "ui/dialogs/ProjectSettingsDialog.h"
 #include "ui/dialogs/SettingsDialog.h"
@@ -421,6 +422,14 @@ private slots:
         {
             ui::CapybaraDialog dialog(ui::capybaraFor(QStringLiteral("ada@example.com")), window);
             shootDialog(dialog, QStringLiteral("19-make-a-capybara"));
+        }
+        {
+            const QList<core::SecretFinding> findings{
+                {QStringLiteral("server/config.json"), QStringLiteral("awsKey"), 12, QStringLiteral("AKIA••••")},
+                {QStringLiteral("server/config.json"), QStringLiteral("password"), 14, QString()},
+                {QStringLiteral(".env"), QStringLiteral("envFile"), 0, QString()}};
+            ui::SecretWarningDialog dialog(findings, true, window);
+            shootDialog(dialog, QStringLiteral("19-passwords-and-keys"));
         }
 
         // The tutorial in its practice project: the first steps, one done by "Change it for me".
