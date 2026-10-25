@@ -314,6 +314,26 @@ void AppSettings::setDownloadAheadMaxFileBytes(qint64 bytes)
     m_settings.setValue(QStringLiteral("bigFiles/downloadAheadMaxFileBytes"), std::max<qint64>(0, bytes));
 }
 
+bool AppSettings::clearOldBigFiles() const
+{
+    return m_settings.value(QStringLiteral("bigFiles/clearOld"), true).toBool();
+}
+
+void AppSettings::setClearOldBigFiles(bool on)
+{
+    m_settings.setValue(QStringLiteral("bigFiles/clearOld"), on);
+}
+
+int AppSettings::bigFileKeepDays() const
+{
+    return std::clamp(m_settings.value(QStringLiteral("bigFiles/keepDays"), 14).toInt(), 1, 365);
+}
+
+void AppSettings::setBigFileKeepDays(int days)
+{
+    m_settings.setValue(QStringLiteral("bigFiles/keepDays"), std::clamp(days, 1, 365));
+}
+
 bool AppSettings::saveAndSync() const
 {
     return m_settings.value(QStringLiteral("composer/saveAndSync"), false).toBool();

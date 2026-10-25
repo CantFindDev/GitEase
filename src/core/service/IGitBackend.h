@@ -4,6 +4,7 @@
 #include "core/local/ProjectConfig.h"
 #include "core/fs/CaseMismatchScanner.h"
 #include "core/lfs/BigFilesAhead.h"
+#include "core/lfs/BigFileStore.h"
 #include "core/lfs/IgnoreList.h"
 #include "core/model/BringBack.h"
 #include "core/model/BringIn.h"
@@ -309,6 +310,14 @@ public:
                                                 std::function<void(const AheadPlan &, const QStringList &people)> onStart) = 0;
     /// True while a download ahead is running or waiting to.
     virtual bool isDownloadingAhead() const = 0;
+    /// How much room the project's big files take and how much clearing those older than `keepDays`
+    /// days would give back (docs/17 TA-2). Measures only: asks no server, removes nothing.
+    virtual GitOperation *loadBigFileSpace(int keepDays, std::function<void(const BigFileSpace &)> onResult) = 0;
+    /// Removes the big files of snapshots older than `keepDays` days that the server confirms it has,
+    /// never one that put-aside work, a backup, an unsent snapshot or the saving list uses. With
+    /// `onlyWhenDue` it runs only once every BigFileStore::kEveryDays days and is quiet (background).
+    virtual GitOperation *clearOldBigFiles(int keepDays, bool onlyWhenDue,
+                                           std::function<void(const BigFileSpace &)> onResult = {}) = 0;
     // Gets new snapshots from the online copy, puts yours after them (replay; merge only when your
     // unpublished snapshots brought versions together) and uploads. Never overwrites anyone.
     // Files both sides changed wait for decisions; finishDecisions() then continues the sync.

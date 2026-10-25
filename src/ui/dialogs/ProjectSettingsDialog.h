@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/launch/ProjectEditors.h"
+#include "core/lfs/BigFileStore.h"
 #include "core/lfs/IgnoreList.h"
 
 #include "core/model/Servers.h"
@@ -38,6 +39,7 @@ public:
     struct Actions {
         std::function<void()> bigFiles; ///< "Big files (photos, video, 3D)…"
         std::function<void(bool conventions)> tagLists; ///< edit the project's conventions, or its tags
+        int bigFileKeepDays = core::BigFileStore::kDefaultKeepDays; ///< Settings: days of snapshots that keep their big files
     };
 
     /// The pages another part of GitEase opens the window on.
@@ -92,8 +94,17 @@ private:
     /// "Add a server…": a new project on a connected account, or an address; then offers to use it.
     void addServer();
 
+    /// Measures the big-file store and shows it in the Space row.
+    void reloadSpace();
+    /// "Free up space…": asks, then clears the older big files.
+    void freeUpSpace();
+
     core::IGitBackend &m_backend;
     Actions m_actions;
+    QLabel *m_space = nullptr;        ///< "4.2 GB here · 1.3 GB can go"
+    PillButton *m_freeSpace = nullptr;
+    core::BigFileSpace m_lastSpace;
+    int m_spaceReload = 0;
     RailNav *m_nav;
     QStackedWidget *m_pages;
     QLineEdit *m_newRule = nullptr;

@@ -152,6 +152,9 @@ public:
     GitOperation *downloadBigFilesAhead(qint64 maxFileBytes,
                                         std::function<void(const AheadPlan &, const QStringList &people)> onStart) override;
     bool isDownloadingAhead() const override { return !m_ahead.isNull(); }
+    GitOperation *loadBigFileSpace(int keepDays, std::function<void(const BigFileSpace &)> onResult) override;
+    GitOperation *clearOldBigFiles(int keepDays, bool onlyWhenDue,
+                                   std::function<void(const BigFileSpace &)> onResult = {}) override;
     GitOperation *sync() override;
     GitOperation *overwriteOnlineVersion(bool keepOnlineSnapshots, const QString &reason) override;
     GitOperation *uploadVersionAgain() override;
@@ -458,6 +461,9 @@ private:
     /// The online copy of the version being worked on (refs/remotes/<server>/<version>), or empty
     /// while visiting, before the first snapshot or when the project isn't online.
     QString onlineRefForCurrentVersion() const;
+    /// Measures the big-file store and, with `clear`, removes what BigFileStore::plan allows.
+    GitOperation *bigFileStoreOperation(int keepDays, bool clear, bool onlyWhenDue,
+                                        std::function<void(const BigFileSpace &)> onResult);
 
     GitExecutable m_executable;
     QString m_onlineAccount;

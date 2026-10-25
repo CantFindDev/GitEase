@@ -45,6 +45,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QLocale>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
@@ -228,6 +229,20 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     };
     connect(m_addKind, &QPushButton::clicked, this, addKind);
     connect(m_newKind, &QLineEdit::returnPressed, this, addKind);
+    // How much room the big files take, and clearing the older ones (docs/17 TA-2).
+    auto *spaceControl = new QWidget(bigCard);
+    auto *spaceLine = new QHBoxLayout(spaceControl);
+    spaceLine->setContentsMargins(0, 0, 0, 0);
+    spaceLine->setSpacing(themeSpace(QStringLiteral("sm")));
+    m_space = mutedLabel(core::L(QStringLiteral("projectSettings.spaceMeasuring")), QStringLiteral("md"), spaceControl);
+    m_freeSpace = new PillButton(core::L(QStringLiteral("projectSettings.freeUpSpace")), PillButton::Variant::Secondary, spaceControl);
+    m_freeSpace->setIconName(QStringLiteral("big-file"));
+    m_freeSpace->setEnabled(false);
+    connect(m_freeSpace, &QPushButton::clicked, this, &ProjectSettingsDialog::freeUpSpace);
+    spaceLine->addWidget(m_space);
+    spaceLine->addWidget(m_freeSpace);
+    bigRows->addWidget(makeSettingsRow(bigCard, core::L(QStringLiteral("projectSettings.spaceLabel")),
+                                       core::Ln(QStringLiteral("projectSettings.spaceHint"), m_actions.bigFileKeepDays), spaceControl));
     bigFiles->addWidget(bigCard);
     m_presetKinds = mutedLabel(QString(), QStringLiteral("md"), this);
     m_presetKinds->setWordWrap(true);
@@ -248,6 +263,7 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
                                            [this] { editKindsAsText(); }));
     }
     reloadKinds();
+    reloadSpace();
 
     // ---- Tags and conventions ----
     QVBoxLayout *tags = addPage(core::L(QStringLiteral("projectSettings.tagsTitle")),
@@ -889,6 +905,48 @@ void ProjectSettingsDialog::runListChange(core::GitOperation *operation)
             ErrorDialog::showError(error, this);
         reloadRules();
     });
+}
+
+void ProjectSettingsDialog::reloadSpace()
+{
+    const int request = ++m_spaceReload;
+    QPointer<ProjectSettingsDialog> self(this);
+    m_backend.loadBigFileSpace(m_actions.bigFileKeepDays, [self, request](const core::BigFileSpace &space) {
+        if (!self || request != self->m_spaceReload)
+            return;
+        self->m_lastSpace = space;
+        const QLocale locale;
+        const auto size = [&locale](qint64 bytes) { return locale.formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat); };
+        QString text = core::L(QStringLiteral("projectSettings.spaceUsed"), {{QStringLiteral("size"), size(space.totalBytes)}});
+        if (!space.available)
+            text += QLatin1Char('\n') + core::L(QStringLiteral("projectSettings.spaceNotOnline"));
+        else if (space.clearableBytes > 0)
+            text += QLatin1Char('\n') + core::L(QStringLiteral("projectSettings.spaceCanGo"), {{QStringLiteral("size"), size(space.clearableBytes)}});
+        else
+            text += QLatin1Char('\n') + core::L(QStringLiteral("projectSettings.spaceNothingToGo"));
+        if (space.keptForWork > 0)
+            text += QLatin1Char('\n') + core::Ln(QStringLiteral("projectSettings.spaceKeptForWork"), space.keptForWork);
+        self->m_space->setText(text);
+        self->m_freeSpace->setEnabled(space.available && space.clearableBytes > 0);
+    });
+}
+
+void ProjectSettingsDialog::freeUpSpace()
+{
+    const QString size = QLocale().formattedDataSize(m_lastSpace.clearableBytes, 1, QLocale::DataSizeTraditionalFormat);
+    QMessageBox ask(QMessageBox::Question, core::L(QStringLiteral("projectSettings.freeUpTitle"), {{QStringLiteral("size"), size}}),
+                    core::Ln(QStringLiteral("projectSettings.freeUpBody"), m_actions.bigFileKeepDays), QMessageBox::NoButton, this);
+    QPushButton *free = ask.addButton(core::L(QStringLiteral("projectSettings.freeUpConfirm")), QMessageBox::AcceptRole);
+    ask.addButton(core::L(QStringLiteral("projectSettings.freeUpKeep")), QMessageBox::RejectRole);
+    ask.setDefaultButton(free);
+    ask.exec();
+    if (ask.clickedButton() != free)
+        return;
+    m_freeSpace->setEnabled(false);
+    m_space->setText(core::L(QStringLiteral("projectSettings.spaceClearing")));
+    core::GitOperation *clearing = m_backend.clearOldBigFiles(m_actions.bigFileKeepDays, false);
+    connect(clearing, &core::GitOperation::finished, this, &ProjectSettingsDialog::reloadSpace); // done or not, show what is there
+    whenSucceeded(this, clearing, [] {});
 }
 
 void ProjectSettingsDialog::reloadKinds()

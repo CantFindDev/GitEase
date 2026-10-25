@@ -41,6 +41,17 @@ It stops by itself as soon as you save, sync or switch versions, and carries on 
 - **Only files up to**: 2 GB at first. Pick another size from the list, or type your own in **Size**; bigger files
   wait for Sync.
 
+## Freeing up space
+
+GitEase keeps a hidden copy of every big file it has downloaded, so going back to an old snapshot is quick. Over
+time that fills the disk, so once a week GitEase clears the older ones by itself: files that only snapshots older
+than 14 days use, and that the online copy has. **Project settings… → Big files → Space big files take** shows how
+much room they take now and how much can go, with **Free up space…** to clear it at once.
+
+Nothing unsaved, [put aside](topic:saving/put-aside) or not yet uploaded is ever cleared. If you go back to an older
+snapshot later, its big files download again. **Settings → Big files** turns the weekly clearing off, and sets how
+many days of snapshots keep their big files (7, 14, 30 or 90).
+
 ## In the lists
 
 Files stored alongside the project carry a small mark in Changed files and the File tree.

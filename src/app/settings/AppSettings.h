@@ -216,6 +216,12 @@ public:
     /// The biggest single file downloaded ahead, in bytes; 0 means no limit. Default 2 GB.
     qint64 downloadAheadMaxFileBytes() const;
     void setDownloadAheadMaxFileBytes(qint64 bytes);
+    /// Whether older big files are cleared from each project's store once a week (docs/17 TA-2). Default on.
+    bool clearOldBigFiles() const;
+    void setClearOldBigFiles(bool on);
+    /// How many days of snapshots keep their big files when clearing (1 to 365, default 14).
+    int bigFileKeepDays() const;
+    void setBigFileKeepDays(int days);
 
     // Whether a file of this kind ("md") is shown rendered rather than as its source. Remembered
     // per file type, because the answer is about the kind of file and not about one file.

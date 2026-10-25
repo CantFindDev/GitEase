@@ -1525,6 +1525,14 @@
     "downloadAheadOwnSize": "A size of my own",
     "downloadAheadExact": "Size:",
     "gigabytesSuffix": " GB",
+    "clearOldBigFiles": "Clear older big files every week",
+    "clearOldBigFilesHint": "Each project keeps a hidden copy of every big file it downloaded. Once a week GitEase removes the older ones the online copy has, so they don't fill your disk. Nothing unsaved, put aside or not yet uploaded is touched.",
+    "bigFileKeepDays": "Keep big files of the last:",
+    "bigFileKeepDaysHint": "Older snapshots' big files download again when you go back to one.",
+    "keepDays": {
+      "one": "{count} day",
+      "other": "{count} days"
+    },
     "groupTags": "Tags and conventions",
     "editTagsButton": "Edit…",
     "editTagsLabel": "Tags every project starts with",
@@ -2034,6 +2042,8 @@
     "checkingFolder": "Checking the folder",
     "checkingOnline": "Checking for new changes",
     "downloadingAhead": "Getting big files ready",
+    "measuringBigFiles": "Measuring big files",
+    "clearingBigFiles": "Freeing up space",
     "checkingReservations": "Checking which files are reserved",
     "deletingVersion": "Deleting a version",
     "discardingChanges": "Discarding changes",
@@ -3681,7 +3691,29 @@
     "bigFilesButton": "Choose…",
     "kindAddLabel": "Another kind of file",
     "kindAddHint": "A file ending like .exr, a file name, or a folder like renders/*.bin. From the next snapshot on, files like this are stored alongside the project.",
-    "kindPlaceholder": ".exr",
+    "spaceLabel": "Space big files take",
+    "spaceHint": {
+      "one": "Big files of snapshots older than {count} day can go: they download again if you go back to one.",
+      "other": "Big files of snapshots older than {count} days can go: they download again if you go back to one."
+    },
+    "spaceMeasuring": "Measuring…",
+    "spaceClearing": "Freeing up space…",
+    "spaceUsed": "{size} on this computer",
+    "spaceCanGo": "{size} of older files can go",
+    "spaceNothingToGo": "Nothing older to clear",
+    "spaceNotOnline": "Only cleared once the project is online",
+    "spaceKeptForWork": {
+      "one": "{count} older file stays: put-aside work or an unsent snapshot uses it",
+      "other": "{count} older files stay: put-aside work or unsent snapshots use them"
+    },
+    "freeUpSpace": "Free up space…",
+    "freeUpTitle": "Free up {size}?",
+    "freeUpBody": {
+      "one": "GitEase removes the big files of snapshots older than {count} day that the online copy has. Nothing unsaved, put aside or not yet uploaded is touched. If you go back to an older snapshot, its big files download again.",
+      "other": "GitEase removes the big files of snapshots older than {count} days that the online copy has. Nothing unsaved, put aside or not yet uploaded is touched. If you go back to an older snapshot, its big files download again."
+    },
+    "freeUpConfirm": "Free up space",
+    "freeUpKeep": "Keep them",    "kindPlaceholder": ".exr",
     "kindAddButton": "Store alongside",
     "kindsUsual": "Chosen from the usual kinds: {kinds}.",
     "kindsHeading": "Your own kinds",

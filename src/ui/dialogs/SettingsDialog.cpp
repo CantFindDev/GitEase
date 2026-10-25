@@ -293,6 +293,15 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         aheadSize->setEnabled(on && m_settings.downloadAheadMaxFileBytes() > 0);
     });
 
+    auto *clearOld = new Switch(this);
+    addRow(ahead, core::L(QStringLiteral("settings.clearOldBigFiles")), core::L(QStringLiteral("settings.clearOldBigFilesHint")), clearOld);
+    auto *keepDays = choice(this);
+    for (const int days : {7, 14, 30, 90})
+        keepDays->addItem(core::Ln(QStringLiteral("settings.keepDays"), days), days);
+    connect(keepDays, &QComboBox::currentIndexChanged, this, [this, keepDays] { m_settings.setBigFileKeepDays(keepDays->currentData().toInt()); });
+    addRow(ahead, core::L(QStringLiteral("settings.bigFileKeepDays")), core::L(QStringLiteral("settings.bigFileKeepDaysHint")), keepDays);
+    connect(clearOld, &Switch::toggled, this, [this](bool on) { m_settings.setClearOldBigFiles(on); });
+
     const int sounds = addSection(core::L(QStringLiteral("settings.groupSounds")), core::L(QStringLiteral("settings.notifyHint")),
                                   QStringLiteral("volume-off"));
     auto *mentions = new Switch(this);
@@ -408,7 +417,7 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     connect(echo, &Switch::toggled, this, [this](bool on) { m_settings.setEchoCommands(on); });
 
     m_reload = [this, theme, listThemes, motion, keep, space, advanced, wording, echo, tagsOn, volume, mentions, arrivals, language, askLineUp,
-                aheadOn, aheadMetered, aheadLimit, aheadSize, showAheadLimit] {
+                aheadOn, aheadMetered, aheadLimit, aheadSize, showAheadLimit, clearOld, keepDays] {
         const QSignalBlocker blockLanguage(language);
         const QSignalBlocker blockMentions(mentions);
         const QSignalBlocker blockArrivals(arrivals);
@@ -448,6 +457,15 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
             aheadMetered->setEnabled(m_settings.downloadAhead());
             aheadLimit->setEnabled(m_settings.downloadAhead());
             aheadSize->setEnabled(m_settings.downloadAhead() && m_settings.downloadAheadMaxFileBytes() > 0);
+            const QSignalBlocker blockClear(clearOld);
+            const QSignalBlocker blockKeepDays(keepDays);
+            clearOld->setChecked(m_settings.clearOldBigFiles());
+            int chosenDays = keepDays->findData(m_settings.bigFileKeepDays());
+            if (chosenDays < 0) {
+                keepDays->addItem(core::Ln(QStringLiteral("settings.keepDays"), m_settings.bigFileKeepDays()), m_settings.bigFileKeepDays());
+                chosenDays = keepDays->count() - 1;
+            }
+            keepDays->setCurrentIndex(chosenDays);
         }
         advanced->setChecked(m_settings.advancedMode());
         wording->setCurrentIndex(m_settings.gitWording() ? 1 : 0);

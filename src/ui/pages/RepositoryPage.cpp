@@ -756,6 +756,7 @@ void RepositoryPage::openProjectSettings(ProjectSettingsDialog::Page page)
             return;
         whenSucceeded(this, m_backend.saveTagLists(dialog.conventions(), dialog.tags()), [this] { loadTagLists(); });
     };
+    actions.bigFileKeepDays = m_settings.bigFileKeepDays();
     ProjectSettingsDialog dialog(m_backend, m_settings.advancedMode(), std::move(actions), this);
     dialog.showPage(page);
     dialog.exec();
@@ -1909,10 +1910,19 @@ void RepositoryPage::checkOnline()
         updateSyncButton();
         loadVersionList();
         downloadBigFilesAhead();
+        clearOldBigFilesWhenDue();
     }, [this](const core::UserFacingError &error) {
         m_lastCheckProblem = error.title();
         updateSyncButton();
     });
+}
+
+void RepositoryPage::clearOldBigFilesWhenDue()
+{
+    if (!m_settings.clearOldBigFiles() || m_syncing)
+        return;
+    // Quiet: a clearing that couldn't reach the server tries again after the next check.
+    onFinished(this, m_backend.clearOldBigFiles(m_settings.bigFileKeepDays(), true), [] {}, [](const core::UserFacingError &) {});
 }
 
 void RepositoryPage::downloadBigFilesAhead()

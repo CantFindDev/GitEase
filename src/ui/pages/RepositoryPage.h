@@ -179,6 +179,8 @@ protected:
     /// After a check found new snapshots online: downloads their big files in the background, when
     /// Settings allow it, showing only the progress line and its tooltip (docs/17 TA-1).
     void downloadBigFilesAhead();
+    /// Once a week, when Settings allow it, quietly clears the project's older big files (docs/17 TA-2).
+    void clearOldBigFilesWhenDue();
 
     void switchVersion(const QString &name);
     /// Covers the rail, History and All versions with skeletons until `version` has loaded.

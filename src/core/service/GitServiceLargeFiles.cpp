@@ -8,6 +8,8 @@
 #include "core/errors/ErrorCatalog.h"
 #include "core/errors/GitErrorTranslator.h"
 #include "core/fs/PathUtils.h"
+#include "core/lfs/BigFileStore.h"
+#include "core/log/Log.h"
 #include "core/lfs/BigFilesAhead.h"
 #include "core/lfs/LfsPointer.h"
 #include "core/lfs/LargeFileTypes.h"
@@ -19,11 +21,13 @@
 #include "core/service/ServiceSteps.h"
 
 #include <QDateTime>
+#include <QDirIterator>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 
 #include <memory>
+#include <utility>
 
 namespace gitease::core {
 namespace {
@@ -536,6 +540,250 @@ GitOperation *GitService::downloadBigFilesAhead(qint64 maxFileBytes,
     });
     m_aheadQueue->enqueue(operation);
     return operation;
+}
+
+// ---- Clearing older big files (docs/17 TA-2) ----
+
+namespace {
+
+/// The file that remembers when this computer last cleared the project's older big files.
+QString clearedStampPath(const QString &localFolder)
+{
+    return QDir(localFolder).filePath(QStringLiteral("big-files-cleared"));
+}
+
+QDateTime lastCleared(const QString &localFolder)
+{
+    QFile file(clearedStampPath(localFolder));
+    if (localFolder.isEmpty() || !file.open(QIODevice::ReadOnly))
+        return {};
+    return QDateTime::fromString(QString::fromLatin1(file.readAll()).trimmed(), Qt::ISODate);
+}
+
+void rememberCleared(const QString &localFolder, const QDateTime &when)
+{
+    if (localFolder.isEmpty())
+        return;
+    QDir().mkpath(localFolder);
+    QFile file(clearedStampPath(localFolder));
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        file.write(when.toString(Qt::ISODate).toLatin1());
+}
+
+/// Every file in the big-file store under `gitCommonDir`, by id, with its size.
+QHash<QString, qint64> storedBigFiles(const QString &gitCommonDir)
+{
+    QHash<QString, qint64> sizes;
+    QDirIterator it(QDir(gitCommonDir).filePath(QStringLiteral("lfs/objects")), QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo info = it.fileInfo();
+        if (info.fileName().size() == 64 && lfsObjectPath(gitCommonDir, info.fileName()) == QDir::cleanPath(info.filePath()))
+            sizes.insert(info.fileName(), info.size());
+    }
+    return sizes;
+}
+
+/// Steps that read which of `objects` are big-file pointers and add the ids they name to `into`.
+void addPointerSteps(ScriptedGitOperation &operation, const QString &root, std::shared_ptr<QStringList> objects,
+                     std::shared_ptr<QSet<QString>> into)
+{
+    operation.addAction([root, objects, into](ScriptedGitOperation &self) {
+        if (objects->isEmpty())
+            return;
+        GitCommand sizes{{QStringLiteral("cat-file"), QStringLiteral("--batch-check")}, root};
+        for (const QString &id : std::as_const(*objects))
+            sizes.standardInput += id.toLatin1() + '\n';
+        self.addCommand(sizes, [root, sizes, into](ScriptedGitOperation &next, const GitResult &checked) {
+            if (!checked.succeeded()) {
+                next.failWith(sizes, checked);
+                return;
+            }
+            const QStringList small = BigFilesAhead::pointerSized(checked.standardOutput);
+            if (small.isEmpty())
+                return;
+            GitCommand read{{QStringLiteral("cat-file"), QStringLiteral("--batch")}, root};
+            QHash<QString, QStringList> blobs;
+            for (const QString &id : small) {
+                read.standardInput += id.toLatin1() + '\n';
+                blobs.insert(id, {id});
+            }
+            next.addCommand(read, [read, blobs, into](ScriptedGitOperation &last, const GitResult &contents) {
+                if (!contents.succeeded()) {
+                    last.failWith(read, contents);
+                    return;
+                }
+                for (const AheadFile &file : BigFilesAhead::pointers(contents.standardOutput, blobs))
+                    into->insert(file.id);
+            });
+        });
+    });
+}
+
+/// A `git rev-list --objects` that lists only small blobs (pointers) besides commits and trees.
+GitCommand pointerObjects(const QString &root, const QStringList &arguments, const QByteArray &input = {})
+{
+    GitCommand command{QStringList{QStringLiteral("rev-list"), QStringLiteral("--objects"), QStringLiteral("--no-object-names"),
+                                   QStringLiteral("--filter=blob:limit=%1").arg(BigFilesAhead::kPointerMaxBytes + 1)} + arguments,
+                       root, input};
+    command.lowPriority = true;
+    return command;
+}
+
+} // namespace
+
+GitOperation *GitService::loadBigFileSpace(int keepDays, std::function<void(const BigFileSpace &)> onResult)
+{
+    return bigFileStoreOperation(keepDays, false, false, std::move(onResult));
+}
+
+GitOperation *GitService::clearOldBigFiles(int keepDays, bool onlyWhenDue, std::function<void(const BigFileSpace &)> onResult)
+{
+    return bigFileStoreOperation(keepDays, true, onlyWhenDue, std::move(onResult));
+}
+
+GitOperation *GitService::bigFileStoreOperation(int keepDays, bool clear, bool onlyWhenDue,
+                                                std::function<void(const BigFileSpace &)> onResult)
+{
+    auto *operation = newOperation(L(clear ? QStringLiteral("operation.clearingBigFiles") : QStringLiteral("operation.measuringBigFiles")));
+    operation->setBackground(onlyWhenDue || !clear);
+
+    struct Found {
+        QString store;
+        QHash<QString, qint64> sizes;
+        BigFileSpace space;
+    };
+    auto found = std::make_shared<Found>();
+    auto ownObjects = std::make_shared<QStringList>();
+    auto keepObjects = std::make_shared<QStringList>();
+    auto uploadedObjects = std::make_shared<QStringList>();
+    auto ownWork = std::make_shared<QSet<QString>>();
+    auto keep = std::make_shared<QSet<QString>>();
+    auto uploaded = std::make_shared<QSet<QString>>();
+    const auto report = [found, onResult](ScriptedGitOperation &self) {
+        if (onResult)
+            onResult(found->space);
+        self.finishEarly();
+    };
+
+    operation->addAction([=, this](ScriptedGitOperation &self) {
+        const QString localFolder = m_state->localFolder();
+        found->space.lastCleared = lastCleared(localFolder);
+        if (!m_state->isOpen() || (onlyWhenDue && !BigFileStore::isDue(true, found->space.lastCleared, QDateTime::currentDateTime()))) {
+            self.finishEarly();
+            return;
+        }
+        const QString root = m_state->root();
+        const QString remote = server();
+        found->space.available = m_state->status().hasOnlineCopy();
+        const auto failed = [](ScriptedGitOperation &op, const GitCommand &command, const GitResult &result) {
+            if (!result.succeeded()) {
+                op.failWith(command, result);
+                return true;
+            }
+            return false;
+        };
+
+        const GitCommand storeOf{{QStringLiteral("rev-parse"), QStringLiteral("--git-common-dir")}, root};
+        self.addCommand(storeOf, [=](ScriptedGitOperation &op, const GitResult &dir) {
+            if (failed(op, storeOf, dir))
+                return;
+            found->store = QDir(root).absoluteFilePath(firstLine(dir.standardOutput));
+            found->sizes = storedBigFiles(found->store);
+            for (auto it = found->sizes.cbegin(); it != found->sizes.cend(); ++it)
+                found->space.totalBytes += it.value();
+            // An offline project has every big file here alone: nothing may go.
+            if (found->sizes.isEmpty() || !found->space.available)
+                report(op);
+        });
+
+        // Only here: versions not uploaded, what is being looked at, kept work and safety pointers.
+        const GitCommand gitEaseRefs{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)"), QStringLiteral("refs/gitease/")}, root};
+        self.addCommand(gitEaseRefs, [=](ScriptedGitOperation &op, const GitResult &listed) {
+            if (failed(op, gitEaseRefs, listed))
+                return;
+            QByteArray input = "--branches\nHEAD\n";
+            for (const QByteArray &ref : listed.standardOutput.split('\n')) {
+                const QByteArray name = ref.trimmed();
+                if (!name.isEmpty() && !name.startsWith("refs/gitease/shared/") && !name.startsWith("refs/gitease/presence/"))
+                    input += name + '\n';
+            }
+            input += "--not\n--remotes=" + remote.toUtf8() + '\n';
+            const GitCommand reachable = pointerObjects(root, {QStringLiteral("--stdin")}, input);
+            op.addCommand(reachable, [=](ScriptedGitOperation &next, const GitResult &objects) {
+                if (!failed(next, reachable, objects))
+                    *ownObjects = BigFileStore::ids(objects.standardOutput);
+            });
+        });
+        addPointerSteps(self, root, ownObjects, ownWork);
+
+        // Stays anyway: the saving list, every version's newest snapshot here and online, and every
+        // snapshot of the last `keepDays` days with its parents (the files as they were then).
+        const GitCommand index{{QStringLiteral("ls-files"), QStringLiteral("--stage"), QStringLiteral("-z")}, root};
+        self.addCommand(index, [=](ScriptedGitOperation &op, const GitResult &listed) {
+            if (!failed(op, index, listed))
+                *keepObjects += BigFileStore::indexBlobs(listed.standardOutput);
+        });
+        const GitCommand tips{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(objectname)"), QStringLiteral("refs/heads/"),
+                               QStringLiteral("refs/remotes/"), QStringLiteral("refs/tags/")}, root};
+        const QString cutoff = QString::number(QDateTime::currentDateTime().addDays(-std::max(0, keepDays)).toSecsSinceEpoch());
+        const GitCommand window{{QStringLiteral("rev-list"), QStringLiteral("--parents"), QStringLiteral("--since=") + cutoff,
+                                 QStringLiteral("--branches"), QStringLiteral("--remotes"), QStringLiteral("--tags"), QStringLiteral("HEAD")}, root};
+        auto commits = std::make_shared<QStringList>();
+        self.addCommand(tips, [=](ScriptedGitOperation &op, const GitResult &listed) {
+            if (!failed(op, tips, listed))
+                *commits += BigFileStore::ids(listed.standardOutput);
+        });
+        self.addCommand(window, [=](ScriptedGitOperation &op, const GitResult &listed) {
+            if (failed(op, window, listed))
+                return;
+            *commits += BigFileStore::windowCommits(listed.standardOutput);
+            QByteArray input;
+            for (const QString &commit : std::as_const(*commits))
+                input += commit.toLatin1() + '\n';
+            const GitCommand snapshots = pointerObjects(root, {QStringLiteral("--no-walk"), QStringLiteral("--stdin")}, input);
+            op.addCommand(snapshots, [=](ScriptedGitOperation &next, const GitResult &objects) {
+                if (!failed(next, snapshots, objects))
+                    *keepObjects += BigFileStore::ids(objects.standardOutput);
+            });
+        });
+        addPointerSteps(self, root, keepObjects, keep);
+
+        // May go: what the online history names, so the server has it.
+        const GitCommand online = pointerObjects(root, {QStringLiteral("--remotes=") + remote});
+        self.addCommand(online, [=](ScriptedGitOperation &op, const GitResult &objects) {
+            if (!failed(op, online, objects))
+                *uploadedObjects = BigFileStore::ids(objects.standardOutput);
+        });
+        addPointerSteps(self, root, uploadedObjects, uploaded);
+
+        self.addAction([=](ScriptedGitOperation &op) {
+            const StoreClearPlan plan = BigFileStore::plan(found->sizes, *uploaded, *keep, *ownWork);
+            found->space.keptForWork = plan.kept;
+            found->space.clearableFiles = int(plan.remove.size());
+            found->space.clearableBytes = plan.bytes;
+            if (!clear) {
+                report(op);
+                return;
+            }
+            for (const QString &id : plan.remove) {
+                if (QFile::remove(lfsObjectPath(found->store, id))) {
+                    const qint64 bytes = found->sizes.value(id);
+                    found->space.clearedBytes += bytes;
+                    found->space.totalBytes -= bytes;
+                    found->space.clearableBytes -= bytes;
+                    --found->space.clearableFiles;
+                }
+            }
+            const QDateTime now = QDateTime::currentDateTime();
+            rememberCleared(localFolder, now);
+            found->space.lastCleared = now;
+            qCInfo(logBackup).noquote() << "cleared" << found->space.clearedBytes << "bytes of older big files;" << plan.kept
+                                        << "kept for work only here";
+            report(op);
+        });
+    });
+    return enqueue(operation);
 }
 
 } // namespace gitease::core
