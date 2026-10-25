@@ -763,6 +763,54 @@ QStringList FmodProjects::copiesToForget(const QHash<QString, QDateTime> &lastUs
     return names.mid(stay);
 }
 
+FmodBankChange FmodProjects::bankChanges(const FmodProject &before, const FmodProject &now, const QString &bankName,
+                                         const FmodChanges &changes)
+{
+    FmodBankChange result;
+    const QString beforeBank = bankNamed(before, bankName);
+    const QString nowBank = bankNamed(now, bankName);
+    result.found = !beforeBank.isEmpty() || !nowBank.isEmpty();
+    if (!result.found)
+        return result;
+    const QStringList was = beforeBank.isEmpty() ? QStringList() : eventsInBank(before, beforeBank);
+    const QStringList is = nowBank.isEmpty() ? QStringList() : eventsInBank(now, nowBank);
+    for (const QString &event : is) {
+        if (!was.contains(event))
+            result.added.append(event);
+    }
+    for (const QString &event : was) {
+        if (!is.contains(event))
+            result.removed.append(event);
+    }
+    // Events that stayed in the bank but changed, and the sounds they play that changed.
+    QSet<QString> eventsNow;
+    for (const FmodObject &object : now.objects) {
+        if (object.className == QLatin1StringView("Event") && object.relationship(QStringLiteral("banks")).contains(nowBank))
+            eventsNow.insert(object.id);
+    }
+    QSet<QString> changedFiles;
+    for (const FmodThingChange &thing : changes.things) {
+        if (thing.className == QLatin1StringView("AudioFile") && thing.kind != FmodThingChange::Kind::Removed)
+            changedFiles.insert(thing.id);
+        if (thing.className == QLatin1StringView("Event") && thing.kind == FmodThingChange::Kind::Changed && eventsNow.contains(thing.id)
+            && !result.added.contains(thing.path))
+            result.changed.append(thing.path);
+    }
+    QSet<QString> sounds;
+    for (const FmodObject &object : now.objects) {
+        if (!eventsNow.contains(object.owner))
+            continue;
+        for (const QString &file : object.relationship(QStringLiteral("audioFile"))) {
+            if (changedFiles.contains(file))
+                sounds.insert(now.object(file)->property(QStringLiteral("assetPath")));
+        }
+    }
+    result.soundsChanged = QStringList(sounds.begin(), sounds.end());
+    for (QStringList *list : {&result.added, &result.removed, &result.changed, &result.soundsChanged})
+        std::sort(list->begin(), list->end(), [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) < 0; });
+    return result;
+}
+
 bool FmodProjects::isPlumbing(const QString &className)
 {
     static const QSet<QString> plumbing{

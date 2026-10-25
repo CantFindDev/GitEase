@@ -13,8 +13,9 @@ Click the row to see each event, bus, bank or sound file that was added, taken o
 and what changed inside it, for example *Audio 1 › Multi instrument: Volume was -13.5 dB, now -9 dB*.
 
 - A sound in the project's **Assets** folder says which events play it (**Played by**).
-- A built bank (`.bank`) says which bank in Studio it was built from and which events it holds
-  (**Built from**). GitEase can't tell what changed inside a bank, only its size.
+- A built bank (`.bank`) says which bank in Studio it was built from and how many events it holds
+  (**Built from**), and what changed inside it (**Changed inside**): events put in or taken out, events that
+  changed and sounds that changed. GitEase reads this from the FMOD project, never from the bank file itself.
 - If you keep built banks in the project and change events without building their bank again, the list warns
   you: the game would still play the old sounds. In FMOD Studio choose **File › Build**, then save the banks
   too.

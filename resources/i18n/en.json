@@ -3357,11 +3357,12 @@
       "fmodBank": "Built from",
       "id": "Id",
       "idLastSaved": "{id} (as last saved)",
-      "copyId": "Copy the id"
+      "copyId": "Copy the id",
+      "fmodInside": "Changed inside"
     },
     "fmodBankHolds": {
-      "one": "{bank} in FMOD Studio, holding {count} event:",
-      "other": "{bank} in FMOD Studio, holding {count} events:"
+      "one": "{bank} in FMOD Studio, holding {count} event",
+      "other": "{bank} in FMOD Studio, holding {count} events"
     },
     "dimensionsValue": "{width} × {height}",
     "dimensionsChanged": "was {before} → now {after}",
@@ -3399,7 +3400,14 @@
     "leaveNoteRowNextSave": "Add a note to this file; it goes with your next save",
     "editWaitingNote": "Change this note before it is saved",
     "removeWaitingNote": "Remove this note; it has not been saved yet",
-    "notesNextSave": "Notes for your next save"
+    "notesNextSave": "Notes for your next save",
+    "fmodInside": {
+      "added": "Events put in: {items}",
+      "removed": "Events taken out: {items}",
+      "changed": "Events changed: {items}",
+      "sounds": "Sounds changed: {items}",
+      "same": "Its events didn't change here: it was only built again."
+    }
   },
   "kinds": {
     "noEnding": "File",

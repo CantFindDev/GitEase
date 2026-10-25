@@ -207,6 +207,9 @@ PutAsideView::PutAsideView(core::IGitBackend &backend, const platform::IPlatform
         m_files->setData(current, ticked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
     });
     m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); });
+    m_preview->setFmodLoader([this](const QString &folder, std::function<void(const core::FmodFiles &)> done) {
+        onFinished(this, m_backend.loadPutAsideFmodChanges(folder, m_current, std::move(done)), {}, {});
+    });
     m_fileTree->setItemDelegate(new FileTreeDelegate(m_fileTree));
     m_fileTree->setHeaderHidden(true);
     m_fileTree->setUniformRowHeights(true);

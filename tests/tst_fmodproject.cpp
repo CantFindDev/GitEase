@@ -187,6 +187,15 @@ private slots:
             QVERIFY(!thing.details.isEmpty());
         }
 
+        // Inside the SFX bank: the three events changed, nothing went in or out.
+        const FmodBankChange sfx = FmodProjects::bankChanges(FmodProjects::parse(before), FmodProjects::parse(now), QStringLiteral("SFX"), changes);
+        QVERIFY(sfx.found);
+        QVERIFY(sfx.added.isEmpty() && sfx.removed.isEmpty());
+        QCOMPARE(sfx.changed.size(), 3);
+        QVERIFY(sfx.changed.contains(QStringLiteral("event:/SFX/SFX_CamelWalk")));
+        QVERIFY(FmodProjects::bankChanges(FmodProjects::parse(before), FmodProjects::parse(now), QStringLiteral("Music"), changes).isEmpty());
+        QVERIFY(!FmodProjects::bankChanges(FmodProjects::parse(before), FmodProjects::parse(now), QStringLiteral("Nope"), changes).found);
+
         // None of the banks holding those events were built again with them.
         const FmodProject nowProject = FmodProjects::parse(now);
         QCOMPARE(FmodProjects::banksNotBuilt(nowProject, changes, {}), QStringList{QStringLiteral("bank:/SFX")});
@@ -328,6 +337,26 @@ private slots:
 
         changes = FmodProjects::compare(FmodProjects::parse(now), FmodProjects::parse(before));
         QCOMPARE(changes.things.first().details.first().what, FmodDetail::What::PartRemoved);
+    }
+
+    void findsWhatWentIntoABank()
+    {
+        QHash<QString, QByteArray> before = smallProject();
+        before.insert(QStringLiteral("Sound/Metadata/Bank/") + guid(30) + QStringLiteral(".xml"),
+                      objectFile(xmlObject(QStringLiteral("Bank"), guid(30), xmlProperty(QStringLiteral("name"), QStringLiteral("Weather")))));
+        QHash<QString, QByteArray> now = before;
+        // The wind goes into the Weather bank, and its sound file is swapped for a new take.
+        edit(now, kWind, xmlRelationship(QStringLiteral("folder"), {guid(1)}),
+             xmlRelationship(QStringLiteral("folder"), {guid(1)}) + xmlRelationship(QStringLiteral("banks"), {guid(30)}));
+        edit(now, QStringLiteral("Sound/Metadata/AudioFile/") + guid(6) + QStringLiteral(".xml"), QStringLiteral("wind/gust.wav"), QStringLiteral("wind/gust2.wav"));
+        const FmodProject was = FmodProjects::parse(before);
+        const FmodProject is = FmodProjects::parse(now);
+        const FmodBankChange bank = FmodProjects::bankChanges(was, is, QStringLiteral("Weather"), FmodProjects::compare(was, is));
+        QCOMPARE(bank.added, QStringList{QStringLiteral("event:/Ambience/Wind")});
+        QVERIFY(bank.changed.isEmpty()); // new in the bank, so not listed again as changed
+        QCOMPARE(bank.soundsChanged, QStringList{QStringLiteral("wind/gust2.wav")});
+        const FmodBankChange back = FmodProjects::bankChanges(is, was, QStringLiteral("Weather"), FmodProjects::compare(is, was));
+        QCOMPARE(back.removed, QStringList{QStringLiteral("event:/Ambience/Wind")});
     }
 
     void keepsUnreadableFilesOut()

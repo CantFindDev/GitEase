@@ -112,6 +112,17 @@ struct FmodBuiltBank {
     QStringList events;         ///< the events assigned to it, by path, sorted
 };
 
+/// What changed inside a built bank between two versions of its project, read from the project, never
+/// from the bank file: the events that went into it or out of it and the ones in it that changed.
+struct FmodBankChange {
+    bool found = false;         ///< either side has a bank of that name
+    QStringList added;          ///< event paths, sorted
+    QStringList removed;
+    QStringList changed;
+    QStringList soundsChanged;  ///< audio files (asset paths) its events play that were added or changed
+    bool isEmpty() const { return added.isEmpty() && removed.isEmpty() && changed.isEmpty() && soundsChanged.isEmpty(); }
+};
+
 /// Reading and comparing FMOD Studio projects from their Metadata XML (docs/16). All pure.
 class FmodProjects {
 public:
@@ -171,6 +182,10 @@ public:
     /// Which of the kept copies of older projects (folder name -> when it was last used) to remove so
     /// only the `keep` used most lately stay; `inUse` is never removed.
     static QStringList copiesToForget(const QHash<QString, QDateTime> &lastUsed, int keep, const QString &inUse = {});
+    /// What changed inside the bank named `bankName` ("SFX", "Master" for a strings bank) from `before`
+    /// to `now`, with `changes` = compare(before, now).
+    static FmodBankChange bankChanges(const FmodProject &before, const FmodProject &now, const QString &bankName,
+                                      const FmodChanges &changes);
     /// Whether a part of class `className` only holds other parts together and is left out of
     /// the way to a change (EventMixer, effect chains, automation curves).
     static bool isPlumbing(const QString &className);

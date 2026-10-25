@@ -96,6 +96,11 @@ public:
     /// Lets the Inspector show the file's own versions (docs/ui/06 §4), read through `backend`.
     /// Only for screens whose files are the project folder's; null hides the section.
     void setFileVersions(core::IGitBackend *backend);
+    /// Reads both sides of the FMOD project with the Metadata folder given, as the screen shows its change
+    /// (a snapshot against the one before, or the project folder against the latest), so a built bank can
+    /// say what changed inside it (docs/16). Unset for screens that show no change.
+    using FmodLoader = std::function<void(const QString &metadataFolder, std::function<void(const core::FmodFiles &)>)>;
+    void setFmodLoader(FmodLoader loader) { m_fmodLoader = std::move(loader); }
     /// Where a snapshot's own version of a file is read from for the card's picture, for views that
     /// show snapshots without the versions list.
     void setPictureSource(core::IGitBackend *backend) { m_pictureSource = backend; }
@@ -265,6 +270,8 @@ private:
     bool m_fmodWaiting = false;
     QString m_fmodFolder;           ///< the Metadata folder showFmodProject was given
     QString m_fmodEvents;           ///< the FMOD events that play the current file, one a line, or the bank it builds
+    QString m_fmodInside;           ///< what changed inside a built bank, one line each
+    FmodLoader m_fmodLoader;
     QString m_fmodLabel;            ///< "Played by" or "Built from", for m_fmodEvents
     QString m_fmodEventsPath;       ///< the file m_fmodEvents is about     ///< the FMOD list being compared is still the one to show
 

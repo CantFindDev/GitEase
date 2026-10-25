@@ -434,6 +434,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_preview->setDetailsExtra(m_reserveBar);
     m_preview->setProjectFolder([this] { return m_state.root(); }, &m_platform);
     m_preview->setFileVersions(&m_backend);
+    m_preview->setFmodLoader([this](const QString &folder, std::function<void(const core::FmodFiles &)> done) {
+        onFinished(this, m_backend.loadFmodChanges(folder, core::Snapshot(), std::move(done)), {}, {});
+    });
     connect(m_preview, &DiffView::closeRequested, this, [this] {
         m_files->selectionModel()->clear();
         m_currentPath.clear();

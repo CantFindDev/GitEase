@@ -543,7 +543,8 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_details->setVerticalSpacing(themeSpace(QStringLiteral("xs")));
     const QStringList labels{core::L(QStringLiteral("inspector.detail.size")), core::L(QStringLiteral("inspector.detail.kind")),
                              core::L(QStringLiteral("inspector.detail.dimensions")), core::L(QStringLiteral("inspector.detail.stored")),
-                             core::L(QStringLiteral("inspector.detail.fmodEvents")), core::L(QStringLiteral("inspector.detail.id"))};
+                             core::L(QStringLiteral("inspector.detail.fmodEvents")), core::L(QStringLiteral("inspector.detail.fmodInside")),
+                             core::L(QStringLiteral("inspector.detail.id"))};
     for (int row = 0; row < labels.size(); ++row) {
         auto *label = new QLabel(labels.at(row), lowerBody);
         label->setFont(themeFont(QStringLiteral("sm")));
@@ -1462,7 +1463,8 @@ void DiffView::updateDetails()
     const QString events = m_fmodEventsPath == m_diff.file.path ? m_fmodEvents : QString();
     if (m_fmodEventsPath != m_diff.file.path)
         findFmodEvents();
-    const QStringList values{size, core::kindName(m_diff.file.path), dimensions, stored, events, id};
+    const QString inside = m_fmodEventsPath == m_diff.file.path ? m_fmodInside : QString();
+    const QStringList values{size, core::kindName(m_diff.file.path), dimensions, stored, events, inside, id};
     if (!events.isEmpty())
         m_detailLabels.at(4)->setText(m_fmodLabel);
     for (int row = 0; row < values.size(); ++row) {
@@ -1481,6 +1483,7 @@ void DiffView::findFmodEvents()
     m_fmodEventsPath = path;
     m_fmodEvents.clear();
     m_fmodLabel.clear();
+    m_fmodInside.clear();
     const QString root = m_root ? m_root() : QString();
     if (root.isEmpty() || path.isEmpty())
         return;
@@ -1489,16 +1492,56 @@ void DiffView::findFmodEvents()
     struct Found {
         QString label;
         QString value;
+        QString metadataFolder;     ///< a built bank's project Metadata folder, repository-relative
+        QString bankName;
     };
     auto *watcher = new QFutureWatcher<Found>(this);
-    connect(watcher, &QFutureWatcher<Found>::finished, this, [self, watcher, path] {
+    const bool changedHere = m_diff.file.kind != core::ChangeKind::LeftOut && m_fmodLoader;
+    connect(watcher, &QFutureWatcher<Found>::finished, this, [self, watcher, path, changedHere] {
         watcher->deleteLater();
         if (!self || self->m_fmodEventsPath != path)
             return;
-        self->m_fmodLabel = watcher->result().label;
-        self->m_fmodEvents = watcher->result().value;
+        const Found found = watcher->result();
+        self->m_fmodLabel = found.label;
+        self->m_fmodEvents = found.value;
         if (!self->m_fmodEvents.isEmpty() && self->m_hasDiff)
             self->updateDetails();
+        if (found.bankName.isEmpty() || !changedHere)
+            return;
+        // What changed inside a built bank, read from its project on both sides of this change.
+        self->m_fmodLoader(found.metadataFolder, [self, path, bank = found.bankName](const core::FmodFiles &files) {
+            if (!self || self->m_fmodEventsPath != path)
+                return;
+            auto *compare = new QFutureWatcher<QString>(self);
+            QObject::connect(compare, &QFutureWatcher<QString>::finished, self, [self, compare, path] {
+                compare->deleteLater();
+                if (!self || self->m_fmodEventsPath != path)
+                    return;
+                self->m_fmodInside = compare->result();
+                if (self->m_hasDiff)
+                    self->updateDetails();
+            });
+            compare->setFuture(QtConcurrent::run([files, bank] {
+                const core::FmodProject before = core::FmodProjects::parse(files.before);
+                const core::FmodProject now = core::FmodProjects::parse(files.now);
+                const core::FmodBankChange change = core::FmodProjects::bankChanges(before, now, bank, core::FmodProjects::compare(before, now));
+                if (!change.found)
+                    return QString();
+                if (change.isEmpty())
+                    return core::L(QStringLiteral("inspector.fmodInside.same"));
+                QStringList lines;
+                const auto items = [](const QStringList &list) { return QVariantMap{{QStringLiteral("items"), list.join(QStringLiteral(", "))}}; };
+                if (!change.added.isEmpty())
+                    lines.append(core::L(QStringLiteral("inspector.fmodInside.added"), items(change.added)));
+                if (!change.removed.isEmpty())
+                    lines.append(core::L(QStringLiteral("inspector.fmodInside.removed"), items(change.removed)));
+                if (!change.changed.isEmpty())
+                    lines.append(core::L(QStringLiteral("inspector.fmodInside.changed"), items(change.changed)));
+                if (!change.soundsChanged.isEmpty())
+                    lines.append(core::L(QStringLiteral("inspector.fmodInside.sounds"), items(change.soundsChanged)));
+                return lines.join(QLatin1Char('\n'));
+            }));
+        });
     });
     // The project as it is on disk names the events, also for a file shown from a snapshot.
     watcher->setFuture(QtConcurrent::run([absolute, root] {
@@ -1507,14 +1550,12 @@ void DiffView::findFmodEvents()
             const core::FmodBuiltBank bank = core::FmodProjects::builtBankOnDisk(absolute, root);
             if (bank.bankPath.isEmpty())
                 return found;
-            constexpr int kShown = 5;
-            QStringList lines{core::Ln(QStringLiteral("inspector.fmodBankHolds"), int(bank.events.size()),
-                                       {{QStringLiteral("bank"), bank.bankPath}})};
-            lines.append(bank.events.mid(0, kShown));
-            if (bank.events.size() > kShown)
-                lines.append(core::Ln(QStringLiteral("fmod.more"), int(bank.events.size()) - kShown));
             found.label = core::L(QStringLiteral("inspector.detail.fmodBank"));
-            found.value = lines.join(QLatin1Char('\n'));
+            found.value = core::Ln(QStringLiteral("inspector.fmodBankHolds"), int(bank.events.size()), {{QStringLiteral("bank"), bank.bankPath}});
+            found.metadataFolder = QDir(root).relativeFilePath(bank.projectFolder + QStringLiteral("/Metadata"));
+            found.bankName = core::FmodProjects::bankNameOfFile(QFileInfo(absolute).fileName());
+            if (QFileInfo(absolute).fileName().endsWith(QLatin1StringView(".strings.bank"), Qt::CaseInsensitive))
+                found.bankName = bank.bankPath.section(QLatin1Char('/'), -1);
             return found;
         }
         const auto asset = core::FmodProjects::assetOnDisk(absolute);

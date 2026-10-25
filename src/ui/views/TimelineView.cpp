@@ -291,6 +291,10 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
     m_fileTree->setModel(m_files);
     m_preview->setProjectFolder([this] { return m_backend.state() ? m_backend.state()->root() : QString(); }, &platform);
     m_preview->setPictureSource(&m_backend);
+    m_preview->setFmodLoader([this](const QString &folder, std::function<void(const core::FmodFiles &)> done) {
+        onFinished(this, m_showingKept ? m_backend.loadPutAsideFmodChanges(folder, m_kept, std::move(done))
+                                       : m_backend.loadFmodChanges(folder, m_snapshot, std::move(done)), {}, {});
+    });
     connect(m_preview, &DiffView::closeRequested, this, [this] {
         m_fileTree->selectionModel()->clear();
         m_selectedFilePath.clear();
