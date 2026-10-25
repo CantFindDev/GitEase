@@ -94,6 +94,8 @@ public:
     /// Where the snapshot whose page is on screen stands in the version's history, 0 the newest; -1 when
     /// no snapshot's page is on screen. The tutorial uses it to tell an older snapshot from the newest.
     int chosenSnapshotPlace() const;
+    /// Puts the page of the snapshot at `place` (0 the newest of the version) on screen; false when there is none.
+    bool chooseSnapshotPlace(int place);
     /// How many notes the version's snapshots have.
     int noteCount() const;
     core::IGitBackend &backend() const { return m_backend; }

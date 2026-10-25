@@ -301,6 +301,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
         moreMenu->popup(m_moreButton->mapToGlobal(QPoint(0, m_moreButton->height())));
     });
     connect(m_popOutButton, &QToolButton::clicked, this, &DiffView::popOut);
+    markTourAnchor(m_closeButton, QStringLiteral("viewer.close"));
     connect(m_closeButton, &QToolButton::clicked, this, [this] {
         showEmpty();
         emit closeRequested();

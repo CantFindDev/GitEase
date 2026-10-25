@@ -38,8 +38,11 @@ std::optional<TourCondition> conditionNamed(const QString &name)
         {QStringLiteral("fileShown"), TourCondition::FileShown},
         {QStringLiteral("anchorShown"), TourCondition::AnchorShown},
         {QStringLiteral("filled"), TourCondition::Filled},
+        {QStringLiteral("filledOther"), TourCondition::FilledOther},
         {QStringLiteral("clicked"), TourCondition::Clicked},
         {QStringLiteral("pinChanged"), TourCondition::PinChanged},
+        {QStringLiteral("viewerFloats"), TourCondition::ViewerFloats},
+        {QStringLiteral("viewerClosed"), TourCondition::ViewerClosed},
         {QStringLiteral("chosenOlder"), TourCondition::ChosenOlder},
         {QStringLiteral("latestChosen"), TourCondition::LatestChosen},
         {QStringLiteral("chosenRewindable"), TourCondition::ChosenRewindable},
@@ -107,10 +110,17 @@ std::optional<Tour> Tour::fromJson(const QByteArray &json)
             step.screen = object.value(QStringLiteral("screen")).toString();
             step.face = object.value(QStringLiteral("face")).toString();
             step.returnTo = object.value(QStringLiteral("returnTo")).toString();
-            step.typed = object.value(QStringLiteral("type")).toBool();
+            step.explore = object.value(QStringLiteral("explore")).toBool();
+            step.choose = object.value(QStringLiteral("choose")).toInt(-1);
+            step.autoType = object.value(QStringLiteral("autoType")).toBool();
+            step.typed = object.value(QStringLiteral("type")).toBool() || step.autoType;
+            for (const QString &field : object.value(QStringLiteral("lock")).toString().split(QLatin1Char(','), Qt::SkipEmptyParts))
+                step.locked.append(field.trimmed());
+            if (step.autoType && !step.value.isEmpty() && !step.locked.contains(step.value))
+                step.locked.append(step.value);
             const std::optional<TourCondition> done = conditionNamed(object.value(QStringLiteral("done")).toString(QStringLiteral("manual")));
             const std::optional<TourAction> action = actionNamed(object.value(QStringLiteral("action")).toString());
-            if (step.id.isEmpty() || !done || !action)
+            if (step.id.isEmpty() || !done || !action || (step.autoType && step.value.isEmpty()))
                 return std::nullopt;
             step.done = *done;
             step.action = *action;
@@ -255,10 +265,16 @@ bool Tour::holds(TourCondition condition, const TourFacts &start, const TourFact
         return now.anchorShown;
     case TourCondition::Filled:
         return now.filled;
+    case TourCondition::FilledOther:
+        return now.filledOther;
     case TourCondition::Clicked:
         return now.clicks > start.clicks;
     case TourCondition::PinChanged:
         return now.viewerPinned != start.viewerPinned;
+    case TourCondition::ViewerFloats:
+        return !now.viewerPinned;
+    case TourCondition::ViewerClosed:
+        return now.viewerFiles.isEmpty();
     case TourCondition::ChosenOlder:
         return now.screen == QLatin1String("history") && now.chosenPlace > 0;
     case TourCondition::LatestChosen:

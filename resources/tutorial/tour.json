@@ -1,5 +1,5 @@
 {
- "_note": "The tutorial's steps (docs/07, Tutorial). Each step's words are tutorial.step.<id>.title / .body (and .hint) in en.json, its picture resources/mascot/tutorial/capybara_<id>.svg, falling back to the mascot face `face` while that file is missing. anchor: the controls it points at (ui::markTourAnchor), also inside a dialog or popup. done: the condition that moves it on; without one it waits for Next. value: what done looks for (a section, a file, a control). hintIf: while it holds the bubble says .hint. changeFiles: practice files (practice.json forMe) the tutorial changes by itself as the step starts. action: the pretend teammate's saves. screen: the section brought on screen as it starts. onlyIf: shown only when it holds. returnTo: for a step inside a dialog or popup, the step that opens it; when the dialog was closed without the step being done, the tutorial goes back there. A step with no done only shows its controls: they are lit but can't be clicked. type: done only once the control `value` names holds exactly tutorial.step.<id>.type (the body says it as {text}).",
+ "_note": "The tutorial's steps (docs/07, Tutorial). Each step's words are tutorial.step.<id>.title / .body (and .hint) in en.json, its picture resources/mascot/tutorial/capybara_<id>.svg, falling back to the mascot face `face` while that file is missing. anchor: the controls it points at (ui::markTourAnchor), also inside a dialog or popup. done: the condition that moves it on; without one it waits for Next. value: what done looks for (a section, a file, a control). hintIf: while it holds the bubble says .hint. changeFiles: practice files (practice.json forMe) the tutorial changes by itself as the step starts. action: the pretend teammate's saves. screen: the section brought on screen as it starts. onlyIf: shown only when it holds. returnTo: for a step inside a dialog or popup, the step that opens it; when the dialog was closed without the step being done, the tutorial goes back there. A step with no done only shows its controls: they are lit but can't be clicked. type: done only once the control `value` names holds exactly tutorial.step.<id>.type (the body says it as {text}). autoType: the tutorial types those words into that control itself, once the bubble's words are shown, and holds it read-only. explore: a step with no done whose controls take dragging and the wheel (never a click that acts), to look around. choose: the snapshot the tutorial picks itself as the step starts (0 the newest), so the step's button is right there. lock: fields (\"a,b\") held read-only during the step; they are given back as a step without them comes and when the tutorial ends.",
  "chapters": [
   {
    "id": "tour",
@@ -21,7 +21,7 @@
    "steps": [
     {
      "id": "change",
-     "anchor": "changes.files,viewer",
+     "anchor": "changes.files",
      "screen": "changes",
      "done": "fileShown",
      "value": "story.txt",
@@ -30,6 +30,30 @@
       "Assets/Materials/Lighthouse.mat"
      ],
      "face": "surprised"
+    },
+    {
+     "id": "viewerLook",
+     "anchor": "viewer.frame",
+     "face": "sparkle"
+    },
+    {
+     "id": "viewerPin",
+     "anchor": "viewer.pin",
+     "done": "pinChanged",
+     "onlyIf": "viewerFloats",
+     "face": "wink"
+    },
+    {
+     "id": "viewerUnpin",
+     "anchor": "viewer.pin",
+     "done": "pinChanged",
+     "face": "calm"
+    },
+    {
+     "id": "viewerClose",
+     "anchor": "viewer.close",
+     "done": "viewerClosed",
+     "face": "happy"
     },
     {
      "id": "title",
@@ -119,8 +143,28 @@
     },
     {
      "id": "allVersionsLook",
-     "anchor": "allVersions.view",
+     "anchor": "allVersions.canvas",
+     "face": "sparkle",
+     "explore": true
+    },
+    {
+     "id": "activityOpen",
+     "anchor": "rail.viewToggle",
+     "done": "sectionShown",
+     "value": "activity",
+     "face": "calm"
+    },
+    {
+     "id": "activityLook",
+     "anchor": "activity.view",
      "face": "sparkle"
+    },
+    {
+     "id": "timelineBack",
+     "anchor": "rail.viewToggle",
+     "done": "sectionShown",
+     "value": "changes",
+     "face": "wink"
     }
    ]
   },
@@ -163,18 +207,12 @@
    "id": "time",
    "steps": [
     {
-     "id": "goBackPick",
-     "anchor": "rail.timeline",
-     "screen": "history",
-     "done": "chosenOlder",
-     "hintIf": "latestChosen",
-     "face": "surprised"
-    },
-    {
      "id": "goBack",
      "anchor": "history.goBack",
      "done": "visiting",
-     "face": "sparkle"
+     "face": "sparkle",
+     "screen": "history",
+     "choose": 1
     },
     {
      "id": "returned",
@@ -183,18 +221,12 @@
      "face": "happy"
     },
     {
-     "id": "rewindPick",
-     "anchor": "rail.timeline",
-     "screen": "history",
-     "done": "chosenRewindable",
-     "hintIf": "notRewindable",
-     "face": "calm"
-    },
-    {
      "id": "rewind",
      "anchor": "history.rewind,dialog.ok",
      "done": "rewound",
-     "face": "worried"
+     "face": "worried",
+     "screen": "history",
+     "choose": 1
     },
     {
      "id": "rewindUndo",
@@ -223,13 +255,24 @@
      "action": "teammateTitle",
      "face": "surprised",
      "value": "composer.title",
-     "type": true
+     "autoType": true
+    },
+    {
+     "id": "sameFileKind",
+     "anchor": "composer.convention",
+     "done": "filled",
+     "value": "composer.convention",
+     "type": true,
+     "hintIf": "filledOther",
+     "lock": "composer.title",
+     "face": "calm"
     },
     {
      "id": "sameFileSave",
      "anchor": "composer.save",
      "done": "saved",
-     "face": "wink"
+     "face": "wink",
+     "lock": "composer.title"
     },
     {
      "id": "syncClash",
@@ -238,11 +281,16 @@
      "face": "worried"
     },
     {
+     "id": "clashLook",
+     "anchor": "notice.decision",
+     "onlyIf": "deciding",
+     "face": "calm"
+    },
+    {
      "id": "decidePick",
      "anchor": "changes.files",
      "screen": "changes",
-     "done": "anchorShown",
-     "value": "decision.keepMine",
+     "done": "clicked",
      "onlyIf": "deciding",
      "face": "calm"
     },

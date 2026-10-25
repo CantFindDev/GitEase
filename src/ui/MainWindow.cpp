@@ -490,7 +490,8 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
         m_projects->showWelcomeTab(welcome);
     });
     connect(m_projects, &RepositoryTabs::projectOpened, this, [this](const QString &root) {
-        m_recentRepos.add(root);
+        if (!core::PracticeProject::isPractice(root))
+            m_recentRepos.add(root); // the practice project is gone once closed: never a recent one
         m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
         m_pages->setCurrentWidget(m_projects);
         updateActions();
@@ -499,6 +500,10 @@ void MainWindow::setBackend(core::IGitBackend *scratch, std::function<core::IGit
             beginTour(m_tutorialRoot);
         else if (std::exchange(m_offerTutorial, false))
             QTimer::singleShot(0, this, &MainWindow::offerTutorial); // once the project is on screen
+    });
+    connect(m_projects, &RepositoryTabs::projectClosed, this, [this](const QString &root) {
+        if (core::PracticeProject::isPractice(root))
+            discardPractice(QDir::cleanPath(root));
     });
     connect(m_projects, &RepositoryTabs::emptied, this, [this] { emit emptied(this); });
     connect(m_projects, &RepositoryTabs::showFolderRequested, this, [this](const QString &root) { m_platform.revealInFileManager(root); });
@@ -574,10 +579,10 @@ TourController *MainWindow::makeTour(const core::PracticeProject &project)
 
 void MainWindow::startTutorial()
 {
-    makePracticeProject(true);
+    makePracticeProject();
 }
 
-void MainWindow::makePracticeProject(bool askIfThere)
+void MainWindow::makePracticeProject()
 {
     if (!m_backend || !m_projects)
         return;
@@ -587,24 +592,8 @@ void MainWindow::makePracticeProject(bool askIfThere)
         return;
     }
     QString folder = QDir::cleanPath(core::PracticeProject::defaultFolder());
-    if (core::PracticeProject::isPractice(folder) && !askIfThere) {
-        openTutorialProject(folder);
-        return;
-    }
+    // The tutorial always starts in a fresh practice project: one left from before is deleted first.
     if (core::PracticeProject::isPractice(folder)) {
-        QMessageBox box(QMessageBox::Question, core::L(QStringLiteral("tutorial.start.exists")),
-                        core::L(QStringLiteral("tutorial.start.existsBody"), {{QStringLiteral("folder"), core::PathUtils::displayPath(folder)}}),
-                        QMessageBox::Cancel, this);
-        QPushButton *keep = box.addButton(core::L(QStringLiteral("tutorial.start.continue")), QMessageBox::AcceptRole);
-        QPushButton *fresh = box.addButton(core::L(QStringLiteral("tutorial.start.fresh")), QMessageBox::DestructiveRole);
-        box.setDefaultButton(keep);
-        box.exec();
-        if (box.clickedButton() == keep) {
-            openTutorialProject(folder);
-            return;
-        }
-        if (box.clickedButton() != fresh)
-            return;
         if (m_tour)
             m_tour->stop();
         if (m_projects->openRoots().contains(folder)) {
@@ -612,9 +601,12 @@ void MainWindow::makePracticeProject(bool askIfThere)
             m_projects->closeCurrent();
             if (m_projects->openRoots().contains(folder))
                 return; // the person kept it open
+            // Its backend goes on the next turn of the event loop; then the folder can go.
+            QTimer::singleShot(0, this, [this] { makePracticeProject(); });
+            return;
         }
-        // Only ever a folder GitEase marked as its practice project.
-        if (!core::PracticeProject::isPractice(folder) || !QDir(folder).removeRecursively()) {
+        m_recentRepos.remove(folder);
+        if (!core::PracticeProject::discard(folder)) {
             QMessageBox::warning(this, core::L(QStringLiteral("tutorial.name")), core::L(QStringLiteral("tutorial.makeFailed")));
             return;
         }
@@ -623,8 +615,19 @@ void MainWindow::makePracticeProject(bool askIfThere)
         for (int number = 2; QFileInfo::exists(folder); ++number)
             folder = first + QLatin1Char(' ') + QString::number(number);
     }
-    whenSucceeded(this, m_backend->makePracticeProject(*project, folder, core::PracticeProject::onlineFolder()),
+    whenSucceeded(this, m_backend->makePracticeProject(*project, folder, core::PracticeProject::onlineFolder(), true),
                   [this, folder] { openTutorialProject(folder); });
+}
+
+void MainWindow::discardPractice(const QString &root, int tries)
+{
+    m_recentRepos.remove(root);
+    m_welcomePage->setRecentProjects(m_recentRepos.existingProjects());
+    // After the tab's backend, which goes later, has stopped its git.
+    QTimer::singleShot(300, this, [this, root, tries] {
+        if (!core::PracticeProject::discard(root) && tries > 1)
+            discardPractice(root, tries - 1);
+    });
 }
 
 void MainWindow::openTutorialProject(const QString &folder)
@@ -662,8 +665,17 @@ void MainWindow::finishOnboarding()
 
 void MainWindow::restoreProjects(const QStringList &roots, int active)
 {
-    if (m_projects)
-        m_projects->restore(roots, active);
+    if (!m_projects)
+        return;
+    // A practice project left open when GitEase quit is deleted rather than opened without its tutorial.
+    QStringList kept;
+    for (const QString &root : roots) {
+        if (core::PracticeProject::isPractice(root))
+            discardPractice(QDir::cleanPath(root));
+        else
+            kept.append(root);
+    }
+    m_projects->restore(kept, kept.size() == roots.size() ? active : 0);
 }
 
 app::WindowState MainWindow::windowState() const

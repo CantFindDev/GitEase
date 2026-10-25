@@ -30,6 +30,7 @@ struct TourFacts {
     int chosenPlace = -1;    ///< the snapshot whose page is on screen, 0 the newest of the version; -1 none
     bool anchorShown = false; ///< the control the step's `value` names is on screen
     bool filled = false;     ///< the control the step's `value` names holds something: words, a choice
+    bool filledOther = false; ///< that control holds something, but not the words or choice the step asks for
     int clicks = 0;          ///< clicks on the controls the step points at since it started
     int notes = 0;           ///< notes on the version's snapshots
 
@@ -45,8 +46,11 @@ enum class TourCondition {
     FileShown,       ///< the Content Viewer shows the file `value` (a path ending)
     AnchorShown,     ///< the control `value` came on screen, a dialog's field for one
     Filled,          ///< the control `value` holds something: a title written, a name, a choice made
+    FilledOther,     ///< the control `value` holds something other than what the step asks for: for hints
     Clicked,         ///< one of the controls the step points at was clicked
     PinChanged,      ///< the Content Viewer was pinned or unpinned
+    ViewerFloats,    ///< the Content Viewer floats over the window (not pinned)
+    ViewerClosed,    ///< the Content Viewer shows no file any more (its close was pressed)
     ChosenOlder,     ///< a snapshot older than the newest one is on screen
     LatestChosen,    ///< the newest snapshot is on screen: for hints, "pick an older one"
     ChosenRewindable,///< an older snapshot is on screen whose later ones are all on this computer alone
@@ -93,6 +97,10 @@ struct TourStep {
     QString face;               ///< the mascot face shown until capybara_<id>.svg exists (docs/capybara_expressions.md)
     QString returnTo;           ///< for a step in a dialog or popup: the step that opens it, gone back to when it was closed
     bool typed = false;         ///< the control `value` names must hold exactly tutorial.step.<id>.type, not just anything
+    bool explore = false;       ///< a step with no done whose controls take dragging and the wheel, never a click that acts
+    int choose = -1;            ///< the snapshot the tutorial picks itself as the step starts, 0 the newest; -1 none
+    bool autoType = false;      ///< the tutorial types those words into that control itself (implies `typed`)
+    QStringList locked;         ///< fields that can't be changed during the step, an autoType step's own among them
 };
 
 /// The tutorial's chapters and steps, read from resources/tutorial/tour.json, and the pure rules

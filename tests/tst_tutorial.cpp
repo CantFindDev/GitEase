@@ -107,6 +107,43 @@ private slots:
         QVERIFY(!Tour::typedRight(QString(), QString()));
     }
 
+    void theTutorialWritesSomeWordsItself()
+    {
+        const std::optional<Tour> tour = Tour::fromJson(R"({"chapters":[{"id":"a","steps":[
+            {"id":"write","done":"filled","value":"composer.title","autoType":true},
+            {"id":"pick","done":"filled","value":"composer.convention","type":true,"hintIf":"filledOther","lock":"composer.title"},
+            {"id":"save","done":"saved"}]}]})");
+        QVERIFY(tour);
+        const TourStep &write = tour->steps().at(0);
+        QVERIFY(write.autoType && write.typed); // the words it writes are still the ones the step waits for
+        QCOMPARE(write.locked, QStringList{QStringLiteral("composer.title")}); // nobody types over them
+        QCOMPARE(tour->steps().at(1).locked, QStringList{QStringLiteral("composer.title")});
+        QVERIFY(tour->steps().at(2).locked.isEmpty()); // given back once a step without the lock comes
+        // Writing by itself needs the field to write into.
+        QVERIFY(!Tour::fromJson(R"({"chapters":[{"id":"a","steps":[{"id":"x","done":"filled","autoType":true}]}]})"));
+
+        // A wrong choice is a hint, never done; the asked one is done.
+        TourFacts start = factsAt(QStringLiteral("one"));
+        TourFacts now = start;
+        now.filledOther = true;
+        QVERIFY(Tour::holds(TourCondition::FilledOther, start, now, 0));
+        QVERIFY(!Tour::holds(TourCondition::Filled, start, now, 0));
+        now.filledOther = false;
+        now.filled = true;
+        QVERIFY(!Tour::holds(TourCondition::FilledOther, start, now, 0));
+        QVERIFY(Tour::holds(TourCondition::Filled, start, now, 0));
+
+        // The shipped tour: the second save's title writes itself, then feat is picked, then Save.
+        const Tour shipped = Tour::shipped();
+        const int same = shipped.indexOf(QStringLiteral("sameFile"));
+        QVERIFY(same >= 0);
+        QVERIFY(shipped.steps().at(same).autoType);
+        QCOMPARE(shipped.steps().at(same + 1).value, QStringLiteral("composer.convention"));
+        QVERIFY(shipped.steps().at(same + 1).locked.contains(QStringLiteral("composer.title")));
+        QCOMPARE(Localization::instance().text(QStringLiteral("tutorial.step.sameFileKind.type")), QStringLiteral("feat"));
+        QCOMPARE(shipped.steps().at(same + 2).done, TourCondition::Saved);
+    }
+
     void aBrokenTourIsRefused()
     {
         QVERIFY(!Tour::fromJson("not json"));
@@ -334,7 +371,7 @@ private slots:
         const QString folder = QDir(place.path()).filePath(QStringLiteral("alıştırma projesi"));
         const QString online = QDir(place.path()).filePath(QStringLiteral("data/çevrimiçi.git"));
         GitService service(GitExecutable{TempRepo::gitPath(), m_platform.get()});
-        runOk(service.makePracticeProject(*project, folder, online));
+        runOk(service.makePracticeProject(*project, folder, online, true));
 
         QVERIFY(PracticeProject::isPractice(folder));
         QCOMPARE(gitIn(folder, {QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("origin/main")}).toInt(),
@@ -346,15 +383,15 @@ private slots:
         QCOMPARE(title.readAll(), QByteArray("The Lighthouse Keeper's Cat"));
 
         // Again into a used folder: refused. Again elsewhere: the online copy GitEase made is replaced.
-        const auto refused = track(service.makePracticeProject(*project, folder, online));
+        const auto refused = track(service.makePracticeProject(*project, folder, online, true));
         QTRY_VERIFY(refused->finished);
         QVERIFY(!refused->succeeded());
-        runOk(service.makePracticeProject(*project, QDir(place.path()).filePath(QStringLiteral("again")), online));
+        runOk(service.makePracticeProject(*project, QDir(place.path()).filePath(QStringLiteral("again")), online, true));
 
         // Never a folder GitEase didn't make.
         const QString someoneElses = QDir(place.path()).filePath(QStringLiteral("someone else's"));
         QVERIFY(QDir().mkpath(someoneElses));
-        const auto kept = track(service.makePracticeProject(*project, QDir(place.path()).filePath(QStringLiteral("third")), someoneElses));
+        const auto kept = track(service.makePracticeProject(*project, QDir(place.path()).filePath(QStringLiteral("third")), someoneElses, true));
         QTRY_VERIFY(kept->finished);
         QVERIFY(!kept->succeeded());
         QVERIFY(QFileInfo::exists(someoneElses));
@@ -368,7 +405,7 @@ private slots:
         const QString folder = QDir(place.path()).filePath(QStringLiteral("practice"));
         const QString online = QDir(place.path()).filePath(QStringLiteral("online.git"));
         GitService service(GitExecutable{TempRepo::gitPath(), m_platform.get()});
-        runOk(service.makePracticeProject(*project, folder, online));
+        runOk(service.makePracticeProject(*project, folder, online, true));
         gitIn(folder, {QStringLiteral("config"), QStringLiteral("user.name"), QStringLiteral("Learner")});
         gitIn(folder, {QStringLiteral("config"), QStringLiteral("user.email"), QStringLiteral("learner@example.com")});
         runOk(service.openRepository(folder));

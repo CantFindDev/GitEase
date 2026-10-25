@@ -121,6 +121,8 @@ signals:
     void currentProjectChanged(gitease::core::IGitBackend *backend);
     void projectOpened(const QString &root);
     void lastTabClosed();
+    /// The project at `root` was closed and its tab is gone.
+    void projectClosed(const QString &root);
     /// The last tab was dragged into another window: this strip, and its window, have nothing left.
     void emptied();
     /// Tab `index` was dropped away from every GitEase window: it wants a window of its own whose

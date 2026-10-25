@@ -265,6 +265,7 @@ RegionSplit::RegionSplit(const QString &screen, QWidget *fixedRegion, QWidget *m
 
     m_pin = new IconButton(QStringLiteral("pin"), core::L(QStringLiteral("layout.pin")), m_movable);
     markTourAnchor(m_pin, QStringLiteral("viewer.pin"));
+    markTourAnchor(m_movable, QStringLiteral("viewer.frame"));
     m_pin->setCheckable(true);
     m_pin->setChecked(true);
     connect(m_pin, &QToolButton::clicked, this, [](bool pinned) { RegionLayouts::instance().setViewerPinned(pinned); });
@@ -547,6 +548,9 @@ bool RegionSplit::eventFilter(QObject *watched, QEvent *event)
     if (event->type() == QEvent::MouseButtonPress && watched->isWidgetType() && m_float->isVisible()) {
         auto *widget = static_cast<QWidget *>(watched);
         bool keep = widget->window() != window() || widget == m_float || m_float->isAncestorOf(widget);
+        // Something floating over the window rather than part of it (the tutorial's bubble) keeps it open too.
+        for (QWidget *parent = widget; parent && !keep; parent = parent->parentWidget())
+            keep = parent->property("giteaseFloatsOver").toBool();
         for (QAbstractItemView *list : std::as_const(m_lists)) {
             if (widget == list->viewport())
                 keep = keep || isFile(list->indexAt(static_cast<QMouseEvent *>(event)->position().toPoint()));

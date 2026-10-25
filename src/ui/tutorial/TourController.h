@@ -8,6 +8,7 @@
 #include <QPointer>
 
 class QAction;
+class QLineEdit;
 class QTimer;
 
 namespace gitease::core {
@@ -18,6 +19,7 @@ namespace gitease::ui {
 
 class RepositoryPage;
 class TourOverlay;
+class TypeOut;
 
 /// Runs the tutorial (docs/07, Tutorial): shows each step over the window, moves on when the person
 /// did what it asks (core::Tour), does the step's own part (the pretend teammate's saves, the changes it
@@ -72,8 +74,13 @@ private:
     QList<QWidget *> currentTargets() const;
     /// The words step `step` asks to be typed, or empty when it takes any.
     QString wantedText(const core::TourStep &step) const;
-    /// The step's words as rich text, the words to type (wantedText) standing out in them.
+    /// The step's words, with the words to type (wantedText) in their place.
     QString bodyText(const core::TourStep &step) const;
+    /// The step's words are shown: an autoType step starts writing its words into its field.
+    void onReady();
+    /// Makes the step's locked fields read-only, again if something else (saving) let one go, and gives
+    /// back the ones the step no longer holds; `keep` false gives back every one.
+    void updateLocks(bool keep = true);
     /// Puts the rails on or takes them off: the event filter and the window's menus.
     void setRails(bool on);
 
@@ -97,6 +104,13 @@ private:
     QElapsedTimer m_missing; ///< how long the step's dialog or popup has been closed, for returnTo
     bool m_rails = false;
     QList<QPointer<QAction>> m_menus; ///< the window's menus, switched off while the rails are on
+    TypeOut *m_fieldTyping; ///< writes an autoType step's words into its field
+    /// A field the tutorial holds read-only, and whether it was read-only before.
+    struct Lock {
+        QPointer<QLineEdit> field;
+        bool wasReadOnly = false;
+    };
+    QList<Lock> m_locks;
 };
 
 } // namespace gitease::ui

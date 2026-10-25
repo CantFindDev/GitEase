@@ -1,11 +1,11 @@
-# Going back to an old snapshot
+# Viewing an old snapshot
 
-**Going back** puts your whole project folder as it was at an earlier snapshot, so you can open the files and
+**Viewing an old snapshot** puts your whole project folder as it was at an earlier snapshot, so you can open the files and
 look around. Nothing is changed or lost: your newest work stays where it was.
 
 ## How
 
-Pick a snapshot and press **Go back to this snapshot**. A notice at the top says you went back in time. Your
+Pick a snapshot and press **View this snapshot**. A notice at the top says you are viewing an old snapshot. Your
 unsaved work is put aside automatically and comes back when you return.
 
 ![Looking back at the first snapshot: Return to latest is one click away.](images/going-back.png)

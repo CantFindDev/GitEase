@@ -211,6 +211,7 @@
     "elevation.popup.shadowOffsetY": "number",
     "elevation.popup.shadowAlpha": "number",
     "elevation.tour.scrimAlpha": "number",
+    "elevation.tour.ringWidth": "number",
     "size.note.accent": "number",
     "size.note.indent": "number",
     "size.note.avatar": "number",

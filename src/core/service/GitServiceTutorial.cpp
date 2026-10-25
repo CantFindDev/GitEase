@@ -68,7 +68,8 @@ bool writeChange(const QString &root, const PracticeChange &change)
 
 } // namespace
 
-GitOperation *GitService::makePracticeProject(const PracticeProject &project, const QString &folder, const QString &onlineFolder)
+GitOperation *GitService::makePracticeProject(const PracticeProject &project, const QString &folder, const QString &onlineFolder,
+                                              bool practice)
 {
     const QString description = L(QStringLiteral("operation.makingPracticeProject"));
     const QFileInfo target(folder);
@@ -128,8 +129,8 @@ GitOperation *GitService::makePracticeProject(const PracticeProject &project, co
                                                  QStringLiteral("refs/heads/*:refs/heads/*")}));
     operation->addCommand(writeCommand(target.absolutePath(), {QStringLiteral("clone"), QStringLiteral("-q"), QStringLiteral("--"),
                                                                onlineFolder, target.absoluteFilePath()}));
-    operation->addAction([folder](ScriptedGitOperation &self) {
-        if (!writeFile(folder, QStringLiteral(".git/gitease/practice"), QByteArrayLiteral("1\n")))
+    operation->addAction([folder, practice](ScriptedGitOperation &self) {
+        if (practice && !writeFile(folder, QStringLiteral(".git/gitease/practice"), QByteArrayLiteral("1\n")))
             self.failWith(blocked(QStringLiteral("guard_downloadFolderNotCreated")));
     });
     // Holds the building folder until the end; it goes with its last owner.

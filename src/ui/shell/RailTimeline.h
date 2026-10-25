@@ -172,6 +172,8 @@ public:
     core::Snapshot latestSnapshot() const;
     /// Where snapshot `snapshotId` stands in this version's history, 0 the newest; -1 when it isn't in it.
     int snapshotPlace(const QString &snapshotId) const;
+    /// The id of the snapshot at `place` counted as snapshotPlace() does, or empty.
+    QString snapshotAtPlace(int place) const;
     /// The email behind a note's userId, when its writer saved a snapshot in this history.
     QString emailForUserId(const QString &userId) const { return m_model->emailForUserId(userId); }
 

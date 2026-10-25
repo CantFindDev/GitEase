@@ -6,23 +6,72 @@
 #include "ui/components/Paint.h"
 #include "ui/theme/Mascot.h"
 #include "ui/theme/Theme.h"
+#include "ui/tutorial/TypeOut.h"
 
 #include <QApplication>
+#include <QEasingCurve>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gitease::ui {
 namespace {
 
 /// The bubble's text column, at most this wide (at scale 1); dialog-like widths may stay literals.
 constexpr int kBubbleWidth = 380;
+/// How long the spotlight takes to glide from one step's controls to the next one's.
+constexpr int kGlideMs = 300;
+
+/// `value` on the pixel grid of a screen with `ratio` device pixels to a point, so edges land on whole pixels.
+qreal onGrid(qreal value, qreal ratio)
+{
+    return std::round(value * ratio) / ratio;
+}
+
+/// `rect` with its edges on the pixel grid of a screen with `ratio` device pixels to a point.
+QRectF onGrid(const QRectF &rect, qreal ratio)
+{
+    return QRectF(QPointF(onGrid(rect.left(), ratio), onGrid(rect.top(), ratio)),
+                  QPointF(onGrid(rect.right(), ratio), onGrid(rect.bottom(), ratio)));
+}
+
+/// The ring's colour: the inverse of the theme's own background, so it stands out on every theme, the
+/// shipped ones and any made in the theme editor.
+QColor ringColor()
+{
+    const QColor base = themeColor(QStringLiteral("color.bg.base"));
+    return QColor(255 - base.red(), 255 - base.green(), 255 - base.blue());
+}
+
+/// The corner radius of a hole's outer edge: the controls' own radius plus the ring, so the ring's inner
+/// edge follows the controls' corners.
+qreal outerRadius(int ring)
+{
+    return themeRadius(QStringLiteral("md")) + ring;
+}
+
+/// Strokes the ring inside `outer` (already on the pixel grid) with `painter`, `ring` wide: the pen runs
+/// half its width inside the edge, so neither side of it is cut off.
+void strokeRing(QPainter &painter, const QRectF &outer, qreal ring)
+{
+    const qreal half = ring / 2.0;
+    const qreal radius = std::max<qreal>(0, outerRadius(int(std::lround(ring))) - half);
+    QPainterPath path;
+    path.addRoundedRect(outer.adjusted(half, half, -half, -half), radius, radius);
+    QPen pen(ringColor(), ring);
+    pen.setJoinStyle(Qt::RoundJoin);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawPath(path);
+}
 
 /// The bubble's card: a raised panel with its shadow, like a popup.
 class BubbleSurface final : public QWidget {
@@ -75,9 +124,9 @@ public:
     {
         if (!m_target)
             return;
-        const int pad = themeSpace(QStringLiteral("xs"));
+        const int pad = themeSpace(QStringLiteral("xs")) / 2 + m_ring;
         const QRect area(m_target->mapTo(parentWidget(), QPoint(0, 0)), m_target->size());
-        const QRect wanted = area.adjusted(-pad - m_ring, -pad - m_ring, pad + m_ring, pad + m_ring);
+        const QRect wanted = area.adjusted(-pad, -pad, pad, pad);
         if (geometry() != wanted)
             setGeometry(wanted);
         raise();
@@ -86,16 +135,13 @@ public:
     QWidget *target() const { return m_target; }
 
 protected:
-    /// Paints the ring, in the inverse of the theme's background like the overlay's.
+    /// Paints the ring, like the overlay's.
     void paintEvent(QPaintEvent *) override
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        const QColor base = themeColor(QStringLiteral("color.bg.base"));
-        QPen pen(QColor(255 - base.red(), 255 - base.green(), 255 - base.blue()), m_ring);
-        painter.setPen(pen);
-        const qreal radius = themeRadius(QStringLiteral("md"));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(m_ring / 2.0, m_ring / 2.0, -m_ring / 2.0, -m_ring / 2.0), radius, radius);
+        const qreal ratio = devicePixelRatioF();
+        strokeRing(painter, onGrid(QRectF(rect()), ratio), std::max(1.0 / ratio, onGrid(m_ring, ratio)));
     }
 
 private:
@@ -107,12 +153,42 @@ private:
 
 TourOverlay::TourOverlay(QWidget *window)
     : QWidget(window)
+    , m_glide(new QVariantAnimation(this))
+    , m_typing(new TypeOut(this))
     , m_bubble(new BubbleSurface(this))
 {
     // See-through: only the dimming is painted, never a background of its own.
     setAttribute(Qt::WA_TranslucentBackground);
+    // Over the window, not part of it: a click on the bubble leaves the floating Content Viewer open.
+    setProperty("giteaseFloatsOver", true);
     window->installEventFilter(this);
     setGeometry(window->rect());
+
+    m_glide->setDuration(kGlideMs);
+    m_glide->setEasingCurve(QEasingCurve::InOutCubic);
+    m_glide->setStartValue(0.0);
+    m_glide->setEndValue(1.0);
+    connect(m_glide, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        const qreal done = value.toReal();
+        m_holes.clear();
+        for (qsizetype index = 0; index < m_toHoles.size(); ++index) {
+            const QRectF &to = m_toHoles.at(index);
+            // A hole the last step didn't have grows out of its first one, or out of its own middle.
+            const QRectF from = index < m_fromHoles.size() ? m_fromHoles.at(index)
+                                : m_fromHoles.isEmpty()    ? QRectF(to.center(), QSizeF())
+                                                           : m_fromHoles.first();
+            m_holes.append(QRectF(from.left() + (to.left() - from.left()) * done, from.top() + (to.top() - from.top()) * done,
+                                  from.width() + (to.width() - from.width()) * done,
+                                  from.height() + (to.height() - from.height()) * done));
+        }
+        update();
+    });
+    connect(m_glide, &QVariantAnimation::finished, this, [this] {
+        m_holes = m_toHoles;
+        updateMask();
+        update();
+    });
+    connect(m_typing, &TypeOut::finished, this, &TourOverlay::becomeReady);
 
     const int margin = raisedPanelMargin() + themeSpace(QStringLiteral("lg"));
     auto *column = new QVBoxLayout(m_bubble);
@@ -135,7 +211,7 @@ TourOverlay::TourOverlay(QWidget *window)
     column->addLayout(top);
 
     m_body = makeLabel(m_bubble, QStringLiteral("md"), QStringLiteral("color.text.primary"));
-    m_body->setTextFormat(Qt::RichText); // the words to type stand out (TourController::refresh)
+    m_body->setTextFormat(Qt::RichText); // the words to type stand out (bodyHtml)
     m_hint = makeLabel(m_bubble, QStringLiteral("md"), QStringLiteral("color.accent.text"), true);
     m_waiting = makeLabel(m_bubble, QStringLiteral("sm"), QStringLiteral("color.text.muted"));
     m_waiting->setText(core::L(QStringLiteral("tutorial.waiting")));
@@ -155,6 +231,12 @@ TourOverlay::TourOverlay(QWidget *window)
     flow->addWidget(m_next);
     column->addSpacing(themeSpace(QStringLiteral("xs")));
     column->addWidget(buttons);
+
+    // A click on the bubble's words shows the rest of them at once.
+    for (QWidget *part : {static_cast<QWidget *>(m_bubble), static_cast<QWidget *>(m_mascot), static_cast<QWidget *>(m_place),
+                          static_cast<QWidget *>(m_title), static_cast<QWidget *>(m_body), static_cast<QWidget *>(m_hint),
+                          static_cast<QWidget *>(m_waiting), buttons})
+        part->installEventFilter(this);
 
     connect(m_next, &QPushButton::clicked, this, &TourOverlay::nextRequested);
     connect(m_skip, &QPushButton::clicked, this, &TourOverlay::skipRequested);
@@ -194,30 +276,92 @@ void TourOverlay::show(const QList<QWidget *> &targets, const TourBubbleText &te
         }
     }
 
+    // A new step's words type out; the same step shown again (a hint, a dialog opening) keeps its place.
+    const bool newWords = text.place != m_place->text() || text.title != m_title->text() || text.body != m_bodyText
+                          || text.emphasis != m_emphasis || text.elsewhere != m_elsewhere;
     m_place->setText(text.place);
     m_place->setVisible(!text.place.isEmpty());
     m_title->setText(text.title);
-    m_body->setText(text.body);
     m_hint->setText(text.hint);
     m_hint->setVisible(!text.hint.isEmpty() && !text.elsewhere);
     if (!text.mascot.isNull())
         m_mascot->setPixmap(text.mascot);
     m_waiting->setVisible(text.waiting && !text.elsewhere);
     m_practice->setVisible(text.elsewhere);
-    // A step that waits for something to be done moves on only by doing it: Next would leave the
-    // person a step ahead of a window that never changed. Skip tutorial stays the way out.
-    m_next->setVisible(!text.elsewhere && !text.waiting);
     m_next->setText(core::L(text.last ? QStringLiteral("tutorial.finish") : QStringLiteral("tutorial.next")));
 
     m_elsewhere = text.elsewhere;
     m_lookOnly = text.lookOnly;
-    m_holes.clear();
-    m_bubbleRect = QRect();
+    // A step that waits for something to be done moves on only by doing it: Next would leave the
+    // person a step ahead of a window that never changed. Skip tutorial stays the way out.
+    m_nextWanted = !text.elsewhere && !text.waiting;
+    if (newWords) {
+        m_bodyText = text.body;
+        m_emphasis = text.emphasis;
+        m_ready = false;
+        m_glideNext = true;
+        m_next->setVisible(false);
+        m_typing->start(m_bodyText, [this](const QString &shown) { m_body->setText(bodyHtml(shown.size())); });
+    } else {
+        m_next->setVisible(m_ready && m_nextWanted);
+    }
     QWidget::show();
     raise();
     follow();
+}
+
+bool TourOverlay::isTyping() const
+{
+    return m_typing->isRunning();
+}
+
+void TourOverlay::finishTyping()
+{
+    m_typing->finish();
+}
+
+void TourOverlay::becomeReady()
+{
+    m_ready = true;
+    m_next->setVisible(m_nextWanted);
     if (m_next->isVisible())
         m_next->setFocus(Qt::OtherFocusReason);
+    follow();
+    emit ready();
+}
+
+QString TourOverlay::bodyHtml(qsizetype shown) const
+{
+    // Everything escaped; the words to stand out in bold in the accent colour; what isn't typed yet
+    // there but unseen, so the lines break where they will at the end.
+    const qsizetype from = m_emphasis.isEmpty() ? -1 : m_bodyText.indexOf(m_emphasis);
+    const qsizetype to = from < 0 ? -1 : from + m_emphasis.size();
+    const QString accent = themeColor(QStringLiteral("color.accent.text")).name();
+    QString html;
+    const auto add = [&](qsizetype start, qsizetype end, bool seen) {
+        if (end <= start)
+            return;
+        QString part = m_bodyText.mid(start, end - start).toHtmlEscaped();
+        part.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
+        const bool strong = from >= 0 && start >= from && end <= to;
+        QString style;
+        if (strong && seen)
+            style = QStringLiteral("color:%1").arg(accent);
+        else if (!seen)
+            style = QStringLiteral("color:transparent");
+        if (strong)
+            part = QStringLiteral("<b>%1</b>").arg(part);
+        html += style.isEmpty() ? part : QStringLiteral("<span style=\"%1\">%2</span>").arg(style, part);
+    };
+    // The text in pieces at the emphasis's edges and at `shown`: each piece is one look.
+    QList<qsizetype> cuts{0, m_bodyText.size(), std::clamp<qsizetype>(shown, 0, m_bodyText.size())};
+    if (from >= 0)
+        cuts << from << to;
+    std::sort(cuts.begin(), cuts.end());
+    cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+    for (qsizetype index = 0; index + 1 < cuts.size(); ++index)
+        add(cuts.at(index), cuts.at(index + 1), cuts.at(index + 1) <= shown);
+    return html;
 }
 
 void TourOverlay::follow()
@@ -227,30 +371,62 @@ void TourOverlay::follow()
     if (geometry() != parentWidget()->rect())
         setGeometry(parentWidget()->rect());
     raise();
-    const QList<QRect> holes = holeRects();
+    const QList<QRect> wanted = holeRects();
     ringForeignTargets();
-    placeBubble(holes, openWindows());
-    const QRect bubble = m_bubble->geometry();
-    if (holes == m_holes && bubble == m_bubbleRect)
+    // The spotlight glides to a new step's controls while its words type out; they open once shown.
+    placeBubble(wanted, openWindows());
+    QList<QRectF> holes;
+    for (const QRect &hole : wanted)
+        holes.append(QRectF(hole));
+    if (m_glideNext) {
+        m_glideNext = false;
+        glideTo(holes);
+    } else if (m_glide->state() == QAbstractAnimation::Running) {
+        m_toHoles = holes; // the controls moved on the way: the glide ends where they are now
+    } else if (holes != m_holes) {
+        m_holes = holes;
+        update();
+    }
+    updateMask();
+}
+
+void TourOverlay::glideTo(const QList<QRectF> &holes)
+{
+    m_glide->stop();
+    m_fromHoles = m_holes;
+    m_toHoles = holes;
+    if (m_fromHoles == m_toHoles || m_elsewhere) {
+        m_holes = m_toHoles;
+        update();
         return;
-    m_holes = holes;
-    m_bubbleRect = bubble;
-    // Clicks reach the window only through the holes; the bubble stays clickable even over one.
-    // Away from the practice project only the bubble is there, so other projects stay usable.
-    // The hole's outer edge, as wide as the ring, stays the overlay's own so the ring can be drawn there.
+    }
+    m_glide->start();
+}
+
+void TourOverlay::updateMask()
+{
+    // Clicks reach the window only through the holes, once the words are shown and the spotlight got
+    // there; the bubble stays clickable even over one. Away from the practice project only the bubble is
+    // there, so other projects stay usable. The hole's edge, a pixel past the ring, stays the overlay's
+    // own: a mask is cut in whole pixels, and there it never meets the ring's smoothed edge.
     QRegion held(m_elsewhere ? QRect() : rect());
-    const int ring = ringWidth();
-    for (const QRect &hole : m_lookOnly ? QList<QRect>() : holes)
-        held -= QRegion(holeShape(hole.adjusted(ring, ring, -ring, -ring)).toFillPolygon().toPolygon());
-    setMask(held | QRegion(bubble));
+    const bool open = m_ready && !m_lookOnly && m_glide->state() != QAbstractAnimation::Running;
+    const int inset = ringWidth() + 1;
+    for (const QRectF &hole : open ? m_holes : QList<QRectF>())
+        held -= QRegion(holeShape(hole.adjusted(inset, inset, -inset, -inset)).toFillPolygon().toPolygon());
+    held |= QRegion(m_bubble->geometry());
+    if (held == m_mask)
+        return;
+    m_mask = held;
+    setMask(held);
     update();
 }
 
-QPainterPath TourOverlay::holeShape(const QRect &hole)
+QPainterPath TourOverlay::holeShape(const QRectF &hole) const
 {
     QPainterPath shape;
-    const qreal radius = themeRadius(QStringLiteral("md"));
-    shape.addRoundedRect(QRectF(hole), radius, radius);
+    const qreal radius = std::max<qreal>(0, std::min({outerRadius(ringWidth()), hole.width() / 2, hole.height() / 2}));
+    shape.addRoundedRect(onGrid(hole, devicePixelRatioF()), radius, radius);
     return shape;
 }
 
@@ -264,30 +440,35 @@ void TourOverlay::paintEvent(QPaintEvent *)
     scrim.setAlphaF(float(Theme::instance().alpha(QStringLiteral("elevation.tour.scrimAlpha"), 0.6)));
     QPainterPath shade;
     shade.addRect(QRectF(rect()));
-    for (const QRect &hole : std::as_const(m_holes))
+    for (const QRectF &hole : std::as_const(m_holes))
         shade = shade.subtracted(holeShape(hole));
     painter.fillPath(shade, scrim);
-    // The ring runs round the inside of the hole in the inverse of the theme's own background, so it
-    // stands out on every theme, the shipped ones and any made in the theme editor.
-    const int ring = ringWidth();
-    const QColor base = themeColor(QStringLiteral("color.bg.base"));
-    const QColor inverse(255 - base.red(), 255 - base.green(), 255 - base.blue());
-    for (const QRect &hole : std::as_const(m_holes)) {
-        const QPainterPath band = holeShape(hole).subtracted(holeShape(hole.adjusted(ring, ring, -ring, -ring)));
-        painter.fillPath(band, inverse);
+    // The ring runs round the inside of each hole, on whole device pixels at every scale.
+    const qreal ratio = devicePixelRatioF();
+    const qreal ring = std::max(1.0 / ratio, onGrid(ringWidth(), ratio));
+    for (const QRectF &hole : std::as_const(m_holes)) {
+        if (hole.width() > 2 * ring && hole.height() > 2 * ring)
+            strokeRing(painter, onGrid(hole, ratio), ring);
     }
 }
 
 int TourOverlay::ringWidth()
 {
-    return std::max(2, themeSpace(QStringLiteral("xs")) / 2);
+    return std::max(1, Theme::instance().number(QStringLiteral("elevation.tour.ringWidth"), 3));
 }
 
 bool TourOverlay::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event->type() == QEvent::MouseButtonPress && watched != parentWidget() && isTyping()) {
+        auto *widget = qobject_cast<QWidget *>(watched);
+        if (widget && (widget == m_bubble || m_bubble->isAncestorOf(widget))) {
+            finishTyping();
+            return true;
+        }
+    }
     switch (event->type()) {
     case QEvent::MouseButtonRelease:
-        if (watched != parentWidget())
+        if (watched != parentWidget() && !m_bubble->isAncestorOf(qobject_cast<QWidget *>(watched)) && watched != m_bubble)
             emit targetClicked();
         break;
     case QEvent::Resize:
@@ -313,12 +494,14 @@ bool TourOverlay::eventFilter(QObject *watched, QEvent *event)
 QList<QRect> TourOverlay::holeRects() const
 {
     QList<QRect> holes;
-    const int pad = themeSpace(QStringLiteral("xs"));
+    // Room between the control and the ring's inner edge, then the ring.
+    const int pad = themeSpace(QStringLiteral("xs")) / 2 + ringWidth();
+    const int edge = themeSpace(QStringLiteral("xs"));
     for (const QPointer<QWidget> &target : m_targets) {
         if (!target || !target->isVisible() || target->window() != window())
             continue;
         const QRect area(target->mapTo(parentWidget(), QPoint(0, 0)), target->size());
-        const QRect hole = area.adjusted(-pad, -pad, pad, pad).intersected(rect().adjusted(pad, pad, -pad, -pad));
+        const QRect hole = area.adjusted(-pad, -pad, pad, pad).intersected(rect().adjusted(edge, edge, -edge, -edge));
         if (!hole.isEmpty())
             holes.append(hole);
     }

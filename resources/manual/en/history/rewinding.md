@@ -9,7 +9,7 @@ with one more snapshot.
 ## How
 
 Pick the snapshot to carry on from and press **Rewind to here…**, then **Rewind**. While you are looking at
-an old snapshot (see [Going back to an old snapshot](topic:history/going-back)) the notice at the top has the
+an old snapshot (see [Viewing an old snapshot](topic:history/going-back)) the notice at the top has the
 same button.
 
 ## Nothing is thrown away

@@ -598,6 +598,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     markTourAnchor(m_tabBar->card(HelpTab), QStringLiteral("rail.help"));
     markTourAnchor(m_history, QStringLiteral("history.panel"));
     markTourAnchor(m_allVersions, QStringLiteral("allVersions.view"));
+    markTourAnchor(m_activity, QStringLiteral("activity.view"));
     markTourAnchor(m_help, QStringLiteral("help.view"));
     markTourAnchor(m_putAside, QStringLiteral("putAside.view"));
     markTourAnchor(m_decisionNotice, QStringLiteral("notice.decision"));
@@ -965,6 +966,17 @@ void RepositoryPage::showSection(const QString &name)
     } else if (name == QLatin1String("putAside")) {
         m_tabBar->setCurrentIndex(PutAsideTab);
     }
+}
+
+bool RepositoryPage::chooseSnapshotPlace(int place)
+{
+    const QString id = m_timeline->snapshotAtPlace(place);
+    if (id.isEmpty())
+        return false;
+    m_timeline->selectSnapshot(id);
+    m_history->showSnapshotById(id);
+    m_tabBar->setCurrentIndex(HistoryTab);
+    return true;
 }
 
 int RepositoryPage::chosenSnapshotPlace() const

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -45,6 +46,9 @@ struct PracticeProject {
 
     /// Reads the project; nullopt when the file is broken or has no history.
     static std::optional<PracticeProject> fromJson(const QByteArray &json);
+    /// Reads a made-up history written as practice.json's "history"; nullopt when a snapshot is broken,
+    /// the history is empty or doesn't start on main.
+    static std::optional<QList<PracticeSnapshot>> historyFromJson(const QJsonArray &history);
     /// The project in `language`, or English when that language has none.
     static std::optional<PracticeProject> shipped(const QString &language);
 
@@ -57,6 +61,9 @@ struct PracticeProject {
     static void setFolders(const QString &folder, const QString &online);
     /// Whether `folder` is a practice project GitEase made (the mark in its <git dir>/gitease/).
     static bool isPractice(const QString &folder);
+    /// Deletes the practice project at `folder` and its online copy, only when GitEase marked them as its
+    /// own; false when something marked couldn't be deleted (a file still open), so it can be tried again.
+    static bool discard(const QString &folder);
     /// `content` with `line` added as its last line.
     static QByteArray withLineAdded(const QByteArray &content, const QByteArray &line);
 };

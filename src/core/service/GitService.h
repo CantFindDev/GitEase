@@ -143,7 +143,7 @@ public:
 
     GitOperation *cloneProject(const QString &url, const QString &folder) override;
     GitOperation *makePracticeProject(const PracticeProject &project, const QString &folder,
-                                      const QString &onlineFolder) override;
+                                      const QString &onlineFolder, bool practice) override;
     GitOperation *saveAsPracticeTeammate(const PracticeProject &project, const PracticeChange &change,
                                          const QString &onlineFolder) override;
     GitOperation *changePracticeFile(const PracticeChange &change) override;

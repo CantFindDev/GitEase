@@ -139,7 +139,11 @@ private:
     TourController *makeTour(const core::PracticeProject &project);
     /// Makes the practice project and opens it; one already there is opened as it is, or with
     /// `askIfThere` the person chooses between going on in it and a fresh one.
-    void makePracticeProject(bool askIfThere);
+    /// Makes a fresh practice project, deleting the one there first, and starts the tutorial in it.
+    void makePracticeProject();
+    /// Takes the practice project at `root` off the recent list and deletes it with its online copy,
+    /// once its tab and backend are gone; tried again a moment later while a file is still open.
+    void discardPractice(const QString &root, int tries = 3);
 
     const platform::IPlatform &m_platform;
     app::AppSettings &m_settings;

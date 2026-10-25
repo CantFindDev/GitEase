@@ -15,7 +15,7 @@ Click a file to see exactly what changed in it in the [Content Viewer](topic:vie
 
 ## What you can do
 
-- **Go back to it** — see the whole project as it was. See [Going back to an old snapshot](topic:history/going-back).
+- **View this snapshot** — see the whole project as it was. See [Viewing an old snapshot](topic:history/going-back).
 - **Start a new version from here…** — try something different starting at this point.
 - **Undo this snapshot…** — make a new snapshot that takes its changes away. See
   [Undoing a snapshot](topic:history/undoing-a-snapshot).

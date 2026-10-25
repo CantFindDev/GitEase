@@ -355,7 +355,8 @@
       "shadowAlpha": 0.15
     },
     "tour": {
-      "scrimAlpha": 0.45
+      "scrimAlpha": 0.45,
+      "ringWidth": 3
     }
   }
 }

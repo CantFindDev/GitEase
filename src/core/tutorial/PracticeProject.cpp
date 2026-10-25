@@ -73,7 +73,28 @@ std::optional<PracticeProject> PracticeProject::fromJson(const QByteArray &json)
         return std::nullopt;
     const QJsonObject root = document.object();
     PracticeProject project;
-    for (const QJsonValue &value : root.value(QStringLiteral("history")).toArray()) {
+    const std::optional<QList<PracticeSnapshot>> history = historyFromJson(root.value(QStringLiteral("history")).toArray());
+    if (!history)
+        return std::nullopt;
+    project.history = *history;
+    project.teammate = personFrom(root.value(QStringLiteral("teammate")).toObject());
+    project.teammateStory = changeFrom(root.value(QStringLiteral("teammateStory")).toObject());
+    project.teammateTitle = changeFrom(root.value(QStringLiteral("teammateTitle")).toObject());
+    const QJsonArray forMe = root.value(QStringLiteral("forMe")).toArray();
+    for (const QJsonValue &value : forMe) {
+        const PracticeChange change = changeFrom(value.toObject());
+        if (!change.path.isEmpty())
+            project.forMe.insert(change.path, change);
+    }
+    if (project.teammate.email.isEmpty() || project.teammateStory.path.isEmpty() || project.teammateTitle.path.isEmpty())
+        return std::nullopt;
+    return project;
+}
+
+std::optional<QList<PracticeSnapshot>> PracticeProject::historyFromJson(const QJsonArray &history)
+{
+    QList<PracticeSnapshot> snapshots;
+    for (const QJsonValue &value : history) {
         const QJsonObject object = value.toObject();
         PracticeSnapshot snapshot;
         snapshot.author = personFrom(object.value(QStringLiteral("author")).toObject());
@@ -89,22 +110,11 @@ std::optional<PracticeProject> PracticeProject::fromJson(const QByteArray &json)
         }
         if (snapshot.title.isEmpty() || snapshot.author.email.isEmpty() || snapshot.files.isEmpty())
             return std::nullopt;
-        project.history.append(snapshot);
+        snapshots.append(snapshot);
     }
-    if (project.history.isEmpty() || project.history.first().version != QLatin1String("main"))
+    if (snapshots.isEmpty() || snapshots.first().version != QLatin1String("main"))
         return std::nullopt;
-    project.teammate = personFrom(root.value(QStringLiteral("teammate")).toObject());
-    project.teammateStory = changeFrom(root.value(QStringLiteral("teammateStory")).toObject());
-    project.teammateTitle = changeFrom(root.value(QStringLiteral("teammateTitle")).toObject());
-    const QJsonArray forMe = root.value(QStringLiteral("forMe")).toArray();
-    for (const QJsonValue &value : forMe) {
-        const PracticeChange change = changeFrom(value.toObject());
-        if (!change.path.isEmpty())
-            project.forMe.insert(change.path, change);
-    }
-    if (project.teammate.email.isEmpty() || project.teammateStory.path.isEmpty() || project.teammateTitle.path.isEmpty())
-        return std::nullopt;
-    return project;
+    return snapshots;
 }
 
 std::optional<PracticeProject> PracticeProject::shipped(const QString &language)
@@ -143,6 +153,18 @@ QString PracticeProject::onlineFolder()
 bool PracticeProject::isPractice(const QString &folder)
 {
     return QFileInfo::exists(QDir(folder).filePath(QStringLiteral(".git/gitease/practice")));
+}
+
+bool PracticeProject::discard(const QString &folder)
+{
+    bool gone = true;
+    if (isPractice(folder))
+        gone = QDir(folder).removeRecursively();
+    // The online copy carries its own mark (GitService::makePracticeProject); anything else there stays.
+    const QString online = onlineFolder();
+    if (QFileInfo::exists(QDir(online).filePath(QStringLiteral("gitease-practice"))))
+        gone = QDir(online).removeRecursively() && gone;
+    return gone;
 }
 
 QByteArray PracticeProject::withLineAdded(const QByteArray &content, const QByteArray &line)

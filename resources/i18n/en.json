@@ -212,7 +212,7 @@
     "saveFirstSnapshotChangedFilesAfter": "Save your first snapshot in \"Changed files\". After that you can make versions to try ideas.",
     "saveFirstSnapshotPublish": "Save your first snapshot, then you can publish it.",
     "showProjectsFilesFileManager": "Show this project's files in your file manager.",
-    "snapshotsUpOldOneWentBack": "Snapshots up to the old one you went back to",
+    "snapshotsUpOldOneWentBack": "Snapshots up to the old one you are viewing",
     "someFilesChangedTwoPlaces": "Some files were changed in two places.",
     "startNewVersion": "Start a new version",
     "startNewVersionMore": "Start a new version…",
@@ -231,8 +231,8 @@
     "versionIntoVersionMore": "\"{version}\" into \"{version2}\"…",
     "versionOnlyComputerFarUploadOthers": "This version is only on this computer so far. Upload it so others can see it.",
     "wantTryIdeaWithoutChangingVersion": "Want to try an idea without changing \"{version}\"? Click \"New version\". You can always come back to \"{version}\" with the list.",
-    "wentBackOldSnapshotFilesLook": "You went back to an old snapshot. Your files look exactly like they did back then. Nothing newer is lost.",
-    "wentBackTimePickVersionList": "You went back in time. Pick a version from the list to go back to it, or keep working from here as a new version.",
+    "wentBackOldSnapshotFilesLook": "You are viewing an old snapshot. Your files look exactly like they did back then. Nothing newer is lost.",
+    "wentBackTimePickVersionList": "You are viewing an old snapshot. Pick a version from the list to go back to it, or keep working from here as a new version.",
     "workKeptSafeLater": "Work kept safe for later",
     "youreLookingOldSnapshotReturnLatest": "You're looking at an old snapshot. Return to the latest first.",
     "youreNowWorkingNameUnsavedWork": "You're now working on \"{name}\". Your unsaved work from \"{previousVersion}\" is kept for when you come back.",
@@ -780,7 +780,7 @@
     "forgetMore": "Forget…",
     "giteaseSavesNewSnapshotNothingHistory": "GitEase saves this as a new snapshot, so nothing in your history is lost. Your current version of the file is backed up first.",
     "giteaseSavesNewSnapshotNothingHistoryFiles": "GitEase saves this as one new snapshot, so nothing in your history is lost. Your current versions of these files are backed up first.",
-    "goBackSnapshot": "Go back to this snapshot",
+    "goBackSnapshot": "View this snapshot",
     "grayVersionsDeletedAfterBeingBrought": "Gray: versions that were deleted after being brought in.",
     "madeVersionVersionBroughtLater": "Made in the version \"{version}\" and brought in later.",
     "makeFileLookExactlyLikeDidQuestion": "Make \"{file}\" look exactly like it did in \"{snapshot}\"?",
@@ -815,7 +815,7 @@
     "snapshotDidntChangeAnyFiles": "This snapshot didn't change any files",
     "snapshotSnapshots": "{snapshot} snapshots",
     "snapshotsIsntVersionYet": "1 of its snapshots isn't in \"{version}\" yet.",
-    "snapshotsUpOneWentBack": "Snapshots up to the one you went back to",
+    "snapshotsUpOneWentBack": "Snapshots up to the one you are viewing",
     "startNewVersion": "Start a new version",
     "fixWordingMore": "Fix the wording…",
     "fixOnlineWordingMore": "Fix the wording for everyone…",
@@ -4151,7 +4151,7 @@
       "saving": "Saving your work",
       "versions": "Versions",
       "aside": "Putting work aside",
-      "time": "Going back in time",
+      "time": "Old snapshots",
       "together": "Working together",
       "finish": "Help is always there"
     },
@@ -4160,12 +4160,6 @@
       "body": "Your project is open. The tutorial shows you around GitEase in a practice project of its own, so nothing in yours is touched. If not now, start it any time from Help → Start the tutorial….",
       "start": "Start the tutorial",
       "later": "Not now"
-    },
-    "start": {
-      "exists": "You have a practice project already",
-      "existsBody": "Go on in the one you have, or start again with a fresh copy. Starting again deletes the practice project at {folder}; nothing else is touched.",
-      "continue": "Go on in it",
-      "fresh": "Start again"
     },
     "step": {
       "practice": {
@@ -4182,16 +4176,44 @@
       },
       "allVersionsLook": {
         "title": "Reading the picture",
-        "body": "Each card is a snapshot and each coloured line a version."
+        "body": "Each card is a snapshot and each coloured line a version. Drag to look around and scroll to zoom, then press Next."
+      },
+      "activityOpen": {
+        "title": "Activity",
+        "body": "Press Activity."
+      },
+      "activityLook": {
+        "title": "Who did what",
+        "body": "Activity shows what everyone did lately, newest first."
+      },
+      "timelineBack": {
+        "title": "Back to the timeline",
+        "body": "Press Timeline."
       },
       "change": {
         "title": "Something changed",
-        "body": "The tutorial changed two files. Click story.txt in the list: the Content Viewer shows what changed."
+        "body": "The tutorial changed two files. Click story.txt in the list."
+      },
+      "viewerLook": {
+        "title": "The Content Viewer",
+        "body": "This is the Content Viewer: it shows what changed in the file you clicked. Green lines are new."
+      },
+      "viewerPin": {
+        "title": "Pin it",
+        "body": "Press the pin. Pinned, the Content Viewer stays beside the list instead of floating over it."
+      },
+      "viewerUnpin": {
+        "title": "Unpin it",
+        "body": "Press the pin again. Unpinned, it floats over the list and closes when you click elsewhere."
+      },
+      "viewerClose": {
+        "title": "Close it",
+        "body": "Press × at its top right to make room for the title."
       },
       "title": {
         "title": "Say what you did",
         "body": "Type “{text}” in the title field.",
-        "type": "Make the lighthouse blue"
+        "type": "My title"
       },
       "save": {
         "title": "Save a snapshot",
@@ -4204,7 +4226,7 @@
       "noteWrite": {
         "title": "Write the note",
         "body": "Type “{text}”.",
-        "type": "Does the blue read well at night?"
+        "type": "My note"
       },
       "notePost": {
         "title": "Add it",
@@ -4221,7 +4243,7 @@
       "versionName": {
         "title": "Name it",
         "body": "Type “{text}”.",
-        "type": "blue-lighthouse"
+        "type": "my-version"
       },
       "versionCreate": {
         "title": "Start it",
@@ -4247,27 +4269,17 @@
         "title": "Throw a change away",
         "body": "Click ideas.txt in the list. Then press Discard… and Discard changes."
       },
-      "goBackPick": {
-        "title": "Pick an older snapshot",
-        "body": "Click any snapshot below the newest one.",
-        "hint": "That's the newest snapshot. Pick one further down."
-      },
       "goBack": {
-        "title": "Go back in time",
-        "body": "Press Go back to this snapshot."
+        "title": "View an old snapshot",
+        "body": "The tutorial picked the snapshot before the newest. Press View this snapshot."
       },
       "returned": {
-        "title": "Come back",
+        "title": "Back to the newest",
         "body": "Press Return to latest in the bar at the top."
       },
-      "rewindPick": {
-        "title": "Rewinding",
-        "body": "Click the snapshot just below your own newest one.",
-        "hint": "Pick the snapshot just below your own newest one."
-      },
       "rewind": {
-        "title": "Rewind to here",
-        "body": "Press Rewind to here…, then Rewind."
+        "title": "Rewind for real",
+        "body": "Viewing only looks; rewinding moves your version back. The tutorial picked the snapshot before your newest. Press Rewind to here…, then Rewind."
       },
       "rewindUndo": {
         "title": "Undo is there",
@@ -4279,8 +4291,14 @@
       },
       "sameFile": {
         "title": "Change Mert's line",
-        "body": "The tutorial changed title.txt, and Mert changed the same line online. Type “{text}” in the title field.",
-        "type": "My own title"
+        "body": "The tutorial changed title.txt, and Mert changed the same line online. This time the title writes itself.",
+        "type": "Change the title"
+      },
+      "sameFileKind": {
+        "title": "Say what kind of change",
+        "body": "Pick “{text}” in this list.",
+        "type": "feat",
+        "hint": "That's another one. Pick “{text}”."
       },
       "sameFileSave": {
         "title": "Save it",
@@ -4289,6 +4307,10 @@
       "syncClash": {
         "title": "Sync again",
         "body": "Press Sync."
+      },
+      "clashLook": {
+        "title": "You both changed it",
+        "body": "You and Mert changed the same line of title.txt. GitEase waits until you choose which one to keep."
       },
       "decidePick": {
         "title": "Pick the file",

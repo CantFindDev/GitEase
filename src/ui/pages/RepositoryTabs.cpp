@@ -754,6 +754,7 @@ void RepositoryTabs::closeTab(int index)
     tab->backend->closeRepository();
     QWidget *host = tab->host;
     core::IGitBackend *backend = tab->backend;
+    const QString root = tab->root;
     m_open.removeAt(index);
     m_tabs->removeTab(index);
     disconnect(backend->queue(), nullptr, this, nullptr);
@@ -762,6 +763,7 @@ void RepositoryTabs::closeTab(int index)
     if (auto *object = dynamic_cast<QObject *>(backend))
         object->deleteLater();
 
+    emit projectClosed(root);
     emit openProjectsChanged();
     if (m_open.isEmpty()) {
         closeWelcomeTab();

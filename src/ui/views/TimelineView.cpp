@@ -165,6 +165,7 @@ TimelineView::TimelineView(core::IGitBackend &backend, const platform::IPlatform
         // Every version at once reads better as a canvas than as a list: the columns are the
         // versions, and the lines between them are where work started and where it came back.
         m_graph = new GraphView(m_stack);
+        markTourAnchor(m_graph, QStringLiteral("allVersions.canvas"));
         connect(m_graph, &GraphView::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
             selectRow(m_model->rowForSnapshot(snapshot.id));
         });

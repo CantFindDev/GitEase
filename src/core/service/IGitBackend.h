@@ -286,9 +286,10 @@ public:
 
     /// Builds `project`'s made-up history into a new online copy at `onlineFolder` (replacing one GitEase
     /// made before, never anything else) and downloads it into `folder`, which must be empty or not exist.
-    /// Doesn't open it.
+    /// `practice` marks it as the tutorial's practice project, which goes once closed; a sample project
+    /// (false) is the person's to keep. Doesn't open it.
     virtual GitOperation *makePracticeProject(const PracticeProject &project, const QString &folder,
-                                              const QString &onlineFolder) = 0;
+                                              const QString &onlineFolder, bool practice) = 0;
     /// The pretend teammate saves `change` on main in the online copy at `onlineFolder`. Changes nothing here.
     virtual GitOperation *saveAsPracticeTeammate(const PracticeProject &project, const PracticeChange &change,
                                                  const QString &onlineFolder) = 0;

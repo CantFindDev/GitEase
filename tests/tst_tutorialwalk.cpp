@@ -21,7 +21,6 @@
 #include "ui/pages/RepositoryTabs.h"
 #include "ui/preview/ThumbnailService.h"
 #include "ui/shell/Profile.h"
-#include "ui/shell/RailTimeline.h"
 #include "ui/theme/Icons.h"
 #include "ui/theme/Motion.h"
 #include "ui/tutorial/TourAnchor.h"
@@ -30,9 +29,11 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QComboBox>
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -47,6 +48,7 @@
 #include <QTextEdit>
 #include <QTimer>
 #include <QTreeView>
+#include <QWheelEvent>
 
 using namespace gitease;
 using namespace gitease::core;
@@ -132,31 +134,56 @@ private slots:
         QVERIFY2(m_seen.contains(QStringLiteral("finish")), qPrintable(m_seen.join(QLatin1Char(' '))));
         QVERIFY(!m_window->tour()->isRunning());
         QVERIFY2(m_returnedAfterCancel, "Cancel on the new version's name didn't bring back the step that opens it");
-        QVERIFY2(m_hints.contains(QStringLiteral("goBackPick")), "no hint when the newest snapshot was picked to go back to");
-        QVERIFY2(m_hints.contains(QStringLiteral("rewindPick")), "no hint when the newest snapshot was picked to rewind to");
+        QVERIFY2(m_choseItself.contains(QStringLiteral("goBack")), "the tutorial didn't pick the snapshot to view itself");
+        QVERIFY2(m_choseItself.contains(QStringLiteral("rewind")), "the tutorial didn't pick the snapshot to rewind to itself");
+        QVERIFY2(m_pinned, "the Content Viewer wasn't pinned by its own pin");
+        QVERIFY2(m_explored, "All versions had no canvas to look around in");
+        for (const QString &step : {QStringLiteral("viewerUnpin"), QStringLiteral("viewerClose"), QStringLiteral("activityOpen"),
+                                    QStringLiteral("activityLook"), QStringLiteral("timelineBack"), QStringLiteral("clashLook")})
+            QVERIFY2(m_seen.contains(step), qPrintable(m_seen.join(QLatin1Char(' '))));
         // The clash is certain, so the steps that lead through it are never passed by.
         for (const QString &step : {QStringLiteral("decidePick"), QStringLiteral("decideKeep"), QStringLiteral("decideFinish")})
             QVERIFY2(m_seen.contains(step), qPrintable(m_seen.join(QLatin1Char(' '))));
         QVERIFY2(m_heldWrongWords, "a title other than the one asked for moved the tutorial on");
+        QVERIFY2(m_skippedByKey, "a key didn't show the rest of a step's words at once");
+        QVERIFY2(m_wroteItself, "the second save's title didn't write itself");
+        QVERIFY2(m_titleLocked, "the title the tutorial wrote could be changed while picking the kind of change");
+        QVERIFY2(m_hints.contains(QStringLiteral("sameFileKind")), "no hint when another kind of change was picked");
+        // Once the tutorial is over, the title field is the person's again.
+        for (QLineEdit *field : m_window->findChildren<QLineEdit *>()) {
+            if (field->property("giteaseTourAnchor").toString() == QLatin1String("composer.title"))
+                QVERIFY2(!field->isReadOnly(), "the title field stayed read-only after the tutorial");
+        }
         QVERIFY2(m_railsChecked && m_railsHeld, "a button the step doesn't point at closed the Discard question");
         QCOMPARE(m_window->size(), kSize);
-        // Help was on screen at the end.
-        QVERIFY(ui::findTourAnchor(m_window, QStringLiteral("help.view")));
+        // Finished, the practice project stays to play in; closing its tab deletes it with its online copy.
+        const QString practice = PracticeProject::defaultFolder();
+        QTest::qWait(500);
+        QVERIFY(QFileInfo::exists(practice));
+        QVERIFY(m_window->projects()->openRoots().contains(QDir::cleanPath(practice)));
+        m_window->projects()->closeCurrent();
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(practice), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(PracticeProject::onlineFolder()), 5000);
 
-        // Again from Help: Skip tutorial asks first, Keep going keeps it, Skip ends it.
+        // Again from Help: a fresh practice project, no question; Skip tutorial asks first, Keep going
+        // keeps it, Skip ends it and leaves the project until its tab is closed.
         QTimer answers;
         connect(&answers, &QTimer::timeout, this, [this] { answerQuestion(); });
         answers.start(150);
-        m_answer = Answer::GoOn;
-        QTimer::singleShot(0, m_window, &ui::MainWindow::startTutorial); // it asks; the timer answers
-        QTRY_VERIFY_WITH_TIMEOUT(m_window->tour() && !m_window->tour()->currentStepId().isEmpty(), 20000);
+        QTimer::singleShot(0, m_window, &ui::MainWindow::startTutorial);
+        QTRY_VERIFY_WITH_TIMEOUT(m_window->tour() && m_window->tour()->isRunning() && !m_window->tour()->currentStepId().isEmpty(), 30000);
+        QCOMPARE(m_window->tour()->currentStepId(), QStringLiteral("practice"));
+        QVERIFY(PracticeProject::isPractice(practice));
         m_answer = Answer::KeepGoing;
+        QTRY_VERIFY_WITH_TIMEOUT(m_window->findChild<ui::TourOverlay *>() && m_window->findChild<ui::TourOverlay *>()->isVisible(), 5000);
         QVERIFY(pressBubble(QStringLiteral("tutorial.skip")));
-        QTRY_VERIFY_WITH_TIMEOUT(m_answered == 2, 5000); // "go on in it", then "keep going"
+        QTRY_VERIFY_WITH_TIMEOUT(m_answered == 1, 5000); // "keep going"
         QVERIFY(m_window->tour()->isRunning());
         m_answer = Answer::Skip;
         QVERIFY(pressBubble(QStringLiteral("tutorial.skip")));
         QTRY_VERIFY_WITH_TIMEOUT(!m_window->tour()->isRunning(), 5000);
+        QTest::qWait(500);
+        QVERIFY(QFileInfo::exists(practice)); // skipped, it stays until its tab is closed
         QCOMPARE(m_window->size(), kSize);
 
         qInfo("WALK done: %d steps, hints and Cancel seen, Skip asked first", int(m_seen.size()));
@@ -165,7 +192,7 @@ private slots:
     }
 
 private:
-    enum class Answer { None, GoOn, KeepGoing, Skip };
+    enum class Answer { None, KeepGoing, Skip };
     static constexpr QSize kSize{1320, 820};
 
     /// Follows the tutorial step by step until it ends, doing each step; fails on a step that never moves on.
@@ -230,8 +257,18 @@ private:
     {
         if (m_checkingRails)
             return; // checkRails waits inside the question: it answers it itself
+        // The step's words type out first; a key shows the rest at once, and then its controls open.
+        if (auto *overlay = m_window->findChild<ui::TourOverlay *>(); overlay && overlay->isTyping()) {
+            QWidget *focused = QApplication::focusWidget();
+            QTest::keyClick(focused ? focused : static_cast<QWidget *>(m_window), Qt::Key_Shift);
+            if (!overlay->isTyping())
+                m_skippedByKey = true;
+            QTest::qWait(500); // the spotlight glides over
+        }
         const auto next = [this] { pressBubble(QStringLiteral("tutorial.next")) || pressBubble(QStringLiteral("tutorial.finish")); };
-        static const QStringList reading{QStringLiteral("practice"), QStringLiteral("rail"), QStringLiteral("allVersionsLook"),
+        static const QStringList reading{QStringLiteral("practice"), QStringLiteral("rail"), QStringLiteral("viewerLook"),
+                                         QStringLiteral("activityLook"), QStringLiteral("clashLook"),
+
                                          QStringLiteral("rewindUndo"), QStringLiteral("reserve"), QStringLiteral("together"),
                                          QStringLiteral("finish")};
         // A question the step's own button asked (Discard, Rewind): answer it with the button the step means.
@@ -256,11 +293,31 @@ private:
         } else if (id == QLatin1String("change")) {
             if (anchor(QStringLiteral("changes.putAside")) && page()->backend().state()->status().shownFiles().size() >= 2)
                 clickFile(anchor(QStringLiteral("changes.files")), QStringLiteral("story.txt"));
-        } else if (id == QLatin1String("title") || id == QLatin1String("sameFile")) {
-            if (id == QLatin1String("sameFile") && page()->backend().state()->status().shownFiles().isEmpty())
+        } else if (id == QLatin1String("sameFile")) {
+            // The tutorial writes this title itself: nothing to type, only to watch.
+            auto *field = qobject_cast<QLineEdit *>(anchor(QStringLiteral("composer.title")));
+            if (field && field->isReadOnly() && !field->text().isEmpty())
+                m_wroteItself = true;
+        } else if (id == QLatin1String("sameFileKind")) {
+            auto *field = qobject_cast<QLineEdit *>(anchor(QStringLiteral("composer.title")));
+            if (field && field->isReadOnly()
+                && core::Tour::typedRight(field->text(), core::L(QStringLiteral("tutorial.step.sameFile.type"))))
+                m_wroteItself = m_titleLocked = true;
+            auto *kind = qobject_cast<QComboBox *>(anchor(QStringLiteral("composer.convention")));
+            if (!kind)
                 return;
+            // Another kind first, as someone might: the bubble says which one, and the step waits.
+            if (attempt == 0) {
+                kind->setCurrentIndex(kind->findText(QStringLiteral("fix")));
+                QTest::qWait(900);
+                if (bubbleShows(QStringLiteral("tutorial.step.sameFileKind.hint"), {{QStringLiteral("text"), QStringLiteral("feat")}}))
+                    m_hints.insert(id);
+                picture(id + QStringLiteral("-hint"));
+            }
+            kind->setCurrentIndex(kind->findText(core::L(QStringLiteral("tutorial.step.sameFileKind.type"))));
+        } else if (id == QLatin1String("title")) {
             // Other words first, as someone might: the step must wait for the ones it asks for.
-            if (attempt == 0 && id == QLatin1String("title")) {
+            if (attempt == 0) {
                 setText(QStringLiteral("composer.title"), QStringLiteral("Blue"));
                 QTest::qWait(1500);
                 if (m_window->tour()->currentStepId() == id)
@@ -322,21 +379,36 @@ private:
             clickFirstFile(anchor(QStringLiteral("changes.files"))); // Discard… acts on the files picked in the list
             QTest::qWait(300);
             clickAnchor(QStringLiteral("changes.discard"));
-        } else if (id == QLatin1String("goBackPick") || id == QLatin1String("rewindPick")) {
-            // The newest one first, as someone might: the bubble says to pick an older one.
-            if (attempt == 0) {
-                pickSnapshot(0);
-                QTest::qWait(900);
-                if (bubbleShows(QStringLiteral("tutorial.step.%1.hint").arg(id)))
-                    m_hints.insert(id);
-                picture(id + QStringLiteral("-hint"));
+        } else if (id == QLatin1String("viewerUnpin")) {
+            clickAnchor(QStringLiteral("viewer.pin"));
+        } else if (id == QLatin1String("viewerClose")) {
+            clickAnchor(QStringLiteral("viewer.close"));
+        } else if (id == QLatin1String("activityOpen")) {
+            chooseSection(1);
+        } else if (id == QLatin1String("timelineBack")) {
+            chooseSection(0);
+        } else if (id == QLatin1String("allVersionsLook")) {
+            // Looking around: the wheel reaches the canvas, a double click doesn't act, then Next.
+            if (QWidget *canvas = anchor(QStringLiteral("allVersions.canvas"))) {
+                QWheelEvent wheel(QPointF(canvas->rect().center()), QPointF(canvas->mapToGlobal(canvas->rect().center())), {}, {0, 120},
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QApplication::sendEvent(canvas, &wheel);
+                m_explored = true;
             }
-            pickSnapshot(id == QLatin1String("goBackPick") ? 2 : 1);
+            next();
+        } else if (id == QLatin1String("viewerPin")) {
+            // The floating viewer must still be there after the bubble's Next on the step before.
+            if (clickAnchor(QStringLiteral("viewer.pin")))
+                m_pinned = true;
         } else if (id == QLatin1String("goBack")) {
+            if (page()->chosenSnapshotPlace() == 1)
+                m_choseItself.insert(id);
             clickAnchor(QStringLiteral("history.goBack"));
         } else if (id == QLatin1String("returned")) {
             clickAnchor(QStringLiteral("notice.visitReturn"));
         } else if (id == QLatin1String("rewind")) {
+            if (page()->chosenSnapshotPlace() == 1)
+                m_choseItself.insert(id);
             if (!clickAnchor(QStringLiteral("dialog.ok")))
                 clickAnchor(QStringLiteral("history.rewind"));
         } else if (id == QLatin1String("online") || id == QLatin1String("syncClash")) {
@@ -361,14 +433,11 @@ private:
         auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
         if (!box || m_answer == Answer::None)
             return;
-        const QString wanted = m_answer == Answer::GoOn      ? core::L(QStringLiteral("tutorial.start.continue"))
-                               : m_answer == Answer::KeepGoing ? core::L(QStringLiteral("tutorial.skipConfirm.keep"))
-                                                               : core::L(QStringLiteral("tutorial.skipConfirm.skip"));
+        const QString wanted = m_answer == Answer::KeepGoing ? core::L(QStringLiteral("tutorial.skipConfirm.keep"))
+                                                             : core::L(QStringLiteral("tutorial.skipConfirm.skip"));
         for (QAbstractButton *button : box->buttons()) {
             if (button->text() == wanted) {
                 ++m_answered;
-                if (m_answer == Answer::GoOn)
-                    m_answer = Answer::None;
                 button->click();
                 return;
             }
@@ -455,14 +524,14 @@ private:
         return overlay && overlay->isVisible() && pressIn(overlay, key);
     }
 
-    /// Whether the bubble says the wording `key`.
-    bool bubbleShows(const QString &key) const
+    /// Whether the bubble says the wording `key`, with `parameters`.
+    bool bubbleShows(const QString &key, const QVariantMap &parameters = {}) const
     {
         auto *overlay = m_window->findChild<ui::TourOverlay *>();
         if (!overlay)
             return false;
         for (QLabel *label : overlay->findChildren<QLabel *>()) {
-            if (label->isVisible() && label->text() == core::L(key))
+            if (label->isVisible() && label->text() == core::L(key, parameters))
                 return true;
         }
         return false;
@@ -473,25 +542,6 @@ private:
     {
         if (auto *toggle = qobject_cast<ui::SegmentedToggle *>(anchor(QStringLiteral("rail.viewToggle"))); toggle && toggle->currentIndex() != index)
             toggle->setCurrentIndex(index);
-    }
-
-    /// Clicks rail rows until the snapshot `place` from the newest is on screen.
-    void pickSnapshot(int place)
-    {
-        ui::RepositoryPage *shown = page();
-        auto *rail = qobject_cast<ui::RailTimeline *>(anchor(QStringLiteral("rail.timeline")));
-        if (!shown || !rail)
-            return;
-        chooseSection(0);
-        for (int row = 0; row < rail->model()->rowCount(); ++row) {
-            const QRect area = rail->visualRect(rail->model()->index(row, 0));
-            if (area.isEmpty())
-                continue;
-            QTest::mouseClick(rail->viewport(), Qt::LeftButton, {}, area.center());
-            QTest::qWait(300);
-            if (shown->chosenSnapshotPlace() == place)
-                return;
-        }
     }
 
     /// Clicks the first file in the list inside `within`, opening folders on the way.
@@ -587,6 +637,9 @@ private:
     QString m_failure;
     bool m_cancelled = false;
     bool m_heldWrongWords = false; ///< other words than the step asked for left it waiting
+    bool m_skippedByKey = false;   ///< a key showed a step's words at once
+    bool m_wroteItself = false;    ///< the second save's title was written by the tutorial
+    bool m_titleLocked = false;    ///< that title stayed read-only while the kind of change was picked
     bool m_railsChecked = false;
     bool m_checkingRails = false;
     bool m_railsHeld = false;      ///< the Discard question stayed open when its other button was clicked
@@ -600,6 +653,9 @@ private:
     QString m_out;
     QStringList m_seen;
     QSet<QString> m_hints;
+    QSet<QString> m_choseItself;   ///< steps whose snapshot the tutorial picked itself
+    bool m_pinned = false;
+    bool m_explored = false;       ///< the All versions canvas was there to look around in         ///< the floating Content Viewer stayed open until its pin was pressed
     Answer m_answer = Answer::None;
     int m_answered = 0;
 };

@@ -185,6 +185,7 @@ add_library(gitease_ui STATIC
     ui/tutorial/TourAnchor.h         ui/tutorial/TourAnchor.cpp
     ui/tutorial/TourOverlay.h        ui/tutorial/TourOverlay.cpp
     ui/tutorial/TourController.h     ui/tutorial/TourController.cpp
+    ui/tutorial/TypeOut.h            ui/tutorial/TypeOut.cpp
     ui/ThemeController.h             ui/ThemeController.cpp
     ui/theme/Theme.h                 ui/theme/Theme.cpp
     ui/theme/StudioStyle.h         ui/theme/StudioStyle.cpp
