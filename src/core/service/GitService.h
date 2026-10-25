@@ -8,6 +8,7 @@
 #include "core/service/IGitBackend.h"
 
 #include <QHash>
+#include <QSet>
 #include <QPointer>
 
 #include <memory>
@@ -112,6 +113,7 @@ public:
     GitOperation *cancelDecisions() override;
 
     GitOperation *putAside(std::function<void(const QString &ref)> onPutAside = {}) override;
+    GitOperation *putAsideFiles(const QStringList &paths) override;
     GitOperation *checkBringBack(const PutAsideEntry &entry,
                                  std::function<void(const QList<FileChange> &files, const QStringList &clashes)> onResult) override;
     GitOperation *bringBack(const PutAsideEntry &entry, const BringBackRequest &request = {},
@@ -133,6 +135,7 @@ public:
     GitOperation *saveVersionColor(const QString &name, int index) override;
     GitOperation *saveProjectLook(const ProjectConfig::ProjectLook &look, const QByteArray &picturePng = {}) override;
     GitOperation *saveMainFile(const std::optional<QString> &path) override;
+    GitOperation *saveAutoReserve(const ProjectConfig::AutoReserve &settings) override;
     GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture, const QString &soundFile = {}) override;
     void setBackupLimits(const BackupLimits &limits) override;
     GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
@@ -169,6 +172,8 @@ public:
     GitOperation *refreshLocks() override;
     GitOperation *lockFile(const QString &path) override;
     GitOperation *unlockFile(const QString &path) override;
+    GitOperation *reserveChangedFiles() override;
+    GitOperation *giveBackAutoReserved() override;
     void setOnlineAccount(const QString &login) override { m_onlineAccount = login; }
 
     GitOperation *loadProjectFiles(ProjectSide side, std::function<void(const ProjectFiles &)> onResult) override;
@@ -476,6 +481,8 @@ private:
     OperationQueue *m_aheadQueue;     ///< downloads ahead of time, beside m_queue (docs/17 TA-1)
     QPointer<GitOperation> m_ahead;   ///< the one running or waiting
     QString m_aheadTip;               ///< the online snapshot the last download ahead finished for
+    QSet<QString> m_autoTried;        ///< files reserving by itself tried (or the person gave back) while they stayed changed
+    QPointer<GitOperation> m_autoReserving; ///< the reserving by itself running or waiting
     QPointer<GitOperation> m_pendingRefresh;
     QPointer<GitOperation> m_pendingRepair;
     QStringList m_lastRepair; ///< the paths the last repair was for; a failed one is not retried in a loop

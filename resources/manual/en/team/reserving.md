@@ -9,6 +9,21 @@ In a shared project, right-click any file in Changed files or the File tree → 
 the lock beside it. With several files picked, **Reserve these N files** reserves them all. When you are done,
 **Give it back**.
 
+## Reserved automatically
+
+In an online project, changing a big file reserves it for you on its own, so nobody else starts changing it
+too. Changed files, deleted ones and renamed ones count; a new file doesn't, since only you have it. When **Sync**
+has uploaded your change, GitEase gives the file back. Files you reserved yourself stay reserved until you give
+them back.
+
+If someone else already holds a file you changed, a notice says who: you can **Put my change aside** (only that
+file, the rest of your work stays) or **Keep it anyway** and wait for them to give it back. GitEase never takes a
+reservation away from anyone.
+
+The team chooses how this works in **Project settings → Big files → Reserving automatically**: switch it off,
+also reserve scenes and prefabs (text files that can't be put together line by line), name versions where it is
+off (like `release/*`) and folders it leaves alone.
+
 ## What others see
 
 A lock with your name beside the file, everywhere. GitEase won't let them save that file until you give it

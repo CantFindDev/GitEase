@@ -378,7 +378,11 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_saveNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
     m_saveNotice->setIconName(QStringLiteral("lock"));
     m_saveNotice->hide();
+    m_heldNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
+    m_heldNotice->setIconName(QStringLiteral("lock"));
+    m_heldNotice->hide();
     leftLayout->addWidget(m_composer);
+    leftLayout->addWidget(m_heldNotice);
     leftLayout->addWidget(m_saveNotice);
     leftLayout->addLayout(searchRow);
     leftLayout->addLayout(countRow);
@@ -465,6 +469,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(&m_model, &QAbstractItemModel::modelReset, this, &ChangesView::onListRebuilt);
     keepSelectionAcrossRebuilds(m_files, &m_model);
     connect(&m_state, &core::RepositoryState::locksChanged, this, &ChangesView::updateReserveBar);
+    connect(&m_state, &core::RepositoryState::locksChanged, this, &ChangesView::updateHeldNotice);
+    connect(&m_state, &core::RepositoryState::statusChanged, this, &ChangesView::updateHeldNotice);
     onOpened();
     m_showLeftOut->setChecked(m_settings.showLeftOut());
 }
@@ -849,6 +855,55 @@ void ChangesView::reserveOrGiveBack(const QString &path, bool fromRow)
                                                                   {{QStringLiteral("problem"), error.title()}, {QStringLiteral("code"), error.code}}));
         }
     });
+}
+
+void ChangesView::updateHeldNotice()
+{
+    const QList<core::FileChange> &files = m_state.status().files;
+    const QStringList held = core::lockedByOthers(files, m_state.locks());
+    // A file no longer held or changed asks again the next time.
+    for (auto it = m_keptAnyway.begin(); it != m_keptAnyway.end();) {
+        it = held.contains(*it) ? std::next(it) : m_keptAnyway.erase(it);
+    }
+    QStringList shown;
+    for (const QString &path : held) {
+        if (!m_keptAnyway.contains(path))
+            shown.append(path);
+    }
+    if (shown.isEmpty()) {
+        m_heldNotice->hide();
+        return;
+    }
+    if (shown.size() == 1) {
+        const core::FileLock *lock = core::lockFor(m_state.locks(), shown.first());
+        m_heldNotice->setText(core::L(QStringLiteral("changes.heldOne"),
+                                      {{QStringLiteral("person"), lock ? lock->owner : QString()},
+                                       {QStringLiteral("file"), QFileInfo(shown.first()).fileName()}}));
+    } else {
+        m_heldNotice->setText(core::L(QStringLiteral("changes.heldMany"), {{QStringLiteral("count"), int(shown.size())}}));
+    }
+    m_heldNotice->clearButtons();
+    // A renamed file is held under its old name; putting it aside takes both names.
+    QStringList paths;
+    for (const core::FileChange &file : files) {
+        if (shown.contains(file.path) || shown.contains(file.originalPath)) {
+            paths.append(file.path);
+            if (!file.originalPath.isEmpty())
+                paths.append(file.originalPath);
+        }
+    }
+    QPushButton *putAside = m_heldNotice->addButton(core::Ln(QStringLiteral("changes.heldPutAside"), int(shown.size())));
+    connect(putAside, &QPushButton::clicked, this, [this, paths] {
+        m_heldNotice->hide();
+        whenSucceeded(this, m_backend.putAsideFiles(paths), [] {});
+    });
+    QPushButton *keep = m_heldNotice->addButton(core::Ln(QStringLiteral("changes.heldKeep"), int(shown.size())));
+    connect(keep, &QPushButton::clicked, this, [this, shown] {
+        for (const QString &path : shown)
+            m_keptAnyway.insert(path);
+        m_heldNotice->hide();
+    });
+    m_heldNotice->show();
 }
 
 void ChangesView::offerSavingTheRest(const QString &message, const QList<core::FileChange> &files, const core::UserFacingError &error)

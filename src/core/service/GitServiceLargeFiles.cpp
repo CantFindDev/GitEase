@@ -1,4 +1,6 @@
 #include "core/service/GitService.h"
+#include "core/coordination/AutoReserve.h"
+#include "core/local/SharedRecords.h"
 #include "core/i18n/Localization.h"
 // GitService: storing big files separately (Git LFS) and the reservations that keep two people
 // from painting over each other's work.
@@ -47,6 +49,32 @@ QByteArray readAttributes(const QString &root)
     if (!file.open(QIODevice::ReadOnly))
         return {};
     return file.readAll();
+}
+
+// The reservations GitEase took by itself (docs/17 TA-3), kept in this computer's own folder.
+QString autoReservedPath(const QString &localFolder)
+{
+    return QDir(localFolder).filePath(QString(AutoReserve::kRecordFile));
+}
+
+QStringList readAutoReserved(const QString &localFolder)
+{
+    QFile file(autoReservedPath(localFolder));
+    return file.open(QIODevice::ReadOnly) ? AutoReserve::readRecord(file.readAll()) : QStringList{};
+}
+
+void writeAutoReserved(const QString &localFolder, const QStringList &paths)
+{
+    if (localFolder.isEmpty())
+        return;
+    if (paths.isEmpty()) {
+        QFile::remove(autoReservedPath(localFolder));
+        return;
+    }
+    QDir().mkpath(localFolder);
+    QFile file(autoReservedPath(localFolder));
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        file.write(AutoReserve::record(paths));
 }
 
 UserFacingError lfsMissing()
@@ -392,11 +420,103 @@ GitOperation *GitService::unlockFile(const QString &path)
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_reservedBySomeoneElse"), {{QStringLiteral("person"), lock->owner}})));
     }
 
+    m_autoTried.insert(path); // given back by hand: not reserved again by itself while it stays changed
     auto *operation = newOperation(description);
     const QString root = m_state->root();
     // Never forced: a reservation somebody else holds stays where it is.
     operation->addCommand(literalPathCommand(root, {QStringLiteral("lfs"), QStringLiteral("unlock")}, path));
     addLockSteps(*operation, root);
+    return enqueue(operation);
+}
+
+GitOperation *GitService::reserveChangedFiles()
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.reservingChanged")));
+    operation->setBackground(true);
+    const RepoStatus &status = m_state->status();
+    if (!m_state->isOpen() || !status.hasOnlineCopy() || status.isVisiting() || status.needsDecisions() || m_autoReserving) {
+        operation->addAction([](ScriptedGitOperation &self) { self.finishEarly(); });
+        return enqueue(operation);
+    }
+    const QString root = m_state->root();
+    const QString localFolder = m_state->localFolder();
+    // A file that stopped being changed may be tried again the next time it changes.
+    QSet<QString> changed;
+    for (const FileChange &file : status.files) {
+        changed.insert(file.path);
+        if (!file.originalPath.isEmpty())
+            changed.insert(file.originalPath);
+    }
+    m_autoTried.intersect(changed);
+
+    QFile config(SharedRecords::settingsFile(root, QStringLiteral("config.json")));
+    const ProjectConfig::AutoReserve settings = ProjectConfig::autoReserve(config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray());
+    const QStringList paths = AutoReserve::toReserve(status.files, LargeFileTypes::trackedPatterns(readAttributes(root)), settings,
+                                                     status.versionName, m_state->locks(), m_autoTried);
+    if (paths.isEmpty()) {
+        operation->addAction([](ScriptedGitOperation &self) { self.finishEarly(); });
+        return enqueue(operation);
+    }
+    for (const QString &path : paths)
+        m_autoTried.insert(path); // once: a file someone else holds isn't asked for again and again
+
+    auto taken = std::make_shared<QStringList>();
+    for (const QString &path : paths) {
+        // Quiet: a file somebody else holds shows in the reservations read next, not as a problem.
+        operation->addCommand(literalPathCommand(root, {QStringLiteral("lfs"), QStringLiteral("lock")}, path),
+                              [taken, path](ScriptedGitOperation &, const GitResult &result) {
+            if (result.succeeded())
+                taken->append(path);
+        });
+    }
+    operation->addAction([localFolder, taken](ScriptedGitOperation &) {
+        if (taken->isEmpty())
+            return;
+        QStringList record = readAutoReserved(localFolder);
+        for (const QString &path : std::as_const(*taken)) {
+            if (!record.contains(path))
+                record.append(path);
+        }
+        writeAutoReserved(localFolder, record);
+    });
+    addLockSteps(*operation, root);
+    m_autoReserving = operation;
+    connect(operation, &GitOperation::finished, this, [this, operation] {
+        if (m_autoReserving == operation)
+            m_autoReserving = nullptr;
+    });
+    return enqueue(operation);
+}
+
+GitOperation *GitService::giveBackAutoReserved()
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.givingBackAutoReserved")));
+    operation->setBackground(true);
+    if (!m_state->isOpen() || !m_state->status().hasOnlineCopy()
+        || readAutoReserved(m_state->localFolder()).isEmpty()) {
+        operation->addAction([](ScriptedGitOperation &self) { self.finishEarly(); });
+        return enqueue(operation);
+    }
+    const QString root = m_state->root();
+    const QString localFolder = m_state->localFolder();
+    addLockSteps(*operation, root); // who holds what right now
+    operation->addAction([this, root, localFolder](ScriptedGitOperation &self) {
+        if (m_state->root() != root)
+            return;
+        auto held = std::make_shared<QStringList>(AutoReserve::stillHeld(readAutoReserved(localFolder), m_state->locks()));
+        const QStringList giveBack = AutoReserve::toGiveBack(*held, m_state->locks(), m_state->status().files);
+        for (const QString &path : giveBack) {
+            // Never forced: only this person's own reservation is given back.
+            self.addCommand(literalPathCommand(root, {QStringLiteral("lfs"), QStringLiteral("unlock")}, path),
+                            [held, path](ScriptedGitOperation &, const GitResult &result) {
+                if (result.succeeded())
+                    held->removeAll(path);
+            });
+        }
+        self.addAction([localFolder, held](ScriptedGitOperation &) { writeAutoReserved(localFolder, *held); });
+        if (!giveBack.isEmpty())
+            addLockSteps(self, root);
+    });
     return enqueue(operation);
 }
 

@@ -254,6 +254,8 @@ public:
 
     // Moves all unsaved changes out of the project folder so they can be brought back later.
     virtual GitOperation *putAside(std::function<void(const QString &ref)> onPutAside = {}) = 0;
+    /// Puts only the unsaved changes of `paths` aside, as one put-aside entry; the rest stay.
+    virtual GitOperation *putAsideFiles(const QStringList &paths) = 0;
     /// Lists a kept entry's files and those of them that are also changed, unsaved, in the folder.
     virtual GitOperation *checkBringBack(const PutAsideEntry &entry,
                                          std::function<void(const QList<FileChange> &files, const QStringList &clashes)> onResult) = 0;
@@ -398,6 +400,9 @@ public:
     /// Makes `path` (relative to the root; "" for the project folder) the file "Open in…" opens for
     /// everyone, or goes back to the one found for nullopt; kept in the shared settings, no snapshot.
     virtual GitOperation *saveMainFile(const std::optional<QString> &path) = 0;
+    /// Sets how files are reserved by themselves when changed (docs/17 TA-3), for everyone; kept in
+    /// the shared settings, no snapshot.
+    virtual GitOperation *saveAutoReserve(const ProjectConfig::AutoReserve &settings) = 0;
 
     // ---- Presence (docs/08) ----
 
@@ -413,6 +418,14 @@ public:
     // Reserves `path` for this person, or gives it back. Only their own reservation can be given back.
     virtual GitOperation *lockFile(const QString &path) = 0;
     virtual GitOperation *unlockFile(const QString &path) = 0;
+    /// Reserves, quietly, the changed files the project's settings say to reserve by themselves
+    /// (docs/17 TA-3): of a big-file kind, nobody holds them yet, and not tried before while they
+    /// stayed changed. Remembers them as GitEase's own in localFolder()/autoreserved.json.
+    /// Background; finishes at once when there is nothing to reserve.
+    virtual GitOperation *reserveChangedFiles() = 0;
+    /// Gives back every file GitEase reserved by itself that has no unsaved change left (after Sync
+    /// uploaded). Files reserved by hand stay reserved. Never forced. Background.
+    virtual GitOperation *giveBackAutoReserved() = 0;
 
     // The name the online service knows the person by, so GitEase can tell their own
     // reservations from other people's. Empty while signed out.

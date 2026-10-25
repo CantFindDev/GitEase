@@ -107,6 +107,9 @@ private:
     // "Reserve this file so others don't change it" for projects that store big files separately.
     void loadLargeFileSetup();
     void updateReserveBar();
+    /// The notice over the list while changed files are reserved by someone else (docs/17 TA-3):
+    /// Put my change aside, or Keep it anyway.
+    void updateHeldNotice();
     /// Reserves `path`, or gives it back when it is the person's own reservation. `fromRow` (a row's
     /// lock or menu) shows a problem in a window; otherwise the reserve bar above the preview tells it.
     void reserveOrGiveBack(const QString &path, bool fromRow);
@@ -198,6 +201,8 @@ private:
     /// The decision bar's buttons in the order Decide… lists them; null marks a separator.
     QList<QPushButton *> m_decisionChoices;
     NoticeBar *m_saveNotice = nullptr;   ///< a save stopped by somebody else's reservation, with "Save the other N"
+    NoticeBar *m_heldNotice = nullptr;   ///< changed files someone else reserved
+    QSet<QString> m_keptAnyway;          ///< held files the person chose to keep changing; shown again once they change no more
     IconButton *m_showLeftOut = nullptr; ///< the eye: lists what the project leaves out as well
     NoticeBar *m_leftOutBar = nullptr;   ///< a left-out row is selected: its rule and the ways back
     QHash<QString, core::LeftOutMatch> m_leftOutRules; ///< left-out path (folders without '/') -> its rule

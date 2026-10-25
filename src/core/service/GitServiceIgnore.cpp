@@ -555,6 +555,13 @@ GitOperation *GitService::saveMainFile(const std::optional<QString> &path)
                              L(QStringLiteral("snapshotMessage.mainFile")));
 }
 
+GitOperation *GitService::saveAutoReserve(const ProjectConfig::AutoReserve &settings)
+{
+    return saveProjectConfig(L(QStringLiteral("operation.savingAutoReserve")),
+                             [settings](const QByteArray &before) { return ProjectConfig::withAutoReserve(before, settings); },
+                             L(QStringLiteral("snapshotMessage.autoReserve")));
+}
+
 GitOperation *GitService::saveProjectConfig(const QString &description, std::function<QByteArray(const QByteArray &)> change,
                                             const QString &message,
                                             const QList<std::pair<QString, std::optional<QByteArray>>> &files)

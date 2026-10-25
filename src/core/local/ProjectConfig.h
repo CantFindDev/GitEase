@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -46,6 +47,22 @@ QByteArray withVersionColor(const QByteArray &json, const QString &name, int ind
 std::optional<QString> mainFile(const QByteArray &json);
 /// `json` with the chosen main file set to `path`, or removed for nullopt; every other field is kept.
 QByteArray withMainFile(const QByteArray &json, const std::optional<QString> &path);
+
+/// How GitEase reserves files by itself when someone changes them (docs/17 TA-3). Shared with the
+/// team, so everyone works the same way.
+struct AutoReserve {
+    bool enabled = true;          ///< on unless the team turned it off
+    bool textKinds = false;       ///< also the text files that can't be put together line by line
+    QStringList offVersions;      ///< versions where it is off, as patterns ("release/*")
+    QStringList skippedFolders;   ///< folders it leaves alone, relative to the root, '/' separators
+
+    bool operator==(const AutoReserve &) const = default;
+};
+
+/// The project's automatic reserving in `json`; the defaults when it never chose.
+AutoReserve autoReserve(const QByteArray &json);
+/// `json` with automatic reserving set to `settings`; every other field is kept.
+QByteArray withAutoReserve(const QByteArray &json, const AutoReserve &settings);
 
 /// Where a project's own picture is kept, relative to the project root.
 inline constexpr QLatin1StringView kPicturePath{".gitease/project-picture.png"};

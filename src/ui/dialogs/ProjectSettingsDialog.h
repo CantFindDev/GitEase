@@ -3,6 +3,7 @@
 #include "core/launch/ProjectEditors.h"
 #include "core/lfs/BigFileStore.h"
 #include "core/lfs/IgnoreList.h"
+#include "core/local/ProjectConfig.h"
 
 #include "core/model/Servers.h"
 
@@ -13,6 +14,7 @@
 #include <functional>
 #include <optional>
 
+class QFont;
 class QLabel;
 class QLineEdit;
 class QStackedWidget;
@@ -28,6 +30,7 @@ namespace gitease::ui {
 class PillButton;
 class RailNav;
 class SettingsCard;
+class Switch;
 
 /// One project's own settings (the ⋯ menu's "Project settings…"): what it leaves out, which kinds of
 /// file it stores alongside itself, and its tags and conventions. Every project has
@@ -94,6 +97,11 @@ private:
     /// "Add a server…": a new project on a connected account, or an address; then offers to use it.
     void addServer();
 
+    /// The Big files page's "Reserving automatically" card (docs/17 TA-3), shared with the team.
+    void buildAutoReserveCard(QVBoxLayout *page, const QFont &headingFont);
+    /// Saves the card's choices when they differ from what was saved.
+    void saveAutoReserve();
+
     /// Measures the big-file store and shows it in the Space row.
     void reloadSpace();
     /// "Free up space…": asks, then clears the older big files.
@@ -104,6 +112,11 @@ private:
     QLabel *m_space = nullptr;        ///< "4.2 GB here · 1.3 GB can go"
     PillButton *m_freeSpace = nullptr;
     core::BigFileSpace m_lastSpace;
+    Switch *m_autoReserveOn = nullptr;
+    Switch *m_autoReserveText = nullptr;
+    QLineEdit *m_autoReserveVersions = nullptr;
+    QLineEdit *m_autoReserveFolders = nullptr;
+    core::ProjectConfig::AutoReserve m_savedAutoReserve;
     int m_spaceReload = 0;
     RailNav *m_nav;
     QStackedWidget *m_pages;

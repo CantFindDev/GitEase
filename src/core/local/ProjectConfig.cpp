@@ -176,6 +176,45 @@ QByteArray withMainFile(const QByteArray &json, const std::optional<QString> &pa
     return written(object);
 }
 
+namespace {
+
+/// The non-empty strings in `value`, trimmed, when it is an array.
+QStringList stringsOf(const QJsonValue &value)
+{
+    QStringList strings;
+    for (const QJsonValue &item : value.toArray()) {
+        const QString text = item.toString().trimmed();
+        if (!text.isEmpty() && !strings.contains(text))
+            strings.append(text);
+    }
+    return strings;
+}
+
+} // namespace
+
+AutoReserve autoReserve(const QByteArray &json)
+{
+    const QJsonObject object = objectOf(json).value(QStringLiteral("autoReserve")).toObject();
+    AutoReserve settings;
+    settings.enabled = object.value(QStringLiteral("enabled")).toBool(true);
+    settings.textKinds = object.value(QStringLiteral("textKinds")).toBool(false);
+    settings.offVersions = stringsOf(object.value(QStringLiteral("offVersions")));
+    settings.skippedFolders = stringsOf(object.value(QStringLiteral("skippedFolders")));
+    return settings;
+}
+
+QByteArray withAutoReserve(const QByteArray &json, const AutoReserve &settings)
+{
+    QJsonObject object = objectOf(json);
+    QJsonObject chosen;
+    chosen.insert(QStringLiteral("enabled"), settings.enabled);
+    chosen.insert(QStringLiteral("textKinds"), settings.textKinds);
+    chosen.insert(QStringLiteral("offVersions"), QJsonArray::fromStringList(settings.offVersions));
+    chosen.insert(QStringLiteral("skippedFolders"), QJsonArray::fromStringList(settings.skippedFolders));
+    object.insert(QStringLiteral("autoReserve"), chosen);
+    return written(object);
+}
+
 ProjectLook look(const QByteArray &json)
 {
     const QJsonObject project = objectOf(json).value(QStringLiteral("project")).toObject();

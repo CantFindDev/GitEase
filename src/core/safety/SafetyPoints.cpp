@@ -491,7 +491,7 @@ void addRevealHiddenFilesSteps(ScriptedGitOperation &operation, const QString &r
 }
 
 void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
-                      const QString &versionName, std::shared_ptr<QString> createdRef)
+                      const QString &versionName, std::shared_ptr<QString> createdRef, const QStringList &paths)
 {
     // A hidden file would stay behind in the folder and then block the move that follows.
     addRevealHiddenFilesSteps(operation, repositoryRoot);
@@ -511,6 +511,11 @@ void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repository
     GitCommand push = command(repositoryRoot, {QStringLiteral("stash"), QStringLiteral("push"),
                                                QStringLiteral("--include-untracked"), QStringLiteral("--message"),
                                                makeMessage(PutAsideEntry::Kind::PutAside, reason, versionName)});
+    if (!paths.isEmpty()) {
+        push.arguments << QStringLiteral("--pathspec-from-file=-") << QStringLiteral("--pathspec-file-nul");
+        push.extraEnvironment.insert(QStringLiteral("GIT_LITERAL_PATHSPECS"), QStringLiteral("1"));
+        push.standardInput = paths.join(QChar(u'\0')).toUtf8() + '\0';
+    }
     setGitEaseIdentity(push);
     operation.addCommand(push);
 

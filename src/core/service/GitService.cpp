@@ -307,6 +307,7 @@ void GitService::closeRepository()
     m_queue->cancelAll();
     m_aheadQueue->cancelAll();
     m_aheadTip.clear();
+    m_autoTried.clear();
     m_state->close();
 }
 

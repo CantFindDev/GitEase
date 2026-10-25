@@ -16,6 +16,7 @@
 #include "core/service/RepositoryState.h"
 #include "ui/OperationFeedback.h"
 #include "ui/components/Buttons.h"
+#include "ui/components/Inputs.h"
 #include "ui/components/PanelSurface.h"
 #include "ui/components/SettingsParts.h"
 #include "ui/dialogs/AddServerDialog.h"
@@ -248,6 +249,7 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     m_presetKinds->setWordWrap(true);
     m_presetKinds->hide();
     bigFiles->addWidget(m_presetKinds);
+    buildAutoReserveCard(bigFiles, headingFont);
 
     auto *kindsHeading = new QLabel(core::L(QStringLiteral("projectSettings.kindsHeading")), this);
     kindsHeading->setFont(headingFont);
@@ -398,6 +400,83 @@ void ProjectSettingsDialog::reloadEditor()
         self->showEditor(watcher->result(), chosen);
     });
     watcher->setFuture(QtConcurrent::run([root] { return core::ProjectEditors::find(root); }));
+}
+
+void ProjectSettingsDialog::buildAutoReserveCard(QVBoxLayout *page, const QFont &headingFont)
+{
+    QFile config(core::SharedRecords::settingsFile(m_backend.state()->root(), QStringLiteral("config.json")));
+    const core::ProjectConfig::AutoReserve chosen = core::ProjectConfig::autoReserve(config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray());
+
+    auto *heading = new QLabel(core::L(QStringLiteral("projectSettings.autoReserveHeading")), this);
+    heading->setFont(headingFont);
+    page->addSpacing(themeSpace(QStringLiteral("sm")));
+    page->addWidget(heading);
+    auto *card = new SettingsCard(this);
+    auto *rows = new QVBoxLayout(card);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+
+    m_savedAutoReserve = chosen;
+    m_autoReserveOn = new Switch(card);
+    m_autoReserveOn->setChecked(chosen.enabled);
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.autoReserve")),
+                                    core::L(QStringLiteral("projectSettings.autoReserveHint")), m_autoReserveOn));
+    m_autoReserveText = new Switch(card);
+    m_autoReserveText->setChecked(chosen.textKinds);
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.autoReserveText")),
+                                    core::L(QStringLiteral("projectSettings.autoReserveTextHint")), m_autoReserveText));
+    const auto listEdit = [card](const QStringList &values, const QString &placeholder) {
+        auto *edit = new QLineEdit(values.join(QStringLiteral(", ")), card);
+        edit->setPlaceholderText(placeholder);
+        edit->setFont(themeMonoFont(QStringLiteral("md")));
+        edit->setMinimumWidth(260);
+        return edit;
+    };
+    m_autoReserveVersions = listEdit(chosen.offVersions, core::L(QStringLiteral("projectSettings.autoReserveVersionsPlaceholder")));
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.autoReserveVersions")),
+                                    core::L(QStringLiteral("projectSettings.autoReserveVersionsHint")), m_autoReserveVersions));
+    m_autoReserveFolders = listEdit(chosen.skippedFolders, core::L(QStringLiteral("projectSettings.autoReserveFoldersPlaceholder")));
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.autoReserveFolders")),
+                                    core::L(QStringLiteral("projectSettings.autoReserveFoldersHint")), m_autoReserveFolders));
+    page->addWidget(card);
+
+    const auto enable = [this] {
+        const bool on = m_autoReserveOn->isChecked();
+        m_autoReserveText->setEnabled(on);
+        m_autoReserveVersions->setEnabled(on);
+        m_autoReserveFolders->setEnabled(on);
+    };
+    enable();
+    connect(m_autoReserveOn, &QAbstractButton::toggled, this, [this, enable] {
+        enable();
+        saveAutoReserve();
+    });
+    connect(m_autoReserveText, &QAbstractButton::toggled, this, &ProjectSettingsDialog::saveAutoReserve);
+    connect(m_autoReserveVersions, &QLineEdit::editingFinished, this, &ProjectSettingsDialog::saveAutoReserve);
+    connect(m_autoReserveFolders, &QLineEdit::editingFinished, this, &ProjectSettingsDialog::saveAutoReserve);
+}
+
+void ProjectSettingsDialog::saveAutoReserve()
+{
+    // A list is typed with commas between its parts: "release/*, hotfix/*".
+    const auto listOf = [](const QString &text) {
+        QStringList values;
+        for (const QString &part : text.split(QLatin1Char(','))) {
+            const QString value = part.trimmed();
+            if (!value.isEmpty() && !values.contains(value))
+                values.append(value);
+        }
+        return values;
+    };
+    core::ProjectConfig::AutoReserve settings;
+    settings.enabled = m_autoReserveOn->isChecked();
+    settings.textKinds = m_autoReserveText->isChecked();
+    settings.offVersions = listOf(m_autoReserveVersions->text());
+    settings.skippedFolders = listOf(m_autoReserveFolders->text());
+    if (settings == m_savedAutoReserve)
+        return; // leaving a box without changing it
+    m_savedAutoReserve = settings;
+    whenSucceeded(this, m_backend.saveAutoReserve(settings), [] {});
 }
 
 void ProjectSettingsDialog::showEditor(const QList<core::ProjectEditors::Entry> &entries, const std::optional<QString> &chosen)

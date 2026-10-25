@@ -360,6 +360,23 @@ GitOperation *GitService::putAside(std::function<void(const QString &ref)> onPut
     return enqueue(operation);
 }
 
+GitOperation *GitService::putAsideFiles(const QStringList &paths)
+{
+    const QString description = L(QStringLiteral("operation.puttingAside"));
+    if (const auto blocked = blockedWhileDeciding())
+        return enqueue(blockedOperation(description, *blocked));
+    if (const auto blocked = blockedBeforeFirstSnapshot())
+        return enqueue(blockedOperation(description, *blocked));
+    if (paths.isEmpty() || !m_state->status().hasUnsavedChanges())
+        return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_nothingToPutAside"))));
+
+    auto *operation = newOperation(description);
+    const QString root = m_state->root();
+    SafetyPoints::addPutAsideSteps(*operation, root, QStringLiteral("manual"), currentVersionForKeeping(), {}, paths);
+    addStatusSteps(*operation);
+    return enqueue(operation);
+}
+
 GitOperation *GitService::bringBack(const PutAsideEntry &entry, const BringBackRequest &request,
                                     std::function<void(const BringBackResult &)> onResult)
 {

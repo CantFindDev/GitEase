@@ -74,9 +74,10 @@ void addRevealHiddenFilesSteps(ScriptedGitOperation &operation, const QString &r
 
 // Moves all unsaved changes (including new files) out of the project folder into refs/gitease/aside/,
 // leaving the folder exactly like the current snapshot. Does nothing if there are no changes;
-// `createdRef` then stays empty. Needs at least one snapshot.
+// `createdRef` then stays empty. Needs at least one snapshot. With `paths`, only those files go.
 void addPutAsideSteps(ScriptedGitOperation &operation, const QString &repositoryRoot, const QString &reason,
-                      const QString &versionName, std::shared_ptr<QString> createdRef = {});
+                      const QString &versionName, std::shared_ptr<QString> createdRef = {},
+                      const QStringList &paths = {});
 
 /// After a program changed files in the folder right after `keptRef` was put aside: puts those changes
 /// aside too and joins both into one entry (the older work with the newer files on top), so bringing

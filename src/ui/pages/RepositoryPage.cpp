@@ -923,6 +923,7 @@ void RepositoryPage::onStatusChanged()
 {
     m_fileThere.clear();
     updateSignInNotice(); // the project may just have gone online
+    reserveChangedFiles();
     if (const QStringList adopted = m_state.adoptedVersions(); !adopted.isEmpty()) {
         m_state.setAdoptedVersions({});
         QStringList named = adopted.mid(0, kNamedAdoptedVersions);
@@ -1687,6 +1688,8 @@ void RepositoryPage::startSync()
             updateSyncButton();
             return;
         }
+        // Uploaded: the files reserved while working go back to the team (docs/17 TA-3).
+        onFinished(this, m_backend.giveBackAutoReserved(), [] {}, [](const core::UserFacingError &) {});
         // Information, not animation: shown for its 1.5 s even with animations off (docs/ui/08 §1).
         m_showingDone = true;
         m_sync->setIconName(QStringLiteral("check"));
@@ -1915,6 +1918,15 @@ void RepositoryPage::checkOnline()
         m_lastCheckProblem = error.title();
         updateSyncButton();
     });
+}
+
+void RepositoryPage::reserveChangedFiles()
+{
+    const core::RepoStatus &status = m_state.status();
+    if (!status.hasOnlineCopy() || status.files.isEmpty() || needsSignIn() || wrongProfile())
+        return;
+    // Quiet: a file that couldn't be reserved shows as somebody else's, or not at all.
+    onFinished(this, m_backend.reserveChangedFiles(), [] {}, [](const core::UserFacingError &) {});
 }
 
 void RepositoryPage::clearOldBigFilesWhenDue()

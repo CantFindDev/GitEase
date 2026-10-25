@@ -323,6 +323,16 @@
     "openEditor": "Open in editor",
     "otherVersion": "the other version",
     "personWorkingNameRightNowStill": "{person} is working on \"{name}\" right now. You can still edit it, but it can't go into a snapshot until they give it back.",
+    "heldOne": "{person} is working on {file}. Your change can't be saved until they give it back.",
+    "heldMany": "{count} files you changed are reserved by others. Your changes to them can't be saved until they're given back.",
+    "heldPutAside": {
+      "one": "Put my change aside",
+      "other": "Put my changes aside"
+    },
+    "heldKeep": {
+      "one": "Keep it anyway",
+      "other": "Keep them anyway"
+    },
     "putAsideWork": "Put-aside work",
     "putAsideWorkSavedFilesBothQuestion": "Your put-aside work and your saved files both changed \"{file}\". Which do you want to keep?",
     "putChangedFileAside": "Put 1 changed file aside.",
@@ -2054,6 +2064,7 @@
     "measuringSafetyCopies": "Measuring safety backups",
     "tidyingSafetyCopies": "Tidying up old safety backups",
     "givingFileBack": "Giving \"{file}\" back",
+    "givingBackAutoReserved": "Giving back the files reserved while you worked",
     "keepingChoice": "Keeping your choice",
     "loadingSnapshot": "Loading the snapshot",
     "loadingActivity": "Loading the activity",
@@ -2072,6 +2083,7 @@
     "recordingRenames": "Recording renamed files",
     "renamingVersion": "Renaming a version",
     "reservingFile": "Reserving \"{file}\"",
+    "reservingChanged": "Reserving the files you changed",
     "restoringFile": "Restoring a file",
     "returningToLatest": "Returning to the latest snapshot",
     "runningGit": "Running git {command}",
@@ -2103,6 +2115,7 @@
     "removingServer": "Removing the server…",
     "changingServer": "Changing the server…",
     "savingMainFile": "Saving which file opens the project",
+    "savingAutoReserve": "Saving how files are reserved",
     "makingPracticeProject": "Making the practice project",
     "makingSampleProject": "Making the sample project",
     "practiceTeammate": "A teammate is saving online",
@@ -2133,7 +2146,8 @@
     "broughtBackFromLeftOut": "Stop leaving out {file}",
     "leftOutListEdited": "Change what the project leaves out",
     "bigFileListEdited": "Change which files are stored alongside the project",
-    "mainFile": "Change which file opens the project"
+    "mainFile": "Change which file opens the project",
+    "autoReserve": "Change how files are reserved"
   },
   "app": {
     "debugOption": "Write more to the log, and reload wording and colours as they are edited.",
@@ -3691,6 +3705,17 @@
     "bigFilesButton": "Choose…",
     "kindAddLabel": "Another kind of file",
     "kindAddHint": "A file ending like .exr, a file name, or a folder like renders/*.bin. From the next snapshot on, files like this are stored alongside the project.",
+    "autoReserveHeading": "Reserving automatically",
+    "autoReserve": "Reserve big files when you change them",
+    "autoReserveHint": "Changing a big file reserves it, so nobody else changes it at the same time. Sync gives it back once your change is uploaded; files you reserve yourself stay reserved. Online projects only.",
+    "autoReserveText": "Also scenes and prefabs",
+    "autoReserveTextHint": "Text files that can't be put together line by line, such as Unity scenes, prefabs and materials, and Godot scenes.",
+    "autoReserveVersions": "Versions where it is off",
+    "autoReserveVersionsHint": "Names of versions, with commas between them; a star stands for any part of a name.",
+    "autoReserveVersionsPlaceholder": "release/*, hotfix/*",
+    "autoReserveFolders": "Folders it leaves alone",
+    "autoReserveFoldersHint": "Files in these folders are never reserved automatically. Commas between folders.",
+    "autoReserveFoldersPlaceholder": "Renders, Temp",
     "spaceLabel": "Space big files take",
     "spaceHint": {
       "one": "Big files of snapshots older than {count} day can go: they download again if you go back to one.",
