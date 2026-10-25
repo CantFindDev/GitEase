@@ -1,0 +1,173 @@
+{
+  "_note": "The sample projects in Help → Sample projects… (docs/07): made-up projects to play with and learn from, each with a README of things to try. history is written like the practice project's (resources/tutorial/en/practice.json); {\"fromPractice\": true} takes the practice project's history. A language of its own copies this file into resources/samples/<code>/.",
+  "samples": [
+    {
+      "id": "story",
+      "title": "A short story",
+      "icon": "file-text",
+      "description": "Three chapters and a second ending on its own version. Bringing the ending in asks you to choose between two lines.",
+      "history": [
+        {
+          "author": {"name": "Noor Haddad", "email": "noor@sample.gitease.invalid"},
+          "daysAgo": 9,
+          "title": "Start the story",
+          "files": {
+            "README.txt": [
+              "A short story",
+              "",
+              "A sample project to play with. Nothing here touches your own work.",
+              "",
+              "Things to try:",
+              "- Change a line in chapter-1.txt and save a snapshot.",
+              "- Click an older snapshot and press View this snapshot, then Return to latest.",
+              "- Switch to the version happy-ending and read chapter-3.txt there.",
+              "- Back on main, bring happy-ending in: both changed the same line of chapter-3.txt,",
+              "  so GitEase asks which one to keep. Try Combine line by line….",
+              "- Put a change aside, then bring it back.",
+              "- Press Sync: this project has a pretend online copy on your computer."
+            ],
+            "chapter-1.txt": [
+              "Chapter one",
+              "",
+              "The ferry left the harbour an hour late, and Ines was the only one on deck.",
+              "She held the letter so tightly that the paper had gone soft at the corners."
+            ]
+          }
+        },
+        {
+          "author": {"name": "Sam Ortiz", "email": "sam@sample.gitease.invalid"},
+          "daysAgo": 7,
+          "title": "Write chapters two and three",
+          "files": {
+            "chapter-2.txt": [
+              "Chapter two",
+              "",
+              "The island had one road, one shop and one lighthouse, and all three were closed.",
+              "Ines sat on her suitcase and read the letter again."
+            ],
+            "chapter-3.txt": [
+              "Chapter three",
+              "",
+              "At midnight the lighthouse came on by itself.",
+              "Ines climbed the steps and found nobody at the top, only a cup of tea, still warm.",
+              "She never learned who had made it."
+            ]
+          }
+        },
+        {
+          "author": {"name": "Noor Haddad", "email": "noor@sample.gitease.invalid"},
+          "daysAgo": 5,
+          "version": "happy-ending",
+          "title": "Try a happier ending",
+          "files": {
+            "chapter-3.txt": [
+              "Chapter three",
+              "",
+              "At midnight the lighthouse came on by itself.",
+              "Ines climbed the steps and found nobody at the top, only a cup of tea, still warm.",
+              "Her grandmother stepped out of the shadows and laughed: she had written the letter."
+            ]
+          }
+        },
+        {
+          "author": {"name": "Sam Ortiz", "email": "sam@sample.gitease.invalid"},
+          "daysAgo": 3,
+          "version": "main",
+          "title": "Make the ending more mysterious",
+          "files": {
+            "chapter-3.txt": [
+              "Chapter three",
+              "",
+              "At midnight the lighthouse came on by itself.",
+              "Ines climbed the steps and found nobody at the top, only a cup of tea, still warm.",
+              "Next to it lay a second letter, in her own handwriting."
+            ],
+            "chapter-1.txt": [
+              "Chapter one",
+              "",
+              "The ferry left the harbour an hour late, and Ines was the only one on deck.",
+              "She held the letter so tightly that the paper had gone soft at the corners.",
+              "Behind her the town grew small, then disappeared into the fog."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "poster",
+      "title": "A poster",
+      "icon": "file-image",
+      "description": "A poster with its colours and words, and a night-time look on its own version. Compare pictures side by side.",
+      "history": [
+        {
+          "author": {"name": "Lena Brook", "email": "lena@sample.gitease.invalid"},
+          "daysAgo": 8,
+          "title": "First poster",
+          "files": {
+            "README.txt": [
+              "A poster",
+              "",
+              "A sample project to play with. Nothing here touches your own work.",
+              "",
+              "Things to try:",
+              "- Click poster/Cover.png in a snapshot: the Content Viewer shows the picture before and after.",
+              "- Switch to the version night and look at the poster there.",
+              "- Change words.txt, save it, then rewind it away with Rewind to here….",
+              "- Change colours.txt, put the change aside, then bring it back.",
+              "- Start a version of your own from an older snapshot.",
+              "- Press Sync: this project has a pretend online copy on your computer."
+            ],
+            "poster/Cover.png": {"file": "Cover-1.png"},
+            "colours.txt": [
+              "Colours",
+              "",
+              "sky      #f2c46d",
+              "sea      #2f6f8f",
+              "words    #1d1d1f"
+            ],
+            "words.txt": [
+              "THE LIGHTHOUSE FESTIVAL",
+              "Saturday, from noon until the lamp comes on"
+            ]
+          }
+        },
+        {
+          "author": {"name": "Omar Selim", "email": "omar@sample.gitease.invalid"},
+          "daysAgo": 6,
+          "version": "night",
+          "title": "Try the poster at night",
+          "files": {
+            "poster/Cover.png": {"file": "Cover-2.png"},
+            "colours.txt": [
+              "Colours",
+              "",
+              "sky      #1b2440",
+              "sea      #0e3b4f",
+              "words    #f5f1e6"
+            ]
+          }
+        },
+        {
+          "author": {"name": "Lena Brook", "email": "lena@sample.gitease.invalid"},
+          "daysAgo": 2,
+          "version": "main",
+          "title": "Add the place to the words",
+          "files": {
+            "words.txt": [
+              "THE LIGHTHOUSE FESTIVAL",
+              "Saturday, from noon until the lamp comes on",
+              "On the north pier"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lighthouse",
+      "title": "The lighthouse game",
+      "icon": "file-3d",
+      "description": "The tutorial's game, with its pictures, sound, music, 3D model and materials, to explore freely and keep.",
+      "fromPractice": true
+    }
+  ]
+}

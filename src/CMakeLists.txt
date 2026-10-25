@@ -137,6 +137,7 @@ add_library(gitease_core STATIC
     core/service/GitServiceFmod.cpp
     core/tutorial/Tour.h               core/tutorial/Tour.cpp
     core/tutorial/PracticeProject.h    core/tutorial/PracticeProject.cpp
+    core/tutorial/SampleProjects.h     core/tutorial/SampleProjects.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
     core/actions/Action.h              core/actions/Action.cpp
     core/manual/Manual.h               core/manual/Manual.cpp
@@ -221,6 +222,7 @@ add_library(gitease_ui STATIC
     ui/dialogs/PublishDialog.h       ui/dialogs/PublishDialog.cpp
     ui/dialogs/ErrorDialog.h         ui/dialogs/ErrorDialog.cpp
     ui/dialogs/GuideDialog.h         ui/dialogs/GuideDialog.cpp
+    ui/dialogs/SampleProjectsDialog.h ui/dialogs/SampleProjectsDialog.cpp
     ui/dialogs/IdentityDialog.h      ui/dialogs/IdentityDialog.cpp
     ui/dialogs/ProfileDialog.h       ui/dialogs/ProfileDialog.cpp
     ui/dialogs/PictureCropDialog.h   ui/dialogs/PictureCropDialog.cpp

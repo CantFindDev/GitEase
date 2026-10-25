@@ -76,6 +76,8 @@ public:
     /// Help → Start the tutorial…: makes the practice project (or offers the one there is) and opens
     /// it; the tutorial starts once it is open (docs/07, Tutorial).
     void startTutorial();
+    /// Help → Sample projects…: makes a copy of the sample chosen and opens it.
+    void openSampleProjects();
 
 signals:
     void checkForGitRequested();

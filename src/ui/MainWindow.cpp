@@ -2,6 +2,7 @@
 #include "ui/theme/Icons.h"
 #include "ui/shell/WindowFrame.h"
 #include "ui/theme/Theme.h"
+#include "ui/dialogs/SampleProjectsDialog.h"
 #include "ui/dialogs/ShortcutsDialog.h"
 #include "ui/shell/Shortcuts.h"
 #include "ui/MainWindow.h"
@@ -36,6 +37,7 @@
 #include "ui/pages/OnboardingPage.h"
 #include "ui/tutorial/TourController.h"
 #include "core/tutorial/PracticeProject.h"
+#include "core/tutorial/SampleProjects.h"
 #include "ui/shell/PresenceTracker.h"
 #include "ui/shell/Profile.h"
 #include "ui/pages/WelcomePage.h"
@@ -350,6 +352,8 @@ void MainWindow::createMenus()
     introAction->setToolTip(core::L(QStringLiteral("menu.introductionHint")));
     QAction *tutorialAction = helpMenu->addAction(core::L(QStringLiteral("menu.tutorialMenu")), this, &MainWindow::startTutorial);
     tutorialAction->setToolTip(core::L(QStringLiteral("menu.tutorialHint")));
+    QAction *samplesAction = helpMenu->addAction(core::L(QStringLiteral("menu.samplesMenu")), this, &MainWindow::openSampleProjects);
+    samplesAction->setToolTip(core::L(QStringLiteral("menu.samplesHint")));
     QAction *keysAction = helpMenu->addAction(core::L(QStringLiteral("menu.shortcutsMenu")), this, [this] { ShortcutsDialog(this).exec(); });
     keysAction->setToolTip(Shortcuts::tip(core::L(QStringLiteral("menu.shortcutsHint")), QStringLiteral("shortcuts")));
 #ifndef NDEBUG
@@ -617,6 +621,23 @@ void MainWindow::makePracticeProject()
     }
     whenSucceeded(this, m_backend->makePracticeProject(*project, folder, core::PracticeProject::onlineFolder(), true),
                   [this, folder] { openTutorialProject(folder); });
+}
+
+void MainWindow::openSampleProjects()
+{
+    if (!m_backend || !m_projects)
+        return;
+    SampleProjectsDialog dialog(this);
+    if (dialog.exec() != QDialog::Accepted || dialog.chosen().isEmpty())
+        return;
+    for (const core::SampleProject &sample : core::SampleProject::shipped(core::Localization::instance().language())) {
+        if (sample.id != dialog.chosen())
+            continue;
+        const QString folder = core::SampleProject::freeFolderFor(sample);
+        whenSucceeded(this, m_backend->makePracticeProject(sample.project, folder, core::SampleProject::onlineFolderFor(sample), false),
+                      [this, folder] { openRepository(folder); });
+        return;
+    }
 }
 
 void MainWindow::discardPractice(const QString &root, int tries)

@@ -31,6 +31,7 @@
 #include "ui/dialogs/SettingsDialog.h"
 #include "ui/dialogs/ThemeEditorDialog.h"
 #include "ui/widgets/ColorPicker.h"
+#include "ui/dialogs/SampleProjectsDialog.h"
 #include "ui/dialogs/ShortcutsDialog.h"
 #include "ui/online/Connections.h"
 #include "ui/online/HostSession.h"
@@ -406,6 +407,10 @@ private slots:
         {
             ui::ShortcutsDialog dialog(window);
             shootDialog(dialog, QStringLiteral("12-shortcuts"));
+        }
+        {
+            ui::SampleProjectsDialog dialog(window);
+            shootDialog(dialog, QStringLiteral("12-sample-projects"));
         }
         {
             ui::ErrorDialog dialog(core::blocked(QStringLiteral("guard_renameMainOnline")), window);

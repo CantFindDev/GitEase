@@ -16,6 +16,7 @@ three pretend people, Lin, Ada and Mert. Nothing you do there touches your own w
 
 GitEase keeps the practice project in your Documents folder, in **GitEase practice**. After the tutorial you
 can keep playing in it; when you close its tab, GitEase deletes it, so it never clutters your list of projects.
+For projects to keep and play with, see [Sample projects to play with](topic:start/sample-projects).
 
 ## How it works
 

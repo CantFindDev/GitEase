@@ -63,7 +63,9 @@
     "railRightMenu": "Timeline on the right",
     "viewerLeftRailRightMenu": "Content Viewer on the left, timeline on the right",
     "tutorialMenu": "Start the tutorial…",
-    "tutorialHint": "Learn GitEase step by step in a practice project"
+    "tutorialHint": "Learn GitEase step by step in a practice project",
+    "samplesMenu": "Sample projects…",
+    "samplesHint": "Make a copy of a ready-made project to play with and learn from"
   },
   "welcome": {
     "title": "Welcome to GitEase",
@@ -2070,6 +2072,7 @@
     "changingServer": "Changing the server…",
     "savingMainFile": "Saving which file opens the project",
     "makingPracticeProject": "Making the practice project",
+    "makingSampleProject": "Making the sample project",
     "practiceTeammate": "A teammate is saving online",
     "practiceChange": "Changing a practice file"
   },
@@ -4490,5 +4493,13 @@
       "switchConfirm": "Open the older copy",
       "answerStudio": "FMOD Studio is waiting for you: if it asks whether to save your project, answer it there."
     }
+  },
+  "samples": {
+    "title": "Sample projects",
+    "intro": "Ready-made projects to play with. Each is a copy of your own: try anything, nothing touches your work. Its README.txt lists things to try.",
+    "make": "Make a copy",
+    "makeHint": "Makes a copy of “{name}” in your Documents folder and opens it",
+    "none": "There are no sample projects in this copy of GitEase.",
+    "folderName": "GitEase samples"
   }
 }

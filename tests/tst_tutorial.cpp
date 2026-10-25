@@ -5,6 +5,7 @@
 #include "core/preview/ShaderGraph.h"
 #include "core/preview/UnityMaterial.h"
 #include "core/tutorial/PracticeProject.h"
+#include "core/tutorial/SampleProjects.h"
 #include "core/tutorial/Tour.h"
 #include "platform/IPlatform.h"
 #include "support/OperationTracker.h"
@@ -421,6 +422,42 @@ private slots:
         runOk(service.saveSnapshot(QStringLiteral("My title"), service.state()->status().shownFiles()));
         runOk(service.sync());
         QVERIFY(service.state()->status().replaying || service.state()->status().merging);
+    }
+
+    void sampleProjectsAreMadeAndKept()
+    {
+        const QList<SampleProject> samples = SampleProject::shipped(QStringLiteral("en"));
+        QCOMPARE(samples.size(), 3);
+        QSet<QString> ids;
+        for (const SampleProject &sample : samples) {
+            QVERIFY2(!ids.contains(sample.id), qPrintable(sample.id));
+            ids.insert(sample.id);
+            QVERIFY2(!sample.description.isEmpty() && !sample.project.history.isEmpty(), qPrintable(sample.id));
+        }
+        QVERIFY(SampleProject::fromJson("not json").isEmpty());
+        QVERIFY(SampleProject::fromJson(R"({"samples":[{"id":"x","title":"X","fromPractice":true}]})").isEmpty()); // no practice given
+
+        QTemporaryDir place;
+        GitService service(GitExecutable{TempRepo::gitPath(), m_platform.get()});
+        for (const SampleProject &sample : samples) {
+            const QString folder = QDir(place.path()).filePath(sample.title);
+            runOk(service.makePracticeProject(sample.project, folder, QDir(place.path()).filePath(sample.id + QStringLiteral(".git")), false));
+            // The person's to keep: never marked as the practice project, which goes once closed.
+            QVERIFY2(!PracticeProject::isPractice(folder), qPrintable(sample.id));
+            QVERIFY2(QFileInfo::exists(QDir(folder).filePath(QStringLiteral("README.txt"))), qPrintable(sample.id));
+        }
+
+        // The story's versions both changed the same line: bringing the ending in clashes.
+        const QString story = QDir(place.path()).filePath(samples.at(0).title);
+        gitIn(story, {QStringLiteral("config"), QStringLiteral("user.name"), QStringLiteral("Learner")});
+        gitIn(story, {QStringLiteral("config"), QStringLiteral("user.email"), QStringLiteral("learner@example.com")});
+        QCOMPARE(gitIn(story, {QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("origin/happy-ending")}), QStringLiteral("3"));
+        QProcess merge;
+        merge.setWorkingDirectory(story);
+        merge.start(TempRepo::gitPath(), {QStringLiteral("merge"), QStringLiteral("--no-edit"), QStringLiteral("origin/happy-ending")});
+        QVERIFY(merge.waitForFinished(30000));
+        QVERIFY(merge.exitCode() != 0);
+        QVERIFY(gitIn(story, {QStringLiteral("diff"), QStringLiteral("--name-only"), QStringLiteral("--diff-filter=U")}).contains(QLatin1String("chapter-3.txt")));
     }
 
 private:

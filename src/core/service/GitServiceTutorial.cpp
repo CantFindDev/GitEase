@@ -71,7 +71,7 @@ bool writeChange(const QString &root, const PracticeChange &change)
 GitOperation *GitService::makePracticeProject(const PracticeProject &project, const QString &folder, const QString &onlineFolder,
                                               bool practice)
 {
-    const QString description = L(QStringLiteral("operation.makingPracticeProject"));
+    const QString description = L(practice ? QStringLiteral("operation.makingPracticeProject") : QStringLiteral("operation.makingSampleProject"));
     const QFileInfo target(folder);
     if (target.exists() && (!target.isDir() || !QDir(folder).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)))
         return enqueue(blockedOperation(description, blocked(QStringLiteral("guard_downloadFolderNotEmpty"))));
