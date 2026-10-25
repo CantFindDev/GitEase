@@ -3,6 +3,7 @@
 #include "core/actions/Action.h"
 #include "core/local/ProjectConfig.h"
 #include "core/fs/CaseMismatchScanner.h"
+#include "core/lfs/BigFilesAhead.h"
 #include "core/lfs/IgnoreList.h"
 #include "core/model/BringBack.h"
 #include "core/model/BringIn.h"
@@ -299,6 +300,15 @@ public:
     virtual GitOperation *publishProject(const QString &url) = 0;
     // Quietly looks for new snapshots online (updates the "N new changes" counts). Changes no files.
     virtual GitOperation *checkOnline() = 0;
+    /// Downloads the big files of the online copy's newest snapshot of the current version before
+    /// Sync needs them (docs/17 TA-1): quietly, at low priority, each at most `maxFileBytes`
+    /// (0 = no limit), beside the other operations, and stopped as soon as one of them starts
+    /// changing the project. `onStart` hears what it gets and whose snapshots they are, before the
+    /// download begins; with nothing to get it finishes without calling it. Changes no files.
+    virtual GitOperation *downloadBigFilesAhead(qint64 maxFileBytes,
+                                                std::function<void(const AheadPlan &, const QStringList &people)> onStart) = 0;
+    /// True while a download ahead is running or waiting to.
+    virtual bool isDownloadingAhead() const = 0;
     // Gets new snapshots from the online copy, puts yours after them (replay; merge only when your
     // unpublished snapshots brought versions together) and uploads. Never overwrites anyone.
     // Files both sides changed wait for decisions; finishDecisions() then continues the sync.

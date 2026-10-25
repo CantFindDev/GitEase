@@ -18,6 +18,7 @@
 
 #include <QComboBox>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -46,6 +47,8 @@ namespace {
 constexpr int kControlWidth = 220;
 /// The width of the list of sections on the left.
 constexpr int kSidebarWidth = 264;
+/// One gigabyte, for the size limits offered.
+constexpr qint64 kGigabyte = qint64(1024) * 1024 * 1024;
 
 /// A combo box at the shared control width.
 QComboBox *choice(QWidget *parent)
@@ -227,7 +230,6 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     addRow(backups, core::L(QStringLiteral("settings.backupsKeep")), QString(), keep);
 
     auto *space = choice(this);
-    constexpr qint64 kGigabyte = qint64(1024) * 1024 * 1024;
     for (const qint64 bytes : {kGigabyte / 2, kGigabyte, 2 * kGigabyte, 5 * kGigabyte, 10 * kGigabyte})
         space->addItem(QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat), bytes);
     space->addItem(core::L(QStringLiteral("settings.backupsNoLimit")), qint64(0));
@@ -239,6 +241,57 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     connect(askLineUp, &Switch::toggled, this, [this](bool on) { m_settings.setAskBeforeLineUpUpload(on); });
     addRow(backups, core::L(QStringLiteral("settings.askBeforeLineUpUpload")), core::L(QStringLiteral("settings.askBeforeLineUpUploadHint")),
            askLineUp);
+
+    const int ahead = addSection(core::L(QStringLiteral("settings.groupBigFiles")), core::L(QStringLiteral("settings.groupBigFilesHint")),
+                                 QStringLiteral("big-file"));
+    auto *aheadOn = new Switch(this);
+    addRow(ahead, core::L(QStringLiteral("settings.downloadAhead")), core::L(QStringLiteral("settings.downloadAheadHint")), aheadOn);
+    auto *aheadMetered = new Switch(this);
+    connect(aheadMetered, &Switch::toggled, this, [this](bool on) { m_settings.setDownloadAheadOnMetered(on); });
+    addRow(ahead, core::L(QStringLiteral("settings.downloadAheadMetered")), core::L(QStringLiteral("settings.downloadAheadMeteredHint")),
+           aheadMetered);
+    // A ready-made limit, or any size typed in the box under it; the two follow each other.
+    auto *aheadLimit = choice(this);
+    for (const qint64 bytes : {kGigabyte / 2, 2 * kGigabyte, 10 * kGigabyte})
+        aheadLimit->addItem(QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat), bytes);
+    aheadLimit->addItem(core::L(QStringLiteral("settings.backupsNoLimit")), qint64(0));
+    aheadLimit->addItem(core::L(QStringLiteral("settings.downloadAheadOwnSize")), qint64(-1));
+    addRow(ahead, core::L(QStringLiteral("settings.downloadAheadLimit")), core::L(QStringLiteral("settings.downloadAheadLimitHint")),
+           aheadLimit);
+    auto *aheadSize = new QDoubleSpinBox(this);
+    aheadSize->setRange(0.1, 1000.0);
+    aheadSize->setDecimals(1);
+    aheadSize->setSingleStep(0.5);
+    aheadSize->setSuffix(core::L(QStringLiteral("settings.gigabytesSuffix")));
+    aheadSize->setFixedWidth(kControlWidth);
+    addRow(ahead, core::L(QStringLiteral("settings.downloadAheadExact")), QString(), aheadSize);
+    const auto showAheadLimit = [aheadLimit, aheadSize](qint64 bytes) {
+        const QSignalBlocker blockLimit(aheadLimit);
+        const QSignalBlocker blockSize(aheadSize);
+        const int preset = aheadLimit->findData(bytes);
+        aheadLimit->setCurrentIndex(preset >= 0 ? preset : aheadLimit->findData(qint64(-1)));
+        aheadSize->setEnabled(bytes > 0);
+        if (bytes > 0)
+            aheadSize->setValue(double(bytes) / double(kGigabyte));
+    };
+    connect(aheadLimit, &QComboBox::currentIndexChanged, this, [this, aheadLimit, aheadSize, showAheadLimit] {
+        qint64 bytes = aheadLimit->currentData().toLongLong();
+        if (bytes < 0) // "A size of my own": start from what the box says
+            bytes = qint64(aheadSize->value() * double(kGigabyte));
+        m_settings.setDownloadAheadMaxFileBytes(bytes);
+        showAheadLimit(bytes);
+    });
+    connect(aheadSize, &QDoubleSpinBox::valueChanged, this, [this, showAheadLimit](double gigabytes) {
+        const qint64 bytes = qint64(gigabytes * double(kGigabyte));
+        m_settings.setDownloadAheadMaxFileBytes(bytes);
+        showAheadLimit(bytes);
+    });
+    connect(aheadOn, &Switch::toggled, this, [this, aheadMetered, aheadLimit, aheadSize](bool on) {
+        m_settings.setDownloadAhead(on);
+        aheadMetered->setEnabled(on);
+        aheadLimit->setEnabled(on);
+        aheadSize->setEnabled(on && m_settings.downloadAheadMaxFileBytes() > 0);
+    });
 
     const int sounds = addSection(core::L(QStringLiteral("settings.groupSounds")), core::L(QStringLiteral("settings.notifyHint")),
                                   QStringLiteral("volume-off"));
@@ -354,7 +407,8 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
     });
     connect(echo, &Switch::toggled, this, [this](bool on) { m_settings.setEchoCommands(on); });
 
-    m_reload = [this, theme, listThemes, motion, keep, space, advanced, wording, echo, tagsOn, volume, mentions, arrivals, language, askLineUp] {
+    m_reload = [this, theme, listThemes, motion, keep, space, advanced, wording, echo, tagsOn, volume, mentions, arrivals, language, askLineUp,
+                aheadOn, aheadMetered, aheadLimit, aheadSize, showAheadLimit] {
         const QSignalBlocker blockLanguage(language);
         const QSignalBlocker blockMentions(mentions);
         const QSignalBlocker blockArrivals(arrivals);
@@ -385,6 +439,16 @@ SettingsDialog::SettingsDialog(app::AppSettings &settings, QWidget *parent)
         }
         space->setCurrentIndex(chosenSpace);
         askLineUp->setChecked(m_settings.askBeforeLineUpUpload());
+        {
+            const QSignalBlocker blockAhead(aheadOn);
+            const QSignalBlocker blockMetered(aheadMetered);
+            aheadOn->setChecked(m_settings.downloadAhead());
+            aheadMetered->setChecked(m_settings.downloadAheadOnMetered());
+            showAheadLimit(m_settings.downloadAheadMaxFileBytes());
+            aheadMetered->setEnabled(m_settings.downloadAhead());
+            aheadLimit->setEnabled(m_settings.downloadAhead());
+            aheadSize->setEnabled(m_settings.downloadAhead() && m_settings.downloadAheadMaxFileBytes() > 0);
+        }
         advanced->setChecked(m_settings.advancedMode());
         wording->setCurrentIndex(m_settings.gitWording() ? 1 : 0);
         echo->setChecked(m_settings.echoCommands());

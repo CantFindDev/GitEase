@@ -25,6 +25,22 @@ In [Advanced mode](topic:advanced/advanced-mode) the page ends with **Edit the .
 whole list as it is written in the project, for kinds the boxes above can't write. Saving it is a snapshot of its
 own too.
 
+## Ready before you sync
+
+When a teammate saves new big files, GitEase downloads them quietly in the background after it checks for new
+changes, so [Sync](topic:team/sync) is quick: it only has to put them in your folder. Nothing in your project
+changes until you sync. While it works, a thin line moves under the Sync button; hover it to see whose files they
+are, for example "Getting Ada's new files ready…".
+
+It stops by itself as soon as you save, sync or switch versions, and carries on after the next check.
+**Settings → Big files** has three choices:
+
+- **Download big files ahead of time**: on, unless you switch it off.
+- **Also on metered connections**: off, so a phone hotspot or a capped plan isn't used up. Sync still downloads as
+  always.
+- **Only files up to**: 2 GB at first. Pick another size from the list, or type your own in **Size**; bigger files
+  wait for Sync.
+
 ## In the lists
 
 Files stored alongside the project carry a small mark in Changed files and the File tree.

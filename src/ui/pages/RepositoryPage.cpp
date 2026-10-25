@@ -56,6 +56,7 @@
 #include "ui/shell/Shortcuts.h"
 #include "ui/views/TimelineView.h"
 #include "core/errors/ErrorCatalog.h"
+#include "core/lfs/BigFilesAhead.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Feedback.h"
 #include "ui/components/Inputs.h"
@@ -82,6 +83,7 @@
 #include <QFileInfo>
 #include <QUrl>
 #include <QLocale>
+#include <QNetworkInformation>
 #include <QScreen>
 #include <QTabBar>
 #include <QHBoxLayout>
@@ -118,6 +120,15 @@ QIcon colorDot(const QColor &color, bool hollow = false)
     painter.setBrush(hollow ? QBrush(Qt::transparent) : QBrush(color));
     painter.drawEllipse(QRectF(5, 5, 22, 22));
     return QIcon(pixmap);
+}
+
+/// True when the computer says the connection is metered (a phone's hotspot, a capped plan). False
+/// when it can't tell: the backend that knows is loaded once, the first time this is asked.
+bool connectionIsMetered()
+{
+    static const bool loaded = QNetworkInformation::loadBackendByFeatures(QNetworkInformation::Feature::Metered);
+    const QNetworkInformation *information = QNetworkInformation::instance();
+    return loaded && information && information->isMetered();
 }
 
 } // namespace
@@ -1623,6 +1634,8 @@ void RepositoryPage::updateSyncButton()
         tip += QLatin1Char('\n') + core::L(QStringLiteral("project.unsavedChangesStayComputerUntilSave"));
     if (!m_lastCheckProblem.isEmpty() && advice.enabled())
         tip += QLatin1Char('\n') + core::L(QStringLiteral("project.lastCheckNewChangesDidntWork"), {{QStringLiteral("problem"), m_lastCheckProblem}});
+    if (!m_aheadWords.isEmpty() && !m_syncing)
+        tip += QLatin1Char('\n') + m_aheadWords;
     // Online on GitHub but not signed in: nothing online works until then, and the bar above says so.
     const bool signedOut = needsSignIn() || wrongProfile();
     if (wrongProfile())
@@ -1895,10 +1908,61 @@ void RepositoryPage::checkOnline()
         m_lastCheckProblem.clear();
         updateSyncButton();
         loadVersionList();
+        downloadBigFilesAhead();
     }, [this](const core::UserFacingError &error) {
         m_lastCheckProblem = error.title();
         updateSyncButton();
     });
+}
+
+void RepositoryPage::downloadBigFilesAhead()
+{
+    core::AheadSituation situation;
+    situation.enabled = m_settings.downloadAhead();
+    situation.onMetered = m_settings.downloadAheadOnMetered();
+    situation.metered = connectionIsMetered();
+    situation.syncing = !m_syncing.isNull();
+    situation.running = m_backend.isDownloadingAhead();
+    situation.newOnline = m_state.status().behindCount;
+    if (!core::BigFilesAhead::shouldStart(situation))
+        return;
+
+    QPointer<core::GitOperation> operation;
+    operation = m_backend.downloadBigFilesAhead(m_settings.downloadAheadMaxFileBytes(),
+                                                [this](const core::AheadPlan &plan, const QStringList &people) {
+        QString words = people.size() == 1
+            ? core::L(QStringLiteral("project.aheadFromOne"), {{QStringLiteral("name"), people.first()}})
+            : core::L(QStringLiteral("project.aheadFromTeam"));
+        words += QLatin1Char('\n') + core::Ln(QStringLiteral("project.aheadFiles"), int(plan.files.size()),
+                                               {{QStringLiteral("size"), QLocale().formattedDataSize(plan.bytes, 1,
+                                                                                QLocale::DataSizeTraditionalFormat)}});
+        if (!plan.tooBig.isEmpty())
+            words += QLatin1Char('\n') + core::Ln(QStringLiteral("project.aheadTooBig"), int(plan.tooBig.size()));
+        m_aheadWords = words;
+        if (!m_syncing) {
+            m_syncProgress->setToolTip(words);
+            m_syncProgress->setProgress(-1.0);
+            m_syncProgress->show();
+        }
+        updateSyncButton();
+    });
+    connect(operation, &core::GitOperation::progress, this, [this](int percent) {
+        if (!m_syncing && !m_aheadWords.isEmpty())
+            m_syncProgress->setProgress(percent >= 0 ? percent / 100.0 : -1.0);
+    });
+    // Quiet either way: a download that stopped or failed is left for Sync to do.
+    const auto ended = [this] {
+        if (m_aheadWords.isEmpty())
+            return;
+        m_aheadWords.clear();
+        if (!m_syncing) {
+            m_syncProgress->stop();
+            m_syncProgress->hide();
+        }
+        m_syncProgress->setToolTip(QString());
+        updateSyncButton();
+    };
+    onFinished(this, operation, ended, [ended](const core::UserFacingError &) { ended(); });
 }
 
 void RepositoryPage::showUndo(const QString &message, std::function<void()> undo)

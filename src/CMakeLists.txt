@@ -70,6 +70,7 @@ add_library(gitease_core STATIC
     core/model/Timeline.h
     core/lfs/BigFiles.h                core/lfs/BigFiles.cpp
     core/lfs/LfsPointer.h              core/lfs/LfsPointer.cpp
+    core/lfs/BigFilesAhead.h           core/lfs/BigFilesAhead.cpp
     core/lfs/LargeFileTypes.h          core/lfs/LargeFileTypes.cpp
     core/lfs/IgnoreList.h              core/lfs/IgnoreList.cpp
     core/lfs/IgnoreTemplates.h         core/lfs/IgnoreTemplates.cpp

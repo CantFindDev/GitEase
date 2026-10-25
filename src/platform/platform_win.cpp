@@ -249,6 +249,14 @@ public:
         process.setProcessEnvironment(env);
     }
 
+    void lowerPriority(QProcess &process) const override
+    {
+        // Replaces prepareGitProcess's modifier, so it keeps the hidden console too.
+        process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+            args->flags |= CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS;
+        });
+    }
+
     int legacyMaxPathLength() const override { return MAX_PATH; }
 
     bool isFileInUse(const QString &absolutePath) const override

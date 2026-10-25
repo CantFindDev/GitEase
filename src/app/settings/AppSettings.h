@@ -207,6 +207,16 @@ public:
     qint64 backupMaxBytes() const;
     void setBackupMaxBytes(qint64 bytes);
 
+    /// Whether teammates' new big files are downloaded in the background before Sync (docs/17 TA-1). Default on.
+    bool downloadAhead() const;
+    void setDownloadAhead(bool on);
+    /// Whether that also happens on a connection the computer calls metered. Default off.
+    bool downloadAheadOnMetered() const;
+    void setDownloadAheadOnMetered(bool on);
+    /// The biggest single file downloaded ahead, in bytes; 0 means no limit. Default 2 GB.
+    qint64 downloadAheadMaxFileBytes() const;
+    void setDownloadAheadMaxFileBytes(qint64 bytes);
+
     // Whether a file of this kind ("md") is shown rendered rather than as its source. Remembered
     // per file type, because the answer is about the kind of file and not about one file.
     bool showsRendered(const QString &fileType, bool byDefault) const;

@@ -283,6 +283,37 @@ void AppSettings::setBackupMaxBytes(qint64 bytes)
     m_settings.setValue(QStringLiteral("backups/maxBytes"), std::max<qint64>(0, bytes));
 }
 
+bool AppSettings::downloadAhead() const
+{
+    return m_settings.value(QStringLiteral("bigFiles/downloadAhead"), true).toBool();
+}
+
+void AppSettings::setDownloadAhead(bool on)
+{
+    m_settings.setValue(QStringLiteral("bigFiles/downloadAhead"), on);
+}
+
+bool AppSettings::downloadAheadOnMetered() const
+{
+    return m_settings.value(QStringLiteral("bigFiles/downloadAheadOnMetered"), false).toBool();
+}
+
+void AppSettings::setDownloadAheadOnMetered(bool on)
+{
+    m_settings.setValue(QStringLiteral("bigFiles/downloadAheadOnMetered"), on);
+}
+
+qint64 AppSettings::downloadAheadMaxFileBytes() const
+{
+    return std::max<qint64>(0, m_settings.value(QStringLiteral("bigFiles/downloadAheadMaxFileBytes"),
+                                                qint64(2) * 1024 * 1024 * 1024).toLongLong());
+}
+
+void AppSettings::setDownloadAheadMaxFileBytes(qint64 bytes)
+{
+    m_settings.setValue(QStringLiteral("bigFiles/downloadAheadMaxFileBytes"), std::max<qint64>(0, bytes));
+}
+
 bool AppSettings::saveAndSync() const
 {
     return m_settings.value(QStringLiteral("composer/saveAndSync"), false).toBool();
@@ -505,7 +536,7 @@ void AppSettings::setOnboardingDone(bool done)
 
 void AppSettings::resetPreferences()
 {
-    for (const char *group : {"appearance", "backups", "advanced", "sounds"})
+    for (const char *group : {"appearance", "backups", "bigFiles", "advanced", "sounds"})
         m_settings.remove(QString::fromLatin1(group));
 }
 

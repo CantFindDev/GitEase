@@ -82,6 +82,7 @@ set_tests_properties(tst_stress PROPERTIES TIMEOUT 600) # thousands of files, sw
 gitease_add_test(tst_merge           SOURCES tst_merge.cpp           LIBRARIES gitease_core)
 gitease_add_test(tst_console         SOURCES tst_console.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_largefiles      SOURCES tst_largefiles.cpp      LIBRARIES gitease_core)
+gitease_add_test(tst_bigfilesahead   SOURCES tst_bigfilesahead.cpp   LIBRARIES gitease_core)
 gitease_add_test(tst_ignore          SOURCES tst_ignore.cpp          LIBRARIES gitease_core)
 gitease_add_test(tst_bundled         SOURCES tst_bundled.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_profiles        SOURCES tst_profiles.cpp        LIBRARIES gitease_ui)

@@ -8,10 +8,13 @@
 #include "core/errors/ErrorCatalog.h"
 #include "core/errors/GitErrorTranslator.h"
 #include "core/fs/PathUtils.h"
+#include "core/lfs/BigFilesAhead.h"
+#include "core/lfs/LfsPointer.h"
 #include "core/lfs/LargeFileTypes.h"
 #include "core/parsing/LockParser.h"
 #include "core/safety/SafetyPoints.h"
 #include "core/service/GitOperation.h"
+#include "core/service/OperationQueue.h"
 #include "core/service/RepositoryState.h"
 #include "core/service/ServiceSteps.h"
 
@@ -402,6 +405,137 @@ std::optional<UserFacingError> GitService::blockedBeforeReserving() const
         return blocked(QStringLiteral("guard_onlineBeforeReserving"));
     }
     return std::nullopt;
+}
+
+// ---- Downloading big files ahead of time (docs/17 TA-1) ----
+
+GitOperation *GitService::downloadBigFilesAhead(qint64 maxFileBytes,
+                                                std::function<void(const AheadPlan &, const QStringList &)> onStart)
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.downloadingAhead")));
+    operation->setBackground(true);
+    if (m_ahead) {
+        operation->addAction([](ScriptedGitOperation &self) { self.finishEarly(); });
+        m_aheadQueue->enqueue(operation);
+        return operation;
+    }
+    m_ahead = operation;
+    connect(operation, &GitOperation::finished, this, [this, operation] {
+        if (m_ahead == operation)
+            m_ahead = nullptr;
+    });
+
+    struct Found {
+        QString tip;
+        QHash<QString, QStringList> blobs;
+        QStringList small;
+        QList<AheadFile> files;
+        AheadPlan plan;
+    };
+    auto found = std::make_shared<Found>();
+    // Nothing to get for this online snapshot: don't look again until a newer one comes.
+    const auto nothingToGet = [this, found](ScriptedGitOperation &self) {
+        m_aheadTip = found->tip;
+        self.finishEarly();
+    };
+
+    operation->addAction([this, found, nothingToGet, maxFileBytes, onStart](ScriptedGitOperation &self) {
+        const QString online = onlineRefForCurrentVersion();
+        if (!m_state->isOpen() || online.isEmpty() || m_state->status().needsDecisions()) {
+            self.finishEarly();
+            return;
+        }
+        const QString root = m_state->root();
+
+        const GitCommand tipOf{{QStringLiteral("rev-parse"), QStringLiteral("--verify"), QStringLiteral("--quiet"),
+                                online + QStringLiteral("^{commit}")}, root};
+        self.addCommand(tipOf, [this, found](ScriptedGitOperation &op, const GitResult &result) {
+            found->tip = firstLine(result.standardOutput);
+            if (!result.succeeded() || found->tip.isEmpty() || found->tip == m_aheadTip)
+                op.finishEarly();
+        });
+
+        // The files the online snapshot has that differ from here, and which of them are pointers.
+        self.addAction([root, found, nothingToGet](ScriptedGitOperation &op) {
+            const GitCommand changed{{QStringLiteral("diff-tree"), QStringLiteral("-r"), QStringLiteral("-z"),
+                                      QStringLiteral("--no-renames"), QStringLiteral("HEAD"), found->tip}, root};
+            op.addCommand(changed, [found, nothingToGet](ScriptedGitOperation &next, const GitResult &diff) {
+                if (!diff.succeeded()) {
+                    next.finishEarly();
+                    return;
+                }
+                found->blobs = BigFilesAhead::changedBlobs(diff.standardOutput);
+                if (found->blobs.isEmpty())
+                    nothingToGet(next);
+            });
+        });
+        self.addAction([root, found, nothingToGet](ScriptedGitOperation &op) {
+            GitCommand sizes{{QStringLiteral("cat-file"), QStringLiteral("--batch-check")}, root};
+            for (auto it = found->blobs.cbegin(); it != found->blobs.cend(); ++it)
+                sizes.standardInput += it.key().toLatin1() + '\n';
+            op.addCommand(sizes, [found, nothingToGet](ScriptedGitOperation &next, const GitResult &checked) {
+                if (checked.succeeded())
+                    found->small = BigFilesAhead::pointerSized(checked.standardOutput);
+                if (found->small.isEmpty())
+                    nothingToGet(next);
+            });
+        });
+        self.addAction([root, found, nothingToGet](ScriptedGitOperation &op) {
+            GitCommand read{{QStringLiteral("cat-file"), QStringLiteral("--batch")}, root};
+            for (const QString &id : found->small)
+                read.standardInput += id.toLatin1() + '\n';
+            op.addCommand(read, [found, nothingToGet](ScriptedGitOperation &next, const GitResult &contents) {
+                if (!contents.succeeded()) {
+                    next.finishEarly();
+                    return;
+                }
+                found->files = BigFilesAhead::pointers(contents.standardOutput, found->blobs);
+                if (found->files.isEmpty())
+                    nothingToGet(next);
+            });
+        });
+
+        // Which of them this computer has already, and so what to get.
+        const GitCommand store{{QStringLiteral("rev-parse"), QStringLiteral("--git-common-dir")}, root};
+        self.addCommand(store, [root, found, nothingToGet, maxFileBytes](ScriptedGitOperation &op, const GitResult &dir) {
+            if (!dir.succeeded()) {
+                op.finishEarly();
+                return;
+            }
+            const QString folder = QDir(root).absoluteFilePath(firstLine(dir.standardOutput));
+            for (AheadFile &file : found->files)
+                file.present = QFileInfo::exists(lfsObjectPath(folder, file.id));
+            found->plan = BigFilesAhead::plan(found->files, maxFileBytes);
+            if (found->plan.isEmpty())
+                nothingToGet(op);
+        });
+
+        // Whose snapshots they come from, for the words beside the progress line.
+        self.addAction([this, root, found, onStart](ScriptedGitOperation &op) {
+            const GitCommand who{{QStringLiteral("log"), QStringLiteral("--format=%aN%x00"),
+                                  QStringLiteral("HEAD..") + found->tip}, root};
+            op.addCommand(who, [found, onStart](ScriptedGitOperation &, const GitResult &log) {
+                if (onStart)
+                    onStart(found->plan, log.succeeded() ? BigFilesAhead::people(log.standardOutput) : QStringList());
+            });
+            QStringList arguments{QStringLiteral("lfs"), QStringLiteral("fetch")};
+            if (!found->plan.exclude.isEmpty())
+                arguments.append(QStringLiteral("--exclude=") + found->plan.exclude.join(QLatin1Char(',')));
+            arguments << server() << found->tip;
+            GitCommand fetch{arguments, root};
+            fetch.lowPriority = true;
+            fetch.reportProgress = true;
+            fetch.extraEnvironment.insert(QStringLiteral("GIT_LFS_FORCE_PROGRESS"), QStringLiteral("1"));
+            op.addCommand(fetch, [this, found](ScriptedGitOperation &next, const GitResult &result) {
+                if (result.succeeded())
+                    m_aheadTip = found->tip;
+                else if (!next.wasCancelled())
+                    next.failWith(GitCommand{{QStringLiteral("lfs"), QStringLiteral("fetch")}}, result);
+            });
+        });
+    });
+    m_aheadQueue->enqueue(operation);
+    return operation;
 }
 
 } // namespace gitease::core

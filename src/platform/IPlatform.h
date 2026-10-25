@@ -58,6 +58,9 @@ public:
     // Called right before a git process starts, after its environment is set.
     virtual void prepareGitProcess(QProcess &process) const = 0;
 
+    // Called after prepareGitProcess for work that may wait: the process runs below normal priority.
+    virtual void lowerPriority(QProcess &process) const = 0;
+
     // Classic path length limit (260 on Windows), or 0 when there is no practical limit.
     virtual int legacyMaxPathLength() const = 0;
 

@@ -5,6 +5,8 @@
 
 #include <cstdio>
 
+#include <unistd.h>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -76,6 +78,11 @@ public:
         env.insert(QStringLiteral("PATH"), path.join(QLatin1Char(':')));
         BundledRuntime::addToPath(env); // the git-lfs shipped with GitEase, after anything installed
         process.setProcessEnvironment(env);
+    }
+
+    void lowerPriority(QProcess &process) const override
+    {
+        process.setChildProcessModifier([] { (void)::nice(10); });
     }
 
     int legacyMaxPathLength() const override { return 0; }

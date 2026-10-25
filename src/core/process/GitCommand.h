@@ -14,6 +14,7 @@ struct GitCommand {
     QMap<QString, QString> extraEnvironment;
     bool readOnly = true;               // read-only commands skip optional locks
     bool reportProgress = false;        // parse --progress lines from stderr
+    bool lowPriority = false;           // work GitEase does ahead of time: let everything else go first
 };
 
 struct GitResult {

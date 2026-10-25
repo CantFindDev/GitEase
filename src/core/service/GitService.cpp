@@ -133,7 +133,13 @@ GitService::GitService(GitExecutable executable, QObject *parent)
     , m_executable(std::move(executable))
     , m_state(new RepositoryState(this))
     , m_queue(new OperationQueue(this))
+    , m_aheadQueue(new OperationQueue(this))
 {
+    // Downloading ahead gives way to anything that changes the project: a Sync, a save, a switch.
+    connect(m_queue, &OperationQueue::operationChanging, this, [this](GitOperation *operation) {
+        if (m_ahead && !operation->isBackground())
+            m_ahead->cancel();
+    });
 }
 
 ScriptedGitOperation *GitService::newOperation(const QString &description)
@@ -299,6 +305,8 @@ void GitService::addOpenRepairSteps(ScriptedGitOperation &operation, const QStri
 void GitService::closeRepository()
 {
     m_queue->cancelAll();
+    m_aheadQueue->cancelAll();
+    m_aheadTip.clear();
     m_state->close();
 }
 

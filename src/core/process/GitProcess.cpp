@@ -55,8 +55,11 @@ void GitProcess::start()
     if (!m_command.workingDirectory.isEmpty())
         m_process->setWorkingDirectory(m_command.workingDirectory);
 
-    if (m_executable.platform)
+    if (m_executable.platform) {
         m_executable.platform->prepareGitProcess(*m_process);
+        if (m_command.lowPriority)
+            m_executable.platform->lowerPriority(*m_process);
+    }
 
     connect(m_process, &QProcess::readyReadStandardOutput, this,
             [this] { m_result.standardOutput += m_process->readAllStandardOutput(); });

@@ -176,6 +176,9 @@ protected:
     void endSyncDisplay();
     bool offerBigFileStorage(const core::UserFacingError &error);
     void checkOnline();
+    /// After a check found new snapshots online: downloads their big files in the background, when
+    /// Settings allow it, showing only the progress line and its tooltip (docs/17 TA-1).
+    void downloadBigFilesAhead();
 
     void switchVersion(const QString &name);
     /// Covers the rail, History and All versions with skeletons until `version` has loaded.
@@ -221,6 +224,7 @@ protected:
     bool m_showingDone = false;     ///< "Up to date" is on the button for its 1.5 s
     QTimer *m_checkTimer;
     QString m_lastCheckProblem;
+    QString m_aheadWords;           ///< what is being downloaded ahead, for the Sync tooltip; empty when nothing is
     VersionPicker *m_versionPicker;
     PillButton *m_serverSwitch = nullptr;  ///< "On GitHub ▾": which server this computer syncs with
     QMenu *m_serverMenu = nullptr;

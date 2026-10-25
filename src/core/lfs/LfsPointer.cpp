@@ -18,6 +18,21 @@ std::optional<QString> lfsPointerId(const QByteArray &content)
     return std::nullopt;
 }
 
+std::optional<qint64> lfsPointerSize(const QByteArray &content)
+{
+    if (!lfsPointerId(content))
+        return std::nullopt;
+    for (const QByteArray &line : content.split('\n')) {
+        if (line.startsWith("size ")) {
+            bool ok = false;
+            const qint64 size = line.mid(5).trimmed().toLongLong(&ok);
+            if (ok && size >= 0)
+                return size;
+        }
+    }
+    return std::nullopt;
+}
+
 QString lfsObjectPath(const QString &gitCommonDir, const QString &id)
 {
     return QDir(gitCommonDir).filePath(QStringLiteral("lfs/objects/%1/%2/%3").arg(id.left(2), id.mid(2, 2), id));

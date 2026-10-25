@@ -149,6 +149,9 @@ public:
     GitOperation *changePracticeFile(const PracticeChange &change) override;
     GitOperation *publishProject(const QString &url) override;
     GitOperation *checkOnline() override;
+    GitOperation *downloadBigFilesAhead(qint64 maxFileBytes,
+                                        std::function<void(const AheadPlan &, const QStringList &people)> onStart) override;
+    bool isDownloadingAhead() const override { return !m_ahead.isNull(); }
     GitOperation *sync() override;
     GitOperation *overwriteOnlineVersion(bool keepOnlineSnapshots, const QString &reason) override;
     GitOperation *uploadVersionAgain() override;
@@ -464,6 +467,9 @@ private:
     bool m_caseScanAgain = false;   ///< a refresh came while it ran: check again before showing its answer
     RepositoryState *m_state;
     OperationQueue *m_queue;
+    OperationQueue *m_aheadQueue;     ///< downloads ahead of time, beside m_queue (docs/17 TA-1)
+    QPointer<GitOperation> m_ahead;   ///< the one running or waiting
+    QString m_aheadTip;               ///< the online snapshot the last download ahead finished for
     QPointer<GitOperation> m_pendingRefresh;
     QPointer<GitOperation> m_pendingRepair;
     QStringList m_lastRepair; ///< the paths the last repair was for; a failed one is not retried in a loop

@@ -6,6 +6,8 @@
 
 #include <cstdio>
 
+#include <unistd.h>
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -50,6 +52,11 @@ public:
             env = QProcessEnvironment::systemEnvironment();
         BundledRuntime::addToPath(env);
         process.setProcessEnvironment(env);
+    }
+
+    void lowerPriority(QProcess &process) const override
+    {
+        process.setChildProcessModifier([] { (void)::nice(10); });
     }
 
     int legacyMaxPathLength() const override { return 0; }
