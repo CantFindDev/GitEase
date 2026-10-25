@@ -227,6 +227,10 @@ QPixmap themeIconPixmap(const QString &name, int size, const QString &colorToken
 
 QString fileKindIcon(const QString &path)
 {
+    // FMOD Studio's built banks and project file are sound, though not audio a player can open.
+    const QString ending = core::fileEnding(path);
+    if (ending == QLatin1StringView("bank") || ending == QLatin1StringView("fspro"))
+        return QStringLiteral("file-audio");
     switch (core::categoryFor(path)) {
     case core::FileCategory::Picture:
         return QStringLiteral("file-image");

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="EffectPreset" id="{54ac4e9a-a6ca-49eb-981f-65e1aae4f948}">
+		<property name="name">
+			<value>Effect Chain</value>
+		</property>
+		<relationship name="folder">
+			<destination>{988a7dd1-482b-4f3c-88ab-7f7c75ffcb47}</destination>
+		</relationship>
+		<relationship name="effect">
+			<destination>{2a897e61-00f3-4d51-bbdc-be9b186879b4}</destination>
+		</relationship>
+	</object>
+	<object class="EffectChain" id="{2a897e61-00f3-4d51-bbdc-be9b186879b4}" />
+</objects>

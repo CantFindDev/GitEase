@@ -55,6 +55,10 @@ const QList<IgnoreTemplate> &all()
             {QStringLiteral("godot"),
              withClutter({QStringLiteral(".godot/"), QStringLiteral(".import/"), QStringLiteral("export_credentials.cfg"),
                           QStringLiteral("*.translation")})},
+            // FMOD Studio's own per-computer folders beside a project's .fspro: its caches, the work it
+            // keeps unsaved (and brings back when the project opens again) and each person's layout (docs/16).
+            {QStringLiteral("fmod"),
+             withClutter({QStringLiteral(".cache/"), QStringLiteral(".unsaved/"), QStringLiteral(".user/")})},
             {QStringLiteral("node"),
              withClutter({QStringLiteral("node_modules/"), QStringLiteral("dist/"), QStringLiteral(".npm/"),
                           QStringLiteral("npm-debug.log*")})},
@@ -92,6 +96,9 @@ QStringList detect(const QStringList &folders, const QStringList &files)
         kinds.append(QStringLiteral("unreal"));
     if (hasFile("project.godot"))
         kinds.append(QStringLiteral("godot"));
+    if (std::any_of(files.cbegin(), files.cend(),
+                    [](const QString &file) { return file.endsWith(QLatin1StringView(".fspro"), Qt::CaseInsensitive); }))
+        kinds.append(QStringLiteral("fmod"));
     if (hasFile("package.json"))
         kinds.append(QStringLiteral("node"));
     if (hasFile("pyproject.toml") || hasFile("requirements.txt") || hasFile("setup.py"))

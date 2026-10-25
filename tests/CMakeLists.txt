@@ -37,6 +37,7 @@ gitease_add_test(tst_actionlog       SOURCES tst_actionlog.cpp       LIBRARIES g
 gitease_add_test(tst_snapshottags    SOURCES tst_snapshottags.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_textediting     SOURCES tst_textediting.cpp     LIBRARIES gitease_core)
 gitease_add_test(tst_shadergraph     SOURCES tst_shadergraph.cpp     LIBRARIES gitease_core)
+gitease_add_test(tst_fmodproject     SOURCES tst_fmodproject.cpp     LIBRARIES gitease_core)
 gitease_add_test(tst_personalversions SOURCES tst_personalversions.cpp LIBRARIES gitease_core)
 gitease_add_test(tst_giteasefolder   SOURCES tst_giteasefolder.cpp   LIBRARIES gitease_core)
 gitease_add_test(tst_layout          SOURCES tst_layout.cpp          LIBRARIES gitease_core gitease_settings)

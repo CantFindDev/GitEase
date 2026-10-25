@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{0f86f1c7-eea8-43da-ab67-53a9b6fd23a1}">
+		<property name="name">
+			<value>CamelRangeVolumeSlider</value>
+		</property>
+		<relationship name="folder">
+			<destination>{5786a120-fa91-4e08-ac4e-60be10454062}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{3d9039e9-1de2-4699-b6cd-7cc4906dc8cd}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{3d9039e9-1de2-4699-b6cd-7cc4906dc8cd}">
+		<property name="initialValue">
+			<value>0</value>
+		</property>
+		<relationship name="modulators">
+			<destination>{4544ea21-a62b-47c0-af96-4d23c95c992a}</destination>
+		</relationship>
+	</object>
+	<object class="SeekModulator" id="{4544ea21-a62b-47c0-af96-4d23c95c992a}">
+		<property name="nameOfPropertyBeingModulated">
+			<value>cursorPosition</value>
+		</property>
+		<property name="speedAscending">
+			<value>0.69999998807907104</value>
+		</property>
+		<property name="speedDescending">
+			<value>0.59999996423721313</value>
+		</property>
+		<property name="asymmetric">
+			<value>true</value>
+		</property>
+	</object>
+</objects>

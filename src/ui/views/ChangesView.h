@@ -93,6 +93,8 @@ private:
     // Shows the bulk bar and enables Discard for what is selected right now.
     void updateSelectionActions();
     void onListRebuilt();
+    /// Shows what changed in the FMOD Studio project around `metadataFolder` (docs/16).
+    void showFmodProject(const QString &metadataFolder);
     void onCurrentChanged(const QModelIndex &current);
     void loadPreview(bool pathChanged);
 

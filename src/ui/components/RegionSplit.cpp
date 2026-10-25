@@ -435,9 +435,10 @@ bool RegionSplit::isFile(const QModelIndex &index)
 {
     if (!index.isValid())
         return false;
-    // A file list knows its folders: a file with its Unity .meta nested under it is still a file.
+    // A file list knows its folders: a file with its Unity .meta nested under it is still a file, and
+    // an FMOD project's row opens like one (docs/16).
     if (qobject_cast<const core::FileTreeModel *>(index.model()))
-        return !index.data(core::FileTreeModel::IsFolderRole).toBool() && index.data(core::FileTreeModel::PathRole).isValid()
+        return (!index.data(core::FileTreeModel::IsFolderRole).toBool() || index.data(core::FileTreeModel::FmodProjectRole).toBool()) && index.data(core::FileTreeModel::PathRole).isValid()
             && !index.data(core::FileTreeModel::PathRole).toString().isEmpty();
     return !index.model()->hasChildren(index);
 }

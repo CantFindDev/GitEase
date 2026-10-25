@@ -20,6 +20,7 @@
 #include "core/model/SnapshotTags.h"
 #include "core/model/Timeline.h"
 #include "core/notes/Notes.h"
+#include "core/preview/FmodProject.h"
 #include "core/process/GitCommand.h"
 #include "core/tutorial/PracticeProject.h"
 
@@ -439,6 +440,22 @@ public:
     virtual GitOperation *loadProjectFilePreview(const FileChange &file, ProjectSide side, bool compare,
                                                  std::function<void(const FileDiff &)> onResult,
                                                  const QObject *requester = nullptr) = 0;
+    /// Both sides of the FMOD Studio project whose Metadata folder is `metadataFolder` (docs/16):
+    /// `snapshot` against its first parent, or, for a snapshot with no id, the project folder against
+    /// the latest snapshot. `requester` is the screen asking: a newer request replaces its waiting one.
+    virtual GitOperation *loadFmodChanges(const QString &metadataFolder, const Snapshot &snapshot,
+                                          std::function<void(const FmodFiles &)> onResult,
+                                          const QObject *requester = nullptr) = 0;
+    /// The same for put-aside work or a backup: the project as `entry` keeps it against the snapshot it
+    /// was based on, new files (kept apart in a put-aside entry) included.
+    /// Writes the FMOD project in `projectFolder` as the snapshot `revision` has it into a copy kept with
+    /// this computer's own files (one per snapshot, used again once written), and hands back the copy's
+    /// ".fspro", empty when the snapshot has none (docs/16, hearing an older version).
+    virtual GitOperation *copyFmodProject(const QString &projectFolder, const QString &revision,
+                                          std::function<void(const QString &)> onResult) = 0;
+    virtual GitOperation *loadPutAsideFmodChanges(const QString &metadataFolder, const PutAsideEntry &entry,
+                                                  std::function<void(const FmodFiles &)> onResult,
+                                                  const QObject *requester = nullptr) = 0;
 
     // ---- Git console (Help tab) ----
 

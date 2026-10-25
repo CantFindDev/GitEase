@@ -76,6 +76,15 @@
 namespace gitease::ui {
 namespace {
 
+/// The paths of `files`.
+QStringList filePaths(const QList<core::FileChange> &files)
+{
+    QStringList paths;
+    for (const core::FileChange &file : files)
+        paths.append(file.path);
+    return paths;
+}
+
 QModelIndex firstFile(const core::FileTreeModel &model, const QModelIndex &parent = {})
 {
     for (int row = 0; row < model.rowCount(parent); ++row) {
@@ -1153,6 +1162,23 @@ void TimelineView::showFilePreview(const QModelIndex &index)
 {
     updateRestoreButton();
     const core::FileChange *file = m_files->fileAt(index);
+    if (!file && index.data(core::FileTreeModel::FmodProjectRole).toBool()) {
+        const QString folder = index.data(core::FileTreeModel::PathRole).toString();
+        const int request = ++m_request;
+        m_preview->showFmodProject(folder);
+        QPointer<TimelineView> self(this);
+        const auto shown = [self, request](const core::FmodFiles &files) {
+            if (self && request == self->m_request)
+                self->m_preview->showFmodChanges(files, filePaths(self->m_files->files()), &self->m_backend);
+        };
+        const auto operation = m_showingKept ? m_backend.loadPutAsideFmodChanges(folder, m_kept, shown, this)
+                                             : m_backend.loadFmodChanges(folder, m_snapshot, shown, this);
+        onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
+            if (error.isError() && request == m_request)
+                m_preview->showMessage(error.title(), error.message());
+        });
+        return;
+    }
     if (!file) {
         if (!index.isValid())
             return;

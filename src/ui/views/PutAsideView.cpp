@@ -449,6 +449,20 @@ void PutAsideView::updateBringBackButtons()
 void PutAsideView::showFilePreview(const QModelIndex &index)
 {
     const core::FileChange *file = m_files->fileAt(index);
+    if (!file && index.data(core::FileTreeModel::FmodProjectRole).toBool()) {
+        const QString folder = index.data(core::FileTreeModel::PathRole).toString();
+        const int request = ++m_request;
+        m_preview->showFmodProject(folder);
+        QPointer<PutAsideView> self(this);
+        onFinished(this, m_backend.loadPutAsideFmodChanges(folder, m_current, [self, request](const core::FmodFiles &files) {
+            if (self && request == self->m_request)
+                self->m_preview->showFmodChanges(files, {}, &self->m_backend);
+        }, this), {}, [this, request](const core::UserFacingError &error) {
+            if (error.isError() && request == m_request)
+                m_preview->showMessage(error.title(), error.message());
+        });
+        return;
+    }
     if (!file)
         return;
     const int request = ++m_request;

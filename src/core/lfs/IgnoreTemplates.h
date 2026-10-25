@@ -10,7 +10,7 @@ namespace gitease::core {
 /// What a kind of project leaves out (docs/04, Ignore templates): the files its tools make by
 /// themselves, which only bloat snapshots and clash between people.
 struct IgnoreTemplate {
-    QString id;        ///< "unity", "unreal", "godot", "node", "python"
+    QString id;        ///< "unity", "unreal", "godot", "fmod", "node", "python"
     QStringList lines; ///< `.gitignore` lines, the system's own clutter (.DS_Store, Thumbs.db) included
 };
 
@@ -22,7 +22,8 @@ const QList<IgnoreTemplate> &all();
 const IgnoreTemplate *find(const QString &id);
 
 /// The kinds of project the top folder's entries point to, most specific first. `folders` and
-/// `files` are names in the top folder.
+/// `files` are names in the top folder; an FMOD Studio project's ".fspro" may also come from one
+/// folder down, where game projects keep theirs.
 QStringList detect(const QStringList &folders, const QStringList &files);
 
 /// The lines of `ignoreTemplate` that `gitignore` does not have yet, in template order.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="AudioFile" id="{2cdea483-eb50-463b-9a84-5ed5d18bb126}">
+		<property name="assetPath">
+			<value>SFX_LeblebLoad.wav</value>
+		</property>
+		<property name="frequencyInKHz">
+			<value>48</value>
+		</property>
+		<property name="channelCount">
+			<value>2</value>
+		</property>
+		<property name="length">
+			<value>0.33668749999999997</value>
+		</property>
+		<relationship name="masterAssetFolder">
+			<destination>{74873f80-f706-4d8c-a2f2-f77b49aba699}</destination>
+		</relationship>
+	</object>
+</objects>

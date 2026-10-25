@@ -224,6 +224,10 @@
           "title": "What each kind of file shows"
         },
         {
+          "id": "fmod",
+          "title": "FMOD Studio projects"
+        },
+        {
           "id": "editing-here",
           "title": "Editing a file here"
         },

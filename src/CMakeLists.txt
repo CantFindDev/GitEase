@@ -61,6 +61,8 @@ add_library(gitease_core STATIC
     core/preview/FileKinds.h           core/preview/FileKinds.cpp
     core/preview/UnityMaterial.h       core/preview/UnityMaterial.cpp
     core/preview/ShaderGraph.h         core/preview/ShaderGraph.cpp
+    core/preview/FmodProject.h         core/preview/FmodProject.cpp
+    core/fmod/StudioLink.h             core/fmod/StudioLink.cpp
     core/preview/TextEditing.h         core/preview/TextEditing.cpp
     core/preview/EmbeddedPreview.h     core/preview/EmbeddedPreview.cpp
     core/model/Snapshot.h
@@ -132,6 +134,7 @@ add_library(gitease_core STATIC
     core/service/GitServiceShared.cpp
     core/service/GitServiceFiles.cpp
     core/service/GitServiceTutorial.cpp
+    core/service/GitServiceFmod.cpp
     core/tutorial/Tour.h               core/tutorial/Tour.cpp
     core/tutorial/PracticeProject.h    core/tutorial/PracticeProject.cpp
     core/console/CommandSafety.h       core/console/CommandSafety.cpp
@@ -304,6 +307,7 @@ add_library(gitease_ui STATIC
     ui/widgets/ImageCompareView.h    ui/widgets/ImageCompareView.cpp
     ui/widgets/ModelCompareView.h    ui/widgets/ModelCompareView.cpp
     ui/widgets/ShaderGraphView.h     ui/widgets/ShaderGraphView.cpp
+    ui/widgets/FmodChangesView.h     ui/widgets/FmodChangesView.cpp
     ui/widgets/ModelMeasure.h        ui/widgets/ModelMeasure.cpp
     ui/widgets/ModelLoader.h         ui/widgets/ModelLoader.cpp
     ui/widgets/AudioCompareView.h    ui/widgets/AudioCompareView.cpp

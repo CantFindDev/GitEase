@@ -1,5 +1,6 @@
 #include "ui/components/PanelSurface.h"
 #include "ui/pages/RepositoryPage.h"
+#include "core/fmod/StudioLink.h"
 #include "core/local/SharedRecords.h"
 #include "core/process/GitCredentials.h"
 #include "core/i18n/Localization.h"
@@ -832,7 +833,12 @@ void RepositoryPage::suggestIgnoreTemplate()
         return;
     const QDir top(m_state.root());
     const QStringList folders = top.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
-    const QStringList files = top.entryList(QDir::Files | QDir::Hidden);
+    QStringList files = top.entryList(QDir::Files | QDir::Hidden);
+    // An FMOD Studio project usually sits in a folder of its own beside the game's.
+    for (const QString &folder : folders) {
+        if (!folder.startsWith(QLatin1Char('.')))
+            files.append(QDir(top.filePath(folder)).entryList({QStringLiteral("*.fspro")}, QDir::Files));
+    }
     QFile ignoreList(top.filePath(QStringLiteral(".gitignore")));
     const QByteArray current = ignoreList.open(QIODevice::ReadOnly) ? ignoreList.readAll() : QByteArray();
     m_suggestedTemplate = core::IgnoreTemplates::suggestion(core::IgnoreTemplates::detect(folders, files), current,
@@ -865,6 +871,8 @@ void RepositoryPage::onOpened()
                },
                [](const core::UserFacingError &) {});
     suggestIgnoreTemplate();
+    // Copies of older FMOD projects left from last time go, unless FMOD Studio still shows one (docs/16).
+    core::StudioLink::instance().forgetCopies(QDir(m_state.localFolder()).filePath(QStringLiteral("fmod")));
     m_lastCheckProblem.clear();
     m_projectFiles.clear();
     if (m_state.isOpen()) {

@@ -3,6 +3,7 @@
 #include "core/model/FileDiff.h"
 #include "core/model/Snapshot.h"
 #include "core/notes/Notes.h"
+#include "core/preview/FmodProject.h"
 
 #include <QHash>
 #include <QPointer>
@@ -45,6 +46,7 @@ class Skeleton;
 class PillButton;
 class ModelCompareView;
 class ShaderGraphView;
+class FmodChangesView;
 class TextDiffView;
 class VideoCompareView;
 class AudioCompareView;
@@ -113,6 +115,13 @@ public:
     /// Loading failed: the file's card with "GitEase couldn't show this file" and the error's code.
     void showFailed(const QString &title, const QString &message, const QString &code);
     void showDiff(const core::FileDiff &diff);
+    /// An FMOD Studio project's row is chosen (docs/16): the header names the project around
+    /// `metadataFolder`, and the viewer waits for showFmodChanges.
+    void showFmodProject(const QString &metadataFolder);
+    /// Lists what changed between the two sides of the project chosen with showFmodProject;
+    /// `changedFiles` (repository-relative) tell whether its built banks were built again; `backend`
+    /// lets its events be heard through FMOD Studio.
+    void showFmodChanges(const core::FmodFiles &files, const QStringList &changedFiles = {}, core::IGitBackend *backend = nullptr);
 
 signals:
     /// The ✕ in the header was pressed; the screen clears its file selection.
@@ -160,6 +169,10 @@ private:
     void showCardPicture();
     /// Fills the details section from the current file, hiding rows with nothing to say.
     void updateDetails();
+    /// Looks up, away from the interface's thread, which FMOD events play the current file when it is in
+    /// an FMOD project's Assets folder, or which bank and events a built bank holds (docs/16), and shows
+    /// them in the details.
+    void findFmodEvents();
     /// Puts the current thumbnail of each of m_folderPictures in its tile.
     void fillFolderGrid();
     /// The zoom of the picture or 3D viewer on screen (1 = life size for a picture, the fitted view
@@ -186,6 +199,7 @@ private:
     MidiRollView *midiView();
     ModelCompareView *modelView();
     ShaderGraphView *shaderGraphView();
+    FmodChangesView *fmodView();
 
     app::AppSettings *m_settings;
     const platform::IPlatform *m_platform = nullptr;
@@ -247,6 +261,12 @@ private:
     MidiRollView *m_midi = nullptr;
     ModelCompareView *m_model = nullptr;
     ShaderGraphView *m_shaderGraph = nullptr;
+    FmodChangesView *m_fmod = nullptr;
+    bool m_fmodWaiting = false;
+    QString m_fmodFolder;           ///< the Metadata folder showFmodProject was given
+    QString m_fmodEvents;           ///< the FMOD events that play the current file, one a line, or the bank it builds
+    QString m_fmodLabel;            ///< "Played by" or "Built from", for m_fmodEvents
+    QString m_fmodEventsPath;       ///< the file m_fmodEvents is about     ///< the FMOD list being compared is still the one to show
 
     core::IGitBackend *m_backend = nullptr;
     core::IGitBackend *m_pictureSource = nullptr;

@@ -156,6 +156,9 @@ private slots:
         QCOMPARE(IgnoreTemplates::detect({QStringLiteral("Assets"), QStringLiteral("ProjectSettings"), QStringLiteral("Packages")}, {}),
                  QStringList{QStringLiteral("unity")});
         QCOMPARE(IgnoreTemplates::detect({QStringLiteral("Content")}, {QStringLiteral("Oyun.uproject")}), QStringList{QStringLiteral("unreal")});
+        QCOMPARE(IgnoreTemplates::detect({QStringLiteral("Assets"), QStringLiteral("ProjectSettings")}, {QStringLiteral("Ses.fspro")}),
+                 (QStringList{QStringLiteral("unity"), QStringLiteral("fmod")}));
+        QVERIFY(IgnoreTemplates::find(QStringLiteral("fmod"))->lines.contains(QStringLiteral(".unsaved/")));
         QCOMPARE(IgnoreTemplates::detect({}, {QStringLiteral("project.godot"), QStringLiteral("requirements.txt")}),
                  (QStringList{QStringLiteral("godot"), QStringLiteral("python")}));
         QVERIFY(IgnoreTemplates::detect({QStringLiteral("Assets")}, {QStringLiteral("cover.psd")}).isEmpty());

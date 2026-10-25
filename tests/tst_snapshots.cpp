@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTemporaryDir>
@@ -69,6 +70,126 @@ private slots:
     }
 
     void cleanup() { m_service.reset(); }
+
+    // ---- FMOD Studio projects (docs/16) ----
+
+    void readsBothSidesOfAnFmodProject()
+    {
+        TempRepo repo(QStringLiteral("ses projesi"));
+        QVERIFY(repo.isValid());
+        const QString folder = QStringLiteral("Ses dosyaları/Oyun/Metadata");
+        const QString event = folder + QStringLiteral("/Event/{040b1306-39d4-4bec-9338-12d5ef1e5c49}.xml");
+        const auto eventFile = [](const QByteArray &volume) {
+            return QByteArray("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<objects serializationModel=\"Studio.02.03.00\">\n"
+                              "<object class=\"Event\" id=\"{040b1306-39d4-4bec-9338-12d5ef1e5c49}\">"
+                              "<property name=\"name\"><value>Rüzgâr</value></property>"
+                              "<property name=\"volume\"><value>") + volume + QByteArray("</value></property></object>\n</objects>\n");
+        };
+        repo.writeFile(QStringLiteral("Ses dosyaları/Oyun/Oyun.fspro"), "<?xml version=\"1.0\"?>\n<objects serializationModel=\"Studio.02.03.00\" />\n");
+        repo.writeFile(event, eventFile("-3"));
+        repo.commitAll(QStringLiteral("first"));
+        repo.writeFile(event, eventFile("-6"));
+        repo.commitAll(QStringLiteral("quieter"));
+        repo.writeFile(event, eventFile("-9"));
+        open(repo.root());
+
+        const auto load = [&](const Snapshot &snapshot) {
+            FmodFiles files;
+            const auto outcome = track(m_service->loadFmodChanges(folder, snapshot, [&files](const FmodFiles &read) { files = read; }));
+            [&] { QTRY_VERIFY_WITH_TIMEOUT(outcome->finished, 30000); }();
+            if (!outcome->succeeded())
+                QTest::qFail(qPrintable(outcome->error.details), __FILE__, __LINE__);
+            return files;
+        };
+        const auto volumeChange = [](const FmodFiles &files) {
+            const FmodChanges changes = FmodProjects::compare(FmodProjects::parse(files.before), FmodProjects::parse(files.now));
+            if (changes.things.size() != 1 || changes.things.first().details.size() != 1)
+                return QString();
+            const FmodDetail &detail = changes.things.first().details.first();
+            return changes.things.first().path + QLatin1Char(' ') + detail.before + QLatin1Char('>') + detail.now;
+        };
+
+        // A saved snapshot against the one before it.
+        Snapshot latest;
+        latest.id = QString::fromUtf8(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")})).trimmed();
+        latest.parents = {QString::fromUtf8(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD~1")})).trimmed()};
+        FmodFiles files = load(latest);
+        QCOMPARE(files.now.keys(), QStringList{event});
+        QCOMPARE(volumeChange(files), QStringLiteral("event:/Rüzgâr -3>-6"));
+
+        // The project folder against the latest snapshot.
+        QCOMPARE(volumeChange(load(Snapshot())), QStringLiteral("event:/Rüzgâr -6>-9"));
+
+        // The first snapshot has nothing before it.
+        Snapshot first;
+        first.id = latest.parents.first();
+        files = load(first);
+        QVERIFY(files.before.isEmpty());
+        const FmodChanges added = FmodProjects::compare(FmodProjects::parse(files.before), FmodProjects::parse(files.now));
+        QCOMPARE(added.things.size(), 1);
+        QCOMPARE(added.things.first().kind, FmodThingChange::Kind::Added);
+
+        // A copy of the project as the first snapshot had it, for FMOD Studio to open.
+        QVERIFY(files.nowRevision == first.id);
+        QString fspro;
+        auto copied = track(m_service->copyFmodProject(QStringLiteral("Ses dosyaları/Oyun"), first.id, [&fspro](const QString &path) { fspro = path; }));
+        QTRY_VERIFY_WITH_TIMEOUT(copied->finished, 30000);
+        QVERIFY2(copied->succeeded(), qPrintable(copied->error.details));
+        QVERIFY(fspro.endsWith(QStringLiteral("/Oyun/Oyun.fspro")));
+        QVERIFY(!fspro.startsWith(repo.root()) || fspro.contains(QStringLiteral("/.git/")));
+        QFile copiedEvent(QFileInfo(fspro).absolutePath() + QStringLiteral("/Metadata/Event/{040b1306-39d4-4bec-9338-12d5ef1e5c49}.xml"));
+        QVERIFY(copiedEvent.open(QIODevice::ReadOnly));
+        QVERIFY(copiedEvent.readAll().contains("<value>-3</value>"));
+        QString again;
+        copied = track(m_service->copyFmodProject(QStringLiteral("Ses dosyaları/Oyun"), first.id, [&again](const QString &path) { again = path; }));
+        QTRY_VERIFY_WITH_TIMEOUT(copied->finished, 30000);
+        QCOMPARE(again, fspro);
+
+        // Put aside: the changed event and a new one GitEase keeps apart as a new file.
+        const QString newEvent = folder + QStringLiteral("/Event/{11111111-2222-3333-4444-555555555555}.xml");
+        repo.writeFile(newEvent, eventFile("0").replace("040b1306-39d4-4bec-9338-12d5ef1e5c49", "11111111-2222-3333-4444-555555555555")
+                                     .replace("Rüzgâr", "Kum"));
+        const auto aside = track(m_service->putAside());
+        QTRY_VERIFY_WITH_TIMEOUT(aside->finished, 30000);
+        QVERIFY2(aside->succeeded(), qPrintable(aside->error.details));
+        QVERIFY(!m_service->state()->putAside().isEmpty());
+        FmodFiles kept;
+        const auto loaded = track(m_service->loadPutAsideFmodChanges(folder, m_service->state()->putAside().first(),
+                                                                     [&kept](const FmodFiles &read) { kept = read; }));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded->finished, 30000);
+        QVERIFY2(loaded->succeeded(), qPrintable(loaded->error.details));
+        const FmodChanges keptChanges = FmodProjects::compare(FmodProjects::parse(kept.before), FmodProjects::parse(kept.now));
+        QStringList paths;
+        for (const FmodThingChange &thing : keptChanges.things)
+            paths.append(thing.path);
+        QCOMPARE(paths, (QStringList{QStringLiteral("event:/Kum"), QStringLiteral("event:/Rüzgâr")}));
+    }
+
+    void copiesAnFmodProjectWithBigFiles()
+    {
+        QProcess lfs;
+        lfs.start(TempRepo::gitPath(), {QStringLiteral("lfs"), QStringLiteral("version")});
+        if (!lfs.waitForFinished(30000) || lfs.exitCode() != 0)
+            QSKIP("git-lfs is not installed");
+        TempRepo repo(QStringLiteral("büyük ses"));
+        QVERIFY(repo.isValid());
+        repo.git({QStringLiteral("lfs"), QStringLiteral("install"), QStringLiteral("--local")});
+        repo.writeFile(QStringLiteral(".gitattributes"), "*.wav filter=lfs diff=lfs merge=lfs -text\n");
+        repo.writeFile(QStringLiteral("Ses/Oyun.fspro"), "<?xml version=\"1.0\"?>\n<objects serializationModel=\"Studio.02.03.00\" />\n");
+        const QByteArray wave = QByteArray("RIFF") + QByteArray(4096, 'x');
+        repo.writeFile(QStringLiteral("Ses/Assets/adım.wav"), wave);
+        repo.commitAll(QStringLiteral("sounds"));
+        QVERIFY(repo.git({QStringLiteral("cat-file"), QStringLiteral("-p"), QStringLiteral("HEAD:Ses/Assets/adım.wav")}).startsWith("version https://git-lfs"));
+        open(repo.root());
+        const QString head = QString::fromUtf8(repo.git({QStringLiteral("rev-parse"), QStringLiteral("HEAD")})).trimmed();
+        QString fspro;
+        const auto copied = track(m_service->copyFmodProject(QStringLiteral("Ses"), head, [&fspro](const QString &path) { fspro = path; }));
+        QTRY_VERIFY_WITH_TIMEOUT(copied->finished, 30000);
+        QVERIFY2(copied->succeeded(), qPrintable(copied->error.details));
+        QFile copy(QFileInfo(fspro).absolutePath() + QStringLiteral("/Assets/adım.wav"));
+        QVERIFY(copy.open(QIODevice::ReadOnly));
+        QCOMPARE(copy.readAll(), wave); // the sound itself, not its pointer
+    }
 
     // ---- Save snapshot ----
 

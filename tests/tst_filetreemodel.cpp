@@ -100,6 +100,49 @@ private slots:
         QCOMPARE(model.rowCount(model.indexForPath(QStringLiteral("Assets/hero.png"))), 1);
     }
 
+    void anFmodProjectIsOneRow()
+    {
+        FileTreeModel model(true);
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        const QString event = QStringLiteral("Audio/Game/Metadata/Event/{040b1306-39d4-4bec-9338-12d5ef1e5c49}.xml");
+        const QString bank = QStringLiteral("Audio/Game/Metadata/Bank/{12451a63-acad-49c9-9d14-b3936e7ca75d}.xml");
+        model.setFiles({change(event), change(bank), change(QStringLiteral("Audio/Game/Metadata/Workspace.xml")),
+                        change(QStringLiteral("Audio/Game/Game.fspro")), change(QStringLiteral("Audio/Game/Assets/step.wav"))});
+
+        // "Audio/Game" holds the project's row and its Assets folder; nothing of Metadata shows on its own.
+        const QModelIndex game = model.index(0, 0);
+        QCOMPARE(game.data(Role::PathRole).toString(), QStringLiteral("Audio/Game"));
+        QCOMPARE(childNames(model, game), (QStringList{QStringLiteral("Audio/Game/Assets"), QStringLiteral("Audio/Game/Metadata")}));
+        const QModelIndex fmod = model.indexForPath(event);
+        QCOMPARE(fmod.data(Role::PathRole).toString(), QStringLiteral("Audio/Game/Metadata"));
+        QVERIFY(fmod.data(Role::FmodProjectRole).toBool());
+        QCOMPARE(model.rowCount(fmod), 0);
+        QCOMPARE(model.indexForPath(QStringLiteral("Audio/Game/Game.fspro")), fmod);
+        QCOMPARE(model.filesUnder(fmod).size(), 4);
+
+        QVERIFY(model.setData(fmod, Qt::Unchecked, Qt::CheckStateRole)); // the whole project goes together
+        QCOMPARE(model.checkedCount(), 1);
+        QCOMPARE(model.checkedFiles().constFirst().path, QStringLiteral("Audio/Game/Assets/step.wav"));
+
+        // The flat list and the grouped ones hold the project as one row too.
+        for (const auto grouping : {FileTreeModel::Grouping::Flat, FileTreeModel::Grouping::ByChange, FileTreeModel::Grouping::BySize}) {
+            model.setGrouping(grouping);
+            const QModelIndex row = model.indexForPath(event);
+            QVERIFY(row.isValid());
+            QVERIFY(row.data(Role::FmodProjectRole).toBool());
+            QCOMPARE(model.rowCount(row), 0);
+            QCOMPARE(model.indexForPath(QStringLiteral("Audio/Game/Game.fspro")), row);
+            QCOMPARE(model.filesUnder(row).size(), 4);
+            QVERIFY(model.indexForPath(QStringLiteral("Audio/Game/Assets/step.wav")).isValid());
+        }
+        model.setGrouping(FileTreeModel::Grouping::Folders);
+
+        // A project whose only change is in Metadata keeps its own row under the collapsed folders.
+        model.setFiles({change(event)});
+        QCOMPARE(model.index(0, 0).data(Role::PathRole).toString(), QStringLiteral("Audio/Game"));
+        QVERIFY(model.index(0, 0, model.index(0, 0)).data(Role::FmodProjectRole).toBool());
+    }
+
     void tickingAFolderTicksEverythingInside()
     {
         FileTreeModel model(true);

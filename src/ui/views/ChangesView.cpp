@@ -71,6 +71,15 @@
 namespace gitease::ui {
 namespace {
 
+/// The paths of `files`.
+QStringList filePaths(const QList<core::FileChange> &files)
+{
+    QStringList paths;
+    for (const core::FileChange &file : files)
+        paths.append(file.path);
+    return paths;
+}
+
 /// The paths `files` name, both sides of a rename included.
 QStringList discardedPaths(const QList<core::FileChange> &files)
 {
@@ -666,6 +675,13 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
 {
     if (!current.isValid())
         return; // cleared by a list rebuild; onListRebuilt() decides what to show
+    if (current.data(core::FileTreeModel::FmodProjectRole).toBool()) {
+        m_currentPath.clear();
+        updateLeftOutBar();
+        showFmodProject(current.data(core::FileTreeModel::PathRole).toString());
+        updateReserveBar();
+        return;
+    }
     if (current.data(core::FileTreeModel::IsFolderRole).toBool()) {
         m_currentPath.clear();
         updateLeftOutBar();
@@ -688,6 +704,21 @@ void ChangesView::onCurrentChanged(const QModelIndex &current)
     updateReserveBar();
     updateLeftOutBar();
     loadPreview(changed);
+}
+
+void ChangesView::showFmodProject(const QString &metadataFolder)
+{
+    const int request = ++m_previewRequest;
+    m_preview->showFmodProject(metadataFolder);
+    QPointer<ChangesView> self(this);
+    core::GitOperation *operation = m_backend.loadFmodChanges(metadataFolder, core::Snapshot(), [self, request](const core::FmodFiles &files) {
+        if (self && request == self->m_previewRequest)
+            self->m_preview->showFmodChanges(files, filePaths(self->m_model.files()), &self->m_backend);
+    }, this);
+    onFinished(this, operation, {}, [this, request](const core::UserFacingError &error) {
+        if (error.isError() && request == m_previewRequest)
+            m_preview->showMessage(error.title(), error.message());
+    });
 }
 
 void ChangesView::loadLargeFileSetup()

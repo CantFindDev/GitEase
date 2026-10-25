@@ -170,6 +170,14 @@ public:
     GitOperation *loadProjectFilePreview(const FileChange &file, ProjectSide side, bool compare,
                                          std::function<void(const FileDiff &)> onResult,
                                          const QObject *requester = nullptr) override;
+    GitOperation *loadFmodChanges(const QString &metadataFolder, const Snapshot &snapshot,
+                                  std::function<void(const FmodFiles &)> onResult,
+                                  const QObject *requester = nullptr) override;
+    GitOperation *copyFmodProject(const QString &projectFolder, const QString &revision,
+                                  std::function<void(const QString &)> onResult) override;
+    GitOperation *loadPutAsideFmodChanges(const QString &metadataFolder, const PutAsideEntry &entry,
+                                          std::function<void(const FmodFiles &)> onResult,
+                                          const QObject *requester = nullptr) override;
 
     GitOperation *loadNotes(std::function<void(const NoteSources &)> onResult) override;
     GitOperation *addNote(const Snapshot &target, const QString &file, const QString &text,

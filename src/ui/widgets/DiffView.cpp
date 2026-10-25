@@ -28,6 +28,7 @@
 #include "ui/widgets/NoteCardView.h"
 #include "ui/widgets/ModelCompareView.h"
 #include "ui/widgets/ShaderGraphView.h"
+#include "ui/widgets/FmodChangesView.h"
 #include "core/preview/ShaderGraph.h"
 #include "core/preview/UnityMaterial.h"
 #include "ui/widgets/TextDiffView.h"
@@ -38,6 +39,7 @@
 #include <QPointer>
 #include <QtConcurrent>
 #include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QBuffer>
 #include <QClipboard>
 #include <QComboBox>
@@ -541,7 +543,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     m_details->setVerticalSpacing(themeSpace(QStringLiteral("xs")));
     const QStringList labels{core::L(QStringLiteral("inspector.detail.size")), core::L(QStringLiteral("inspector.detail.kind")),
                              core::L(QStringLiteral("inspector.detail.dimensions")), core::L(QStringLiteral("inspector.detail.stored")),
-                             core::L(QStringLiteral("inspector.detail.id"))};
+                             core::L(QStringLiteral("inspector.detail.fmodEvents")), core::L(QStringLiteral("inspector.detail.id"))};
     for (int row = 0; row < labels.size(); ++row) {
         auto *label = new QLabel(labels.at(row), lowerBody);
         label->setFont(themeFont(QStringLiteral("sm")));
@@ -757,6 +759,7 @@ bool DiffView::eventFilter(QObject *watched, QEvent *event)
 
 void DiffView::setPath(const QString &repoRelativePath)
 {
+    m_fmodWaiting = false;
     if (repoRelativePath != m_path) {
         m_noteText->clear();
         closeNoteBox();
@@ -823,6 +826,7 @@ void DiffView::setPoppedOut(bool poppedOut)
 
 void DiffView::showNotice(const QString &iconName, const QString &title, const QString &details)
 {
+    m_fmodWaiting = false;
     m_spinnerDelay->stop();
     m_skeleton->stop();
     m_folderGrid->hide();
@@ -898,6 +902,30 @@ void DiffView::fillFolderGrid()
         cell->setToolTip(QFileInfo(path).fileName());
         cell->setAccessibleName(QFileInfo(path).fileName());
     }
+}
+
+void DiffView::showFmodProject(const QString &metadataFolder)
+{
+    m_hasDiff = false;
+    setPath({});
+    m_fmodFolder = metadataFolder;
+    const QString project = metadataFolder.section(QLatin1Char('/'), 0, -2);
+    m_name->setText(core::L(QStringLiteral("files.fmodProject")).toHtmlEscaped());
+    m_name->setToolTip(core::PathUtils::displayPath(metadataFolder));
+    m_where->setText(project.isEmpty() ? core::L(QStringLiteral("inspector.projectFolder")) : core::PathUtils::shortPath(project));
+    m_where->setToolTip(core::PathUtils::displayPath(metadataFolder));
+    m_header->show();
+    showLoading();
+}
+
+void DiffView::showFmodChanges(const core::FmodFiles &files, const QStringList &changedFiles, core::IGitBackend *backend)
+{
+    // The skeleton stays until the list is compared (fmodView() shows it then).
+    m_fmodWaiting = true;
+    const QString root = m_root ? m_root() : QString();
+    const QString project = m_fmodFolder.section(QLatin1Char('/'), 0, -2);
+    fmodView()->setPlayback(backend, project);
+    fmodView()->showFiles(files, root.isEmpty() ? QString() : core::PathUtils::absolutePath(root, project), changedFiles);
 }
 
 void DiffView::showMessage(const QString &title, const QString &details)
@@ -1431,7 +1459,12 @@ void DiffView::updateDetails()
         id = m_diff.objectIdIsLastSaved
             ? core::L(QStringLiteral("inspector.detail.idLastSaved"), {{QStringLiteral("id"), m_diff.objectId.left(12)}})
             : m_diff.objectId.left(12);
-    const QStringList values{size, core::kindName(m_diff.file.path), dimensions, stored, id};
+    const QString events = m_fmodEventsPath == m_diff.file.path ? m_fmodEvents : QString();
+    if (m_fmodEventsPath != m_diff.file.path)
+        findFmodEvents();
+    const QStringList values{size, core::kindName(m_diff.file.path), dimensions, stored, events, id};
+    if (!events.isEmpty())
+        m_detailLabels.at(4)->setText(m_fmodLabel);
     for (int row = 0; row < values.size(); ++row) {
         m_detailValues.at(row)->setText(values.at(row));
         m_detailValues.at(row)->setVisible(!values.at(row).isEmpty());
@@ -1440,6 +1473,57 @@ void DiffView::updateDetails()
     m_copyId->setVisible(!id.isEmpty());
     m_detailValues.last()->setToolTip(m_diff.objectId);
     fitLower();
+}
+
+void DiffView::findFmodEvents()
+{
+    const QString path = m_diff.file.path;
+    m_fmodEventsPath = path;
+    m_fmodEvents.clear();
+    m_fmodLabel.clear();
+    const QString root = m_root ? m_root() : QString();
+    if (root.isEmpty() || path.isEmpty())
+        return;
+    const QString absolute = core::PathUtils::absolutePath(root, path);
+    QPointer<DiffView> self(this);
+    struct Found {
+        QString label;
+        QString value;
+    };
+    auto *watcher = new QFutureWatcher<Found>(this);
+    connect(watcher, &QFutureWatcher<Found>::finished, this, [self, watcher, path] {
+        watcher->deleteLater();
+        if (!self || self->m_fmodEventsPath != path)
+            return;
+        self->m_fmodLabel = watcher->result().label;
+        self->m_fmodEvents = watcher->result().value;
+        if (!self->m_fmodEvents.isEmpty() && self->m_hasDiff)
+            self->updateDetails();
+    });
+    // The project as it is on disk names the events, also for a file shown from a snapshot.
+    watcher->setFuture(QtConcurrent::run([absolute, root] {
+        Found found;
+        if (!core::FmodProjects::bankNameOfFile(QFileInfo(absolute).fileName()).isEmpty()) {
+            const core::FmodBuiltBank bank = core::FmodProjects::builtBankOnDisk(absolute, root);
+            if (bank.bankPath.isEmpty())
+                return found;
+            constexpr int kShown = 5;
+            QStringList lines{core::Ln(QStringLiteral("inspector.fmodBankHolds"), int(bank.events.size()),
+                                       {{QStringLiteral("bank"), bank.bankPath}})};
+            lines.append(bank.events.mid(0, kShown));
+            if (bank.events.size() > kShown)
+                lines.append(core::Ln(QStringLiteral("fmod.more"), int(bank.events.size()) - kShown));
+            found.label = core::L(QStringLiteral("inspector.detail.fmodBank"));
+            found.value = lines.join(QLatin1Char('\n'));
+            return found;
+        }
+        const auto asset = core::FmodProjects::assetOnDisk(absolute);
+        if (asset.first.isEmpty())
+            return found;
+        found.label = core::L(QStringLiteral("inspector.detail.fmodEvents"));
+        found.value = core::FmodProjects::eventsUsing(core::FmodProjects::readOnDisk(asset.first), asset.second).join(QLatin1Char('\n'));
+        return found;
+    }));
 }
 
 void DiffView::fitLower()
@@ -1590,6 +1674,29 @@ VideoCompareView *DiffView::videoView()
         m_stack->addWidget(m_video);
     }
     return m_video;
+}
+
+FmodChangesView *DiffView::fmodView()
+{
+    if (!m_fmod) {
+        m_fmod = new FmodChangesView(m_stack);
+        m_stack->addWidget(m_fmod);
+        connect(m_fmod, &FmodChangesView::shown, this, [this] {
+            if (!m_fmodWaiting)
+                return; // another file or folder was chosen meanwhile
+            m_fmodWaiting = false;
+            m_spinnerDelay->stop();
+            m_skeleton->stop();
+            m_folderGrid->hide();
+            m_lower->hide();
+            m_caption->hide();
+            m_toolbar->hide();
+            m_zoom->hide();
+            releaseMedia(m_fmod);
+            m_stack->setCurrentWidget(m_fmod);
+        });
+    }
+    return m_fmod;
 }
 
 ShaderGraphView *DiffView::shaderGraphView()

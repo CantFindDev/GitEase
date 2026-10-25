@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="Bank" id="{12451a63-acad-49c9-9d14-b3936e7ca75d}">
+		<property name="name">
+			<value>SFX</value>
+		</property>
+		<relationship name="folder">
+			<destination>{0781092e-6329-4881-a5a4-e4cb827d7f72}</destination>
+		</relationship>
+	</object>
+</objects>

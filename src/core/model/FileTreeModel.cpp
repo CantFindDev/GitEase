@@ -2,6 +2,7 @@
 #include "core/i18n/Localization.h"
 
 #include "core/fs/PathUtils.h"
+#include "core/preview/FmodProject.h"
 
 #include <QCoreApplication>
 
@@ -99,6 +100,7 @@ struct FileTreeModel::Node {
     int leftOutCount = 0;  ///< left-out rows in this subtree
     int groupKind = -1;   // a heading row in the ByChange shape: the ChangeKind it gathers
     QString groupIcon;    ///< a heading row of the other groupings: its icon; its words are its name
+    bool fmod = false; ///< an FMOD project's Metadata folder: one row, its files hidden inside it
     std::vector<std::unique_ptr<Node>> children;
 
     bool isFolder() const { return fileIndex < 0 && leftOutIndex < 0; }
@@ -258,8 +260,83 @@ bool FileTreeModel::before(const Node &a, const Node &b) const
     return byName < 0;
 }
 
+void FileTreeModel::foldFmodProjects(QHash<QString, Node *> &folders)
+{
+    QStringList paths;
+    for (const FileChange &file : std::as_const(m_files))
+        paths.append(file.path);
+    for (const QString &metadata : FmodProjects::metadataFolders(paths)) {
+        Node *fold = folders.value(metadata);
+        if (!fold)
+            continue; // only the .fspro changed: it stays an ordinary file
+        fold->fmod = true;
+        // The project's .fspro beside the Metadata folder goes inside the row too.
+        Node *project = fold->parent;
+        for (auto it = project->children.begin(); it != project->children.end();) {
+            Node *child = it->get();
+            if (child->isFolder() || child->isLeftOut() || FmodProjects::metadataFolderOf(child->path, {metadata}).isEmpty()) {
+                ++it;
+                continue;
+            }
+            child->parent = fold;
+            fold->children.push_back(std::move(*it));
+            it = project->children.erase(it);
+        }
+    }
+}
+
+void FileTreeModel::gatherFmodRows(Node *node)
+{
+    QStringList paths;
+    for (const FileChange &file : std::as_const(m_files))
+        paths.append(file.path);
+    const QStringList folders = FmodProjects::metadataFolders(paths);
+    if (folders.isEmpty())
+        return;
+    const auto gather = [&](Node *parent, const auto &self) -> void {
+        QHash<QString, Node *> rows;
+        for (auto it = parent->children.begin(); it != parent->children.end();) {
+            Node *child = it->get();
+            if (child->isFolder()) {
+                self(child, self);
+                ++it;
+                continue;
+            }
+            const QString folder = child->isLeftOut() ? QString() : FmodProjects::metadataFolderOf(child->path, folders);
+            if (folder.isEmpty()) {
+                ++it;
+                continue;
+            }
+            Node *row = rows.value(folder);
+            if (!row) {
+                // The project's row takes the place of its first file.
+                auto made = std::make_unique<Node>();
+                made->name = folder;
+                made->path = folder;
+                made->fmod = true;
+                made->parent = parent;
+                row = made.get();
+                rows.insert(folder, row);
+                std::unique_ptr<Node> first = std::move(*it);
+                *it = std::move(made);
+                first->parent = row;
+                row->children.push_back(std::move(first));
+                ++it;
+                continue;
+            }
+            std::unique_ptr<Node> moved = std::move(*it);
+            it = parent->children.erase(it);
+            moved->parent = row;
+            row->children.push_back(std::move(moved));
+        }
+    };
+    gather(node, gather);
+}
+
 void FileTreeModel::nestMetaFiles(Node *node)
 {
+    if (node->fmod)
+        return;
     static const QLatin1StringView meta(".meta");
     QHash<QString, Node *> files;
     for (auto &child : node->children) {
@@ -467,10 +544,16 @@ void FileTreeModel::rebuild()
         folder->children.push_back(std::move(leaf));
     }
 
-    // Collapse chains of single folders; the order comes from the sort afterwards.
+    foldFmodProjects(folders);
+
+    // Collapse chains of single folders; the order comes from the sort afterwards. An FMOD project's
+    // row keeps its own place, and what it holds stays as it is.
     const auto tidy = [](Node *node, const auto &self) -> void {
+        if (node->fmod)
+            return;
         for (auto &child : node->children) {
-            while (child->isFolder() && child->children.size() == 1 && child->children.front()->isFolder()) {
+            while (child->isFolder() && !child->fmod && child->children.size() == 1 && child->children.front()->isFolder()
+                   && !child->children.front()->fmod) {
                 std::unique_ptr<Node> only = std::move(child->children.front());
                 child->name += QLatin1Char('/') + only->name;
                 child->path = only->path;
@@ -528,6 +611,7 @@ void FileTreeModel::rebuildWithoutFolders()
                 addLeaf(m_root.get(), i);
         }
         addLeftOut(m_root.get());
+        gatherFmodRows(m_root.get());
         nestMetaFiles(m_root.get());
         sortChildren(m_root.get());
         updateCounts(m_root.get());
@@ -584,6 +668,7 @@ void FileTreeModel::rebuildWithoutFolders()
     addLeftOut(heading.get());
     if (!heading->children.empty())
         m_root->children.push_back(std::move(heading));
+    gatherFmodRows(m_root.get());
     nestMetaFiles(m_root.get());
     sortChildren(m_root.get());
     updateCounts(m_root.get());
@@ -681,7 +766,7 @@ QModelIndex FileTreeModel::indexForPath(const QString &filePath) const
                 return child.get();
             if (!child->children.empty()) {
                 if (const Node *found = self(child.get(), self))
-                    return found;
+                    return child->fmod ? child.get() : found; // a file inside an FMOD row is the row
             }
         }
         return nullptr;
@@ -764,7 +849,7 @@ void FileTreeModel::untickWhenListed(const QString &path)
 
 void FileTreeModel::emitChangedRecursively(const Node *node)
 {
-    if (node->children.empty())
+    if (node->children.empty() || node->fmod)
         return;
     const QModelIndex parentIndex = indexFor(node);
     emit dataChanged(index(0, 0, parentIndex), index(int(node->children.size()) - 1, 0, parentIndex));
@@ -775,7 +860,7 @@ void FileTreeModel::emitChangedRecursively(const Node *node)
 QModelIndex FileTreeModel::index(int row, int column, const QModelIndex &parent) const
 {
     const Node *node = nodeFor(parent);
-    if (column != 0 || row < 0 || row >= int(node->children.size()))
+    if (column != 0 || row < 0 || row >= int(node->children.size()) || node->fmod)
         return {};
     return createIndex(row, 0, node->children[row].get());
 }
@@ -787,7 +872,8 @@ QModelIndex FileTreeModel::parent(const QModelIndex &child) const
 
 int FileTreeModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.column() > 0 ? 0 : int(nodeFor(parent)->children.size());
+    const Node *node = nodeFor(parent);
+    return parent.column() > 0 || node->fmod ? 0 : int(node->children.size());
 }
 
 int FileTreeModel::columnCount(const QModelIndex &) const
@@ -804,6 +890,8 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
 
     switch (role) {
     case Qt::AccessibleTextRole:
+        if (node->fmod)
+            return L(QStringLiteral("files.fmodProject"));
         if (!file)
             return PathUtils::displayPath(node->name);
         return L(QStringLiteral("files.a11y.name"), {{QStringLiteral("name"), node->name}, {QStringLiteral("state"), stateWord(file->kind)}});
@@ -824,13 +912,17 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
         return parts.join(QStringLiteral(", "));
     }
     case Qt::DisplayRole:
+        if (node->fmod)
+            return L(QStringLiteral("files.fmodProject"));
         if (node->groupKind >= 0)
             return groupName(ChangeKind(node->groupKind));
         if (!node->groupIcon.isEmpty())
             return node->name;
         return PathUtils::displayPath(node->name);
     case GroupIconRole:
-        return node->groupIcon;
+        return node->fmod ? QStringLiteral("file-audio") : node->groupIcon;
+    case FmodProjectRole:
+        return node->fmod;
     case ModifiedRole:
         return file ? m_modified.value(file->path) : QDateTime();
     case Qt::ToolTipRole:

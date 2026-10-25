@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="ParameterPreset" id="{9d6f7837-e2c5-4024-8158-dc32f5fabb0d}">
+		<property name="name">
+			<value>SpiceVagonMove</value>
+		</property>
+		<relationship name="folder">
+			<destination>{5786a120-fa91-4e08-ac4e-60be10454062}</destination>
+		</relationship>
+		<relationship name="parameter">
+			<destination>{ac7f3180-f978-4b4c-ab21-2f1ae54def6e}</destination>
+		</relationship>
+	</object>
+	<object class="GameParameter" id="{ac7f3180-f978-4b4c-ab21-2f1ae54def6e}">
+		<property name="initialValue">
+			<value>0</value>
+		</property>
+		<relationship name="modulators">
+			<destination>{25f8ffdd-2bd2-4c04-8be9-137fd39b339d}</destination>
+		</relationship>
+	</object>
+	<object class="SeekModulator" id="{25f8ffdd-2bd2-4c04-8be9-137fd39b339d}">
+		<property name="nameOfPropertyBeingModulated">
+			<value>cursorPosition</value>
+		</property>
+		<property name="speedAscending">
+			<value>0.69999998807907104</value>
+		</property>
+		<property name="speedDescending">
+			<value>0.59999996423721313</value>
+		</property>
+		<property name="asymmetric">
+			<value>true</value>
+		</property>
+	</object>
+</objects>

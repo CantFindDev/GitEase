@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="AudioFile" id="{ebdd4d3b-b2db-442a-8bfb-cb08b7293aa7}">
+		<property name="assetPath">
+			<value>GameMusic.mp3</value>
+		</property>
+		<property name="isStreaming">
+			<value>true</value>
+		</property>
+		<property name="frequencyInKHz">
+			<value>44.0999985</value>
+		</property>
+		<property name="channelCount">
+			<value>2</value>
+		</property>
+		<property name="length">
+			<value>262.94857142857143</value>
+		</property>
+		<relationship name="masterAssetFolder">
+			<destination>{74873f80-f706-4d8c-a2f2-f77b49aba699}</destination>
+		</relationship>
+	</object>
+</objects>

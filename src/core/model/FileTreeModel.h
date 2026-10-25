@@ -34,6 +34,7 @@ public:
         LeftOutFolderRole,           ///< a left-out row standing for a whole folder .gitignore leaves out
         ModifiedRole,                ///< files: when the file on disk last changed (QDateTime), invalid when not known
         GroupIconRole,               ///< a heading of a grouped list: its icon name; empty for anything else
+        FmodProjectRole,             ///< an FMOD Studio project's Metadata folder, shown as one row (docs/16)
     };
 
     // How the rows are arranged. Folders is the default; the other two are what the toggle above
@@ -158,6 +159,12 @@ private:
     // Whether the search box lets this file through.
     bool passesFilter(const FileChange &file) const;
     void updateCounts(Node *node);
+    /// Turns the Metadata folder of each FMOD Studio project among the files into one row holding
+    /// its object files and the project's .fspro, so they tick, save and show as one (docs/16).
+    void foldFmodProjects(QHash<QString, Node *> &folders);
+    /// The same for the shapes without folders: the files of each FMOD project under `node` (and the
+    /// headings below it) become one row in the place of the first of them.
+    void gatherFmodRows(Node *node);
     /// Puts every "X.meta" under the row of "X" when both sit side by side (a Unity project gives
     /// every asset one), in `node` and below, so an asset and its .meta read and tick as one.
     void nestMetaFiles(Node *node);
