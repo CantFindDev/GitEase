@@ -46,6 +46,7 @@
 #include <QActionGroup>
 #include <QCheckBox>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -160,6 +161,9 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_preview->setNotesScope([this](const QString &path) { return m_state.pendingNotesAbout(path); });
     m_preview->setHoldsNotes(true);
     connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_model.setNoteCounts(m_state.pendingNoteCounts()); });
+    m_model.setOtherVersionChanges(m_state.otherVersionChanges());
+    connect(&m_state, &core::RepositoryState::otherVersionChangesChanged, this,
+            [this] { m_model.setOtherVersionChanges(m_state.otherVersionChanges()); });
     // ---- Warnings ----
     m_collisionWarning->setStyleSheet(QStringLiteral("QLabel { %1 padding: 8px; }").arg(warningStyle()));
     m_collisionWarning->setWordWrap(true);
@@ -379,8 +383,12 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     m_heldNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
     m_heldNotice->setIconName(QStringLiteral("lock"));
     m_heldNotice->hide();
+    m_otherVersionNotice = new NoticeBar(NoticeBar::Tone::Warning, this);
+    m_otherVersionNotice->setIconName(QStringLiteral("version"));
+    m_otherVersionNotice->hide();
     leftLayout->addWidget(m_composer);
     leftLayout->addWidget(m_heldNotice);
+    leftLayout->addWidget(m_otherVersionNotice);
     leftLayout->addWidget(m_saveNotice);
     leftLayout->addLayout(searchRow);
     leftLayout->addLayout(countRow);
@@ -469,6 +477,8 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(&m_state, &core::RepositoryState::locksChanged, this, &ChangesView::updateReserveBar);
     connect(&m_state, &core::RepositoryState::locksChanged, this, &ChangesView::updateHeldNotice);
     connect(&m_state, &core::RepositoryState::statusChanged, this, &ChangesView::updateHeldNotice);
+    connect(&m_state, &core::RepositoryState::statusChanged, this, &ChangesView::updateOtherVersionNotice);
+    connect(&m_state, &core::RepositoryState::otherVersionChangesChanged, this, &ChangesView::updateOtherVersionNotice);
     onOpened();
     m_showLeftOut->setChecked(m_settings.showLeftOut());
 }
@@ -902,6 +912,62 @@ void ChangesView::updateHeldNotice()
         m_heldNotice->hide();
     });
     m_heldNotice->show();
+}
+
+void ChangesView::updateOtherVersionNotice()
+{
+    const QString dismissedFile = QDir(m_state.localFolder()).filePath(QString(core::OtherVersionChanges::kDismissedFile));
+    QFile record(dismissedFile);
+    const QSet<QString> dismissed = core::OtherVersionChanges::readDismissed(record.open(QIODevice::ReadOnly) ? record.readAll() : QByteArray());
+    record.close();
+    const QList<core::OtherVersionChange> shown = m_state.status().needsDecisions()
+        ? QList<core::OtherVersionChange>()
+        : core::OtherVersionChanges::toWarn(m_state.otherVersionChanges(), m_state.status().files, dismissed);
+    if (shown.isEmpty()) {
+        m_otherVersionNotice->hide();
+        return;
+    }
+    // The newest change leads: its version is the one offered to bring in.
+    const core::OtherVersionChange &first = *std::max_element(shown.cbegin(), shown.cend(),
+        [](const core::OtherVersionChange &a, const core::OtherVersionChange &b) { return a.when < b.when; });
+    const QDateTime now = QDateTime::currentDateTime();
+    QStringList lines;
+    for (const core::OtherVersionChange &change : shown)
+        lines.append(core::PathUtils::displayPath(change.path) + QStringLiteral(": ") + core::OtherVersionChanges::describe(change, now));
+    if (shown.size() == 1) {
+        const QString person = first.person.isEmpty() ? core::L(QStringLiteral("common.someoneElse")) : first.person;
+        m_otherVersionNotice->setText(core::L(QStringLiteral("otherVersions.noticeOne"),
+                                              {{QStringLiteral("person"), person},
+                                               {QStringLiteral("file"), QFileInfo(first.path).fileName()},
+                                               {QStringLiteral("version"), first.version},
+                                               {QStringLiteral("when"), core::OtherVersionChanges::howLongAgo(first.when, now)}}));
+    } else {
+        m_otherVersionNotice->setText(core::Ln(QStringLiteral("otherVersions.noticeMany"), int(shown.size())));
+    }
+    m_otherVersionNotice->setToolTip(lines.join(QLatin1Char('\n')));
+    m_otherVersionNotice->clearButtons();
+    const QString source = first.online ? m_state.server() + QLatin1Char(':') + first.version : first.version;
+    QPushButton *bringIn = m_otherVersionNotice->addButton(core::L(QStringLiteral("otherVersions.bringInFirst"),
+                                                                   {{QStringLiteral("version"), first.version}}));
+    connect(bringIn, &QPushButton::clicked, this, [this, source, version = first.version] {
+        m_otherVersionNotice->hide();
+        emit bringInRequested(source, version);
+    });
+    QStringList keys;
+    for (const core::OtherVersionChange &change : shown)
+        keys.append(core::OtherVersionChanges::dismissKey(change.version, change.path));
+    QPushButton *dismiss = m_otherVersionNotice->addButton(core::L(QStringLiteral("otherVersions.dismiss")));
+    connect(dismiss, &QPushButton::clicked, this, [this, dismissedFile, dismissed, keys] {
+        QSet<QString> all = dismissed;
+        for (const QString &key : keys)
+            all.insert(key);
+        QDir().mkpath(QFileInfo(dismissedFile).absolutePath());
+        QFile out(dismissedFile);
+        if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            out.write(core::OtherVersionChanges::dismissedRecord(all));
+        m_otherVersionNotice->hide();
+    });
+    m_otherVersionNotice->show();
 }
 
 void ChangesView::offerSavingTheRest(const QString &message, const QList<core::FileChange> &files, const core::UserFacingError &error)

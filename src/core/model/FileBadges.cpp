@@ -9,6 +9,8 @@ QList<FileBadge> badgesFor(const FileFacts &facts)
         badges.append({FileBadge::Kind::Notes, facts.noteCount, {}, false});
     if (facts.storedSeparately)
         badges.append({FileBadge::Kind::StoredSeparately, 0, {}, false});
+    if (!facts.otherVersion.isEmpty())
+        badges.append({FileBadge::Kind::OtherVersion, 0, {}, false, facts.otherVersion, facts.otherVersionColor});
     if (!facts.lockOwner.isEmpty())
         badges.append({FileBadge::Kind::Reserved, 0, facts.lockOwner, facts.lockIsMine});
     return badges;

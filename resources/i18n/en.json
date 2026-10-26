@@ -990,6 +990,29 @@
     "next": "Next →",
     "missing": "The documentation wasn't found next to GitEase. It is in resources/manual in GitEase's source."
   },
+  "otherVersions": {
+    "changedIn": "Changed in {version} by {person}, {when}",
+    "justNow": "just now",
+    "minutesAgo": {
+      "one": "1 min ago",
+      "other": "{count} min ago"
+    },
+    "hoursAgo": {
+      "one": "1 h ago",
+      "other": "{count} h ago"
+    },
+    "daysAgo": {
+      "one": "1 day ago",
+      "other": "{count} days ago"
+    },
+    "noticeOne": "{person} changed {file} in {version} {when}. Bring that version in first, so your changes don't clash.",
+    "noticeMany": {
+      "one": "1 file you're changing was changed lately in another version. Bring it in first, so your changes don't clash.",
+      "other": "{count} files you're changing were changed lately in other versions. Bring them in first, so your changes don't clash."
+    },
+    "bringInFirst": "Bring in {version} first",
+    "dismiss": "Dismiss"
+  },
   "clash": {
     "one": "{person} changed \"{file}\" online while you've been working on it. Sync soon, so the two don't clash.",
     "many": {
@@ -2084,6 +2107,7 @@
     "renamingVersion": "Renaming a version",
     "reservingFile": "Reserving \"{file}\"",
     "reservingChanged": "Reserving the files you changed",
+    "lookingAtOtherVersions": "Looking at what other versions changed",
     "restoringFile": "Restoring a file",
     "returningToLatest": "Returning to the latest snapshot",
     "runningGit": "Running git {command}",
@@ -2116,6 +2140,7 @@
     "changingServer": "Changing the server…",
     "savingMainFile": "Saving which file opens the project",
     "savingAutoReserve": "Saving how files are reserved",
+    "savingOtherVersions": "Saving how other versions' changes are shown",
     "makingPracticeProject": "Making the practice project",
     "makingSampleProject": "Making the sample project",
     "practiceTeammate": "A teammate is saving online",
@@ -2147,7 +2172,8 @@
     "leftOutListEdited": "Change what the project leaves out",
     "bigFileListEdited": "Change which files are stored alongside the project",
     "mainFile": "Change which file opens the project",
-    "autoReserve": "Change how files are reserved"
+    "autoReserve": "Change how files are reserved",
+    "otherVersions": "Change how other versions' changes are shown"
   },
   "app": {
     "debugOption": "Write more to the log, and reload wording and colours as they are edited.",
@@ -3722,6 +3748,13 @@
     "autoReserveFolders": "Folders it leaves alone",
     "autoReserveFoldersHint": "Files in these folders are never reserved automatically. Commas between folders.",
     "autoReserveFoldersPlaceholder": "Renders, Temp",
+    "otherVersionsHeading": "Changes in other versions",
+    "otherVersions": "Show files changed in other versions",
+    "otherVersionsHint": "A file changed lately in another version, on this computer or online, shows that version's tag in the file lists. Changing it here too offers to bring that version in first, so the two don't clash. Nothing is reserved.",
+    "otherVersionsDays": "Days to look back",
+    "otherVersionsDaysHint": "Changes older than this don't count.",
+    "otherVersionsDaysSuffix": " days",
+    "otherVersionsSkipped": "Versions it leaves out",
     "spaceLabel": "Space big files take",
     "spaceHint": {
       "one": "Big files of snapshots older than {count} day can go: they download again if you go back to one.",
@@ -4081,6 +4114,8 @@
       "action_danger": "Button that can't be undone",
       "action_advanced": "Advanced settings",
       "version": "Version colour {number}",
+      "onVersionDark": "Dark words on a version colour",
+      "onVersionLight": "Light words on a version colour",
       "tag_feat": "feat",
       "tag_fix": "fix",
       "tag_art": "art",

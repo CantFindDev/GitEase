@@ -25,6 +25,7 @@ void RepositoryState::open(const QString &root, const QString &localFolder, std:
     m_putAside.clear();
     m_locks.clear();
     m_onlineClashes.clear();
+    m_otherVersionChanges.clear();
     m_historyLock.reset();
     m_presence.clear();
     m_pendingNotes.clear();
@@ -52,6 +53,7 @@ void RepositoryState::close()
     m_putAside.clear();
     m_locks.clear();
     m_onlineClashes.clear();
+    m_otherVersionChanges.clear();
     m_historyLock.reset();
     m_presence.clear();
     m_pendingNotes.clear();
@@ -132,6 +134,14 @@ void RepositoryState::setOnlineClashes(QList<OnlineClash> clashes)
         return;
     m_onlineClashes = std::move(clashes);
     emit onlineClashesChanged();
+}
+
+void RepositoryState::setOtherVersionChanges(QList<OtherVersionChange> changes)
+{
+    if (changes == m_otherVersionChanges)
+        return;
+    m_otherVersionChanges = std::move(changes);
+    emit otherVersionChangesChanged();
 }
 
 void RepositoryState::setCorrections(QHash<QString, QString> corrections)

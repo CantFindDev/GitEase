@@ -517,9 +517,10 @@ GitOperation *GitService::bringInVersion(const QString &version)
     const QString root = m_state->root();
     const QString current = status.versionName;
     const QString ref = addBringInSourceSteps(*operation, root, version);
-    // Another server's version is named after it: "GitLab's main" (docs/14).
+    // Another server's version is named after it: "GitLab's main" (docs/14); this server's own
+    // online copy (docs/17 TA-5) is just "main".
     auto shown = std::make_shared<QString>(source.version);
-    if (!source.remote.isEmpty())
+    if (!source.remote.isEmpty() && source.remote != server())
         addServerLabelSteps(*operation, root, source, shown);
 
     auto message = std::make_shared<QString>();

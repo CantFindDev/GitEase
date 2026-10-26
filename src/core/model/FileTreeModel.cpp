@@ -181,6 +181,20 @@ void FileTreeModel::setNoteCounts(QHash<QString, int> countsByPath)
         emitChangedRecursively(m_root.get());
 }
 
+void FileTreeModel::setOtherVersionChanges(const QList<OtherVersionChange> &changes)
+{
+    QHash<QString, QList<OtherVersionChange>> byPath;
+    for (const OtherVersionChange &change : changes)
+        byPath[change.path].append(change);
+    for (QList<OtherVersionChange> &list : byPath)
+        std::stable_sort(list.begin(), list.end(), [](const OtherVersionChange &a, const OtherVersionChange &b) { return a.when > b.when; });
+    if (byPath == m_otherVersions)
+        return;
+    m_otherVersions = std::move(byPath);
+    if (m_root)
+        emitChangedRecursively(m_root.get());
+}
+
 void FileTreeModel::setSizes(QHash<QString, qint64> bytesByPath)
 {
     if (bytesByPath == m_sizes)
@@ -907,6 +921,8 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
             parts << L(QStringLiteral("files.a11y.storedAlongside"));
         if (const int notes = m_noteCounts.value(file->path); notes > 0)
             parts << Ln(QStringLiteral("files.a11y.notes"), notes, {{QStringLiteral("count"), notes}});
+        if (const auto other = m_otherVersions.constFind(file->path); other != m_otherVersions.constEnd())
+            parts << OtherVersionChanges::describe(other->constFirst(), QDateTime::currentDateTime());
         if (m_checkable)
             parts << L(m_unchecked.contains(file->path) ? QStringLiteral("files.a11y.notTicked") : QStringLiteral("files.a11y.ticked"));
         return parts.join(QStringLiteral(", "));
@@ -956,6 +972,24 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
         return node->tickableCount > 0;
     case NoteCountRole:
         return file ? m_noteCounts.value(file->path) : 0;
+    case OtherVersionRole: {
+        const auto other = file ? m_otherVersions.constFind(file->path) : m_otherVersions.constEnd();
+        return other != m_otherVersions.constEnd() ? other->constFirst().version : QString();
+    }
+    case OtherVersionColorRole: {
+        const auto other = file ? m_otherVersions.constFind(file->path) : m_otherVersions.constEnd();
+        return other != m_otherVersions.constEnd() ? other->constFirst().colorIndex : 0;
+    }
+    case OtherVersionTipRole: {
+        const auto other = file ? m_otherVersions.constFind(file->path) : m_otherVersions.constEnd();
+        if (other == m_otherVersions.constEnd())
+            return QString();
+        const QDateTime now = QDateTime::currentDateTime();
+        QStringList lines;
+        for (const OtherVersionChange &change : *other)
+            lines.append(OtherVersionChanges::describe(change, now));
+        return lines.join(QLatin1Char('\n'));
+    }
     case ReservableRole:
         return file && !node->isLeftOut() && isReservable(file->path);
     case LeftOutFolderRole:

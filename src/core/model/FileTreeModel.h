@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/coordination/OtherVersionChanges.h"
 #include "core/model/FileChange.h"
 
 #include <QDateTime>
@@ -35,6 +36,9 @@ public:
         ModifiedRole,                ///< files: when the file on disk last changed (QDateTime), invalid when not known
         GroupIconRole,               ///< a heading of a grouped list: its icon name; empty for anything else
         FmodProjectRole,             ///< an FMOD Studio project's Metadata folder, shown as one row (docs/16)
+        OtherVersionRole,            ///< files: the other version that changed it lately, newest (docs/17 TA-5); empty for none
+        OtherVersionColorRole,       ///< files: that version's colour index
+        OtherVersionTipRole,         ///< files: every other version's change, one line each
     };
 
     // How the rows are arranged. Folders is the default; the other two are what the toggle above
@@ -87,6 +91,9 @@ public:
 
     /// How many notes are about each file, by path (docs/06). Files left out have none.
     void setNoteCounts(QHash<QString, int> countsByPath);
+
+    /// The files changed lately in other versions (docs/17 TA-5), newest first per file.
+    void setOtherVersionChanges(const QList<OtherVersionChange> &changes);
 
     /// How big each file is on disk, by path. Files left out show no size.
     void setSizes(QHash<QString, qint64> bytesByPath);
@@ -195,6 +202,7 @@ private:
     QHash<QString, qint64> m_sizes;
     QHash<QString, QDateTime> m_modified;
     QHash<QString, int> m_noteCounts;
+    QHash<QString, QList<OtherVersionChange>> m_otherVersions; ///< by path, newest first
     QSet<QString> m_unmarked;
     bool m_reservingOffered = false;
     std::unique_ptr<Node> m_root;

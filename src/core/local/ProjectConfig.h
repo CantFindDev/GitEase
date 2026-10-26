@@ -64,6 +64,24 @@ AutoReserve autoReserve(const QByteArray &json);
 /// `json` with automatic reserving set to `settings`; every other field is kept.
 QByteArray withAutoReserve(const QByteArray &json, const AutoReserve &settings);
 
+/// How GitEase warns about files changed lately in other versions (docs/17 TA-5). Shared with the
+/// team, so everyone is warned the same way.
+struct OtherVersions {
+    bool enabled = true;          ///< on unless the team turned it off
+    int days = 7;                 ///< how many days back a change still counts
+    QStringList skippedVersions;  ///< versions never looked at, as patterns ("release/*")
+
+    bool operator==(const OtherVersions &) const = default;
+};
+
+/// The longest look back the settings take, in days.
+inline constexpr int kOtherVersionsMaxDays = 90;
+
+/// The project's other-version warnings in `json`; the defaults when it never chose.
+OtherVersions otherVersions(const QByteArray &json);
+/// `json` with the other-version warnings set to `settings`; every other field is kept.
+QByteArray withOtherVersions(const QByteArray &json, const OtherVersions &settings);
+
 /// Where a project's own picture is kept, relative to the project root.
 inline constexpr QLatin1StringView kPicturePath{".gitease/project-picture.png"};
 /// The icon name that means "the project's own picture" rather than a registry icon.

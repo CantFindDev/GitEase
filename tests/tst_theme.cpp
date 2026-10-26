@@ -415,6 +415,12 @@ void TestTheme::shippedThemesMeetContrast()
                                                       .arg(name).arg(i).arg(bg).arg(ratio, 0, 'f', 2)));
             }
         }
+        // A version's name tag (docs/17 TA-5) is lettered in whichever ink reads better on its colour.
+        for (int i = 0; i < t.versionColorCount(); ++i) {
+            const double ratio = std::max(contrast(t.color(QStringLiteral("color.onVersionDark")), t.versionColor(i)),
+                                          contrast(t.color(QStringLiteral("color.onVersionLight")), t.versionColor(i)));
+            QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1: version tag %2 is %3").arg(name).arg(i).arg(ratio, 0, 'f', 2)));
+        }
         for (int i = 0; i < t.avatarColorCount(); ++i) {
             const double ratio = contrast(t.color(QStringLiteral("color.onAvatar")), t.avatarColor(i));
             QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("%1: avatar %2 is %3").arg(name).arg(i).arg(ratio, 0, 'f', 2)));

@@ -4,6 +4,7 @@
 #include "core/model/Coordination.h"
 #include "core/model/FileLock.h"
 #include "core/model/OnlineClash.h"
+#include "core/coordination/OtherVersionChanges.h"
 #include "core/model/Presence.h"
 #include "core/model/PutAsideEntry.h"
 #include "core/model/RepoStatus.h"
@@ -82,6 +83,9 @@ public:
     void setPutAside(QList<PutAsideEntry> entries);
     void setLocks(QList<FileLock> locks);
     void setOnlineClashes(QList<OnlineClash> clashes);
+    /// Files changed lately in other versions (docs/17 TA-5), one per file and version, by path.
+    const QList<OtherVersionChange> &otherVersionChanges() const { return m_otherVersionChanges; }
+    void setOtherVersionChanges(QList<OtherVersionChange> changes);
     /// Every note of this version's history, by the snapshot it is about (docs/06); set when notes
     /// are read. Also keeps them by file, for the file lists and the Inspector.
     void setNotes(const NotesBySnapshot &grouped);
@@ -131,6 +135,7 @@ signals:
     void putAsideChanged();
     void locksChanged();
     void onlineClashesChanged();
+    void otherVersionChangesChanged();
     void historyLockChanged();
     void presenceChanged();
     /// Notes were read again and something in them changed.
@@ -157,6 +162,7 @@ private:
     QList<PutAsideEntry> m_putAside;
     QList<FileLock> m_locks;
     QList<OnlineClash> m_onlineClashes;
+    QList<OtherVersionChange> m_otherVersionChanges;
     std::optional<HistoryLock> m_historyLock;
     QList<PresenceRecord> m_presence;
     QHash<QString, QList<Note>> m_fileNotes;

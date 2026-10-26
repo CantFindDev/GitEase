@@ -17,6 +17,7 @@
 class QFont;
 class QLabel;
 class QLineEdit;
+class QSpinBox;
 class QStackedWidget;
 class QVBoxLayout;
 
@@ -101,6 +102,10 @@ private:
     void buildAutoReserveCard(QVBoxLayout *page, const QFont &headingFont);
     /// Saves the card's choices when they differ from what was saved.
     void saveAutoReserve();
+    /// The Servers page's "Changes in other versions" card (docs/17 TA-5), shared with the team.
+    void buildOtherVersionsCard(QVBoxLayout *page, const QFont &headingFont);
+    /// Saves the card's choices when they differ from what was saved.
+    void saveOtherVersions();
 
     /// Measures the big-file store and shows it in the Space row.
     void reloadSpace();
@@ -117,6 +122,10 @@ private:
     QLineEdit *m_autoReserveVersions = nullptr;
     QLineEdit *m_autoReserveFolders = nullptr;
     core::ProjectConfig::AutoReserve m_savedAutoReserve;
+    Switch *m_otherVersionsOn = nullptr;
+    QSpinBox *m_otherVersionsDays = nullptr;
+    QLineEdit *m_otherVersionsSkipped = nullptr;
+    core::ProjectConfig::OtherVersions m_savedOtherVersions;
     int m_spaceReload = 0;
     RailNav *m_nav;
     QStackedWidget *m_pages;

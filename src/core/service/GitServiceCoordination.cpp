@@ -2,7 +2,10 @@
 // GitService: coordinating history rewrites through the online copy alone (docs/13): the history
 // lock, rewrite records, and repairing this computer's copy after someone else's rewrite.
 
+#include "core/coordination/OtherVersionChanges.h"
 #include "core/errors/UserFacingError.h"
+#include "core/history/TimelineLayout.h"
+#include "core/local/SharedRecords.h"
 #include "core/i18n/Localization.h"
 #include "core/model/Coordination.h"
 #include "core/model/Presence.h"
@@ -340,6 +343,127 @@ GitOperation *GitService::publishPresence(PresenceStatus status, const QByteArra
                                                 QLatin1Char('+') + *commit + QLatin1Char(':') + ref}),
                             [](ScriptedGitOperation &, const GitResult &) {});
         });
+    });
+    return enqueue(operation);
+}
+
+// Read-only: for-each-ref, merge-base and log, never a fetch of its own (the check and Sync fetch).
+// What it saw is kept in m_otherVersionsKey, so a status refresh that moved nothing reads no history.
+GitOperation *GitService::findOtherVersionChanges()
+{
+    auto *operation = newOperation(L(QStringLiteral("operation.lookingAtOtherVersions")));
+    operation->setBackground(true);
+    const RepoStatus &status = m_state->status();
+    if (!m_state->isOpen() || m_otherVersionsLook) {
+        operation->addAction([](ScriptedGitOperation &self) { self.finishEarly(); });
+        return enqueue(operation);
+    }
+    if (!status.hasFirstSnapshot() || status.isVisiting() || status.needsDecisions() || status.versionName.isEmpty()) {
+        operation->addAction([this](ScriptedGitOperation &self) {
+            m_otherVersionsKey.clear();
+            m_state->setOtherVersionChanges({});
+            self.finishEarly();
+        });
+        return enqueue(operation);
+    }
+    const QString root = m_state->root();
+    QFile config(SharedRecords::settingsFile(root, QStringLiteral("config.json")));
+    const ProjectConfig::OtherVersions settings = ProjectConfig::otherVersions(config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray());
+
+    auto sources = std::make_shared<QList<OtherVersionChanges::Source>>();
+    auto names = std::make_shared<QStringList>();
+    auto head = std::make_shared<QString>();
+    const QString remote = server();
+    const QString remotePrefix = QStringLiteral("refs/remotes/") + remote + QLatin1Char('/');
+    const GitCommand refs{{QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)%00%(objectname)%00%(committerdate:unix)"),
+                           QStringLiteral("refs/heads"), QStringLiteral("refs/remotes/") + remote},
+                          root};
+    auto seen = std::make_shared<QString>();
+    operation->addCommand(refs, [this, sources, names, seen, head, remotePrefix, settings](ScriptedGitOperation &self, const GitResult &result) {
+        // Read when it runs: a switch or a save may have come between asking and running.
+        const QString current = m_state->status().versionName;
+        *head = m_state->status().headCommit;
+        if (!result.succeeded() || current.isEmpty() || head->isEmpty()) {
+            self.finishEarly();
+            return;
+        }
+        names->append(current);
+        QList<OtherVersionChanges::Source> candidates;
+        QStringList tips;
+        for (const QByteArray &line : result.standardOutput.split('\n')) {
+            const QList<QByteArray> fields = line.split('\0');
+            if (fields.size() < 3 || fields[0].isEmpty())
+                continue;
+            const QString ref = QString::fromUtf8(fields[0]);
+            QString version;
+            if (ref.startsWith(QLatin1StringView("refs/heads/")))
+                version = versionOfBranch(ref.mid(11)); // someone else's copy, or another server's, has no name here
+            else if (ref.startsWith(remotePrefix) && !ref.endsWith(QLatin1StringView("/HEAD")))
+                version = ref.mid(remotePrefix.size());
+            if (version.isEmpty())
+                continue;
+            if (!names->contains(version))
+                names->append(version);
+            tips.append(ref + QLatin1Char(' ') + QString::fromLatin1(fields[1]));
+            candidates.append({version, ref, QDateTime::fromSecsSinceEpoch(fields[2].trimmed().toLongLong())});
+        }
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        *sources = OtherVersionChanges::toLookAt(candidates, current, settings, now);
+        const QString key = QStringList{QString::fromUtf8(ProjectConfig::withOtherVersions({}, settings)), current, *head,
+                                        now.date().toString(Qt::ISODate), tips.join(QLatin1Char('\n'))}
+                                .join(QLatin1Char('\n'));
+        if (key == m_otherVersionsKey) {
+            self.finishEarly();
+            return;
+        }
+        *seen = key;
+        if (sources->isEmpty()) {
+            m_otherVersionsKey = key;
+            m_state->setOtherVersionChanges({});
+            self.finishEarly();
+        }
+    });
+
+    auto found = std::make_shared<QList<OtherVersionChange>>();
+    operation->addAction([root, head, sources, found, settings](ScriptedGitOperation &self) {
+        for (const OtherVersionChanges::Source &source : std::as_const(*sources)) {
+            const GitCommand base{{QStringLiteral("merge-base"), *head, source.ref}, root};
+            self.addCommand(base, [root, source, found, settings](ScriptedGitOperation &step, const GitResult &result) {
+                const QString parted = firstLine(result.standardOutput);
+                if (!result.succeeded() || parted.isEmpty())
+                    return; // no shared past: nothing to clash over yet
+                // At most this many snapshots per version: older ones say nothing about "lately".
+                constexpr int kSnapshotsAtMost = 500;
+                const GitCommand log{{QStringLiteral("log"), QStringLiteral("-z"), QStringLiteral("--name-only"),
+                                      QStringLiteral("--no-renames"), QStringLiteral("--format=%x01%aN%x00%at"),
+                                      QStringLiteral("--max-count=%1").arg(kSnapshotsAtMost),
+                                      QStringLiteral("--since=%1.days.ago").arg(settings.days),
+                                      parted + QStringLiteral("..") + source.ref, QStringLiteral("--")},
+                                     root};
+                step.addCommand(log, [found, source](ScriptedGitOperation &, const GitResult &listed) {
+                    if (!listed.succeeded())
+                        return;
+                    QList<OtherVersionChange> changes = OtherVersionChanges::parseLog(listed.standardOutput, source.version);
+                    for (OtherVersionChange &change : changes)
+                        change.online = source.ref.startsWith(QLatin1StringView("refs/remotes/"));
+                    found->append(changes);
+                });
+            });
+        }
+    });
+    operation->addAction([this, found, names, seen](ScriptedGitOperation &) {
+        QList<OtherVersionChange> changes = OtherVersionChanges::merged(*found);
+        // The same colour as in the versions menu and the rail.
+        const QHash<QString, int> colors = versionColors(*names);
+        for (OtherVersionChange &change : changes)
+            change.colorIndex = colors.value(change.version);
+        m_state->setOtherVersionChanges(std::move(changes));
+        m_otherVersionsKey = *seen; // only once finished: a look stopped half way is done again
+    });
+    m_otherVersionsLook = operation;
+    connect(operation, &GitOperation::finished, this, [this, operation] {
+        if (m_otherVersionsLook == operation)
+            m_otherVersionsLook = nullptr;
     });
     return enqueue(operation);
 }

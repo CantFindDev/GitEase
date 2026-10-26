@@ -114,6 +114,9 @@ ProjectFilesView::ProjectFilesView(core::IGitBackend &backend, const platform::I
     markTourAnchor(this, QStringLiteral("files.tree"));
     m_preview->setNotesSource(&m_state);
     connect(&m_state, &core::RepositoryState::fileNotesChanged, this, [this] { m_model->setNoteCounts(m_state.noteCounts()); });
+    m_model->setOtherVersionChanges(m_state.otherVersionChanges());
+    connect(&m_state, &core::RepositoryState::otherVersionChangesChanged, this,
+            [this] { m_model->setOtherVersionChanges(m_state.otherVersionChanges()); });
     m_side->addOption(QStringLiteral("folder"), core::L(QStringLiteral("files.sideLocal")));
     m_side->addOption(QStringLiteral("sync"), core::L(QStringLiteral("files.sideOnline")));
     m_side->setAccessibleName(core::L(QStringLiteral("files.sideName")));

@@ -403,6 +403,9 @@ public:
     /// Sets how files are reserved by themselves when changed (docs/17 TA-3), for everyone; kept in
     /// the shared settings, no snapshot.
     virtual GitOperation *saveAutoReserve(const ProjectConfig::AutoReserve &settings) = 0;
+    /// Sets how files changed in other versions are warned about (docs/17 TA-5), for everyone; kept
+    /// in the shared settings, no snapshot.
+    virtual GitOperation *saveOtherVersions(const ProjectConfig::OtherVersions &settings) = 0;
 
     // ---- Presence (docs/08) ----
 
@@ -426,6 +429,11 @@ public:
     /// Gives back every file GitEase reserved by itself that has no unsaved change left (after Sync
     /// uploaded). Files reserved by hand stay reserved. Never forced. Background.
     virtual GitOperation *giveBackAutoReserved() = 0;
+    /// Looks through the other versions, on this computer and online, for files changed in them
+    /// lately since they parted from the current one (docs/17 TA-5), into
+    /// RepositoryState::otherVersionChanges(). Read-only and background; finishes at once when no
+    /// version moved since the last look.
+    virtual GitOperation *findOtherVersionChanges() = 0;
 
     // The name the online service knows the person by, so GitEase can tell their own
     // reservations from other people's. Empty while signed out.

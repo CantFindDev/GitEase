@@ -215,6 +215,27 @@ QByteArray withAutoReserve(const QByteArray &json, const AutoReserve &settings)
     return written(object);
 }
 
+OtherVersions otherVersions(const QByteArray &json)
+{
+    const QJsonObject object = objectOf(json).value(QStringLiteral("otherVersions")).toObject();
+    OtherVersions settings;
+    settings.enabled = object.value(QStringLiteral("enabled")).toBool(true);
+    settings.days = std::clamp(object.value(QStringLiteral("days")).toInt(settings.days), 1, kOtherVersionsMaxDays);
+    settings.skippedVersions = stringsOf(object.value(QStringLiteral("skippedVersions")));
+    return settings;
+}
+
+QByteArray withOtherVersions(const QByteArray &json, const OtherVersions &settings)
+{
+    QJsonObject object = objectOf(json);
+    QJsonObject chosen;
+    chosen.insert(QStringLiteral("enabled"), settings.enabled);
+    chosen.insert(QStringLiteral("days"), std::clamp(settings.days, 1, kOtherVersionsMaxDays));
+    chosen.insert(QStringLiteral("skippedVersions"), QJsonArray::fromStringList(settings.skippedVersions));
+    object.insert(QStringLiteral("otherVersions"), chosen);
+    return written(object);
+}
+
 ProjectLook look(const QByteArray &json)
 {
     const QJsonObject project = objectOf(json).value(QStringLiteral("project")).toObject();

@@ -562,6 +562,14 @@ GitOperation *GitService::saveAutoReserve(const ProjectConfig::AutoReserve &sett
                              L(QStringLiteral("snapshotMessage.autoReserve")));
 }
 
+GitOperation *GitService::saveOtherVersions(const ProjectConfig::OtherVersions &settings)
+{
+    m_otherVersionsKey.clear(); // look again with the new settings
+    return saveProjectConfig(L(QStringLiteral("operation.savingOtherVersions")),
+                             [settings](const QByteArray &before) { return ProjectConfig::withOtherVersions(before, settings); },
+                             L(QStringLiteral("snapshotMessage.otherVersions")));
+}
+
 GitOperation *GitService::saveProjectConfig(const QString &description, std::function<QByteArray(const QByteArray &)> change,
                                             const QString &message,
                                             const QList<std::pair<QString, std::optional<QByteArray>>> &files)

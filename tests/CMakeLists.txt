@@ -86,6 +86,7 @@ gitease_add_test(tst_bigfilesahead   SOURCES tst_bigfilesahead.cpp   LIBRARIES g
 gitease_add_test(tst_bigfilestore    SOURCES tst_bigfilestore.cpp    LIBRARIES gitease_core)
 gitease_add_test(tst_autoreserve     SOURCES tst_autoreserve.cpp     LIBRARIES gitease_core)
 gitease_add_test(tst_readonlyguard   SOURCES tst_readonlyguard.cpp   LIBRARIES gitease_core)
+gitease_add_test(tst_otherversionchanges SOURCES tst_otherversionchanges.cpp LIBRARIES gitease_core)
 gitease_add_test(tst_ignore          SOURCES tst_ignore.cpp          LIBRARIES gitease_core)
 gitease_add_test(tst_bundled         SOURCES tst_bundled.cpp         LIBRARIES gitease_core)
 gitease_add_test(tst_profiles        SOURCES tst_profiles.cpp        LIBRARIES gitease_ui)

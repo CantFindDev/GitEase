@@ -4,6 +4,8 @@
 #include "ui/theme/Icons.h"
 #include "core/i18n/Localization.h"
 #include "ui/theme/Theme.h"
+#include "ui/theme/ThemeDraft.h"
+#include "ui/widgets/TimelineDelegate.h"
 
 #include "core/fs/PathUtils.h"
 #include "core/model/FileBadges.h"
@@ -68,6 +70,8 @@ core::FileFacts FileTreeDelegate::factsOf(const QModelIndex &index)
     facts.lockOwner = index.data(core::FileTreeModel::LockOwnerRole).toString();
     facts.lockIsMine = index.data(core::FileTreeModel::LockIsMineRole).toBool();
     facts.storedSeparately = index.data(core::FileTreeModel::StoredSeparatelyRole).toBool();
+    facts.otherVersion = index.data(core::FileTreeModel::OtherVersionRole).toString();
+    facts.otherVersionColor = index.data(core::FileTreeModel::OtherVersionColorRole).toInt();
     return facts;
 }
 
@@ -91,6 +95,8 @@ int FileTreeDelegate::badgeRowWidth(const QList<core::FileBadge> &badges)
             width += 2 + fittingWidth(small, QString::number(badge.count));
         else if (badge.kind == core::FileBadge::Kind::Reserved && !badge.mine)
             width += gap + namePillWidth(badge.person);
+        else if (badge.kind == core::FileBadge::Kind::OtherVersion)
+            width += gap + namePillWidth(badge.version);
         width += gap;
     }
     return std::max(0, width - gap);
@@ -142,6 +148,30 @@ void FileTreeDelegate::paintBadges(QPainter &painter, const QRect &rect, const Q
                 painter.restore();
                 x += pillWidth;
             }
+            break;
+        }
+        case core::FileBadge::Kind::OtherVersion: {
+            // The other version's own colour, as in the versions menu and the rail (docs/17 TA-5).
+            const QColor color = TimelineDelegate::laneColor(badge.colorIndex);
+            painter.drawPixmap(QRect(x, top, glyph, glyph), Icons::instance().pixmap(QStringLiteral("version"), glyph, color));
+            x += glyph + gap;
+            const int pillWidth = namePillWidth(badge.version);
+            const int pillHeight = QFontMetrics(small).height();
+            const QRectF pill(x, rect.center().y() - pillHeight / 2.0, pillWidth, pillHeight);
+            const QColor dark = theme.color(QStringLiteral("color.onVersionDark"));
+            const QColor light = theme.color(QStringLiteral("color.onVersionLight"));
+            painter.save();
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            const qreal corner = theme.radius(QStringLiteral("sm"));
+            painter.drawRoundedRect(pill, corner, corner);
+            painter.setFont(small);
+            painter.setPen(ThemeDraft::contrast(dark, color) >= ThemeDraft::contrast(light, color) ? dark : light);
+            painter.drawText(pill, Qt::AlignCenter, QFontMetrics(small).elidedText(badge.version, Qt::ElideRight,
+                                                                                 pillWidth - 2 * themeSpace(QStringLiteral("xs"))));
+            painter.restore();
+            x += pillWidth;
             break;
         }
         case core::FileBadge::Kind::StoredSeparately:
@@ -582,6 +612,8 @@ bool FileTreeDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, con
                                              {{QStringLiteral("count"), index.data(core::FileTreeModel::NoteCountRole).toInt()}});
     if (index.data(core::FileTreeModel::StoredSeparatelyRole).toBool())
         tip += QLatin1Char('\n') + core::L(QStringLiteral("fileTree.storedAlongsideTip"));
+    if (const QString other = index.data(core::FileTreeModel::OtherVersionTipRole).toString(); !other.isEmpty())
+        tip += QLatin1Char('\n') + other;
     QToolTip::showText(event->globalPos(), tip, view);
     return true;
 }

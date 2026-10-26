@@ -145,6 +145,11 @@ private slots:
         runGit(root, {QStringLiteral("config"), QStringLiteral("user.name"), ada().name});
         runGit(root, {QStringLiteral("config"), QStringLiteral("user.email"), ada().email});
         runGit(root, {QStringLiteral("branch"), QStringLiteral("new-ending")});
+        // Lin changed chapter one in the other version lately: its tag and the notice (docs/17 TA-5).
+        runGit(root, {QStringLiteral("checkout"), QStringLiteral("-q"), QStringLiteral("new-ending")});
+        write(root, QStringLiteral("chapters/chapter-1.md"), "# Chapter one\n\nThe harbour was quiet, and then the lamp went out.\n");
+        commit(root, lin(), 6, QStringLiteral("A darker opening for the new ending"));
+        runGit(root, {QStringLiteral("checkout"), QStringLiteral("-q"), QStringLiteral("-")});
         write(root, QStringLiteral("chapters/chapter-1.md"), "# Chapter one\n\nThe harbour was quiet. Fog rolled in from the sea.\n");
         write(root, QStringLiteral("chapters/chapter-2.md"), "# Chapter two\n\nThe storm arrives before midnight.\n");
         write(root, QStringLiteral("tools/export_pages.py"),

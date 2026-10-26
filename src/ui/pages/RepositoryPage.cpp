@@ -451,6 +451,7 @@ RepositoryPage::RepositoryPage(core::IGitBackend &backend, const platform::IPlat
     auto *legend = new IconButton(QStringLiteral("info"), core::L(QStringLiteral("rail.legend.title")), this, false);
     connect(legend, &QToolButton::clicked, this, [legend] { MarksLegend::popup(legend); });
     connect(m_changes, &ChangesView::syncRequested, this, &RepositoryPage::onSyncClicked);
+    connect(m_changes, &ChangesView::bringInRequested, this, [this](const QString &source, const QString &shownName) { bringIn(source, shownName); });
     connect(m_timeline, &RailTimeline::changedFilesChosen, this, [this] { m_tabBar->setCurrentIndex(ChangesTab); });
     connect(m_timeline, &RailTimeline::snapshotChosen, this, [this](const core::Snapshot &snapshot) {
         m_history->showSnapshotById(snapshot.id);
@@ -924,6 +925,8 @@ void RepositoryPage::onStatusChanged()
     m_fileThere.clear();
     updateSignInNotice(); // the project may just have gone online
     reserveChangedFiles();
+    // Quiet and cheap when no version moved: the look reads history only after a change (docs/17 TA-5).
+    onFinished(this, m_backend.findOtherVersionChanges(), [] {}, [](const core::UserFacingError &) {});
     if (const QStringList adopted = m_state.adoptedVersions(); !adopted.isEmpty()) {
         m_state.setAdoptedVersions({});
         QStringList named = adopted.mid(0, kNamedAdoptedVersions);

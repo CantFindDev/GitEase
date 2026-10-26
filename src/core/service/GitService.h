@@ -136,6 +136,7 @@ public:
     GitOperation *saveProjectLook(const ProjectConfig::ProjectLook &look, const QByteArray &picturePng = {}) override;
     GitOperation *saveMainFile(const std::optional<QString> &path) override;
     GitOperation *saveAutoReserve(const ProjectConfig::AutoReserve &settings) override;
+    GitOperation *saveOtherVersions(const ProjectConfig::OtherVersions &settings) override;
     GitOperation *publishPresence(PresenceStatus status, const QByteArray &picture, const QString &soundFile = {}) override;
     void setBackupLimits(const BackupLimits &limits) override;
     GitOperation *loadPutAsideFiles(const PutAsideEntry &entry,
@@ -174,6 +175,7 @@ public:
     GitOperation *unlockFile(const QString &path) override;
     GitOperation *reserveChangedFiles() override;
     GitOperation *giveBackAutoReserved() override;
+    GitOperation *findOtherVersionChanges() override;
     void setOnlineAccount(const QString &login) override { m_onlineAccount = login; }
 
     GitOperation *loadProjectFiles(ProjectSide side, std::function<void(const ProjectFiles &)> onResult) override;
@@ -483,6 +485,8 @@ private:
     QString m_aheadTip;               ///< the online snapshot the last download ahead finished for
     QSet<QString> m_autoTried;        ///< files reserving by itself tried (or the person gave back) while they stayed changed
     QPointer<GitOperation> m_autoReserving; ///< the reserving by itself running or waiting
+    QPointer<GitOperation> m_otherVersionsLook; ///< the look through other versions running or waiting (docs/17 TA-5)
+    QString m_otherVersionsKey;       ///< what the last look through other versions saw: settings, HEAD and every tip
     QString m_locksReadFor;           ///< the project whose reservations the server last answered for
     QPointer<GitOperation> m_pendingRefresh;
     QPointer<GitOperation> m_pendingRepair;

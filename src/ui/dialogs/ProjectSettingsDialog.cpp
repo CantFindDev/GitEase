@@ -51,6 +51,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
@@ -301,6 +302,7 @@ ProjectSettingsDialog::ProjectSettingsDialog(core::IGitBackend &backend, bool ad
     addServer->setToolTip(core::L(QStringLiteral("servers.addHint")));
     connect(addServer, &QPushButton::clicked, this, &ProjectSettingsDialog::addServer);
     servers->addWidget(addServer, 0, Qt::AlignLeft);
+    buildOtherVersionsCard(servers, headingFont);
     m_serversPage = m_pages->count() - 1;
 
     buildEditorPage();
@@ -477,6 +479,70 @@ void ProjectSettingsDialog::saveAutoReserve()
         return; // leaving a box without changing it
     m_savedAutoReserve = settings;
     whenSucceeded(this, m_backend.saveAutoReserve(settings), [] {});
+}
+
+void ProjectSettingsDialog::buildOtherVersionsCard(QVBoxLayout *page, const QFont &headingFont)
+{
+    QFile config(core::SharedRecords::settingsFile(m_backend.state()->root(), QStringLiteral("config.json")));
+    const core::ProjectConfig::OtherVersions chosen = core::ProjectConfig::otherVersions(config.open(QIODevice::ReadOnly) ? config.readAll() : QByteArray());
+
+    auto *heading = new QLabel(core::L(QStringLiteral("projectSettings.otherVersionsHeading")), this);
+    heading->setFont(headingFont);
+    page->addSpacing(themeSpace(QStringLiteral("sm")));
+    page->addWidget(heading);
+    auto *card = new SettingsCard(this);
+    auto *rows = new QVBoxLayout(card);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+
+    m_savedOtherVersions = chosen;
+    m_otherVersionsOn = new Switch(card);
+    m_otherVersionsOn->setChecked(chosen.enabled);
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.otherVersions")),
+                                    core::L(QStringLiteral("projectSettings.otherVersionsHint")), m_otherVersionsOn));
+    m_otherVersionsDays = new QSpinBox(card);
+    m_otherVersionsDays->setRange(1, core::ProjectConfig::kOtherVersionsMaxDays);
+    m_otherVersionsDays->setValue(chosen.days);
+    m_otherVersionsDays->setSuffix(core::L(QStringLiteral("projectSettings.otherVersionsDaysSuffix")));
+    m_otherVersionsDays->setFixedWidth(120);
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.otherVersionsDays")),
+                                    core::L(QStringLiteral("projectSettings.otherVersionsDaysHint")), m_otherVersionsDays));
+    m_otherVersionsSkipped = new QLineEdit(chosen.skippedVersions.join(QStringLiteral(", ")), card);
+    m_otherVersionsSkipped->setPlaceholderText(core::L(QStringLiteral("projectSettings.autoReserveVersionsPlaceholder")));
+    m_otherVersionsSkipped->setFont(themeMonoFont(QStringLiteral("md")));
+    m_otherVersionsSkipped->setMinimumWidth(260);
+    rows->addWidget(makeSettingsRow(card, core::L(QStringLiteral("projectSettings.otherVersionsSkipped")),
+                                    core::L(QStringLiteral("projectSettings.autoReserveVersionsHint")), m_otherVersionsSkipped));
+    page->addWidget(card);
+
+    const auto enable = [this] {
+        const bool on = m_otherVersionsOn->isChecked();
+        m_otherVersionsDays->setEnabled(on);
+        m_otherVersionsSkipped->setEnabled(on);
+    };
+    enable();
+    connect(m_otherVersionsOn, &QAbstractButton::toggled, this, [this, enable] {
+        enable();
+        saveOtherVersions();
+    });
+    connect(m_otherVersionsDays, &QSpinBox::editingFinished, this, &ProjectSettingsDialog::saveOtherVersions);
+    connect(m_otherVersionsSkipped, &QLineEdit::editingFinished, this, &ProjectSettingsDialog::saveOtherVersions);
+}
+
+void ProjectSettingsDialog::saveOtherVersions()
+{
+    core::ProjectConfig::OtherVersions settings;
+    settings.enabled = m_otherVersionsOn->isChecked();
+    settings.days = m_otherVersionsDays->value();
+    for (const QString &part : m_otherVersionsSkipped->text().split(QLatin1Char(','))) {
+        const QString value = part.trimmed();
+        if (!value.isEmpty() && !settings.skippedVersions.contains(value))
+            settings.skippedVersions.append(value);
+    }
+    if (settings == m_savedOtherVersions)
+        return; // leaving a box without changing it
+    m_savedOtherVersions = settings;
+    whenSucceeded(this, m_backend.saveOtherVersions(settings), [] {});
 }
 
 void ProjectSettingsDialog::showEditor(const QList<core::ProjectEditors::Entry> &entries, const std::optional<QString> &chosen)

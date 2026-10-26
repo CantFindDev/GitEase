@@ -150,6 +150,8 @@
     "color.scroll.thumb": "color",
     "color.avatar": "colorArray",
     "color.onAvatar": "color",
+    "color.onVersionDark": "color",
+    "color.onVersionLight": "color",
     "color.series": "colorArray",
     "color.seriesOther": "color",
     "size.topStrip": "number",
