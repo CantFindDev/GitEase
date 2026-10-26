@@ -10,8 +10,11 @@
 #include "ui/theme/Icons.h"
 
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileInfo>
 #include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QPointer>
 #include <QUrl>
 
@@ -26,7 +29,9 @@ void addFileOpenActions(QMenu &menu, QWidget *parent, core::IGitBackend &backend
 
     QAction *open = menu.addAction(themeIcon(QStringLiteral("external-link")), core::L(QStringLiteral("changes.openSelectedFile")));
     open->setEnabled(isFile);
-    QObject::connect(open, &QAction::triggered, &menu, [absolute] { QDesktopServices::openUrl(QUrl::fromLocalFile(absolute)); });
+    QPointer<QWidget> asker(parent);
+    const core::RepositoryState *state = backend.state();
+    QObject::connect(open, &QAction::triggered, &menu, [asker, state, absolute] { openOnDisk(asker, state, absolute); });
 
     QAction *editHere = menu.addAction(themeIcon(QStringLiteral("edit-file")), core::L(QStringLiteral("changes.editHereMore")));
     editHere->setToolTip(core::L(QStringLiteral("changes.editHereHint")));
@@ -40,6 +45,30 @@ void addFileOpenActions(QMenu &menu, QWidget *parent, core::IGitBackend &backend
     QAction *reveal = menu.addAction(themeIcon(QStringLiteral("open-folder")), core::L(QStringLiteral("changes.showFolder")));
     reveal->setEnabled(!absolute.isEmpty() && QFileInfo::exists(absolute));
     QObject::connect(reveal, &QAction::triggered, &menu, [&platform, absolute] { platform.revealInFileManager(absolute); });
+}
+
+void openOnDisk(QWidget *parent, const core::RepositoryState *state, const QString &absolute)
+{
+    if (absolute.isEmpty())
+        return;
+    const core::FileLock *lock = nullptr;
+    if (state && state->isOpen()) {
+        const QString path = QDir(state->root()).relativeFilePath(absolute);
+        lock = core::lockFor(state->locks(), path);
+    }
+    if (lock && !lock->mine && !QFileInfo(absolute).isWritable()) {
+        const QVariantMap values{{QStringLiteral("person"), lock->owner}, {QStringLiteral("file"), QFileInfo(absolute).fileName()}};
+        QMessageBox box(QMessageBox::Information, core::L(QStringLiteral("reserved.open.title"), values),
+                        core::L(QStringLiteral("reserved.open.body"), values), QMessageBox::NoButton, parent);
+        QPushButton *dontOpen = box.addButton(core::L(QStringLiteral("reserved.open.cancel")), QMessageBox::RejectRole);
+        QPushButton *openAnyway = box.addButton(core::L(QStringLiteral("reserved.open.readOnly")), QMessageBox::AcceptRole);
+        box.setDefaultButton(openAnyway);
+        box.setEscapeButton(dontOpen);
+        box.exec();
+        if (box.clickedButton() != openAnyway)
+            return;
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(absolute));
 }
 
 void addReserveAction(QMenu &menu, const core::FileLock *lock, bool reservable, bool idle, std::function<void()> run)

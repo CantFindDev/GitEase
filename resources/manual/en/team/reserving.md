@@ -29,6 +29,20 @@ off (like `release/*`) and folders it leaves alone.
 A lock with your name beside the file, everywhere. GitEase won't let them save that file until you give it
 back — the rest of their work can still be saved.
 
+On their computer the file is also **read-only** while you hold it, so their programs can open it but can't save
+over it. Opening it from GitEase says so first, with **Open read-only** or **Don't open**. When you give it back,
+GitEase makes it writable again on their computer the next time it checks who holds what. This works for any
+reserved file, big or not. Changes someone had already made to the file before you reserved it stay on their
+disk.
+
+Some programs write a file even when it is read-only, or save to a new file and swap it in; game engines such as
+Unity can do this. The reservation still shows, and Sync still won't upload their change, but the read-only mark
+alone can't stop such a program.
+
+If a file stays read-only after it was given back (GitEase was closed meanwhile), open the project in GitEase:
+it fixes the file at its next check. You can also clear the mark yourself: on Windows in the file's
+**Properties**, on a Mac in **Get Info → Sharing & Permissions**.
+
 ## Reserved files
 
 The **Reserved files** screen (Ctrl+4) lists every reservation: yours with **Give it back**, others' with who

@@ -3588,7 +3588,13 @@
     "giveBackHint": "Let other people change this file again",
     "onlyThey": "Only {person} can give it back",
     "emptyTitle": "Nobody has reserved anything",
-    "emptyBody": "Any file can be reserved once the project is online. Right-click a file, or use its lock column, to reserve it."
+    "emptyBody": "Any file can be reserved once the project is online. Right-click a file, or use its lock column, to reserve it.",
+    "open": {
+      "title": "{person} is working on {file}",
+      "body": "{person} reserved this file, so it is read-only on this computer: your program can open it, but can't save over it. It can be changed again once {person} gives it back.",
+      "readOnly": "Open read-only",
+      "cancel": "Don't open"
+    }
   },
   "sync": {
     "uploadAgain": "Upload it again",

@@ -483,6 +483,7 @@ private:
     QString m_aheadTip;               ///< the online snapshot the last download ahead finished for
     QSet<QString> m_autoTried;        ///< files reserving by itself tried (or the person gave back) while they stayed changed
     QPointer<GitOperation> m_autoReserving; ///< the reserving by itself running or waiting
+    QString m_locksReadFor;           ///< the project whose reservations the server last answered for
     QPointer<GitOperation> m_pendingRefresh;
     QPointer<GitOperation> m_pendingRepair;
     QStringList m_lastRepair; ///< the paths the last repair was for; a failed one is not retried in a loop

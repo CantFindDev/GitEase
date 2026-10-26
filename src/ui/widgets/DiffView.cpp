@@ -10,6 +10,7 @@
 #include "platform/IPlatform.h"
 #include "ui/components/Buttons.h"
 #include "ui/components/Feedback.h"
+#include "ui/components/FileMenu.h"
 #include "ui/components/Skeleton.h"
 #include "ui/components/FileRefCompleter.h"
 #include "ui/components/ZoomControls.h"
@@ -45,7 +46,6 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QMessageBox>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QGridLayout>
@@ -70,7 +70,6 @@
 #include <QTextBrowser>
 #include <QTimer>
 #include <QToolButton>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -278,7 +277,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
         moreMenu->clear();
         const QString onDisk = fileOnDisk();
         QAction *open = moreMenu->addAction(themeIcon(QStringLiteral("external-link")), core::L(QStringLiteral("inspector.openMenu")),
-                                            this, [onDisk] { QDesktopServices::openUrl(QUrl::fromLocalFile(onDisk)); });
+                                            this, [this, onDisk] { openOnDisk(this, m_notesSource, onDisk); });
         open->setEnabled(!onDisk.isEmpty());
         if (m_edit) {
             QAction *editHere = moreMenu->addAction(themeIcon(QStringLiteral("edit-file")), core::L(QStringLiteral("changes.editHereMore")),
@@ -406,7 +405,7 @@ DiffView::DiffView(app::AppSettings *settings, QWidget *parent)
     });
     connect(m_card, &BinaryCard::openRequested, this, [this] {
         if (const QString onDisk = fileOnDisk(); !onDisk.isEmpty())
-            QDesktopServices::openUrl(QUrl::fromLocalFile(onDisk));
+            openOnDisk(this, m_notesSource, onDisk);
     });
 
     m_caption->setForegroundRole(QPalette::PlaceholderText);

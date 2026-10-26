@@ -1,5 +1,6 @@
 #include "core/service/GitService.h"
 #include "core/coordination/AutoReserve.h"
+#include "core/coordination/ReadOnlyGuard.h"
 #include "core/local/SharedRecords.h"
 #include "core/i18n/Localization.h"
 // GitService: storing big files separately (Git LFS) and the reservations that keep two people
@@ -340,6 +341,8 @@ void GitService::addLockSteps(ScriptedGitOperation &operation, const QString &ro
         // Any file can be reserved, big-file kinds or not: only a project that is not online has none.
         if (!m_state->status().hasOnlineCopy()) {
             m_state->setLocks({});
+            m_locksReadFor.clear();
+            ReadOnlyGuard::apply(root, m_state->localFolder(), {}, false); // nobody can hold a file here
             return;
         }
 
@@ -366,7 +369,7 @@ void GitService::addLockSteps(ScriptedGitOperation &operation, const QString &ro
                 return;
             const QString account = m_onlineAccount;
             const GitCommand plain{{QStringLiteral("lfs"), QStringLiteral("locks"), QStringLiteral("--json")}, root};
-            step.addCommand(plain, [locks, account](ScriptedGitOperation &, const GitResult &result) {
+            step.addCommand(plain, [locks, answered, account](ScriptedGitOperation &, const GitResult &result) {
                 if (!result.succeeded())
                     return;
                 std::optional<QList<FileLock>> parsed = parseLocks(result.standardOutput);
@@ -375,12 +378,19 @@ void GitService::addLockSteps(ScriptedGitOperation &operation, const QString &ro
                 for (FileLock &lock : *parsed)
                     lock.mine = !account.isEmpty() && lock.owner.compare(account, Qt::CaseInsensitive) == 0;
                 *locks = *parsed;
+                *answered = true;
             });
         });
 
-        self.addAction([this, root, locks](ScriptedGitOperation &) {
-            if (m_state->root() == root)
-                m_state->setLocks(*locks);
+        self.addAction([this, root, locks, answered](ScriptedGitOperation &) {
+            if (m_state->root() != root)
+                return;
+            m_state->setLocks(*locks);
+            // Only a list the server gave: offline, the files stay as they are (docs/17 TA-4).
+            if (*answered) {
+                m_locksReadFor = root;
+                ReadOnlyGuard::apply(root, m_state->localFolder(), *locks, true);
+            }
         });
     });
 }

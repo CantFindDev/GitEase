@@ -45,7 +45,6 @@
 
 #include <QActionGroup>
 #include <QCheckBox>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -62,7 +61,6 @@
 #include <QToolButton>
 #include <QSplitter>
 #include <QTreeView>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -266,7 +264,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     Shortcuts::add(this, QStringLiteral("openFile"), Qt::WidgetWithChildrenShortcut, [this] {
         const QString absolute = core::PathUtils::absolutePath(m_state.root(), m_currentPath);
         if (!m_currentPath.isEmpty() && QFileInfo::exists(absolute))
-            QDesktopServices::openUrl(QUrl::fromLocalFile(absolute));
+            openOnDisk(this, &m_state, absolute);
     });
     auto *fileDelegate = new FileTreeDelegate(m_files);
     m_files->setItemDelegate(fileDelegate);
@@ -330,7 +328,7 @@ ChangesView::ChangesView(core::IGitBackend &backend, const platform::IPlatform &
     connect(m_keepBoth, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::Both); });
     connect(editedByHand, &QPushButton::clicked, this, [this] { decide(core::ConflictChoice::EditedByHand); });
     connect(openInEditor, &QPushButton::clicked, this, [this] {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(core::PathUtils::absolutePath(m_state.root(), m_currentPath)));
+        openOnDisk(this, &m_state, core::PathUtils::absolutePath(m_state.root(), m_currentPath));
     });
     auto *decisionLayout = new QVBoxLayout(m_decisionButtons);
     decisionLayout->setContentsMargins(0, 0, 0, themeSpace(QStringLiteral("sm")));
@@ -1306,7 +1304,7 @@ void ChangesView::showContextMenuIn(QAbstractItemView *view, const QPoint &posit
     else if (chosen == reveal)
         m_platform.revealInFileManager(absolute);
     else if (chosen == open)
-        QDesktopServices::openUrl(QUrl::fromLocalFile(absolute));
+        openOnDisk(this, &m_state, absolute);
     else if (chosen == editHere)
         openInEditor(clickedPath);
     else if (chosen == tick || chosen == untick)
@@ -1441,7 +1439,7 @@ void ChangesView::showLeftOutMenu(const QString &path, const QPoint &globalPosit
     if (chosen == justThis || chosen == whole)
         bringBackLeftOut(path, chosen == whole);
     else if (chosen == open)
-        QDesktopServices::openUrl(QUrl::fromLocalFile(absolute));
+        openOnDisk(this, &m_state, absolute);
     else if (chosen == reveal)
         m_platform.revealInFileManager(absolute);
 }

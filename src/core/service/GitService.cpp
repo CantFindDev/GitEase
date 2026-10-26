@@ -1,5 +1,6 @@
 #include "core/service/GitService.h"
 
+#include "core/coordination/ReadOnlyGuard.h"
 #include "core/errors/GitErrorTranslator.h"
 #include "core/errors/UserFacingError.h"
 #include "core/fs/FileSystemProbe.h"
@@ -308,6 +309,7 @@ void GitService::closeRepository()
     m_aheadQueue->cancelAll();
     m_aheadTip.clear();
     m_autoTried.clear();
+    m_locksReadFor.clear();
     m_state->close();
 }
 
@@ -495,6 +497,9 @@ void GitService::addStatusSteps(ScriptedGitOperation &operation)
             m_state->setPutAside(std::move(*kept));
             m_state->setPendingNotes(pendingNotes(waiting));
             m_state->setStatus(std::move(*status));
+            // A checkout writes files anew, without the read-only mark of a file someone else holds.
+            if (m_locksReadFor == root)
+                ReadOnlyGuard::apply(root, localFolder, m_state->locks(), true);
             if (hasSnapshot && m_state->caseSensitive() == false)
                 addCaseMismatchSteps(step, root);
             if (repair.isEmpty())
