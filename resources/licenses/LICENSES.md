@@ -1,5 +1,8 @@
 # Open source in GitEase
 
+GitEase itself is free software under the GNU General Public License, version 3 or later: the full text is the
+`LICENSE` file shipped with it, its source is at <https://github.com/CantFindDev/GitEase>.
+
 GitEase is built on the work of these projects. Each keeps its own licence; the full texts are linked
 or shipped beside GitEase as noted.
 
@@ -18,7 +21,7 @@ available at the links above.
 | Component | Licence | Full text |
 |---|---|---|
 | Qt 6.8.3 (Core, Gui, Widgets, Concurrent, Network, Svg, Multimedia, Qml, Quick, QuickWidgets) | GNU LGPL v3 | <https://www.gnu.org/licenses/lgpl-3.0.html>; Qt's source: <https://download.qt.io/archive/qt/6.8/6.8.3/> |
-| Qt Quick 3D, Qt Shader Tools | GNU GPL v3 or commercial (to confirm before release) | <https://www.qt.io/licensing/> |
+| Qt Quick 3D, Qt Quick Timeline, Qt Shader Tools | GNU GPL v3 (this is why GitEase is under the GPL too) | <https://www.gnu.org/licenses/gpl-3.0.html>; Qt's source: as above |
 | FFmpeg (through Qt Multimedia) | GNU LGPL v2.1 or later | <https://ffmpeg.org/legal.html> |
 | assimp (Qt Quick 3D's model importer, `assetimporters/assimp.dll`) | BSD 3-Clause | <https://github.com/assimp/assimp/blob/master/LICENSE> |
 | TinySoundFont | MIT | below |

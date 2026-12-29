@@ -33,7 +33,7 @@ cp -R "$app" "$stage/"
 # file: a change to resources alone, or a removed file, would otherwise ship stale. Copy them fresh.
 rm -rf "$stage/GitEase.app/Contents/Resources/resources"
 cp -R "$repo/resources" "$stage/GitEase.app/Contents/Resources/resources"
-cp "$repo/resources/licenses/LICENSES.md" "$stage/GitEase.app/Contents/Resources/"
+cp "$repo/LICENSE" "$repo/resources/licenses/LICENSES.md" "$stage/GitEase.app/Contents/Resources/"
 "$deploy" "$stage/GitEase.app" -qmldir="$repo/src/ui/qml" -always-overwrite 2> >(grep -v 'no file at .*\(libpq\|libmimerapi\|libiodbc\)' >&2)
 # GitEase uses no database: Qt's database plugins (and the libraries they look for) stay out.
 rm -rf "$stage/GitEase.app/Contents/PlugIns/sqldrivers"

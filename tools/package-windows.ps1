@@ -30,6 +30,7 @@ Get-ChildItem $build -Filter *.dll | Where-Object { $_.Name -notmatch '^Qt6' } |
 & "$Qt\bin\windeployqt.exe" --release --no-translations --compiler-runtime --qmldir "$repo\src\ui\qml" "$stage\GitEase.exe"
 if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
 Copy-Item "$repo\resources\licenses\LICENSES.md" "$stage\LICENSES.md"
+Copy-Item "$repo\LICENSE" "$stage\LICENSE.txt"
 
 $zip = "$dist\$name.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }

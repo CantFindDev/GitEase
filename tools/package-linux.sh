@@ -13,7 +13,7 @@ mkdir -p "$appdir/usr/bin" "$appdir/usr/share/gitease"
 cp "$build/GitEase" "$appdir/usr/bin/"
 cp -r "$build/resources" "$appdir/usr/bin/resources"
 if [ -d "$build/runtime" ]; then cp -r "$build/runtime" "$appdir/usr/bin/runtime"; fi
-cp "$repo/resources/licenses/LICENSES.md" "$appdir/usr/share/gitease/"
+cp "$repo/LICENSE" "$repo/resources/licenses/LICENSES.md" "$appdir/usr/share/gitease/"
 
 export QML_SOURCES_PATHS="$repo/src/ui/qml"
 export VERSION="$version"
