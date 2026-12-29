@@ -23,7 +23,7 @@ void put(const QString &root, const QString &relative, const QByteArray &content
 }
 
 /// Makes `relative` under `root` an executable file, like an installed program.
-void putProgram(const QString &root, const QString &relative)
+[[maybe_unused]] void putProgram(const QString &root, const QString &relative)
 {
     put(root, relative, "#!/bin/sh\n");
     QFile::setPermissions(QDir(root).filePath(relative), QFile::permissions(QDir(root).filePath(relative)) | QFileDevice::ExeOwner);
@@ -190,6 +190,9 @@ private slots:
 
     void godotOfTheProjectsMajorVersionIsFound()
     {
+#ifdef Q_OS_WIN
+        QSKIP("Windows has no executable bit to find a Linux program by");
+#else
         QTemporaryDir computer;
         pe::Places places;
         places.home = computer.path();
@@ -206,6 +209,7 @@ private slots:
         QVERIFY(pe::foundProgram(godot, computer.path(), pe::System::Linux, places).contains(QLatin1String("mono")));
         const pe::Entry godot3{QStringLiteral("godot"), QStringLiteral("game/project.godot"), QStringLiteral("3"), 0};
         QCOMPARE(pe::foundProgram(godot3, computer.path(), pe::System::Linux, places), QDir(computer.path()).filePath(QStringLiteral("bin/godot3")));
+#endif
     }
 
     void howEachKindIsStarted()
@@ -218,7 +222,7 @@ private slots:
 
         const pe::LaunchPlan byHand = pe::plan(song, root, QStringLiteral("/Applications/FL Studio.app"), pe::System::Mac);
         QCOMPARE(byHand.program, QStringLiteral("/usr/bin/open"));
-        QCOMPARE(byHand.arguments, (QStringList{QStringLiteral("-a"), QStringLiteral("/Applications/FL Studio.app"), root + QStringLiteral("/Songs/Theme.flp")}));
+        QCOMPARE(byHand.arguments, (QStringList{QStringLiteral("-a"), QStringLiteral("/Applications/FL Studio.app"), QDir::toNativeSeparators(root + QStringLiteral("/Songs/Theme.flp"))}));
 
         const pe::Entry unity{QStringLiteral("unity"), QString(), QStringLiteral("6000.0.23f1"), 0};
         const pe::LaunchPlan editor = pe::plan(unity, root, QStringLiteral("/x/Unity"), pe::System::Linux);

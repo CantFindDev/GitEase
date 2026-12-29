@@ -97,7 +97,7 @@ private slots:
 
         // The person made own.txt read-only themselves: GitEase leaves it as it is.
         const QString own = repo.path(QStringLiteral("own.txt"));
-        QVERIFY(QFile::setPermissions(own, QFile::permissions(own) & ~(QFileDevice::WriteOwner | QFileDevice::WriteUser)));
+        QVERIFY(QFile::setPermissions(own, QFile::permissions(own) & ~(QFileDevice::WriteOwner | QFileDevice::WriteUser | QFileDevice::WriteGroup | QFileDevice::WriteOther)));
 
         const QList<FileLock> held{lockOn(QStringLiteral("art/Kapak çizim.psd"), false), lockOn(QStringLiteral("notes.txt"), true),
                                    lockOn(QStringLiteral("own.txt"), false)};
@@ -110,7 +110,9 @@ private slots:
         QVERIFY(ReadOnlyGuard::apply(repo.root(), local.path(), held, true).isEmpty());
 
         // Git can still change it, and the mark comes back afterwards.
-        QFile::remove(repo.path(QStringLiteral("art/Kapak çizim.psd")));
+        const QString cover = repo.path(QStringLiteral("art/Kapak çizim.psd"));
+        QVERIFY(QFile::setPermissions(cover, QFile::permissions(cover) | QFileDevice::WriteOwner | QFileDevice::WriteUser));
+        QVERIFY(QFile::remove(cover));
         repo.git({QStringLiteral("checkout"), QStringLiteral("-q"), QStringLiteral("HEAD"), QStringLiteral("--"), QStringLiteral("art/Kapak çizim.psd")});
         QVERIFY(writable(repo, QStringLiteral("art/Kapak çizim.psd")));
         QCOMPARE(ReadOnlyGuard::apply(repo.root(), local.path(), held, true), QStringList({QStringLiteral("art/Kapak çizim.psd")}));
