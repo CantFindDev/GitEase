@@ -26,3 +26,17 @@ dist/
 # Per-machine Claude Code settings (Headroom rewrites these with each computer's paths)
 .claude/settings.local.json
 .claude/.headroom_wrap_*
+
+# Personal AI assistant setup: other people's skills, private rules and generated caches
+.claude/skills/
+.claude/personality/
+.serena/
+Claudegineer/
+graphify-out/
+
+# The maintainer's own notes, never published
+/docs/
+/CLAUDE.md
+
+# Python
+__pycache__/
