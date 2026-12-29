@@ -61,8 +61,6 @@ private:
     QString m_projectFolder;        ///< the FMOD project's folder, repository-relative
     QString m_ownFspro;             ///< the person's own .fspro, absolute
     core::FmodFiles m_files;        ///< the sides on screen, for their snapshots
-    QWidget *m_copyNotice;          ///< "FMOD Studio shows a copy from before" and Back to my project
-    QLabel *m_noStudio;             ///< why nothing can be heard here
 
     QScrollArea *m_scroll;
     QWidget *m_content;
@@ -70,6 +68,8 @@ private:
     QLabel *m_summary;
     QWidget *m_notBuilt;            ///< the warning about banks not built again
     QLabel *m_notBuiltText;
+    QWidget *m_copyNotice;          ///< "FMOD Studio shows a copy from before" and Back to my project
+    QLabel *m_noStudio;             ///< why nothing can be heard here
     int m_generation = 0;   ///< counts comparisons, so a late one never covers a newer one
 };
 

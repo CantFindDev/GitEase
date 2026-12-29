@@ -891,8 +891,8 @@ void ProjectSettingsDialog::buildLookPage()
     makeCapybara->setIconName(QStringLiteral("edit-file"));
     makeCapybara->setToolTip(core::L(QStringLiteral("projectSettings.lookCapybaraHint")));
     connect(makeCapybara, &QPushButton::clicked, this, [this, look, folder, picture, pictureShown, iconGrid, refresh, made = std::make_shared<core::CapybaraLook>()] {
-        const QString name = look->name.isEmpty() ? folder : look->name;
-        CapybaraDialog maker(made->palette.isEmpty() ? capybaraFor(name) : *made, this);
+        const QString shownName = look->name.isEmpty() ? folder : look->name;
+        CapybaraDialog maker(made->palette.isEmpty() ? capybaraFor(shownName) : *made, this);
         if (maker.exec() != QDialog::Accepted)
             return;
         *made = maker.look();

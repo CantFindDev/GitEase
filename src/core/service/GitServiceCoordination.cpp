@@ -202,8 +202,8 @@ void GitService::addRepairSteps(ScriptedGitOperation &operation, const QString &
                         const GitCommand replay = writeCommand(root, {QStringLiteral("-c"), QStringLiteral("rebase.autoStash=false"),
                                                                       QStringLiteral("rebase"), QStringLiteral("--onto"), record.newTip,
                                                                       shared, branch});
-                        next.addCommand(replay, [root, onFail](ScriptedGitOperation &last, const GitResult &answer) {
-                            if (answer.succeeded())
+                        next.addCommand(replay, [root, onFail](ScriptedGitOperation &last, const GitResult &replayed) {
+                            if (replayed.succeeded())
                                 return;
                             last.addCommand(writeCommand(root, {QStringLiteral("rebase"), QStringLiteral("--abort")}),
                                             [](ScriptedGitOperation &, const GitResult &) {});

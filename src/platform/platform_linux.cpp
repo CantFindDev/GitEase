@@ -56,7 +56,7 @@ public:
 
     void lowerPriority(QProcess &process) const override
     {
-        process.setChildProcessModifier([] { (void)::nice(10); });
+        process.setChildProcessModifier([] { [[maybe_unused]] const int priority = ::nice(10); });
     }
 
     int legacyMaxPathLength() const override { return 0; }
