@@ -377,7 +377,6 @@ QSize RailDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
 {
     const auto *model = qobject_cast<const RailModel *>(index.model());
     const core::RailRow *row = model ? model->railRow(index.row()) : nullptr;
-    const Theme &theme = Theme::instance();
     const int width = option.rect.width();
     if (!row)
         return {width, 0};

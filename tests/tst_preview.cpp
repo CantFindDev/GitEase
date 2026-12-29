@@ -15,6 +15,9 @@
 
 #if defined(_MSC_VER)
 #include <crtdbg.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <dbghelp.h>
 #include <cstdio>
