@@ -1,7 +1,7 @@
 // Opens the capybara master SVG, turns its named groups into nested layers, hides the unused variants and saves an .ai file.
 #target illustrator
 
-var FOLDER = "C:/Users/USER/Desktop/GitEase/Logo/";
+var FOLDER = new File($.fileName).parent.parent.fsName + "/";
 var SHOWN = { "Background_Squircle": 1, "Water_Squircle": 1, "Tile_Blue": 1, "Water_Blue": 1, "TileSq_Blue": 1, "WaterSq_Blue": 1, "TileSt_Blue": 1, "WaterSt_Blue": 1, "Eyes_Calm": 1, "Mouth_Neutral": 1, "Item_Sprout": 1 };
 
 /** Moves every named group of a layer into a sublayer of the same name, back to front so stacking is kept. */
