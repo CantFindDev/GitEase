@@ -68,6 +68,8 @@ void TestLog::hidesATokenWithNoLabel()
     const QString line = Log::redact(QStringLiteral("remote said: ghp_ABCDEFGHIJKLMNOPQRSTUVWX is invalid"));
     QVERIFY2(!line.contains(QStringLiteral("ghp_ABCDEFGHIJKLMNOPQRSTUVWX")), qPrintable(line));
     QVERIFY2(line.contains(QStringLiteral("is invalid")), qPrintable(line));
+    const QString gitLab = Log::redact(QStringLiteral("remote said: glpat-ABCDEFGHIJKLMNOPQRST is invalid"));
+    QVERIFY2(!gitLab.contains(QStringLiteral("ABCDEFGHIJKLMNOPQRST")), qPrintable(gitLab));
 }
 
 void TestLog::leavesOrdinaryTextAlone()

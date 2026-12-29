@@ -227,9 +227,9 @@ QString redact(QString text)
         QRegularExpression::CaseInsensitiveOption);
     text.replace(named, QStringLiteral("\\1") + marker);
 
-    // The shapes GitHub's own tokens have, in case one turns up with no label at all.
+    // The shapes GitHub's and GitLab's own tokens have, in case one turns up with no label at all.
     static const QRegularExpression looksLikeToken(
-        QStringLiteral("\\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})\\b"));
+        QStringLiteral("\\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|gl(?:pat|oas|dt|rt|ptt)-[A-Za-z0-9_\\-]{16,})\\b"));
     text.replace(looksLikeToken, marker);
 
     return text;

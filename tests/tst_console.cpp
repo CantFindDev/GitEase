@@ -139,6 +139,21 @@ private slots:
         QTest::newRow("add patch") << QStringLiteral("add -p") << Risk::Blocked;
         QTest::newRow("gui") << QStringLiteral("gui") << Risk::Blocked;
         QTest::newRow("other folder") << QStringLiteral("-C /elsewhere status") << Risk::Blocked;
+        QTest::newRow("grep opens a program") << QStringLiteral("grep -O./tool word") << Risk::Dangerous;
+        QTest::newRow("grep opens a program, combined") << QStringLiteral("grep -nO./tool word") << Risk::Dangerous;
+        QTest::newRow("grep plain") << QStringLiteral("grep -n word") << Risk::ReadOnly;
+        QTest::newRow("ls-remote runs a program") << QStringLiteral("ls-remote --upload-pack=./tool .") << Risk::Dangerous;
+        QTest::newRow("fetch runs a program, shortened") << QStringLiteral("fetch --upload ./tool .") << Risk::Dangerous;
+        QTest::newRow("submodule foreach") << QStringLiteral("submodule foreach ./tool") << Risk::Dangerous;
+        QTest::newRow("bisect run") << QStringLiteral("bisect run ./tool") << Risk::Dangerous;
+        QTest::newRow("config alias") << QStringLiteral("config alias.x !./tool") << Risk::Dangerous;
+        QTest::newRow("config filter") << QStringLiteral("config --add filter.x.clean ./tool") << Risk::Dangerous;
+        QTest::newRow("config read program") << QStringLiteral("config --get core.editor") << Risk::ReadOnly;
+        QTest::newRow("log into a file") << QStringLiteral("log --output=story.txt") << Risk::Changes;
+        QTest::newRow("log one line") << QStringLiteral("log --oneline") << Risk::ReadOnly;
+        QTest::newRow("other settings") << QStringLiteral("--config-env=core.pager=X status") << Risk::Blocked;
+        QTest::newRow("other project") << QStringLiteral("--git-dir=x/.git status") << Risk::Blocked;
+        QTest::newRow("no pager") << QStringLiteral("--no-pager log") << Risk::ReadOnly;
         QTest::newRow("nothing") << QString() << Risk::Blocked;
     }
 

@@ -2,6 +2,7 @@
 #include "core/i18n/Localization.h"
 
 #include <QCoreApplication>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -29,6 +30,43 @@ bool hasShortFlag(const QStringList &arguments, QChar flag)
         return argument.size() > 1 && argument.startsWith(QLatin1Char('-')) && !argument.startsWith(QLatin1StringView("--"))
                && argument.mid(1).contains(flag);
     });
+}
+
+/// Whether an argument is the long option `option`, also shortened the way git accepts it ("--upload" for
+/// "--upload-pack") or with a value after "=".
+bool hasLongOption(const QStringList &arguments, QLatin1StringView option)
+{
+    return std::any_of(arguments.cbegin(), arguments.cend(), [option](const QString &argument) {
+        const QString name = argument.section(QLatin1Char('='), 0, 0);
+        return name.size() > 2 && option.startsWith(name);
+    });
+}
+
+/// Whether the command makes git start a program its writer chose, now or through a setting it leaves
+/// behind. Shared Actions are written by other people, so these are never "only looks".
+bool startsAnotherProgram(const QString &command, const QStringList &rest)
+{
+    for (const char *option : {"--upload-pack", "--receive-pack", "--exec", "--open-files-in-pager"}) {
+        if (hasLongOption(rest, QLatin1StringView(option)))
+            return true;
+    }
+    if (command == QLatin1StringView("grep"))
+        return hasShortFlag(rest, QLatin1Char('O'));
+    if (command == QLatin1StringView("submodule"))
+        return rest.contains(QLatin1StringView("foreach"));
+    if (command == QLatin1StringView("bisect"))
+        return rest.contains(QLatin1StringView("run"));
+    if (command == QLatin1StringView("clone") || command == QLatin1StringView("init"))
+        return hasShortFlag(rest, QLatin1Char('u')) || hasShortFlag(rest, QLatin1Char('c'))
+               || hasLongOption(rest, QLatin1StringView("--config")) || hasLongOption(rest, QLatin1StringView("--template"));
+    if (command == QLatin1StringView("config")) {
+        static const QRegularExpression runsAProgram(
+            QStringLiteral("^(alias\\..+|pager\\..+|core\\.(askpass|editor|fsmonitor|gitproxy|hookspath|pager|sshcommand)|sequence\\.editor"
+                           "|.+\\.(clean|smudge|process|driver|textconv|command|cmd|path|program|helper|uploadpack|receivepack))$"),
+            QRegularExpression::CaseInsensitiveOption);
+        return std::any_of(rest.cbegin(), rest.cend(), [](const QString &argument) { return runsAProgram.match(argument).hasMatch(); });
+    }
+    return false;
 }
 
 Assessment readOnly()
@@ -119,11 +157,13 @@ std::optional<QStringList> splitCommandLine(const QString &line, QString *error)
 
 Assessment assess(const QStringList &arguments)
 {
-    // Skip global options such as "-C dir" or "--no-pager" to find the command itself.
+    // Skip harmless global options such as "--no-pager" to find the command itself. The others can point git at
+    // another folder, other settings or other programs ("-C", "--git-dir", "--config-env", "--exec-path").
+    static const QSet<QString> harmlessGlobals{QStringLiteral("--no-pager"), QStringLiteral("-P"), QStringLiteral("--no-optional-locks"),
+                                               QStringLiteral("--literal-pathspecs"), QStringLiteral("--version"), QStringLiteral("--help")};
     qsizetype commandIndex = 0;
     while (commandIndex < arguments.size() && arguments[commandIndex].startsWith(QLatin1Char('-'))) {
-        const QString &option = arguments[commandIndex];
-        if (option == QLatin1StringView("-C") || option == QLatin1StringView("-c"))
+        if (!harmlessGlobals.contains(arguments[commandIndex]))
             return blocked(L(QStringLiteral("console.risk.globalOptionsLikeC")));
         ++commandIndex;
     }
@@ -159,15 +199,19 @@ Assessment assess(const QStringList &arguments)
         QStringLiteral("show-ref"), QStringLiteral("var"), QStringLiteral("diff-tree"), QStringLiteral("diff-files"),
         QStringLiteral("diff-index"), QStringLiteral("range-diff"), QStringLiteral("cherry"), QStringLiteral("show-branch"),
         QStringLiteral("verify-commit"), QStringLiteral("verify-tag"), QStringLiteral("check-ref-format"), QStringLiteral("bugreport")};
-    if (lookOnly.contains(command))
-        return readOnly();
-    if (command == QLatin1StringView("diff"))
-        return hasAny(rest, {"--output*"}) ? changes(L(QStringLiteral("console.risk.writesComparisonIntoFile"))) : readOnly();
+    const bool runsAnother = startsAnotherProgram(command, rest);
+    if (runsAnother && command != QLatin1StringView("config"))
+        return dangerous(command, L(QStringLiteral("console.risk.startsAnotherProgram")));
+    if (lookOnly.contains(command) || command == QLatin1StringView("diff"))
+        return hasLongOption(rest, QLatin1StringView("--output")) ? changes(L(QStringLiteral("console.risk.writesComparisonIntoFile"))) : readOnly();
     if (command == QLatin1StringView("config")) {
         const bool reading = rest.isEmpty() || hasAny(rest, {"--get", "--get-all", "--get-regexp", "--list", "-l", "--show-origin",
                                                              "--show-scope", "--get-urlmatch", "--name-only"})
                              || (rest.size() == 1 && !rest.first().startsWith(QLatin1Char('-')));
-        return reading ? readOnly() : changes(L(QStringLiteral("console.risk.changesGitSetting")));
+        if (reading)
+            return readOnly();
+        return runsAnother ? dangerous(command, L(QStringLiteral("console.risk.startsAnotherProgram")))
+                           : changes(L(QStringLiteral("console.risk.changesGitSetting")));
     }
     if (command == QLatin1StringView("reflog"))
         return sub == QLatin1StringView("expire") || sub == QLatin1StringView("delete")

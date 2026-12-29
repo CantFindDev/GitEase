@@ -1423,6 +1423,7 @@
       "resetHard": "This throws away unsaved changes and can move the version back, hiding newer snapshots.",
       "rewritesSnapshotsUploadedSnapshots": "This rewrites snapshots. Uploaded snapshots rewritten this way no longer match your team's copies.",
       "savesSnapshot": "This saves a snapshot.",
+      "startsAnotherProgram": "This starts another program on this computer. Run it only if you trust whoever wrote it.",
       "stopsTrackingFilesBut": "This stops tracking files but leaves them on disk.",
       "switchesAnotherVersion": "This switches to another version.",
       "switchesVersionsChangesFiles": "This switches versions or changes files.",
