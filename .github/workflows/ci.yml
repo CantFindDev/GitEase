@@ -1,8 +1,13 @@
 name: CI
 
-# Runs only when started by hand (Actions tab → CI → Run workflow): automatic runs on every push cost money.
+# Runs on every pull request, or by hand (Actions tab → CI → Run workflow). Not on every push to main: while the
+# repository is private each run costs money. Other people's actions are pinned to a commit, not a movable tag.
 on:
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -49,7 +54,7 @@ jobs:
           sudo apt-get install -y libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libsecret-1-dev pkg-config
 
       - name: Install Qt ${{ env.QT_VERSION }}
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
           version: ${{ env.QT_VERSION }}
           host: ${{ matrix.qt_host }}
@@ -59,19 +64,25 @@ jobs:
           cache: true
 
       - name: Install CMake and Ninja
-        uses: lukka/get-cmake@latest
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # latest, 2026-12-29
 
       - name: Set up MSVC environment
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
           arch: amd64
 
       - name: Compiler cache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2
         with:
           key: ${{ matrix.preset }}
           variant: sccache
+
+      # A leaked key stops the run before anything else does.
+      - name: Check for keys and passwords
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tools/check-secrets.py
 
       # Cheap and platform-independent, so it runs before anything is compiled.
       - name: Check the wording files against the code
