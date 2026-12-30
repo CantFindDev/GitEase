@@ -348,8 +348,8 @@ void ModelCompareView::showMaterials(const std::optional<core::UnityMaterial> &b
         auto *watcher = new QFutureWatcher<QVariantMap>(this);
         connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, side, shown] {
             watcher->deleteLater();
-            if (QQuickItem *root = m_scene->rootObject(); root && shown == m_materialsShown)
-                root->setProperty(side ? "afterSphere" : "beforeSphere", watcher->result());
+            if (QQuickItem *scene = m_scene->rootObject(); scene && shown == m_materialsShown)
+                scene->setProperty(side ? "afterSphere" : "beforeSphere", watcher->result());
         });
         const core::UnityMaterial copy = *material;
         watcher->setFuture(QtConcurrent::run([copy, assets] { return lookOf(copy, assets, true); }));
@@ -385,10 +385,10 @@ void ModelCompareView::findUnityMaterials(bool after)
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
     connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, after, file] {
         watcher->deleteLater();
-        QQuickItem *root = m_scene->rootObject();
-        if (!root || (after ? m_after : m_before).file != file)
+        QQuickItem *scene = m_scene->rootObject();
+        if (!scene || (after ? m_after : m_before).file != file)
             return;
-        QMetaObject::invokeMethod(root, "setLooks", Q_ARG(QVariant, after), Q_ARG(QVariant, watcher->result()));
+        QMetaObject::invokeMethod(scene, "setLooks", Q_ARG(QVariant, after), Q_ARG(QVariant, watcher->result()));
     });
     watcher->setFuture(QtConcurrent::run([model, wanted, assets] {
         const QHash<QString, core::UnityMaterial> found = core::UnityMaterials::forModel(model, wanted, assets);
